@@ -90,16 +90,17 @@ func (s *Store) read() (settings, error) {
 		return settings{}, err
 	}
 	var cfg settings
-	if json.Unmarshal(data, &cfg) != nil || cfg.MacID == "" {
+	if json.Unmarshal(data, &cfg) != nil || !label(cfg.MacID) {
 		return settings{}, errSettings
 	}
-	ids, keys := map[string]bool{}, map[string]bool{}
+	ids, keys, hosts := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, p := range cfg.Paired {
-		if !p.valid() || ids[p.ID] || keys[p.Credential] {
+		if !p.valid() || ids[p.ID] || keys[p.Credential] || hosts[p.HostKey] {
 			return settings{}, errSettings
 		}
 		ids[p.ID] = true
 		keys[p.Credential] = true
+		hosts[p.HostKey] = true
 	}
 	return cfg, nil
 }
@@ -188,10 +189,10 @@ func (c *settings) find(id string) (*pairing, error) {
 }
 
 func (c *settings) choose(id string, alias bool) (Device, error) {
-	p, err := c.find(id)
-	if err != nil && alias {
+	p, _ := c.find(id)
+	if alias {
 		for i := range c.Paired {
-			if c.Paired[i].Alias == id {
+			if c.Paired[i].Alias == id && c.Paired[i].ID != id {
 				if p != nil {
 					return Device{}, ErrAmbiguous
 				}
@@ -249,14 +250,23 @@ func (s *Store) Resolve(explicit, project string) (Device, error) {
 	if cfg.Default != "" {
 		return cfg.choose(cfg.Default, false)
 	}
-	switch len(cfg.Paired) {
-	case 0:
+	if len(cfg.Paired) == 0 {
 		return Device{}, ErrNoDevices
-	case 1:
-		return cfg.choose(cfg.Paired[0].ID, false)
-	default:
-		return Device{}, ErrAmbiguous
 	}
+	var sole Device
+	for _, p := range cfg.Paired {
+		if p.State == "revocation-pending" {
+			continue
+		}
+		if sole.ID != "" {
+			return Device{}, ErrAmbiguous
+		}
+		sole = p.Device
+	}
+	if sole.ID == "" {
+		return Device{}, ErrPending
+	}
+	return sole, nil
 }
 
 // SetDefault and Map require an approved ID. An empty ID clears that choice.

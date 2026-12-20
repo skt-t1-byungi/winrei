@@ -18,7 +18,7 @@ var (
 	ErrExpired  = errors.New("pairing expired; request a new code on Windows")
 	ErrProtocol = errors.New("authenticated Host enrollment and transport are unavailable in this build")
 	ErrDenied   = errors.New("access denied; check approval and account permissions on Windows")
-	ErrIdentity = errors.New("PC identity mismatch; verify the PC before reconnecting")
+	ErrIdentity = errors.New("PC identity or route conflict; verify the existing pairing before reconnecting")
 	ErrPaused   = errors.New("WinRei is paused; resume on Windows")
 	ErrOffline  = errors.New("PC offline; check the connection to the selected PC")
 	ErrUnknown  = errors.New("authorization unknown; reconnect to the Windows Host")
@@ -46,6 +46,13 @@ func validAddress(address string) bool {
 		}
 	}
 	return true
+}
+
+func routeKey(address string) string {
+	if ip, err := netip.ParseAddr(address); err == nil {
+		return ip.Unmap().String()
+	}
+	return strings.ToLower(strings.TrimSuffix(address, "."))
 }
 
 // This is the local client seam, not a protocol. Open leaves host nil until
@@ -102,6 +109,23 @@ func (s *Store) Pair(ctx context.Context, address, code string) (Device, error) 
 	if s.host == nil {
 		return Device{}, ErrProtocol
 	}
+	if err := ctx.Err(); err != nil {
+		return Device{}, err
+	}
+	// Don't request a second approval for a known route. Revalidate the
+	// existing pairing instead. The update below also checks concurrent pairs.
+	cfg, err := s.read()
+	if err != nil {
+		return Device{}, err
+	}
+	for _, p := range cfg.Paired {
+		if routeKey(p.Address) == routeKey(address) {
+			if p.State == "revocation-pending" {
+				return Device{}, ErrPending
+			}
+			return Device{}, ErrIdentity
+		}
+	}
 	macID, err := s.MacID()
 	if err != nil {
 		return Device{}, err
@@ -110,7 +134,7 @@ func (s *Store) Pair(ctx context.Context, address, code string) (Device, error) 
 	if err != nil {
 		return Device{}, safeError(err, ErrDenied)
 	}
-	if !a.approved || !a.valid() || a.Address != address {
+	if !a.approved || !a.valid() || routeKey(a.Address) != routeKey(address) {
 		return Device{}, ErrDenied
 	}
 	a.State, a.Desktop, a.RDP = "unknown", "unknown", "unknown"
@@ -122,7 +146,7 @@ func (s *Store) Pair(ctx context.Context, address, code string) (Device, error) 
 			return ErrExpired
 		}
 		for _, p := range cfg.Paired {
-			if p.ID == a.ID || p.Address == address || p.HostKey == a.HostKey || p.Credential == a.Credential {
+			if p.ID == a.ID || routeKey(p.Address) == routeKey(address) || p.HostKey == a.HostKey || p.Credential == a.Credential {
 				return ErrIdentity
 			}
 		}

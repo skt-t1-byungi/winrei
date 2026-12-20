@@ -79,6 +79,12 @@ func TestRevocationPendingAndStaleMappings(t *testing.T) {
 	if _, err := s.Resolve("", project); err != ErrPending {
 		t.Fatal("pending revocation redirected")
 	}
+	if s.SetDefault("") != nil {
+		t.Fatal("clearing default failed")
+	}
+	if d, err := s.Resolve("", ""); err != nil || d.ID != a.ID {
+		t.Fatal("pending revocation counted as eligible")
+	}
 	if _, err := s.Check(t.Context(), b.ID); err != ErrPending {
 		t.Fatal("pending PC authorized")
 	}
@@ -173,5 +179,26 @@ func TestDamagedSettings(t *testing.T) {
 	}
 	if _, err := s.Resolve("", ""); err != errSettings {
 		t.Fatal("damaged settings ignored")
+	}
+}
+
+func TestExplicitSelectionCannotShadowAlias(t *testing.T) {
+	s := testStore(t)
+	a, b := host("one"), host("two")
+	a.Alias = b.ID
+	enroll(t, s, a)
+	enroll(t, s, b)
+	if _, err := s.Resolve("two", ""); err != ErrAmbiguous {
+		t.Fatal("ID silently shadowed another PC alias")
+	}
+	if s.SetDefault(b.ID) != nil {
+		t.Fatal("exact approved ID rejected")
+	}
+	if d, err := s.Resolve("", ""); err != nil || d.ID != b.ID {
+		t.Fatal("saved choice did not match ID")
+	}
+	before := b.enrolls
+	if _, err := s.Pair(t.Context(), "TWO.local.", "003456"); err != ErrIdentity || b.enrolls != before {
+		t.Fatal("duplicate route requested another approval")
 	}
 }
