@@ -11,6 +11,8 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
+	"github.com/skt-t1-byungi/winrei/internal/projectpath"
+
 	"golang.org/x/text/unicode/norm"
 )
 
@@ -43,7 +45,7 @@ func project(name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	root, err := filepath.EvalSymlinks(abs)
+	root, err := projectpath.Resolve(abs)
 	if err != nil {
 		return "", err
 	}

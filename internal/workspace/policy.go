@@ -97,8 +97,10 @@ func (c config) exclude(name string, dir bool, permitted bool) string {
 // Also inspect tracked files with ordinary names. This is a conservative
 // heuristic, not proof that a file contains no credentials. Retain a bounded
 // overlap for signatures straddling read boundaries.
-var privateKey = regexp.MustCompile(`-----BEGIN (?:[A-Z0-9 ]{1,48} )?PRIVATE KEY-----`)
-var secretAssignment = regexp.MustCompile(`(?i)\b(?:[a-z0-9_]*_)?(?:api[_-]?key|access[_-]?key|token|secret|password|passwd)["']?[ \t]{0,32}[:=][ \t]{0,32}["']?[^\s"']`)
+var keyHeader = regexp.MustCompile(`-----BEGIN (?:[A-Z0-9 ]{1,48} )?PRIVATE KEY-----`)
+var secretAssignment = regexp.MustCompile(`(?i)\b(?:[a-z0-9_]*_)?(?:api[_-]?key|access[_-]?key|private[_-]?key|token|secret|password|passwd)["']?[ \t]{0,32}[:=][ \t\r\n]{0,64}["']?[^\s"'=]`)
+
+var credentialURL = regexp.MustCompile(`(?i)(?:[a-z][a-z0-9+.-]{0,20}://[^/\s:@"']{1,80}:[^/\s@"']{1,100}@|authorization[ "'\t]{0,8}[:=][ "'\t]{0,8}(?:basic|bearer)\s+\S)`)
 
 type detector struct {
 	tail               []byte
@@ -107,8 +109,8 @@ type detector struct {
 
 func (d *detector) Write(b []byte) (int, error) {
 	data := append(d.tail, b...)
-	d.private = d.private || privateKey.Match(data)
-	d.sensitive = d.sensitive || secretAssignment.Match(data)
+	d.private = d.private || keyHeader.Match(data)
+	d.sensitive = d.sensitive || secretAssignment.Match(data) || credentialURL.Match(data)
 	d.tail = append(data[:0], data[max(0, len(data)-256):]...)
 	return len(b), nil
 }

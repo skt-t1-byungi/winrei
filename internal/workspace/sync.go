@@ -44,8 +44,8 @@ type ChangeSet struct {
 	Delete      []string
 }
 type Verified struct {
-	WorkspaceID, InputID string
-	Sent, Deleted        int
+	WorkspaceID, InputID, Architecture string
+	Sent, Deleted                      int
 }
 
 // Conflict captures the exact versions shown to a user. A decision is stale
@@ -225,7 +225,7 @@ func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error
 		if run == nil {
 			return nil
 		}
-		return run(Verified{m.WorkspaceID, m.InputID, len(changes.Send), len(changes.Delete)})
+		return run(Verified{WorkspaceID: m.WorkspaceID, InputID: m.InputID, Architecture: m.Architecture, Sent: len(changes.Send), Deleted: len(changes.Delete)})
 	})
 }
 
@@ -240,7 +240,10 @@ func Recover(ctx context.Context, opts Options, peer Peer, c Conflict, dest stri
 		if err != nil {
 			return err
 		}
-		current := Conflict{m.WorkspaceID, c.Path, optional(inv.Owned, c.Path), optional(index(m.Files), c.Path), optional(inv.Current, c.Path)}
+		// Recovery reads the reviewed Windows copy into a new file. A local
+		// selection change (including an expired one-use grant) must not require
+		// a new transfer grant. Only replacement depends on both current copies.
+		current := Conflict{m.WorkspaceID, c.Path, optional(inv.Owned, c.Path), c.Mac, optional(inv.Current, c.Path)}
 		if !c.matches(current) {
 			return errors.New("conflict changed; compare the latest versions")
 		}

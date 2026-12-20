@@ -202,3 +202,25 @@ func TestExplicitSelectionCannotShadowAlias(t *testing.T) {
 		t.Fatal("duplicate route requested another approval")
 	}
 }
+
+func TestCaseAliasNeverChangesTarget(t *testing.T) {
+	s := testStore(t)
+	a, b := host("a"), host("b")
+	enroll(t, s, a)
+	enroll(t, s, b)
+	dir := t.TempDir()
+	lower, upper := filepath.Join(dir, "project"), filepath.Join(dir, "PROJECT")
+	if e := os.Mkdir(lower, 0700); e != nil {
+		t.Fatal(e)
+	}
+	if _, e := os.Stat(upper); e != nil {
+		t.Skip("case-sensitive filesystem")
+	}
+	if s.SetDefault(b.ID) != nil || s.Map(lower, a.ID) != nil {
+		t.Fatal("map failed")
+	}
+	d, err := s.Resolve("", upper)
+	if err != nil || d.ID != a.ID {
+		t.Fatal("case alias rerouted the project", err)
+	}
+}

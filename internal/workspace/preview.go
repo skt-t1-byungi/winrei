@@ -12,8 +12,6 @@ import (
 	"os"
 	"path"
 	"slices"
-
-	"golang.org/x/text/unicode/norm"
 )
 
 // Options is supplied by the trusted client. Only exclusions and desired
@@ -94,7 +92,7 @@ func scan(ctx context.Context, root *os.Root, opts Options) (Manifest, error) {
 		}
 		permitted := m.WorkspaceID != "" && slices.Contains(opts.Grants, Grant{m.WorkspaceID, name})
 		reason := cfg.exclude(name, d.IsDir(), permitted)
-		if reason == "" && git != nil && !git[norm.NFC.String(name)] {
+		if reason == "" && git != nil && !git.contains(root, name) {
 			reason = "Git ignored"
 		}
 		if reason == "" {

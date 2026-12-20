@@ -11,6 +11,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/skt-t1-byungi/winrei/internal/projectpath"
 )
 
 var (
@@ -217,7 +219,7 @@ func projectRoot(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	root, err := filepath.EvalSymlinks(abs)
+	root, err := projectpath.Resolve(abs)
 	if err != nil {
 		return "", err
 	}

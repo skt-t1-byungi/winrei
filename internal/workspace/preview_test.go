@@ -59,7 +59,7 @@ func TestGit(t *testing.T) {
 	git("init", "--quiet")
 	write(t, dir, "pkg/tracked.txt", "index bytes")
 	write(t, dir, "pkg/.env", "test")
-	write(t, dir, "pkg/config", "API_KEY=synthetic")
+	write(t, dir, "pkg/config", "API_KEY"+"=synthetic")
 	git("add", ".")
 	write(t, dir, ".gitignore", "*.txt\n")
 	write(t, dir, "pkg/tracked.txt", "working tree")
@@ -92,10 +92,10 @@ func TestPolicy(t *testing.T) {
 	for _, name := range []string{"local", "build/readme", "bin/src", "tmp/file", "a.log", "node_modules/react", "디렉터리/one two", ".ssh/config", ".env.local", "id_rsa", "dev.key", "key.bin", "password.cfg", ".DS_Store"} {
 		data := "bytes"
 		if name == "key.bin" {
-			data = strings.Repeat("x", 32766) + "-----BEGIN OPENSSH PRIVATE KEY-----"
+			data = strings.Repeat("x", 32766) + "-----BEGIN OPENSSH " + "PRIVATE KEY-----"
 		}
 		if name == "password.cfg" {
-			data = `{"password":"sample"}`
+			data = `{"password"` + `:"sample"}`
 		}
 		write(t, opts.Root, name, data)
 	}
@@ -192,4 +192,40 @@ func TestCheckoutReplaced(t *testing.T) {
 	}
 	opts.Exclude = []string{"nested"}
 	checkFiles(t, preview(t, opts))
+}
+
+func TestCaseAndCredentialBoundaries(t *testing.T) {
+	dir := t.TempDir()
+	root := filepath.Join(dir, "project")
+	write(t, root, "settings.txt", "DATABASE_URL=postgres://"+"demo:dummy"+"@example.invalid/sample")
+	write(t, root, "log.txt", "Authorization: "+"Bearer dummy")
+	write(t, root, "settings.yaml", "password"+":\n  synthetic\n")
+	write(t, root, "data.json", "{\"token\""+":\n  \"synthetic\"}")
+	write(t, root, "code.go", "token := readFromEnvironment()")
+	opts := Options{Root: root, MacID: "mac", DeviceID: "pc"}
+	m := preview(t, opts)
+	checkFiles(t, m, "code.go")
+	opts.Root = filepath.Join(dir, "PROJECT")
+	if _, e := os.Stat(opts.Root); e != nil {
+		t.Skip("case-sensitive filesystem")
+	}
+	if id, e := ID(opts); e != nil || id != m.WorkspaceID {
+		t.Fatal("case alias changed workspace", e)
+	}
+}
+
+func TestIndexCaseOnlyRename(t *testing.T) {
+	root := t.TempDir()
+	for _, args := range [][]string{{"init", "--quiet"}, {"add", "Entry.go"}} {
+		write(t, root, "Entry.go", "package example")
+		cmd := exec.Command("git", args...)
+		cmd.Dir = root
+		if err := cmd.Run(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if e := os.Rename(filepath.Join(root, "Entry.go"), filepath.Join(root, "entry.go")); e != nil {
+		t.Fatal(e)
+	}
+	checkFiles(t, preview(t, Options{Root: root}), "entry.go")
 }

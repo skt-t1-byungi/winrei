@@ -1,0 +1,338 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"image"
+	"image/png"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/skt-t1-byungi/winrei/internal/activity"
+	"github.com/skt-t1-byungi/winrei/internal/client"
+	"github.com/skt-t1-byungi/winrei/internal/contract"
+	"github.com/skt-t1-byungi/winrei/internal/devices"
+	"github.com/skt-t1-byungi/winrei/internal/workspace/workspacetest"
+	"github.com/skt-t1-byungi/winrei/testdata/phase0"
+)
+
+// Only linked into tests. Never execute submitted user programs locally.
+type fake struct {
+	*workspacetest.Host
+	cases                                               map[string]contract.Result
+	device                                              devices.Device
+	starts                                              []client.Launch
+	disconnected, lost, wrong, cancelled, placed, stale bool
+	lookups                                             int
+}
+
+func (f *fake) Resolve(target, project string) (devices.Device, error) {
+	if target != "" && target != f.device.ID {
+		return devices.Device{}, devices.ErrNotFound
+	}
+	return f.device, nil
+}
+func (f *fake) MacID() (string, error)                                     { return "mac", nil }
+func (f *fake) Check(context.Context, string) (devices.Device, error)      { return f.device, nil }
+func (f *fake) CurrentInput(context.Context, contract.Key) (string, error) { return "existing", nil }
+func (f *fake) Start(_ context.Context, l client.Launch) (contract.Result, error) {
+	f.starts = append(f.starts, l)
+	res := phase0.Cases()["exit-7"].Want
+	res.Key = l.Key
+	res.RunID = fmt.Sprintf("job-%d", len(f.starts))
+	res.VerifiedInputID = l.InputID
+	if l.Background {
+		res.State = client.Running
+		res.Exit = nil
+	}
+	if l.Program == "binary" {
+		res.Exit = &contract.Exit{Stdout: contract.Stream{Bytes: []byte{0, 0xfe}}}
+	}
+	if l.Program == "noisy" {
+		res.Exit = &contract.Exit{Stderr: contract.Stream{Bytes: []byte("token" + "=synthetic\n" + strings.Repeat("note ", 900))}}
+	}
+	if f.wrong {
+		res.DeviceID = "other"
+	}
+	f.cases[l.RequestID] = res
+	if f.lost {
+		return contract.Result{}, io.EOF
+	}
+	return res, nil
+}
+func (f *fake) Lookup(_ context.Context, k contract.Key) (contract.Result, error) {
+	f.lookups++
+	if f.disconnected {
+		return contract.Result{}, io.EOF
+	}
+	return f.cases[k.RequestID], nil
+}
+func (f *fake) Logs(_ context.Context, _ contract.Key, id string, w io.Writer) error {
+	_, e := io.WriteString(w, id+"\npassword"+"=synthetic\n")
+	return e
+}
+func (f *fake) Cancel(_ context.Context, k contract.Key, id string) error {
+	f.cancelled = f.cases[k.RequestID].RunID == id
+	return nil
+}
+func (f *fake) Pull(_ context.Context, _ contract.Key, path string, w io.Writer) (string, error) {
+	b := []byte("artifact")
+	w.Write(b)
+	if path == "partial" {
+		return "", io.ErrUnexpectedEOF
+	}
+	return fmt.Sprintf("%x", sha256.Sum256(b)), nil
+}
+func (f *fake) Windows(context.Context, contract.Key, string) ([]client.Window, error) {
+	return []client.Window{{ID: "target"}, {ID: "dialog"}}, nil
+}
+func (f *fake) Capture(_ context.Context, k contract.Key, id, window string) (client.Image, error) {
+	var buf bytes.Buffer
+	png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 2, 2)))
+	if f.stale {
+		window = "different"
+	}
+	return client.Image{Key: k, RunID: id, WindowID: window, PNG: buf.Bytes()}, nil
+}
+func (f *fake) Place(_ context.Context, _ contract.Key, _, w string, r client.Rect) error {
+	f.placed = w == "target" && r.Width == 500
+	return nil
+}
+
+type rig struct {
+	t    *testing.T
+	f    *fake
+	cli  *client.Client
+	root string
+}
+
+func newRig(t *testing.T) rig {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", home)
+	f := &fake{Host: workspacetest.New(t, "lab"), device: devices.Device{ID: "lab", State: "ready", Desktop: "ready", Arch: "x64"}, cases: map[string]contract.Result{}}
+	root := t.TempDir()
+	if e := os.WriteFile(filepath.Join(root, "source.txt"), []byte("edit"), 0600); e != nil {
+		t.Fatal(e)
+	}
+	return rig{t, f, &client.Client{Root: root, Registry: f, Host: f}, root}
+}
+func (r rig) call(want int, args ...string) (string, string) {
+	r.t.Helper()
+	var out, err bytes.Buffer
+	code := execute(context.Background(), args, strings.NewReader(""), &out, &err, r.cli)
+	if code != want {
+		r.t.Fatalf("%v returned %d (want %d) %q %q", args, code, want, out.String(), err.String())
+	}
+	return out.String(), err.String()
+}
+
+func TestOneCall(t *testing.T) {
+	r := newRig(t)
+	args := phase0.Cases()["exit-7"].Request.Args
+	for _, sent := range []int{1, 0} {
+		out, _ := r.call(7, append([]string{"run", "--json", "--dir", "한글 작업 공간", "--", "probe.exe"}, args...)...)
+		var receipt map[string]any
+		if json.Unmarshal([]byte(out), &receipt) != nil || receipt["sent"] != float64(sent) || receipt["exitCode"] != float64(7) || receipt["stderr"] != "실패" {
+			t.Fatal(out)
+		}
+		t.Log("simulated Host", strings.TrimSpace(out))
+	}
+	if len(r.f.starts) != 2 || !slices.Equal(r.f.starts[0].Args, args) || r.f.starts[0].Dir != "한글 작업 공간" {
+		t.Fatal("arguments or launch count")
+	}
+	raw, stderr := r.call(0, "exec", "--raw", "--", "binary", "--json")
+	if raw != "\x00\xfe" || stderr != "" || r.f.starts[2].InputID != "existing" {
+		t.Fatal("exec changed bytes or input")
+	}
+	out, _ := r.call(0, "run", "--json", "--no-retain", "--", "noisy")
+	if strings.Contains(out, "synthetic") || !strings.Contains(out, "stderrTruncated") || !r.f.starts[3].NoRetain {
+		t.Fatal("unbounded or sensitive data")
+	}
+	log, _ := r.call(0, "logs", "job-1")
+	if strings.Contains(log, "synthetic") {
+		t.Fatal("leaked log")
+	}
+}
+
+func TestUncertainSubmission(t *testing.T) {
+	r := newRig(t)
+	r.f.lost, r.f.disconnected = true, true
+	out, _ := r.call(1, "run", "--json", "--", "builder")
+	if !strings.Contains(out, `"state":"unknown"`) || strings.Contains(out, "exitCode") {
+		t.Fatal(out)
+	}
+	t.Log("lost acknowledgement", strings.TrimSpace(out))
+	r.f.disconnected = false
+	r.call(7, "status", r.f.starts[0].RequestID)
+	if len(r.f.starts) != 1 || r.f.lookups != 2 {
+		t.Fatal("duplicate launch or missing lookup")
+	}
+	r.call(7, "run", "--", "builder")
+	if len(r.f.starts) != 2 {
+		t.Fatal("retry")
+	}
+	r.f.wrong = true
+	r.call(1, "run", "--", "binary")
+	r.call(1, "status", "foreign")
+}
+
+func TestScopedEvidence(t *testing.T) {
+	r := newRig(t)
+	r.call(0, "run", "--gui", "--", "editor")
+	capture := filepath.Join(t.TempDir(), "capture.png")
+	r.call(1, "screenshot", "--out", capture, "job-1")
+	r.f.stale = true
+	r.call(1, "screenshot", "--window", "dialog", "--out", capture, "job-1")
+	r.f.stale = false
+	r.f.device.Desktop = "locked"
+	r.call(1, "screenshot", "--window", "target", "--out", capture, "job-1")
+	r.call(1, "run", "--gui", "--replace", "--", "editor")
+	if _, e := os.Stat(capture); !errors.Is(e, os.ErrNotExist) {
+		t.Fatal("published blocked capture")
+	}
+	r.f.device.Desktop = "ready"
+	r.call(0, "windows", "job-1")
+	r.call(0, "place", "--window", "target", "--width", "500", "--height", "400", "job-1")
+	r.call(0, "screenshot", "--window", "target", "--out", capture, "job-1")
+	r.call(1, "pull", "--out", capture, "other")
+	r.call(0, "run", "--gui", "--replace", "--", "editor")
+	if r.f.starts[1].ReplaceRun != "job-1" || !r.f.placed {
+		t.Fatal("wrong target")
+	}
+	r.call(1, "run", "--gui", "--replace", "--", "editor")
+	r.call(0, "cancel", "job-2")
+	if !r.f.cancelled {
+		t.Fatal("not cancelled")
+	}
+	dest := filepath.Join(t.TempDir(), "artifact")
+	r.call(1, "pull", "--out", dest, "../escape")
+	r.call(1, "pull", "--out", dest, "partial")
+	r.call(0, "pull", "--out", dest, `out\file`)
+	if data, e := os.ReadFile(dest); e != nil || string(data) != "artifact" {
+		t.Fatal("bad bytes")
+	}
+}
+
+func TestConflictReview(t *testing.T) {
+	r := newRig(t)
+	r.call(7, "run", "--", "probe")
+	remote := filepath.Join(r.f.Dir(r.f.starts[0].WorkspaceID), "source.txt")
+	write := func(s string) {
+		if e := os.WriteFile(remote, []byte(s), 0600); e != nil {
+			t.Fatal(e)
+		}
+	}
+	write("Windows change")
+	r.call(1, "run", "--", "probe")
+	entries, err := activity.Recent()
+	if err != nil || len(entries) != 2 || entries[0].State != "conflict" {
+		t.Fatal(entries, err)
+	}
+	id := entries[0].RequestID
+	r.call(0, "conflict", id)
+	dest := filepath.Join(t.TempDir(), "recovered")
+	r.call(0, "recover", "--out", dest, id)
+	write("newer Windows edit")
+	r.call(1, "run", "--resolve", id, "--", "probe")
+	entries, _ = activity.Recent()
+	r.call(7, "run", "--resolve", entries[0].RequestID, "--", "probe")
+	if len(r.f.starts) != 2 {
+		t.Fatal("ran during conflict")
+	}
+	if data, _ := os.ReadFile(dest); string(data) != "Windows change" {
+		t.Fatal("lost Windows copy")
+	}
+}
+
+func TestStopsBeforeSubmission(t *testing.T) {
+	r := newRig(t)
+	for _, args := range [][]string{{"run", "probe"}, {"exec", "--gui", "--", "x"}, {"run", "--replace", "--", "x"}, {"run", "--dir", `..\outside`, "--", "x"}, {"run", "--raw", "--json", "--", "x"}, {"place", "job-1"}, {"run", "--", ""}} {
+		r.call(2, args...)
+	}
+	r.call(1, "run", "--target", "missing", "--", "x")
+	r.f.device.State = "paused"
+	r.call(1, "run", "--", "x")
+	if len(r.f.starts) != 0 {
+		t.Fatal("started unsafe operation")
+	}
+}
+
+func TestMultipleConflicts(t *testing.T) {
+	r := newRig(t)
+	if e := os.WriteFile(filepath.Join(r.root, "two.txt"), []byte("original"), 0600); e != nil {
+		t.Fatal(e)
+	}
+	r.call(7, "run", "--", "app")
+	for _, name := range []string{"source.txt", "two.txt"} {
+		if e := os.WriteFile(filepath.Join(r.f.Dir(r.f.starts[0].WorkspaceID), name), []byte("changed"), 0600); e != nil {
+			t.Fatal(e)
+		}
+	}
+	r.call(1, "run", "--", "app")
+	a, _ := activity.Recent()
+	r.call(1, "run", "--resolve", a[0].RequestID, "--", "app")
+	b, _ := activity.Recent()
+	r.call(7, "run", "--resolve", a[0].RequestID, "--resolve", b[0].RequestID, "--", "app")
+	if len(r.f.starts) != 2 {
+		t.Fatal("duplicate launch")
+	}
+}
+func TestReplaceRequiresSameDirectory(t *testing.T) {
+	r := newRig(t)
+	r.call(0, "run", "--gui", "--dir", "first", "--", "app")
+	r.call(1, "run", "--gui", "--dir", "second", "--replace", "--", "app")
+	if len(r.f.starts) != 1 {
+		t.Fatal("replaced different program")
+	}
+}
+func TestRedactKeys(t *testing.T) {
+	for _, k := range []string{"access_key", "PRIVATE_KEY", "Authorization", "AWS_SECRET_ACCESS_KEY"} {
+		if strings.Contains(clean([]byte(k+"=synthetic")), "synthetic") {
+			t.Fatal("unfiltered key")
+		}
+	}
+}
+
+func TestArchitectureHintAndMultiline(t *testing.T) {
+	r := newRig(t)
+	if e := os.WriteFile(filepath.Join(r.root, "winrei.yaml"), []byte("architecture: arm64\n"), 0600); e != nil {
+		t.Fatal(e)
+	}
+	out, _ := r.call(7, "run", "--json", "--", "app")
+	if !strings.Contains(out, `"arch":"x64"`) || !strings.Contains(out, `"requestedArch":"arm64"`) || r.f.starts[0].RequestedArch != "arm64" {
+		t.Fatal(out)
+	}
+	for _, name := range []string{"password", "private_key", "token"} {
+		if strings.Contains(clean([]byte(name+":\n  synthetic")), "synthetic") {
+			t.Fatal("unfiltered multiline value")
+		}
+	}
+}
+
+func TestRecoverAfterOneUseGrant(t *testing.T) {
+	r := newRig(t)
+	if err := os.WriteFile(filepath.Join(r.root, ".env"), []byte("dummy"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	r.call(0, "run", "--allow-once", ".env", "--", "binary")
+	remote := filepath.Join(r.f.Dir(r.f.starts[0].WorkspaceID), ".env")
+	if e := os.WriteFile(remote, []byte("changed"), 0600); e != nil {
+		t.Fatal(e)
+	}
+	r.call(1, "run", "--allow-once", ".env", "--", "binary")
+	receipts, _ := activity.Recent()
+	dest := filepath.Join(t.TempDir(), "copy")
+	r.call(0, "recover", "--out", dest, receipts[0].RequestID)
+	if data, e := os.ReadFile(dest); e != nil || string(data) != "changed" {
+		t.Fatal("recovery lost Windows edit")
+	}
+}

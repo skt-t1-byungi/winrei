@@ -9,13 +9,17 @@ import (
 	"path/filepath"
 	"sort"
 	"time"
+
+	"github.com/skt-t1-byungi/winrei/internal/workspace"
 )
 
 type Entry struct {
+	GUI                                                           bool
+	ProgramHash                                                   string
 	DeviceID, WorkspaceID, RequestID, RunID, State, Problem, Path string
 	Updated                                                       time.Time
 	InputID                                                       string
-	ConflictHash                                                  string
+	Conflict                                                      *workspace.Conflict
 	ExitCode                                                      *uint32
 }
 

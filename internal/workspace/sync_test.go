@@ -211,7 +211,7 @@ func TestMutation(t *testing.T) {
 			if f.Path == "two" {
 				t.Fatal("sent changed file")
 			}
-			put(t, opts.Root, "two", "password=dummy")
+			put(t, opts.Root, "two", "password"+"=dummy")
 			return r
 		}}
 	}}

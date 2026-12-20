@@ -14,9 +14,39 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
+// Preserve a tracked file after a case-only rename on a case-insensitive
+// volume. A different, ignored file on a case-sensitive disk must stay out.
+type gitSet map[string][]string
+
+func (g gitSet) add(name string) {
+	key := strings.ToUpper(name)
+	for _, existing := range g[key] {
+		if name == existing {
+			return
+		}
+	}
+	g[key] = append(g[key], name)
+}
+
+func (g gitSet) contains(root *os.Root, name string) bool {
+	nfc := norm.NFC.String(name)
+	choices := g[strings.ToUpper(nfc)]
+	for _, s := range choices {
+		if s == nfc {
+			return true
+		}
+		a, err := root.Lstat(s)
+		b, e := root.Lstat(name)
+		if e == nil && err == nil && os.SameFile(a, b) {
+			return true
+		}
+	}
+	return false
+}
+
 // gitFiles returns nil for a non-repository. Query the index without changing
 // it, invoking fsmonitor hooks or asking Git to read/convert working bytes.
-func gitFiles(ctx context.Context, root string) (map[string]bool, error) {
+func gitFiles(ctx context.Context, root string) (gitSet, error) {
 	for dir := root; ; dir = filepath.Dir(dir) {
 		info, err := os.Lstat(filepath.Join(dir, ".git"))
 		if err == nil {
@@ -47,7 +77,7 @@ func gitFiles(ctx context.Context, root string) (map[string]bool, error) {
 		}
 		return nil, errors.New("cannot resolve Git source set; check Git installation and repository access")
 	}
-	files := make(map[string]bool)
+	files := make(gitSet)
 	for entry := range bytes.SplitSeq(data, []byte{0}) {
 		if len(entry) == 0 {
 			continue
@@ -60,9 +90,9 @@ func gitFiles(ctx context.Context, root string) (map[string]bool, error) {
 		if strings.HasSuffix(name, "/") {
 			return nil, errors.New("nested Git project requires an explicit project root")
 		}
-		files[name] = true
-		for p := path.Dir(name); p != "." && !files[p]; p = path.Dir(p) {
-			files[p] = true
+		files.add(name)
+		for p := path.Dir(name); p != "."; p = path.Dir(p) {
+			files.add(p)
 		}
 	}
 	return files, nil

@@ -26,6 +26,12 @@ func TestInstall(t *testing.T) {
 	if st := l.inspect(); !st.OnPath || !st.Codex || st.Claude {
 		t.Fatal(st)
 	}
+	if e := os.Chmod(l.cli(), 0600); e != nil {
+		t.Fatal(e)
+	}
+	if err := l.install(true, false, false); err != nil || !l.inspect().OnPath {
+		t.Fatal("permission repair", err)
+	}
 	target, _ := os.Readlink(l.skill(".agents"))
 	if e := os.Remove(filepath.Join(target, "SKILL.md")); e != nil {
 		t.Fatal(e)

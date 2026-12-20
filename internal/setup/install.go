@@ -65,7 +65,7 @@ func (l layout) owns(link, component string) bool {
 		return false
 	}
 	version, name := filepath.Split(rel)
-	return name == component && len(version) == 65 && !strings.Contains(version[:64], "/")
+	return name == component && len(version) == 65 && strings.Trim(version[:64], "abcdef0123456789") == ""
 }
 
 func (l layout) inspect() Status {
@@ -176,6 +176,17 @@ func publish(path string, data []byte, executable bool) error {
 		fi, e := os.Lstat(path)
 		if e == nil && fi.Mode().IsRegular() {
 			if b, e := os.ReadFile(path); e == nil && bytes.Equal(b, data) {
+				if executable && fi.Mode().Perm() != 0700 {
+					owned, e := os.Open(path)
+					if e != nil {
+						return e
+					}
+					defer owned.Close()
+					if now, e := owned.Stat(); e != nil || !os.SameFile(fi, now) {
+						return errors.New("installation changed during repair")
+					}
+					return owned.Chmod(0700)
+				}
 				return nil
 			}
 		}
