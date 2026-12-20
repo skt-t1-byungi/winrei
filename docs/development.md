@@ -29,6 +29,30 @@ explicitly. For a new Windows dependency, send the module, version, reason and
 compatibility findings to Mac for a small shared change. Keep local experiment
 files out of the feature PR.
 
+### MyGo tooling
+
+The [MyGo skill](../.claude/skills/mygo-skills/SKILL.md) guides WinRei
+development. Keep it out of the [end-user skill](spec/distribution.md#pkg-03).
+The separate [tool module](../tools/mygo/go.mod) pins the MyGo CLI so reading
+its guides leaves the shared Go module untouched. Run from the repository root.
+
+```sh
+go -C tools/mygo tool mygo skills
+go -C tools/mygo tool mygo skills get maintenance
+```
+
+Choose `maintenance` for UI development and upgrades, `native-modules` for
+platform bridges or `automation` for inspecting a running WinRei app.
+Exercise view state with `ui.NewTester`. Check the real menu bar, tray,
+input methods and accessibility on their respective platforms.
+
+The Mac integrator keeps the CLI and GUI dependency versions aligned.
+When upgrading, update the tool module and run
+`go -C tools/mygo tool mygo install-skills ../..` to refresh the official
+loader. Check both agent paths and review the generated changes. Codex
+uses the `.agents/skills` directory link. If a Windows checkout materializes
+the link as text, follow the direct skill path in [AGENTS.md](../AGENTS.md).
+
 ## 2. Branch from the agreed base
 
 Fetch before starting. Use a clean clone or separate worktree and preserve

@@ -6,6 +6,8 @@
 
 **라운드 전체에 적용되는 결정** — 사용자 경험을 최우선으로 하고 안전과 데이터 보존을 지킵니다. 개발 방법은 AI와 기존 프로젝트가 정합니다. 같은 사용 경험을 제공할 수 있다면 CLI, 공통 코어, Host, GUI 모두 Go를 우선합니다. 기존 도구의 재사용이 사용자의 수동 설정 부담으로 이어지지 않게 합니다. [기술 설계](architecture.md)
 
+**후속 결정 [D-001](changes.md#subsequent-decisions)** — Mac 앱과 Windows Host의 화면은 [MyGo Native UI](architecture.md#mygo-native-ui)로 구현합니다. 사용자가 빌드하는 프로젝트의 기술 선택은 그대로 유지합니다.
+
 ## 1. 제품의 목적과 원칙
 
 | 번호 | 결정 | 관련 사양 |

@@ -30,10 +30,20 @@ No runtime, installer or passing test is implied by a document.
 | Pairing, identities, pause, target selection | [Connection](docs/spec/connection.md) |
 | Transfer, ownership, configuration | [Workspace](docs/spec/workspace.md) |
 | CLI, processes, reconnection, logs | [Execution](docs/spec/execution.md), [examples](docs/cli.md) |
+| Mac app or Windows Host UI, MyGo upgrades | [MyGo Native UI](docs/architecture.md#mygo-native-ui), [design](docs/design/README.md), [mygo-skills](.claude/skills/mygo-skills/SKILL.md) |
 | Windows sessions, capture, input | [Desktop](docs/spec/desktop.md) |
 | Setup, agent discovery, signing, updates | [Distribution](docs/spec/distribution.md) |
 | Technical trade-offs | [Architecture](docs/architecture.md) |
 | Spec changes or acceptance evidence | [Contributing](CONTRIBUTING.md), [checks](docs/acceptance.md) |
+
+## MyGo development
+
+Use MyGo Native UI for both WinRei apps. For UI work, load `mygo-skills`
+from the path above even if skill discovery is unavailable. Its CLI module
+is [tools/mygo](tools/mygo/go.mod). From the repository root, run
+`go -C tools/mygo tool mygo skills` and read the relevant guide with
+`go -C tools/mygo tool mygo skills get maintenance` for UI changes.
+See [development](docs/development.md#mygo-tooling) for the other guides.
 
 ## Rules for decisions
 
@@ -48,7 +58,7 @@ No runtime, installer or passing test is implied by a document.
   blind command retries or termination by executable name.
 - Keep work scoped to the request. Do not turn examples into supported
   features, add an MCP server, edit customer instruction files or prescribe
-  a framework. Treat later features as out of the alpha implementation.
+  a framework for customer projects. Keep later features out of alpha.
 - Report affected IDs, actual checks run and untested environments. A design
   target is not a measurement. Use synthetic identities and redact evidence.
 - Keep the repository private until the owner explicitly approves publication.
