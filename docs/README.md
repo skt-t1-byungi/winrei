@@ -12,6 +12,8 @@ validation are outstanding.
 |---|---|
 | What should the user experience? | The six contracts under [spec/](spec/) |
 | When does it ship? | [Release plan](roadmap.md) |
+| Who implements, tests and merges a change? | [Parallel development](development.md) |
+| What must the two agents agree on first? | [Shared contracts](contracts.md) |
 | How do we know it works? | [Acceptance checks](acceptance.md) and actual per-release evidence |
 | Why was this chosen? | [Korean decision index](decisions.md) and [change log](changes.md) |
 | How might we implement it? | [Architecture](architecture.md) and [CLI examples](cli.md) |

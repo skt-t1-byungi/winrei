@@ -7,6 +7,10 @@ pass. Record outcomes per candidate and device in a PR or a linked test report.
 Use pass, fail, blocked or skipped. Keep the original run and attach a new
 result on retry. Do not publish raw private artifacts.
 
+Record platform-only results separately from the combined candidate. The
+[Mac integrator](development.md) links both tested heads and the shared
+[contract revision](contracts.md) to the phase checkpoint.
+
 ## Release gates
 
 Any observed silent data loss, unauthorized operation, wrong-target execution
@@ -76,6 +80,7 @@ a native execution or desktop check.
 
 ```text
 Candidate / commit
+Mac head / Windows head / shared revision (when paired)
 Check IDs and requirement IDs
 Mac and Windows versions / architecture / session state
 Fixture, input revision and test conditions
