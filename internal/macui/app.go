@@ -1,15 +1,28 @@
 package macui
 
 import (
+	"embed"
 	"errors"
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 	"github.com/skt-t1-byungi/winrei/internal/activity"
 	"github.com/skt-t1-byungi/winrei/internal/devices"
 	"github.com/skt-t1-byungi/winrei/internal/setup"
 )
+
+//go:embed ko.json
+var translations embed.FS
+
+func init() {
+	catalog, err := i18n.NewCatalog(translations, "ko")
+	if err != nil {
+		panic(err)
+	}
+	i18n.Register(catalog)
+}
 
 func Run() error {
 	mygo.App.SetName("WinRei")

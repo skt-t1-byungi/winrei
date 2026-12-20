@@ -65,7 +65,7 @@ func TestRemember(t *testing.T) {
 	other = opts
 	other.Exclude = []string{".env"}
 	check(other)
-	write(t, opts.Root, ".env", "-----BEGIN PRIVATE KEY-----")
+	write(t, opts.Root, ".env", "-----BEGIN "+"PRIVATE KEY-----")
 	check(opts)
 	if err := os.Remove(filepath.Join(opts.Root, ".env")); err != nil {
 		t.Fatal(err)
@@ -89,7 +89,7 @@ func TestRejectBroadAllowances(t *testing.T) {
 	if err := cmd.Run(); err != nil {
 		t.Fatal(err)
 	}
-	write(t, opts.Root, ".env-key", "-----BEGIN PRIVATE KEY-----")
+	write(t, opts.Root, ".env-key", "-----BEGIN "+"PRIVATE KEY-----")
 	write(t, opts.Root, "winrei.yaml", "exclude: [excluded]")
 	if err := os.Symlink(".env", filepath.Join(opts.Root, ".env-link")); err != nil {
 		t.Fatal(err)

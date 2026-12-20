@@ -15,6 +15,7 @@ import (
 
 	"github.com/skt-t1-byungi/winrei/internal/activity"
 	"github.com/skt-t1-byungi/winrei/internal/contract"
+	"github.com/skt-t1-byungi/winrei/internal/workspace"
 )
 
 type Window struct {
@@ -180,4 +181,23 @@ func saveNew(dest string, write func(io.Writer) error) error {
 		return e
 	}
 	return os.Link(f.Name(), dest)
+}
+
+// Diff writes an explicitly requested comparison into a new private file.
+// Source bytes never enter the model-facing receipt.
+func (c Client) Diff(ctx context.Context, id, dest string) error {
+	return saveNew(dest, func(w io.Writer) error {
+		opts, k, err := c.scope()
+		if err != nil {
+			return err
+		}
+		r, err := find(k, id)
+		if err != nil || r.Conflict == nil {
+			return ErrScope
+		}
+		if _, err = c.ready(ctx, k, false); err != nil {
+			return err
+		}
+		return workspace.Diff(ctx, opts, c.Host, *r.Conflict, w)
+	})
 }

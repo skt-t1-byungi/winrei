@@ -150,6 +150,7 @@ func (s *Store) Pair(ctx context.Context, address, code string) (Device, error) 
 				return ErrIdentity
 			}
 		}
+		a.Scope = rand.Text()
 		cfg.Paired = append(cfg.Paired, a.pairing)
 		return nil
 	})

@@ -4,8 +4,9 @@
 
 **Baseline 0** covers Q1 through Q105, including the final answers to
 revised questions. The [Phase 0 examples](contracts.md#phase-0-go-draft)
-exercise the draft contract. Product implementation and field validation
-are outstanding.
+exercise the draft contract. The [private Mac preview](development.md#mac-preview)
+supports local setup and source review. Simulated Host results cover client
+behavior only. Native Windows and paired validation remain open.
 
 ## Which document answers my question?
 

@@ -7,12 +7,13 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"io"
+	"strings"
+
 	"github.com/skt-t1-byungi/winrei/internal/activity"
 	"github.com/skt-t1-byungi/winrei/internal/contract"
 	"github.com/skt-t1-byungi/winrei/internal/devices"
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
-	"io"
-	"strings"
 )
 
 type Registry interface {
@@ -74,16 +75,23 @@ var (
 )
 
 func (c Client) scope() (workspace.Options, contract.Key, error) {
-	var empty contract.Key
 	d, e := c.Registry.Resolve(c.Target, c.Root)
 	if e != nil {
-		return workspace.Options{}, empty, e
+		return workspace.Options{}, contract.Key{}, e
 	}
+	return c.deviceScope(d)
+}
+
+// A fresh approval cannot inherit a prior pairing's grants or run identities.
+func (c Client) deviceScope(d devices.Device) (workspace.Options, contract.Key, error) {
 	mac, e := c.Registry.MacID()
 	if e != nil {
-		return workspace.Options{}, empty, e
+		return workspace.Options{}, contract.Key{}, e
 	}
-	opts := workspace.Options{Root: c.Root, MacID: mac, DeviceID: d.ID}
+	if mac == "" || d.Enrollment == "" {
+		return workspace.Options{}, contract.Key{}, devices.ErrIdentity
+	}
+	opts := workspace.Options{Root: c.Root, MacID: mac + "." + d.Enrollment, DeviceID: d.ID}
 	id, e := workspace.ID(opts)
 	return opts, contract.Key{DeviceID: d.ID, WorkspaceID: id}, e
 }
@@ -93,7 +101,11 @@ func (c Client) ready(ctx context.Context, key contract.Key, desktop bool) (devi
 	if err != nil {
 		return d, err
 	}
-	if d.ID != key.DeviceID {
+	_, current, err := c.deviceScope(d)
+	if err != nil {
+		return d, err
+	}
+	if d.ID != key.DeviceID || current.WorkspaceID != key.WorkspaceID {
 		return d, devices.ErrIdentity
 	}
 	if d.State != "ready" {
@@ -147,6 +159,18 @@ func (c Client) Conflict(id, dest string, ctx context.Context) (*workspace.Confl
 	return r.Conflict, e
 }
 
+// Permission changes are local and require the explicit stable device ID.
+func (c Client) Permission(ctx context.Context, name string, allow bool) error {
+	w, k, err := c.scope()
+	if err != nil {
+		return err
+	}
+	if c.Target == "" || c.Target != k.DeviceID {
+		return errors.New("supply the exact paired device ID with --target")
+	}
+	return workspace.Remember(ctx, w, name, allow)
+}
+
 func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 	var out Outcome
 	if opt.Program == "" || opt.Dir == "" || opt.Replace && (!opt.GUI || opt.Exec) ||
@@ -165,6 +189,12 @@ func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 	}
 	out.Arch = d.Arch
 	w.Exclude = opt.Exclude
+	if !opt.Exec {
+		w.Grants, e = workspace.Remembered(ctx, w)
+		if e != nil {
+			return out, e
+		}
+	}
 	for _, path := range opt.Allow {
 		w.Grants = append(w.Grants, workspace.Grant{WorkspaceID: k.WorkspaceID, Path: path})
 	}

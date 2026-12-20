@@ -118,7 +118,7 @@ func newRig(t *testing.T) rig {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", home)
-	f := &fake{Host: workspacetest.New(t, "lab"), device: devices.Device{ID: "lab", State: "ready", Desktop: "ready", Arch: "x64"}, cases: map[string]contract.Result{}}
+	f := &fake{Host: workspacetest.New(t, "lab"), device: devices.Device{ID: "lab", Enrollment: "test", State: "ready", Desktop: "ready", Arch: "x64"}, cases: map[string]contract.Result{}}
 	root := t.TempDir()
 	if e := os.WriteFile(filepath.Join(root, "source.txt"), []byte("edit"), 0600); e != nil {
 		t.Fatal(e)
@@ -241,7 +241,18 @@ func TestConflictReview(t *testing.T) {
 	r.call(0, "conflict", id)
 	dest := filepath.Join(t.TempDir(), "recovered")
 	r.call(0, "recover", "--out", dest, id)
+	patch := filepath.Join(t.TempDir(), "review.diff")
+	r.call(0, "diff", "--out", patch, id)
+	if b, e := os.ReadFile(patch); e != nil || !strings.Contains(string(b), "-edit") || !strings.Contains(string(b), "+Windows change") {
+		t.Fatal("bad comparison", string(b), e)
+	}
+	r.call(1, "diff", "--out", patch, id)
 	write("newer Windows edit")
+	stale := patch + ".stale"
+	r.call(1, "diff", "--out", stale, id)
+	if _, err := os.Stat(stale); !os.IsNotExist(err) {
+		t.Fatal("published stale comparison")
+	}
 	r.call(1, "run", "--resolve", id, "--", "probe")
 	entries, _ = activity.Recent()
 	r.call(7, "run", "--resolve", entries[0].RequestID, "--", "probe")
@@ -335,4 +346,34 @@ func TestRecoverAfterOneUseGrant(t *testing.T) {
 	if data, e := os.ReadFile(dest); e != nil || string(data) != "changed" {
 		t.Fatal("recovery lost Windows edit")
 	}
+}
+
+func TestPermissionScope(t *testing.T) {
+	r := newRig(t)
+	if e := os.WriteFile(filepath.Join(r.root, ".env"), []byte("dummy"), 0600); e != nil {
+		t.Fatal(e)
+	}
+	r.f.device.Enrollment = "first"
+	r.call(1, "allow", ".env")
+	r.call(1, "allow", "--target", "other", ".env")
+	r.call(0, "allow", "--target", "lab", ".env")
+	if len(r.f.starts) != 0 {
+		t.Fatal("permission started a command")
+	}
+	check := func(want bool) {
+		t.Helper()
+		r.call(0, "run", "--", "binary")
+		id := r.f.starts[len(r.f.starts)-1].WorkspaceID
+		_, err := os.Stat(filepath.Join(r.f.Dir(id), ".env"))
+		if want && err != nil || !want && !os.IsNotExist(err) {
+			t.Fatalf("expected file present=%v, got %v", want, err)
+		}
+	}
+	check(true)
+	r.f.device.Enrollment = "second"
+	check(false)
+	r.f.device.Enrollment = "first"
+	check(true)
+	r.call(0, "forget", "--target", "lab", ".env")
+	check(false)
 }

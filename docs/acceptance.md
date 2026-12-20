@@ -2,8 +2,8 @@
 
 [Roadmap](roadmap.md) · [Requirements](README.md) · [Change process](../CONTRIBUTING.md)
 
-**All checks are planned and unrun.** A row is a test design, never evidence of a
-pass. Record outcomes per candidate and device in a PR or a linked test report.
+**Joint acceptance remains open.** [Mac checks](development.md#mac-preview)
+cover parts of these scenarios. A row describes the required evidence. Record outcomes per candidate and device in a PR or a linked test report.
 Use pass, fail, blocked or skipped. Keep the original run and attach a new
 result on retry. Do not publish raw private artifacts.
 

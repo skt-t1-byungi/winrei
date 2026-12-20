@@ -24,14 +24,15 @@ var (
 )
 
 type Device struct {
-	ID      string `json:"id"`
-	Alias   string `json:"alias"`
-	Address string `json:"address"`
-	OS      string `json:"os"`
-	Arch    string `json:"arch"`
-	State   string `json:"state"`
-	Desktop string `json:"desktop"`
-	RDP     string `json:"rdp"`
+	Enrollment string `json:"-"` // local lifetime of the pairing, omitted from CLI output
+	ID         string `json:"id"`
+	Alias      string `json:"alias"`
+	Address    string `json:"address"`
+	OS         string `json:"os"`
+	Arch       string `json:"arch"`
+	State      string `json:"state"`
+	Desktop    string `json:"desktop"`
+	RDP        string `json:"rdp"`
 }
 
 // Store keeps private keys and pairing codes out of settings. Credential is
@@ -42,6 +43,7 @@ type Store struct {
 }
 
 type pairing struct {
+	Scope string
 	Device
 	HostKey    string
 	Credential string
@@ -96,8 +98,10 @@ func (s *Store) read() (settings, error) {
 		return settings{}, errSettings
 	}
 	ids, keys, hosts := map[string]bool{}, map[string]bool{}, map[string]bool{}
-	for _, p := range cfg.Paired {
-		if !p.valid() || ids[p.ID] || keys[p.Credential] || hosts[p.HostKey] {
+	for i := range cfg.Paired {
+		p := &cfg.Paired[i]
+		p.Enrollment = p.Scope
+		if !label(p.Scope) || !p.valid() || ids[p.ID] || keys[p.Credential] || hosts[p.HostKey] {
 			return settings{}, errSettings
 		}
 		ids[p.ID] = true

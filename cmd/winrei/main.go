@@ -25,11 +25,13 @@ const help = `winrei · Mac development preview
   list | discover | jobs | setup              Devices, nearby hosts, receipts, setup
   pair --code-stdin ADDRESS                  Pair via WinRei.app or --code-stdin
   default ID | map ID | revoke ID             Select or revoke a paired PC
+  (allow | forget) --target ID PATH            Remember or remove one exact input
   inspect | desktop                           Check PC or open Windows App
   run [--background | --gui [--replace]] -- PROGRAM [ARG...]
   exec [--background] -- PROGRAM [ARG...]     Use the existing workspace
   status ID | logs ID | cancel ID             Use a request ID or run ID
-  conflict ID | recover --out FILE ID         Compare or save the Windows copy
+  conflict ID | diff --out FILE ID            Review hashes or save a private patch
+  recover --out FILE ID                       Save the Windows copy
   pull --out FILE PATH                        Retrieve a single artifact
   windows ID | screenshot --window W --out FILE ID
   place --window W --x X --y Y --width W --height H ID
@@ -105,7 +107,7 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 	case "pair":
 		count = 1
 		fs.BoolVar(&codeIn, "code-stdin", false, "read code from pipe")
-	case "place", "screenshot", "recover", "pull":
+	case "place", "screenshot", "recover", "diff", "pull":
 		count = 1
 		if cmd == "screenshot" || cmd == "place" {
 			fs.StringVar(&window, "window", "", "window ID")
@@ -118,7 +120,7 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 			fs.IntVar(&rect.Width, "width", 0, "width")
 			fs.IntVar(&rect.Height, "height", 0, "height")
 		}
-	case "status", "logs", "cancel", "windows", "default", "map", "revoke", "conflict":
+	case "status", "logs", "cancel", "windows", "default", "map", "revoke", "conflict", "allow", "forget":
 		count = 1
 	case "preview", "jobs", "setup", "discover", "list", "inspect", "desktop":
 	default:
@@ -140,7 +142,7 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 		}
 		opt.Program, opt.Args = argv[0], argv[1:]
 	}
-	if (cmd == "pull" || cmd == "recover" || cmd == "screenshot") && dest == "" {
+	if (cmd == "pull" || cmd == "recover" || cmd == "diff" || cmd == "screenshot") && dest == "" {
 		return c.fail("usage", errors.New("supply --out with a new file name"))
 	}
 	if cmd == "place" && (window == "" || rect.Width <= 0 || rect.Height <= 0) {
@@ -193,6 +195,8 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 			return c.fail("pairing", devices.ErrCode)
 		}
 		return c.value(store.Pair(ctx, id, strings.TrimSuffix(strings.TrimSuffix(string(code), "\n"), "\r")))
+	case "allow", "forget":
+		return c.value("local input permission updated", cli.Permission(ctx, id, cmd == "allow"))
 	case "default":
 		return c.value("default updated", store.SetDefault(id))
 	case "map":
@@ -231,6 +235,8 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 			Excerpt   string
 			Truncated bool
 		}{clean(b.data), b.truncated}, nil)
+	case "diff":
+		return c.value(dest, cli.Diff(ctx, id, dest))
 	case "conflict", "recover":
 		return c.value(cli.Conflict(id, dest, ctx))
 	case "pull":

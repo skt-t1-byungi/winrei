@@ -114,8 +114,16 @@ func (a *app) receipt(d snapshot, id string) {
 		})
 	}
 	if isConflict {
-		action("log", t("두 버전 비교", "Compare versions"), "conflict", "")
-		action("transfer", t("PC 버전을 recovered.txt로 따로 저장", "Save PC copy to recovered.txt"), "recover", " --out ./recovered.txt")
+		// Keep private patches and recovered files out of subsequent source syncs.
+		save := ` --out "$HOME/Library/Application Support/WinRei/` + entry.RequestID
+		if c := entry.Conflict; c != nil && c.Windows != nil && c.Mac != nil {
+			action("log", t("두 버전 비교", "Compare versions"), "diff", save+`.diff"`)
+		} else {
+			action("log", t("두 버전 비교", "Compare versions"), "conflict", "")
+		}
+		if entry.Conflict != nil && entry.Conflict.Windows != nil {
+			action("transfer", t("PC 사본을 WinRei 폴더에 저장", "Save PC copy in WinRei folder"), "recover", save+`.recovered"`)
+		}
 	} else {
 		action("refresh", t("현재 상태 확인", "Check current status"), "status", "")
 		action("log", t("로그 확인", "Read logs"), "logs", "")

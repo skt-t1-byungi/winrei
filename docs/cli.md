@@ -2,9 +2,31 @@
 
 [Specification map](README.md) · [Run contract](spec/execution.md) · [Skill distribution](spec/distribution.md)
 
-**Design examples.** No executable is shipped. The product decisions include
-the command name `winrei`, a single synchronized run and the replacement flag.
-Other exact flags, output fields, formatting and exit-code numbers are provisional.
+**Private Mac preview.** Use `winrei help` for the implemented grammar.
+`preview` reviews the local directory without any grants, `list` and `jobs`
+read saved state, `setup` checks tool links and `discover` looks for Bonjour
+candidates. Installation is in the Mac app. Pairing and remote commands
+require a Host adapter. Their flags and outcomes are exercised with test
+doubles while the shared contract is under review.
+
+Place options before positional arguments. Use `--project DIR` for a specific
+checkout and `--target ID` to override the local mapping. For `run`, separate
+the program with `--`. Use `--json` for structure or `--raw` for potentially
+sensitive unfiltered bytes. Request `--no-retain` to disable Host log retention.
+
+- The optional `winrei.yaml` accepts only `exclude` (root-relative Go
+  `path.Match` patterns) and `architecture` (`x64` or `arm64`). Omit the
+  file when defaults suffice. There are no project-defined build commands.
+- After explicit approval, `run --allow-once PATH -- PROGRAM` permits one
+  sensitive input. `allow --target ID PATH` persists that exception for this
+  pairing and checkout. `forget --target ID PATH` removes it. Git exclusions,
+  private keys and authentication paths remain protected. Review all inputs.
+  Pattern detection cannot identify every secret.
+- Review a stopped transfer with `conflict ID`. Use `diff --out NEW_FILE ID`
+  for a private comparison or `recover --out NEW_FILE ID` for the remote copy.
+  Save these outside the project. To use a reviewed Mac version on the next
+  run, supply `--resolve ID` for each conflict. A stale decision cannot
+  replace a newer edit. Use `status ID` after a lost acknowledgement.
 
 ## Choose the smallest operation
 
@@ -15,9 +37,9 @@ Other exact flags, output fields, formatting and exit-code numbers are provision
 | Execute using current Mac edits | `winrei run -- dotnet test` | Verify changes first |
 | Query existing Windows state | `winrei exec -- git --version` | None |
 | Open or replace an owned app | `winrei run --gui --replace -- '.\out\Example.exe'` | Verify changes first |
-| Retrieve a selected window | `winrei screenshot` | Requested image only |
+| Retrieve a selected window | `winrei screenshot --window ID --out NEW.png RUN_ID` | Requested image only |
 | Diagnose a failure | `winrei logs <run-id>` | Scoped log |
-| Bring back a requested output | `winrei pull <remote-path>` | Selected artifact |
+| Bring back a requested output | `winrei pull --out NEW_FILE <remote-path>` | Selected artifact |
 | Ask for human inspection | `winrei desktop` | Optional Windows App handoff |
 
 The examples assume an approved, unambiguous target. Angle brackets are

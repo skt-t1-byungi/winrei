@@ -19,7 +19,7 @@ agent's chat. Assign one writer per file for the task.
 
 | Owner | Responsibility | Planned paths |
 |---|---|---|
-| Mac client | CLI, Mac app, target selection, sync client, evidence retrieval, operational skill and DMG | `cmd/winrei/`, `cmd/winrei-app/`, `internal/client/`, `internal/platform/darwin/`, `skills/`, `packaging/macos/` |
+| Mac client | CLI, Mac app, target selection, sync client, evidence retrieval, operational skill and DMG | `cmd/winrei/`, `cmd/winrei-app/`, `internal/client/`, `internal/devices/`, `internal/workspace/`, `internal/activity/`, `internal/setup/`, `internal/macui/`, `internal/projectpath/`, `skills/`, `packaging/macos/` |
 | Windows Host | Native execution, Host authorization, interactive session, capture and EXE | `cmd/winrei-host/`, `internal/host/`, `internal/platform/windows/`, `packaging/windows/` |
 | Mac integrator | Shared types, transport conventions, fixtures, dependency files and cross-platform review | `internal/contract/`, `internal/transport/`, `testdata/`, `go.mod`, `go.sum` |
 
@@ -28,6 +28,45 @@ Tests beside owned code follow that owner. Assign shared documentation edits
 explicitly. For a new Windows dependency, send the module, version, reason and
 compatibility findings to Mac for a small shared change. Keep local experiment
 files out of the feature PR.
+
+### Mac preview
+
+Use Apple Silicon, Go 1.27.3, Xcode command-line tools and Git. The DMG
+builder also uses `rsvg-convert` from librsvg for the icon. These are build
+dependencies. The app bundles the CLI and the [operational skill](../skills/winrei/SKILL.md).
+Build in a private directory outside your checkout.
+
+```sh
+go mod verify
+go vet ./...
+go -C tools/mygo tool mygo vet ../../internal/macui
+go test -race -shuffle=on ./...
+go run ./cmd/winrei preview
+out=$(mktemp -d)
+packaging/macos/build.sh "$out/package"
+open "$out/package/WinRei.dmg"
+```
+
+The local image uses ad hoc code signatures. Developer ID, notarization and
+release validation remain open. Open the app for per-user setup. Review the
+selected links, then apply. The CLI link is `~/.local/bin/winrei`. If your
+shell omits that directory from PATH, use the full path. The installer keeps
+shell profiles intact. A GUI launched by Finder may have a different PATH.
+
+- With the image mounted, set `WINREI_TEST_RESOURCES` to the absolute path
+  of `WinRei.app/Contents/Resources` on the volume and run
+  `go test -count=1 -v ./internal/setup` to check CLI and skill installation
+  under a temporary home. The shell test supplies the install directory on PATH.
+- Run `WINREI_TEST_BONJOUR=1 go test -count=1 -v ./internal/devices` for the
+  local discovery check. The proposed Bonjour service is `_winrei._tcp`.
+  Discovery alone gives no authority.
+- Follow the [view QA guide](../internal/macui/README.md) for bilingual scenes.
+  The preview tag uses synthetic data. The normal app reads local device
+  and job metadata. Its menu reflects the last saved observations.
+- `go test -v ./cmd/winrei` exercises the client against an in-process peer.
+  These interfaces are Mac dependencies pending [agreement](contracts.md).
+  The packaged CLI and app have no simulated Host. They cannot pair, send
+  code, launch processes or collect windows from a Windows PC yet.
 
 ### MyGo tooling
 

@@ -1,0 +1,9 @@
+{
+  "mygo.codeDigits": "{n}자리 코드",
+  "mygo.undo": "실행 취소",
+  "mygo.cut": "오려두기",
+  "mygo.copy": "복사",
+  "mygo.paste": "붙여넣기",
+  "mygo.delete": "삭제",
+  "mygo.selectAll": "전체 선택"
+}

@@ -2,8 +2,9 @@
 
 [Specification map](README.md) · [Acceptance checks](acceptance.md) · [Decision history](decisions.md)
 
-**Current state** — private Phase 0. The [Go examples](contracts.md#phase-0-go-draft)
-await Windows review. Paired validation and release evidence are outstanding.
+**Private Mac preview.** Local client work spans the Mac columns below.
+The [draft contract](contracts.md#phase-0-go-draft) awaits Windows review.
+Joint checkpoints remain open, starting with the Phase 0 agreement.
 
 ## The first public alpha
 
@@ -42,22 +43,18 @@ review, combined verification and every merge to `main`.
 | 5 · Public alpha readiness | Sign and notarize DMG, verify onboarding, performance, notices and dual-language docs. | Validate EXE installation, upgrade preparation, permissions and removal on clean Windows profiles. | Review AT-01 through AT-20 against the release candidate, document gaps and request a publication decision. |
 | 6 · Expansion | Add approved client controls for later work, one feature at a time. | Supply corresponding Host capabilities and native evidence. | Promote each feature separately after its applicable checks in AT-21 through AT-23. |
 
-## First two assignments
+## Integration checkpoint
 
-[Mac #4](https://github.com/skt-t1-byungi/winrei/issues/4) and
-[Windows #5](https://github.com/skt-t1-byungi/winrei/issues/5) can proceed
-together using the [platform issue template](../.github/ISSUE_TEMPLATE/platform-task.md).
+[Mac #4](https://github.com/skt-t1-byungi/winrei/issues/4) covered the initial
+draft. Keep the independent Mac work together in one reviewable candidate.
+[Windows #5](https://github.com/skt-t1-byungi/winrei/issues/5) tracks the
+native checks and remaining review of the shared revision.
 
-- **Mac · Phase 0** — Draft the first execution and transfer examples for
-  RUN-01, RUN-05 and WS-04. Include a nonzero exit, ambiguous transport failure
-  and incomplete input. Review Windows findings before freezing the examples.
-- **Windows · Phase 0** — Check argument boundaries, Unicode paths, separate
-  output streams and exit status in a disposable local test directory. Report
-  actual behavior for AT-09 and AT-13 without editing shared files.
-
-Phase 1 starts from the accepted shared revision. A local probe or fixture
-does not pass an end-to-end check. Follow the [handoff procedure](development.md)
-and [evidence format](acceptance.md) before closing each phase.
+The Mac [test procedure](development.md#mac-preview) uses an injected peer.
+Before connecting a real Host, agree on the contract revision, approval and
+credential scope, discovery records, request identity and file ownership.
+Follow the [handoff procedure](development.md) and
+[evidence format](acceptance.md) before closing each phase.
 
 Use WinRei to build a **separate test instance** of its own Windows Host as soon
 as the loop works. Do not replace the active connection while testing a candidate.

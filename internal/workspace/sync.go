@@ -8,6 +8,7 @@ import (
 	"io"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 )
@@ -266,4 +267,48 @@ func Recover(ctx context.Context, opts Options, peer Peer, c Conflict, dest stri
 		}
 		return os.Link(f.Name(), dest)
 	})
+}
+
+// Diff compares only the two versions identified by the conflict. Missing
+// or excluded inputs have no reviewable pair. Recovery remains available.
+func Diff(ctx context.Context, opts Options, peer Peer, c Conflict, out io.Writer) error {
+	if c.Mac == nil || c.Windows == nil || c.Mac.Path != c.Path {
+		return errors.New("comparison requires both files; review the conflict metadata")
+	}
+	dir, err := os.MkdirTemp("", "winrei-review-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	pc := filepath.Join(dir, "Windows")
+	if err = Recover(ctx, opts, peer, c, pc); err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(opts.Root)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	mac := filepath.Join(dir, "Mac")
+	f, err := os.OpenFile(mac, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	got, err := fingerprint(ctx, root, c.Path, f)
+	closeErr := f.Close()
+	if err != nil || got != *c.Mac {
+		return errChanged
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	cmd := exec.CommandContext(ctx, "/usr/bin/diff", "-u", "-L", "Mac", "-L", "Windows", mac, pc)
+	cmd.Env = []string{"LC_ALL=C"}
+	cmd.Stdout = out
+	err = cmd.Run()
+	var status *exec.ExitError
+	if errors.As(err, &status) && status.ExitCode() == 1 {
+		return nil
+	}
+	return err
 }

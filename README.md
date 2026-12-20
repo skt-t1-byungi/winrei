@@ -9,9 +9,10 @@ local edits to Windows, run the project's own commands and retrieve evidence.
 The project decides how to build. WinRei handles the connection, files and
 processes.
 
-> **Phase 0 · pre-alpha.** The [shared Go examples](docs/contracts.md#phase-0-go-draft)
-> exercise the draft execution and transfer contract. There is no runnable CLI
-> or installable release yet. Commands below illustrate the intended experience.
+> **Private Mac preview.** Try `go run ./cmd/winrei preview` to review local
+> source selection. Build the [Mac app and DMG](docs/development.md#mac-preview)
+> for local setup. Pairing and remote operations still require the Windows
+> adapter and joint testing. The loop below describes the alpha goal.
 
 ## One development loop
 

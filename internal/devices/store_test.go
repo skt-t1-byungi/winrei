@@ -224,3 +224,18 @@ func TestCaseAliasNeverChangesTarget(t *testing.T) {
 		t.Fatal("case alias rerouted the project", err)
 	}
 }
+
+func TestApprovalLifetime(t *testing.T) {
+	s, h := testStore(t), host("one")
+	d := enroll(t, s, h)
+	again, e := s.Resolve(d.ID, "")
+	if e != nil || d.Enrollment == "" || again.Enrollment != d.Enrollment {
+		t.Fatal("missing or unstable enrollment")
+	}
+	if err := s.Revoke(t.Context(), h.ID); err != nil {
+		t.Fatal(err)
+	}
+	if enroll(t, s, h).Enrollment == d.Enrollment {
+		t.Fatal("reused previous enrollment")
+	}
+}
