@@ -20,6 +20,7 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/client"
 	"github.com/skt-t1-byungi/winrei/internal/contract"
 	"github.com/skt-t1-byungi/winrei/internal/devices"
+	"github.com/skt-t1-byungi/winrei/internal/workspace"
 	"github.com/skt-t1-byungi/winrei/internal/workspace/workspacetest"
 	"github.com/skt-t1-byungi/winrei/testdata/phase0"
 )
@@ -376,4 +377,70 @@ func TestPermissionScope(t *testing.T) {
 	check(true)
 	r.call(0, "forget", "--target", "lab", ".env")
 	check(false)
+}
+
+type onAcquire struct {
+	*fake
+	before func()
+}
+
+func (h onAcquire) Acquire(ctx context.Context, device, id string) (workspace.Lease, error) {
+	h.before()
+	return h.fake.Acquire(ctx, device, id)
+}
+
+func TestRevocationWhileWaitingForTransfer(t *testing.T) {
+	for _, kind := range []string{"permission", "enrollment"} {
+		t.Run(kind, func(t *testing.T) {
+			r := newRig(t)
+			write := func(s string) {
+				if e := os.WriteFile(filepath.Join(r.root, ".env"), []byte(s), 0600); e != nil {
+					t.Fatal(e)
+				}
+			}
+			write("before")
+			r.call(1, "run", "--allow-once", "absent.env", "--", "binary")
+			r.call(0, "allow", "--target", "lab", ".env")
+			r.call(1, "forget", "--target", "lab", ".ENV")
+			policy, _ := r.call(0, "preview")
+			target, _ := r.call(0, "preview", "--target", "lab")
+			if !strings.Contains(policy, "Base policy only") || !strings.Contains(target, "2 selected") {
+				t.Fatal(policy, target)
+			}
+			r.cli.Host = onAcquire{r.f, func() {
+				if kind == "permission" {
+					r.call(0, "forget", "--target", "lab", ".env")
+				} else {
+					r.f.device.Enrollment = "replacement"
+				}
+				write("after")
+			}}
+			out, _ := r.call(1, "run", "--", "binary")
+			if len(r.f.starts) != 0 {
+				t.Fatal("started command", out)
+			}
+			old, e := workspace.ID(workspace.Options{Root: r.root, MacID: "mac.test", DeviceID: "lab"})
+			if e != nil {
+				t.Fatal(e)
+			}
+			if _, e = os.Stat(filepath.Join(r.f.Dir(old), ".env")); !os.IsNotExist(e) {
+				t.Fatal("sent after revocation")
+			}
+		})
+	}
+}
+
+func TestBinaryConflictRequiresRecovery(t *testing.T) {
+	r := newRig(t)
+	r.call(0, "run", "--", "binary")
+	if e := os.WriteFile(filepath.Join(r.f.Dir(r.f.starts[0].WorkspaceID), "source.txt"), []byte{0, 1, 2}, 0600); e != nil {
+		t.Fatal(e)
+	}
+	r.call(1, "run", "--", "binary")
+	entries, _ := activity.Recent()
+	dest := filepath.Join(t.TempDir(), "compare.diff")
+	r.call(1, "diff", "--out", dest, entries[0].RequestID)
+	if _, e := os.Stat(dest); !os.IsNotExist(e) {
+		t.Fatal("binary notice presented as patch")
+	}
 }

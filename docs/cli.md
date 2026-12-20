@@ -3,7 +3,8 @@
 [Specification map](README.md) · [Run contract](spec/execution.md) · [Skill distribution](spec/distribution.md)
 
 **Private Mac preview.** Use `winrei help` for the implemented grammar.
-`preview` reviews the local directory without any grants, `list` and `jobs`
+`preview` reviews the local directory without grants. Add
+`--target ID` to include that pairing’s remembered permissions. `list` and `jobs`
 read saved state, `setup` checks tool links and `discover` looks for Bonjour
 candidates. Installation is in the Mac app. Pairing and remote commands
 require a Host adapter. Their flags and outcomes are exercised with test

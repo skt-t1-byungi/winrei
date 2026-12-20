@@ -17,11 +17,10 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/client"
 	"github.com/skt-t1-byungi/winrei/internal/devices"
 	"github.com/skt-t1-byungi/winrei/internal/setup"
-	"github.com/skt-t1-byungi/winrei/internal/workspace"
 )
 
 const help = `winrei · Mac development preview
-  preview [--project DIR] [--exclude GLOB]    Review source selection locally
+  preview [--project DIR] [--target ID]       Include saved grants only with target
   list | discover | jobs | setup              Devices, nearby hosts, receipts, setup
   pair --code-stdin ADDRESS                  Pair via WinRei.app or --code-stdin
   default ID | map ID | revoke ID             Select or revoke a paired PC
@@ -79,7 +78,7 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 	count := 0
 	if cmd != "list" && cmd != "discover" && cmd != "jobs" && cmd != "setup" && cmd != "pair" && cmd != "default" && cmd != "revoke" {
 		fs.StringVar(&cli.Root, "project", cli.Root, "Mac source directory")
-		if cmd != "map" && cmd != "preview" {
+		if cmd != "map" {
 			fs.StringVar(&cli.Target, "target", cli.Target, "paired PC")
 		}
 	}
@@ -149,12 +148,22 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 		return c.fail("usage", errors.New("supply --window and positive --width and --height"))
 	}
 	if cmd == "preview" {
-		m, e := workspace.Preview(ctx, workspace.Options{Root: cli.Root, Exclude: opt.Exclude})
+		if cli.Target != "" && cli.Registry == nil {
+			store, e := devices.Open("")
+			if e != nil {
+				return c.fail("settings", e)
+			}
+			cli.Registry = store
+		}
+		m, e := cli.Preview(ctx, opt.Exclude)
 		if e != nil {
 			return c.fail("selection", e)
 		}
 		if c.json {
 			return c.value(m, nil)
+		}
+		if cli.Target == "" {
+			fmt.Fprintln(out, "Base policy only · use preview --target ID to include saved grants")
 		}
 		fmt.Fprintf(out, "%d selected · %d excluded · input %.12s\n", len(m.Files), len(m.Excluded), m.InputID)
 		for _, file := range m.Excluded {

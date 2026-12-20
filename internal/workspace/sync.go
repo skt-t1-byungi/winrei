@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -119,7 +120,7 @@ func plan(m Manifest, inv Inventory, approved []Conflict) (ChangeSet, error) {
 
 // Use a private, unlinked snapshot for each changed file. Re-reading directly
 // into a network writer could transmit a new secret before noticing a change.
-func stage(ctx context.Context, root *os.Root, lease Lease, want File) error {
+func stage(ctx context.Context, root *os.Root, lease Lease, want File, check func() error) error {
 	tmp, err := os.CreateTemp("", "winrei-stage-*")
 	if err != nil {
 		return err
@@ -137,6 +138,11 @@ func stage(ctx context.Context, root *os.Root, lease Lease, want File) error {
 	}
 	if _, err = tmp.Seek(0, io.SeekStart); err != nil {
 		return err
+	}
+	if check != nil {
+		if err = check(); err != nil {
+			return err
+		}
 	}
 	return lease.Stage(ctx, want, cancellable{ctx, tmp})
 }
@@ -181,6 +187,19 @@ func withLease(ctx context.Context, opts Options, peer Peer, work func(*os.Root,
 // return can include a callback or lease release error; never retry blindly.
 func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error) error {
 	return withLease(ctx, opts, peer, func(root *os.Root, lease Lease, m Manifest) error {
+		if opts.CheckAccess != nil {
+			if err := opts.CheckAccess(); err != nil {
+				return err
+			}
+		}
+		if len(opts.Grants) > 0 {
+			selected := index(m.Files)
+			for _, g := range opts.Grants {
+				if _, ok := selected[g.Path]; !ok || g.WorkspaceID != m.WorkspaceID {
+					return errors.New("permitted input missing or excluded; review preview and the exact path")
+				}
+			}
+		}
 		inv, err := lease.Inspect(ctx, m.Files)
 		if err != nil {
 			return err
@@ -190,12 +209,21 @@ func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error
 			return err
 		}
 		for _, file := range changes.Send {
-			if err := stage(ctx, root, lease, file); err != nil {
+			var check func() error
+			if slices.Contains(opts.Grants, Grant{m.WorkspaceID, file.Path}) {
+				check = opts.CheckAccess
+			}
+			if err := stage(ctx, root, lease, file, check); err != nil {
 				return err
 			}
 		}
 		if err = ctx.Err(); err != nil {
 			return err
+		}
+		if opts.CheckAccess != nil {
+			if err := opts.CheckAccess(); err != nil {
+				return err
+			}
 		}
 		if err = lease.Commit(ctx, changes); err != nil {
 			return err
@@ -222,6 +250,11 @@ func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error
 		}
 		if err = ctx.Err(); err != nil {
 			return err
+		}
+		if opts.CheckAccess != nil {
+			if err := opts.CheckAccess(); err != nil {
+				return err
+			}
 		}
 		if run == nil {
 			return nil
@@ -304,11 +337,24 @@ func Diff(ctx context.Context, opts Options, peer Peer, c Conflict, out io.Write
 	}
 	cmd := exec.CommandContext(ctx, "/usr/bin/diff", "-u", "-L", "Mac", "-L", "Windows", mac, pc)
 	cmd.Env = []string{"LC_ALL=C"}
-	cmd.Stdout = out
+	// A binary-files-differ notice is not a usable patch.
+	var header patchHeader
+	cmd.Stdout = io.MultiWriter(out, &header)
 	err = cmd.Run()
 	var status *exec.ExitError
 	if errors.As(err, &status) && status.ExitCode() == 1 {
+		if header.String() != "--- " {
+			return errors.New("no text patch available; recover the Windows copy for comparison")
+		}
 		return nil
 	}
 	return err
+}
+
+// Retain just the unified diff marker, even for large files.
+type patchHeader struct{ bytes.Buffer }
+
+func (h *patchHeader) Write(p []byte) (int, error) {
+	h.Buffer.Write(p[:min(len(p), 4-h.Len())])
+	return len(p), nil
 }

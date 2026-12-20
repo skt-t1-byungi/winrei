@@ -184,9 +184,17 @@ func Remember(ctx context.Context, opts Options, name string, allow bool) error 
 	defer dir.Close()
 	key := marker(id, name)
 	if !allow {
-		err := dir.Remove(key)
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil
+		ok, err := validMarker(dir, key)
+		if err != nil {
+			return err
+		}
+		if ok {
+			return dir.Remove(key)
+		}
+		// A misspelled path must never imply a different grant was removed.
+		entries, err := fs.ReadDir(dir.FS(), ".")
+		if err == nil && len(entries) > 0 {
+			return errors.New("no matching allowance; check the exact path and capitalization")
 		}
 		return err
 	}
@@ -230,4 +238,27 @@ func Remembered(ctx context.Context, opts Options) ([]Grant, error) {
 		return nil, err
 	}
 	return eligibleAllowances(ctx, opts, id, func(name string) (bool, error) { return validMarker(dir, marker(id, name)) })
+}
+
+// CheckGrants checks the small marker set again without rescanning the tree.
+// Waiting for a lease must not keep a forgotten exception alive.
+func CheckGrants(opts Options, id string, grants []Grant) error {
+	if len(grants) == 0 {
+		return nil
+	}
+	dir, e := allowanceDir(opts, id, false)
+	if e != nil {
+		return e
+	}
+	defer dir.Close()
+	for _, g := range grants {
+		ok, e := validMarker(dir, marker(id, g.Path))
+		if e != nil {
+			return e
+		}
+		if !ok || g.WorkspaceID != id {
+			return errors.New("input permission changed during transfer")
+		}
+	}
+	return nil
 }

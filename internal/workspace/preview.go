@@ -22,6 +22,7 @@ type Options struct {
 	Exclude               []string
 	Grants                []Grant
 	UseMac                []Conflict
+	CheckAccess           func() error
 }
 
 type Grant struct{ WorkspaceID, Path string }

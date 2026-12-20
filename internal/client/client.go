@@ -171,6 +171,22 @@ func (c Client) Permission(ctx context.Context, name string, allow bool) error {
 	return workspace.Remember(ctx, w, name, allow)
 }
 
+func (c Client) Preview(ctx context.Context, exclude []string) (workspace.Manifest, error) {
+	w := workspace.Options{Root: c.Root, Exclude: exclude}
+	if c.Target != "" {
+		scoped, _, err := c.scope()
+		if err != nil {
+			return workspace.Manifest{}, err
+		}
+		w.MacID, w.DeviceID = scoped.MacID, scoped.DeviceID
+		w.Grants, err = workspace.Remembered(ctx, w)
+		if err != nil {
+			return workspace.Manifest{}, err
+		}
+	}
+	return workspace.Preview(ctx, w)
+}
+
 func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 	var out Outcome
 	if opt.Program == "" || opt.Dir == "" || opt.Replace && (!opt.GUI || opt.Exec) ||
@@ -190,9 +206,20 @@ func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 	out.Arch = d.Arch
 	w.Exclude = opt.Exclude
 	if !opt.Exec {
-		w.Grants, e = workspace.Remembered(ctx, w)
-		if e != nil {
-			return out, e
+		stored, err := workspace.Remembered(ctx, w)
+		if err != nil {
+			return out, err
+		}
+		w.Grants = stored
+		w.CheckAccess = func() error {
+			_, current, err := c.scope()
+			if err != nil {
+				return err
+			}
+			if current.DeviceID != k.DeviceID || current.WorkspaceID != k.WorkspaceID {
+				return devices.ErrIdentity
+			}
+			return workspace.CheckGrants(w, k.WorkspaceID, stored)
 		}
 	}
 	for _, path := range opt.Allow {
