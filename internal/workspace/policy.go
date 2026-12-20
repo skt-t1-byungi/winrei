@@ -1,0 +1,114 @@
+package workspace
+
+import (
+	"bytes"
+	"errors"
+	"io"
+	"io/fs"
+	"os"
+	"path"
+	"regexp"
+	"strings"
+
+	"go.yaml.in/yaml/v3"
+)
+
+type config struct {
+	Exclude      []string `yaml:"exclude"`
+	Architecture string   `yaml:"architecture"`
+}
+
+func readConfig(root *os.Root, extra []string) (config, error) {
+	var c config
+	f, err := openRegular(root, "winrei.yaml")
+	if err == nil {
+		defer f.Close()
+		const limit = 64 << 10
+		b, err := io.ReadAll(io.LimitReader(f, limit+1))
+		if err != nil {
+			return c, err
+		}
+		d := yaml.NewDecoder(bytes.NewReader(b))
+		d.KnownFields(true)
+		// Decoder errors can contain arbitrary credential values. Never relay them.
+		if len(b) > limit || d.Decode(&c) != nil || d.Decode(new(config)) != io.EOF {
+			return c, errors.New("invalid winrei.yaml: expected one document with only exclude and architecture")
+		}
+		switch c.Architecture {
+		case "", "x64", "arm64":
+		default:
+			return c, errors.New("unsupported winrei.yaml architecture (x64 or arm64 required)")
+		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return c, err
+	}
+	c.Exclude = append(c.Exclude, extra...)
+	for i, s := range c.Exclude {
+		s = strings.TrimSuffix(s, "/")
+		if _, err := path.Match(s, ""); err != nil || !fs.ValidPath(s) || s == "." || strings.Contains(s, `\`) {
+			return c, errors.New("invalid project-relative exclusion pattern")
+		}
+		c.Exclude[i] = s
+	}
+	return c, nil
+}
+
+func privateDir(base string) bool {
+	switch base {
+	case ".git", ".hg", ".svn", ".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker":
+		return true
+	}
+	return false
+}
+
+func (c config) exclude(name string, dir bool, permitted bool) string {
+	base := strings.ToLower(path.Base(name))
+	if privateDir(base) || strings.HasSuffix("/"+strings.ToLower(name), "/.config/gcloud") {
+		return "metadata or credentials"
+	}
+	for _, s := range c.Exclude {
+		if matched, _ := path.Match(s, name); matched {
+			return "explicit exclusion"
+		}
+	}
+	if dir {
+		switch base {
+		case "node_modules", ".venv", "__pycache__", ".pytest_cache", ".next", ".gradle", ".cache", ".vs", ".turbo", ".parcel-cache", ".swiftpm", ".build", "deriveddata", ".dsym":
+			return "platform dependencies or generated output"
+		}
+		return ""
+	}
+	switch base {
+	case ".ds_store", "thumbs.db":
+		return "platform metadata"
+	case ".netrc", ".git-credentials", ".npmrc", ".pypirc", "credentials.json", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519":
+		return "authentication material"
+	}
+	switch path.Ext(base) {
+	case ".key", ".pfx", ".pem", ".p12", ".kdbx", ".jks", ".keystore", ".ppk":
+		return "authentication material"
+	}
+	if !permitted && (strings.HasPrefix(base, ".env") || strings.HasSuffix(base, ".env") || strings.HasPrefix(base, "secret.") || strings.HasPrefix(base, "secrets.") || base == "local.properties" || base == ".secrets") {
+		return "sensitive input"
+	}
+	return ""
+}
+
+// Also inspect tracked files with ordinary names. This is a conservative
+// heuristic, not proof that a file contains no credentials. Retain a bounded
+// overlap for signatures straddling read boundaries.
+var privateKey = regexp.MustCompile(`-----BEGIN (?:[A-Z0-9 ]{1,48} )?PRIVATE KEY-----`)
+var secretAssignment = regexp.MustCompile(`(?i)\b(?:[a-z0-9_]*_)?(?:api[_-]?key|access[_-]?key|token|secret|password|passwd)["']?[ \t]{0,32}[:=][ \t]{0,32}["']?[^\s"']`)
+
+type detector struct {
+	tail               []byte
+	sensitive, private bool
+}
+
+func (d *detector) Write(b []byte) (int, error) {
+	data := append(d.tail, b...)
+	d.private = d.private || privateKey.Match(data)
+	d.sensitive = d.sensitive || secretAssignment.Match(data)
+	d.tail = append(data[:0], data[max(0, len(data)-256):]...)
+	return len(b), nil
+}

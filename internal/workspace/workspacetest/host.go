@@ -1,0 +1,217 @@
+// Package workspacetest simulates workspace operations on a disposable
+// filesystem. It is for client tests only. Locks and ownership are in memory;
+// this does not emulate Windows, crash recovery or process lifetime.
+package workspacetest
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"maps"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/skt-t1-byungi/winrei/internal/workspace"
+)
+
+type Host struct {
+	deviceID string
+	t        testing.TB
+	mu       sync.Mutex
+	copies   map[string]*copyState
+}
+
+type copyState struct {
+	dir   string
+	lock  chan struct{}
+	owned map[string]workspace.File
+}
+
+func New(t testing.TB, deviceID string) *Host {
+	return &Host{t: t, deviceID: deviceID, copies: make(map[string]*copyState)}
+}
+
+func (h *Host) state(id string) *copyState {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.copies[id] == nil {
+		h.copies[id] = &copyState{dir: h.t.TempDir(), lock: make(chan struct{}, 1)}
+	}
+	return h.copies[id]
+}
+
+// Dir returns the disposable execution directory, e.g. to simulate edits.
+func (h *Host) Dir(id string) string { return h.state(id).dir }
+
+func (h *Host) Acquire(ctx context.Context, deviceID, id string) (workspace.Lease, error) {
+	if deviceID == "" || deviceID != h.deviceID || id == "" {
+		return nil, errors.New("unknown device or workspace")
+	}
+	state := h.state(id)
+	select {
+	case state.lock <- struct{}{}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	root, err := os.OpenRoot(state.dir)
+	if err != nil {
+		<-state.lock
+		return nil, err
+	}
+	return &lease{state, root, make(map[string][]byte)}, nil
+}
+
+type lease struct {
+	*copyState
+	root   *os.Root
+	staged map[string][]byte
+}
+
+func (l *lease) Close() error {
+	defer func() { <-l.lock }()
+	return l.root.Close()
+}
+
+func (l *lease) read(name string) ([]byte, error) {
+	if !fs.ValidPath(name) || strings.Contains(name, `\`) {
+		return nil, errors.New("invalid path")
+	}
+	for p := name; p != "."; p = path.Dir(p) {
+		fi, err := l.root.Lstat(p)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+		if err == nil && (fi.Mode()&fs.ModeSymlink != 0 || (p == name && !fi.Mode().IsRegular())) {
+			return nil, errors.New("unsafe destination")
+		}
+	}
+	return l.root.ReadFile(name)
+}
+
+func file(name string, data []byte) workspace.File {
+	return workspace.File{Path: name, Size: int64(len(data)), SHA256: fmt.Sprintf("%x", sha256.Sum256(data))}
+}
+
+func (l *lease) Inspect(ctx context.Context, files []workspace.File) (workspace.Inventory, error) {
+	current := make(map[string]workspace.File)
+	names := make(map[string]workspace.File)
+	maps.Copy(names, l.owned)
+	for _, f := range files {
+		names[f.Path] = f
+	}
+	for name := range names {
+		if ctx.Err() != nil {
+			return workspace.Inventory{}, ctx.Err()
+		}
+		b, err := l.read(name)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return workspace.Inventory{}, err
+		}
+		current[name] = file(name, b)
+	}
+	return workspace.Inventory{Owned: maps.Clone(l.owned), Current: current}, nil
+}
+
+func (l *lease) Stage(ctx context.Context, f workspace.File, r io.Reader) error {
+	b, err := io.ReadAll(r)
+	if err != nil {
+		return err
+	}
+	if file(f.Path, b) != f {
+		return errors.New("incomplete or corrupt stage")
+	}
+	l.staged[f.Path] = b
+	return ctx.Err()
+}
+
+func (l *lease) Commit(ctx context.Context, changes workspace.ChangeSet) error {
+	inv, err := l.Inspect(ctx, changes.Files)
+	if err != nil {
+		return err
+	}
+	if !maps.Equal(inv.Owned, changes.Before.Owned) || !maps.Equal(inv.Current, changes.Before.Current) {
+		return errors.New("workspace changed since inspection")
+	}
+	for _, f := range changes.Send {
+		data, ok := l.staged[f.Path]
+		if !ok || f != file(f.Path, data) {
+			return errors.New("missing verified stage")
+		}
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	// Simulate per-file atomic replacement and update the ledger immediately.
+	// A later I/O error must still leave completed writes reconcilable.
+	if l.owned == nil {
+		l.owned = make(map[string]workspace.File)
+	}
+	for _, f := range changes.Send {
+		if err := l.root.MkdirAll(path.Dir(f.Path), 0700); err != nil {
+			return err
+		}
+		if err := l.replace(f.Path, l.staged[f.Path]); err != nil {
+			return err
+		}
+		l.owned[f.Path] = f
+	}
+	for _, name := range changes.Delete {
+		if _, ok := inv.Owned[name]; !ok {
+			return errors.New("foreign deletion")
+		}
+		if _, ok := inv.Current[name]; ok {
+			if err := l.root.Remove(name); err != nil {
+				return err
+			}
+		}
+		delete(l.owned, name)
+	}
+	// An approved remote edit can already match the desired version.
+	for _, f := range changes.Files {
+		l.owned[f.Path] = f
+	}
+	return nil
+}
+
+func (l *lease) replace(name string, b []byte) error {
+	f, err := os.CreateTemp(l.dir, ".tmp-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	_, err = f.Write(b)
+	closeErr := f.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	return l.root.Rename(filepath.Base(f.Name()), name)
+}
+
+func (l *lease) Read(ctx context.Context, f workspace.File, w io.Writer) error {
+	b, err := l.read(f.Path)
+	if err != nil {
+		return err
+	}
+	if file(f.Path, b) != f {
+		return errors.New("stale recovery")
+	}
+	_, err = io.Copy(w, bytes.NewReader(b))
+	if err != nil {
+		return err
+	}
+	return ctx.Err()
+}
