@@ -1,0 +1,89 @@
+# Setup, agents and distribution
+
+[Specification map](../README.md) · [Release plan](../roadmap.md) · [Checks](../acceptance.md)
+
+Both applications are required. Settings windows can close. The core development path must not depend on a visible or continuously running Mac app.
+
+## PKG-01
+
+**Install on Mac** · Alpha
+
+Distribute one DMG with the app, CLI, skill and required runtime components.
+No Homebrew formula or tap. First launch offers CLI and detected agent setup,
+checks that the command resolves, handles conflicts without overwriting user
+content and explains permission recovery. Do not require manual shell edits on
+the normal path. A compact menu bar surface covers devices, readiness, jobs,
+Windows App handoff and settings. Closing it leaves the CLI usable.
+
+## PKG-02
+
+**Install on Windows** · Alpha
+
+Deliver a self-contained EXE installer. Check OpenSSH, SFTP, PowerShell, Git
+availability, architecture and RDP independently. Show needed changes and seek
+a consolidated approval where possible. Only enable required services and
+scoped network access. Respect existing configuration and privilege boundaries.
+Offer repeatable command-line setup. Do not install every project's SDK.
+
+Start required background components and enable desktop support on interactive
+login. Settings can close. Record owned changes for selective removal or repair
+including managed credentials, services, tasks, firewall rules and workspace
+cleanup. Protect pre-existing tools, user edits and personal SSH configuration.
+
+## PKG-03
+
+**One operational skill** · Alpha
+
+Install a short shared English skill once per user. Link its directory into
+the selected clients' discovery paths, preserve existing content, and repair
+broken links on app moves or upgrades. Use stable installed locations outside
+the mounted DMG.
+
+| Client | User skill directory |
+|---|---|
+| Codex | `~/.agents/skills/winrei/` |
+| Claude Code | `~/.claude/skills/winrei/` |
+
+Support natural requests about Windows builds, tests, executables and screenshots.
+Offer explicit invocation guidance when client discovery differs. Keep rare
+options in on-demand CLI help. Do not generate or change customer project
+instruction files. The repository's own AGENTS.md serves contributors.
+
+## PKG-04
+
+**Language and packaging** · Alpha
+
+Ship English and Korean GUI text with OS-aware selection. Use English CLI
+defaults, stable language-independent error identifiers, English technical
+docs and a Korean README. Deliver required WinRei runtimes with the installers.
+Clearly identify OS and project prerequisites that require additional downloads.
+
+## PKG-05
+
+**Release trust** · Alpha
+
+Plan macOS Developer ID signing and notarization via the owner's existing
+membership. Check the app, bundled CLI, helpers and DMG. Never commit keys.
+
+No paid Windows signing. Evaluate free publicly trusted signing when eligible.
+Approval is not a launch prerequisite. If unsigned, disclose that Windows may
+warn or block execution. Do not advise bypassing protective controls. Publish
+verifiable provenance and integrity information. Installer trust and update
+package verification are separate concerns.
+
+Use MIT for WinRei. Audit bundled licenses and notices. Keep early work private.
+Public alpha follows internal validation and an explicit publication decision.
+
+## PKG-06
+
+**Coordinated updates** · Later · mandatory whenever updating
+
+From the Mac, offer update checks for app, CLI, skill and paired Windows Hosts.
+Show compatible versions and outstanding approvals. User chooses installation.
+Keep active jobs safe, defer disruptive updates and recover the last working
+version on failure. Preserve compatible connections and report security limits.
+Offline checks never block ordinary use.
+
+From the first updater onward, require independent signed update metadata and
+package verification, including Windows when its EXE lacks Authenticode.
+Reject untrusted updates. No forced mid-job install.

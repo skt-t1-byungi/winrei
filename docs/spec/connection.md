@@ -1,0 +1,104 @@
+# Connection and authorization
+
+[Specification map](../README.md) · [Release plan](../roadmap.md) · [Checks](../acceptance.md)
+
+A device address is a route. Pairing binds a Mac to an approved Windows identity. Network discovery alone must never grant access.
+
+## CON-01
+
+**Discover the intended PC** · Alpha
+
+The Mac shows nearby Windows Hosts by name, OS and architecture. Prefer
+Bonjour/mDNS during enrollment. Provide a manual hostname, IP or existing VPN
+address when discovery fails. Offer a permissions fix if local networking is
+blocked. Direct address entry still requires an installed Host and pairing.
+
+Reuse compatible OpenSSH infrastructure and routing settings. Do not offer a
+Host-free mode, edit unrelated SSH entries or expose remote ports publicly.
+
+## CON-02
+
+**Pair and prove readiness** · Alpha
+
+The user starts pairing on Windows, chooses the PC on Mac, enters the single-use
+six-digit code displayed on Windows and approves the requesting Mac on Windows.
+No manual keys, port numbers or firewall editing on the normal path.
+
+Use an established authenticated pairing design with a short expiry, bounded
+attempts, replay prevention and authenticated binding to the SSH host key.
+Do not invent a cryptographic protocol. Each Mac registers its own public key.
+Keep private keys local in OS-protected storage. Confirm the same approved
+identity for both command and transfer paths.
+
+Mark development ready only after a real command succeeds and a temporary file
+round trip verifies its contents. Clean up the probe. Track desktop and RDP
+readiness separately. Failure includes the specific failed step and a recovery
+action. Discovery or a successful socket connection alone proves neither.
+
+## CON-03
+
+**Privileges, identity and revocation** · Alpha
+
+Prefer the existing eligible Windows login with least privilege. Clearly scope
+any necessary elevation and obtain approval. Do not assume SSH commands mapped
+to an administrator will prompt for consent. Avoid silent registration in an
+administrator-wide key file. When safe enrollment cannot be established, stop
+and explain the narrow action needed. No WinRei account creation subsystem.
+
+SSH grants the underlying account's permissions. A workspace boundary controls
+WinRei file operations and does not sandbox arbitrary commands. The pairing
+experience must communicate the authority being granted.
+
+Keep distinct credentials per Mac/PC relationship, separate from personal SSH.
+Users can revoke one Mac without disturbing others. Confirm remote removal or
+display revocation pending if unreachable. Do not claim success on local deletion.
+
+## CON-04
+
+**Choose and remember targets** · Alpha
+
+Track stable ID, alias, OS, architecture and capability state. Permit many PCs
+per Mac and independent Macs per PC. Resolve an explicit selection first, then
+an approved local project mapping, then the user's default, then the sole
+eligible paired device. Ask if still ambiguous. A missing or offline selected
+target cannot silently redirect code to another PC.
+
+After a reboot or address change, rediscover and authenticate the same device.
+Stop on identity change. Repository data may express a target architecture.
+It cannot choose an unapproved machine, destination path or credential.
+
+## CON-05
+
+**Pause and resume** · Alpha
+
+An explicit pause persists across Host restart and Windows reboot. Block new
+WinRei commands, transfers, captures and remote input, including requests over
+a reused connection. Stop ongoing input immediately. Already running apps and
+builds continue. Keep pairings. Resume only on user action. Personal SSH and
+separate RDP sessions remain available.
+
+Closing settings, an unexpected Host failure and explicit pause are distinct.
+Existing basic SSH capabilities survive UI closure or Host trouble when safe.
+No WinRei fallback may bypass a pause. If authorization state is unknown, do
+not start new managed activity. Pause is not emergency termination of all
+Windows processes or revocation of independent OS access.
+
+## CON-06
+
+**Recovery and wake** · Alpha recovery · Later wake
+
+Retry safe discovery, transport setup and interrupted transfers with bounds.
+Recheck device identity and transfer completeness. Never retry a command whose
+start or effects are uncertain. Report actionable offline, authorization and
+session states separately.
+
+Later, detect Wake-on-LAN capability and offer wake on demand. Explain when
+unavailable. Do not silently change Windows power policy.
+
+## CON-07
+
+**Parallel targets** · Later
+
+Fan out only to the explicitly selected set of approved devices. Keep each
+device's source state, architecture, run ID, evidence and outcome separate.
+One failure cannot become a global pass. The agent compares the results.

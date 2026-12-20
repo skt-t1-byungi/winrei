@@ -1,0 +1,28 @@
+# Decision changes
+
+[Map](README.md) · [Original decisions](decisions.md) · [How to change a spec](../CONTRIBUTING.md)
+
+## Baseline 0
+
+The baseline consolidates the final product decisions through Q105. The
+following later answers replaced earlier alternatives during design.
+
+| Topic | Final interpretation | Reference |
+|---|---|---|
+| Name | WinRei, pronounced 윈레이. CLI and skill use lowercase winrei. Logo and visual identity are undecided. | Q105 |
+| Simplicity | Preserve an easy pairing experience. Product complexity is justified when it removes setup burden safely. | Q18, Q60–63 |
+| Host | Required installation. Reuse compatible SSH, keep authentication distinct, close settings freely and retain explicit pause across reboots. | Q44, Q63, Q73–75 |
+| Execution | One run covers transfer and execution. Survive Mac disconnect. Use --replace only for confirmed managed instances. | Q49, Q71, Q77 |
+| Integration | DMG only. Shared agent skill. No MCP, package manager or build recipe system. | Q20, Q35–36, Q46, Q51 |
+| Language | Prefer Go for equivalent UX across all components, including GUI and Host. | Round 6 |
+| Trust | Existing Apple membership for Mac signing. Free-only Windows signing evaluation. Signed updates required independently. | Q93 |
+| Release | Private development, internal validation, public alpha after explicit approval. | Q96–104 |
+
+## Subsequent decisions
+
+Append accepted changes here. Keep proposals in issues or draft PRs until
+approved. Use a unique key such as D-001 and preserve the earlier rationale.
+
+| Decision | Date | Affected IDs | Supersedes | Rationale and effect | Approval / PR |
+|---|---|---|---|---|---|
+| Baseline 0 | Initial design | Q1–Q105 | Interview drafts | Consolidated user decisions | Initial specification |

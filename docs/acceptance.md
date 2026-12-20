@@ -1,0 +1,85 @@
+# Acceptance and evidence
+
+[Roadmap](roadmap.md) · [Requirements](README.md) · [Change process](../CONTRIBUTING.md)
+
+**All checks are planned and unrun.** A row is a test design, never evidence of a
+pass. Record outcomes per candidate and device in a PR or a linked test report.
+Use pass, fail, blocked or skipped. Keep the original run and attach a new
+result on retry. Do not publish raw private artifacts.
+
+## Release gates
+
+Any observed silent data loss, unauthorized operation, wrong-target execution
+or false success blocks release. Missing proof stays unverified. For alpha,
+demonstrate the complete real Mac-to-Windows loop including an actual current
+window screenshot and safe handling of an unavailable desktop.
+
+| Check | Contract | Exercise | Required evidence |
+|---|---|---|---|
+| AT-01 | [PRD-01](spec/product.md#prd-01) · [PRD-02](spec/product.md#prd-02) · [PRD-03](spec/product.md#prd-03) | Use a Mac without the Windows SDK to edit a Windows-only app. Run the same project command from a terminal and an agent. | Both use project-owned tooling on Windows. No mandatory IDE, second AI call or project adapter. Review additions against the five product questions. |
+| AT-02 | [PRD-04](spec/product.md#prd-04) · [UI-03](spec/desktop.md#ui-03) | Compare Windows 11 x64 Pro with Home and Mac versions with and without a compatible RDP client. | Commands and transfer work on both. RDP status reflects actual capability. Report native CPU, OS and skipped combinations. |
+| AT-03 | [PKG-01](spec/distribution.md#pkg-01) · [PKG-02](spec/distribution.md#pkg-02) · [PKG-04](spec/distribution.md#pkg-04) | Install the DMG and EXE on clean profiles without developer runtimes. Switch language, close both settings windows, restart. | English and Korean flows work. CLI resolves in a fresh shell. Services start as approved. No user-managed Homebrew or product runtime setup. |
+| AT-04 | [CON-01](spec/connection.md#con-01) · [CON-02](spec/connection.md#con-02) | Discover, pair and approve. Repeat with discovery unavailable using a direct address. Try an address with no Host. | A real command and byte-verified file round trip succeed on the intended Host. No manual SSH edits. Direct entry cannot bypass enrollment. |
+| AT-05 | [CON-02](spec/connection.md#con-02) · [CON-03](spec/connection.md#con-03) | Try expired or replayed codes, repeated incorrect codes, denied approval and a changed host identity. | No authority granted. Attempts bounded. No silent key replacement. Evidence contains no live credentials. |
+| AT-06 | [CON-03](spec/connection.md#con-03) · [CON-04](spec/connection.md#con-04) | Pair two Macs and two Windows machines. Revoke one Mac. Change a PC address. Set the selected device offline. | Only the intended credential is revoked. Confirm remote outcome. Verified rediscovery works. No fallback sends source elsewhere. |
+| AT-07 | [CON-05](spec/connection.md#con-05) | Start a build, pause from Windows, request more commands, transfers and captures over a reused connection. Restart the Host. | New operations stay blocked until explicit resume. Running work survives the pause. Personal SSH and separate RDP are unaffected. |
+| AT-08 | [PRD-05](spec/product.md#prd-05) · [CON-06](spec/connection.md#con-06) | Run on LAN without internet. Interrupt a transfer, rejoin and retry. Block update checks. | No telemetry or account dependency. Recover safely or report the specific blocker. No partial build or duplicate command. |
+| AT-09 | [WS-01](spec/workspace.md#ws-01) · [WS-02](spec/workspace.md#ws-02) | Use a non-Git folder and a Git tree with unstaged, new and ignored files. Include spaces, Unicode and colliding names. | Eligible edits arrive with no Git mutation. Ambiguities fail safely. No escaped paths. Reading a repository cannot choose a new destination or start work. |
+| AT-10 | [WS-03](spec/workspace.md#ws-03) | Place dummy secrets in tracked and untracked files. Grant a scoped exception. Change target. | Secrets withheld by default and never shown to the agent. Grant does not carry to another target. |
+| AT-11 | [WS-04](spec/workspace.md#ws-04) · [WS-05](spec/workspace.md#ws-05) | Change equal-length content twice within a second. Delete a source. Add Windows-only output and modify another managed file remotely. | Detect the latest bytes and conflict. Offer comparison or recovery. No loss of manual changes or remote caches. Remove only retired owned sources. |
+| AT-12 | [WS-04](spec/workspace.md#ws-04) · [WS-06](spec/workspace.md#ws-06) | Interrupt a multi-file transfer and submit competing jobs from two agents. Edit during transfer. | Never launch with incomplete input. Serialize conflicting changes. Independent workspaces stay isolated. |
+| AT-13 | [RUN-01](spec/execution.md#run-01) · [RUN-05](spec/execution.md#run-05) | Run an ordinary failed build and a command whose stdout is the result. Exercise raw and structured views. | One call handles transfer, execution and result. Preserve arguments, exit, useful stdout and detail references. No hidden retries or invented diagnostics. |
+| AT-14 | [RUN-02](spec/execution.md#run-02) · [RUN-03](spec/execution.md#run-03) | Drop the network before acknowledging a job, then during execution. Resume with the same run identity. Repeat across a Windows reboot. | No duplicate side effect. Recover real results where possible. An interrupted or unknown run never appears successful. |
+| AT-15 | [RUN-02](spec/execution.md#run-02) · [RUN-04](spec/execution.md#run-04) | Launch two same-name apps in different workspaces and another outside WinRei. Replace one and explicitly cancel a separate job. | Only the verified owned instance changes. No build is implicitly scheduled. Ambiguous matches fail safely. Disconnect alone does not cancel. |
+| AT-16 | [UI-01](spec/desktop.md#ui-01) · [UI-02](spec/desktop.md#ui-02) | Run while locked, sign in, capture a dialog, then disconnect RDP and request a fresh capture. | Build outcome remains intact. Evidence belongs to the right run and window. Blocked checks are explicit. No whole-desktop fallback. |
+| AT-17 | [UI-02](spec/desktop.md#ui-02) · [UI-03](spec/desktop.md#ui-03) | Launch, list, resize and move a test app. Open Windows App for review when available. | Correct window is controlled. Handoff depends on actual RDP availability. Login stays separate from SSH. |
+| AT-18 | [PKG-03](spec/distribution.md#pkg-03) · [RUN-05](spec/execution.md#run-05) | Use Claude Code and Codex separately from a clean customer checkout. Request a Windows test and window evidence. | One common installed skill supports each. Customer instruction files remain intact. No routine full-log or screen dumps. |
+| AT-19 | [PKG-02](spec/distribution.md#pkg-02) · [PKG-05](spec/distribution.md#pkg-05) | Uninstall from a PC with pre-existing SSH settings. Audit the Mac package and Windows release notices. | Restore only owned settings and protect user files. Verify Apple signing and notarization. Explain actual Windows trust status and bundled licenses. |
+| AT-20 | [PRD-01](spec/product.md#prd-01) · [RUN-01](spec/execution.md#run-01) · [UI-02](spec/desktop.md#ui-02) | Use WinRei to build a disposable candidate of its own Host. Build a separate native Windows sample. | The serving Host stays available. Retrieve real build and window evidence. Cross-stack success comes from the same general interface. |
+
+## Later feature gates
+
+| Check | Contract | Exercise | Required evidence |
+|---|---|---|---|
+| AT-21 | [WS-07](spec/workspace.md#ws-07) · [CON-06](spec/connection.md#con-06) · [CON-07](spec/connection.md#con-07) | Exercise live edits, a Windows original, wake support and two parallel targets. | Preserve remote originals. Report unsupported wake clearly. Keep concurrent evidence distinct. |
+| AT-22 | [UI-04](spec/desktop.md#ui-04) · [CON-05](spec/connection.md#con-05) | Exercise element-based interaction, human input and pause during control. | Stop on conflict or pause. Respect scope and secure prompts. Keep private windows out of context. |
+| AT-23 | [PKG-06](spec/distribution.md#pkg-06) | Offer an incompatible update, a tampered package and a recoverable installation failure during active work. | Reject untrusted updates, protect jobs and demonstrate rollback before enabling an updater. |
+
+## Performance targets
+
+Q102 defines initial goals on a healthy local network. These are proposed
+measurement boundaries for the first benchmark, not measured results.
+
+| Scenario | Initial goal | Measurement |
+|---|---|---|
+| Onboard after installation | ≤ 3 minutes | First setup to verified command and file round trip, including normal approvals |
+| Check a known device | ≤ 2 seconds | Request to authenticated capability status |
+| Simple command overhead | ≤ 500 ms | End-to-end elapsed less measured Windows execution time, warm path |
+| Small source edit | ≤ 1 second | Sync start to verified remote input, before command execution |
+| Window screenshot | ≤ 2 seconds | Request to receipt of a new local image |
+| Ordinary agent build | 1 CLI call | Count agent-to-CLI invocations with known target and tool |
+| Unchanged repeat | 0 source file payloads | Distinguish metadata probes from content retransmission |
+| Unconfirmed jobs marked successful | 0 | Include disconnect, lost acknowledgement and crash cases |
+
+Capture operating systems, architecture, hardware, network, fixture size, edit
+bytes and cache state. Separate cold and warm trials. Keep timing samples and
+report median and tail behavior. Investigate misses before revising any goal.
+
+## Fixture coverage
+
+Start with Go console, Go Windows GUI and a Windows-only C# WPF sample. Expand
+to Python scripts, Electron and C++ builds. Exercise the same CLI on each. Use
+clean test profiles and synthetic files. A cross-compile alone cannot count as
+a native execution or desktop check.
+
+## Evidence record
+
+```text
+Candidate / commit
+Check IDs and requirement IDs
+Mac and Windows versions / architecture / session state
+Fixture, input revision and test conditions
+Action and expected outcome
+Observed outcome and sanitized evidence reference
+Pass / fail / blocked / skipped, reason and follow-up
+```
