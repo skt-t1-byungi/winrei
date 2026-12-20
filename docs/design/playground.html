@@ -1,0 +1,594 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>win:rei · 사용자 스토리 플레이그라운드</title>
+<link rel="stylesheet" href="screens.css">
+<style>
+/* Playground chrome. Board markup reuses screens.css; chrome uses pg- classes
+   and avoids the element selectors screens.css styles (header, aside, footer,
+   article, section, h1, h2, small, ol, li). */
+html, body { height: 100% }
+body { overflow: hidden }
+.pg { display: grid; grid-template: 52px 1fr / 248px 1fr 372px; height: 100vh }
+.pg-bar {
+  grid-column: 1 / -1; display: flex; align-items: center; gap: 8px;
+  padding: 0 16px; background: white; border-bottom: var(--rule);
+}
+.pg-brand { display: flex; align-items: center; gap: 8px; font: 700 15px "Segoe UI", sans-serif; letter-spacing: -.3px; margin-right: auto }
+.pg-brand img { height: 20px }
+.pg-brand span { font-weight: 400; color: var(--muted) }
+.pg-seg { display: inline-flex; border: 1px solid #cbd4de; border-radius: 6px; overflow: hidden }
+.pg-seg .pg-btn { border: 0; border-radius: 0; box-shadow: none }
+.pg-seg .pg-btn + .pg-btn { border-left: 1px solid #cbd4de }
+.pg-btn {
+  background: white; border: 1px solid #cbd4de; border-radius: 6px; padding: 4px 12px;
+  font-family: inherit; font-size: 13px; line-height: 1.4; color: var(--ink); cursor: pointer; box-shadow: 0 1px 2px #152a4010;
+}
+.pg-btn:hover { background: #f3f6f9 }
+.pg-btn[aria-pressed="true"], .pg-btn.pg-quiet[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: white }
+.pg-btn.pg-quiet { border-color: transparent; box-shadow: none; color: var(--muted) }
+
+/* Story list */
+.pg-nav { overflow: auto; background: white; border-right: var(--rule); padding: 12px 0 24px }
+.pg-group { padding: 16px 16px 6px; font-size: 11px; font-weight: 700; letter-spacing: .08em; color: var(--muted) }
+.pg-story { display: grid; grid-template-columns: 48px 1fr auto; gap: 2px 8px; align-items: baseline; padding: 8px 16px; cursor: pointer; border-left: 3px solid transparent }
+.pg-story:hover { background: #f3f6f9 }
+.pg-story[aria-current="true"] { background: var(--panel); border-left-color: var(--ink) }
+.pg-story b { font: 600 11px Consolas, monospace; color: var(--muted) }
+.pg-story span { font-weight: 600 }
+.pg-story em { grid-column: 2 / 4; font: 11px Consolas, monospace; color: var(--muted) }
+.pg-tally { font: 11px Consolas, monospace; color: var(--muted); white-space: nowrap }
+.pg-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); margin-left: 6px; vertical-align: middle }
+
+/* Stage */
+.pg-stage { position: relative; overflow: auto; display: flex; flex-direction: column }
+.pg-states { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 16px; background: #edf1f4ee; border-bottom: var(--line) }
+.pg-states .pg-label { font-size: 11px; font-weight: 700; letter-spacing: .08em; color: var(--muted); margin-right: 4px }
+.pg-tools { margin-left: auto; display: flex; gap: 6px; align-items: center }
+.pg-note { margin: 12px 16px 0; padding: 8px 12px; border-left: 3px solid var(--ink); background: white; color: var(--muted); font-size: 12px }
+.pg-board { padding: 8px 0 24px; transform-origin: top center }
+.pg-board[contenteditable="true"] { outline: 2px dashed #8a8a86; outline-offset: -6px; cursor: text }
+.pg-board[contenteditable="true"] *:hover { outline: 1px solid #1c1c1c40 }
+.pg-proto [data-go], .pg-proto [data-story], .pg-proto .toggle { cursor: pointer }
+.pg-proto [data-go]:hover, .pg-proto [data-story]:hover { outline: 2px solid #8a8a86; outline-offset: 2px }
+.pg-hint .pg-board [data-go], .pg-hint .pg-board [data-story] { outline: 2px solid #1c1c1c55; outline-offset: 2px }
+.pg-capture { margin: 0 auto 32px; text-align: center; color: var(--muted); font-size: 12px }
+.pg-capture img { display: block; max-width: calc(100% - 32px); margin: 8px auto 0; border: var(--line) }
+
+/* Story panel */
+.pg-panel { overflow: auto; overflow-x: hidden; background: white; border-left: var(--rule); padding: 20px 20px 32px }
+.pg-kicker { font-size: 11px; line-height: 18px; letter-spacing: .08em; color: var(--muted); display: flex; justify-content: space-between }
+.pg-title { margin: 4px 0 14px; font: 400 26px/1.35 var(--serif); letter-spacing: -.01em }
+.pg-plate { position: relative; padding: 12px 16px; border-top: 1px solid var(--ink); background: var(--panel); line-height: 1.7 }
+.pg-plate b { color: var(--ink) }
+.pg-sub { margin: 20px 0 0; padding-bottom: 6px; border-bottom: var(--line); font-weight: 700; display: flex; justify-content: space-between; align-items: baseline }
+.pg-sub span { font-size: 11px; font-weight: 400; color: var(--muted) }
+.pg-reqs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px }
+.pg-req { font: 11px Consolas, monospace; padding: 2px 6px; border: var(--line); border-radius: 4px; color: var(--ink); text-decoration: none }
+.pg-req:hover { background: var(--panel) }
+.pg-crit { display: grid; grid-template-columns: 28px 1fr; gap: 8px; padding: 8px 0; border-bottom: var(--line); align-items: start }
+.pg-crit p { margin: 0 }
+.pg-crit code { font-size: 11px; color: var(--muted); margin-right: 4px }
+.pg-mark { width: 24px; height: 24px; padding: 0; border: 1px solid #cbd4de; border-radius: 4px; background: white; cursor: pointer; font-family: inherit; font-size: 13px; font-weight: 700; line-height: 22px; color: var(--muted) }
+.pg-mark[data-v="pass"] { background: var(--ink); border-color: var(--ink); color: white }
+.pg-mark[data-v="fail"] { background: var(--red); border-color: var(--red); color: white }
+.pg-mark[data-v="open"] { background: #e9e9e6; border-color: #c9c9c5; color: var(--ink) }
+.pg-legend { color: var(--muted); font-size: 11px; margin-top: 6px }
+.pg-area { width: 100%; min-height: 96px; margin-top: 8px; padding: 8px; border: var(--line); border-radius: 6px; font-family: inherit; font-size: 13px; line-height: 1.5; color: var(--ink); resize: vertical }
+.pg-edits { margin: 8px 0 0; padding: 0; list-style: none; font-size: 12px }
+.pg-edits div { padding: 4px 0; border-bottom: var(--line); color: var(--muted) }
+.pg-edits del { color: #9a5560 }
+.pg-edits ins { color: var(--ink); text-decoration: none; font-weight: 600 }
+.pg-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px }
+
+/* Token drawer */
+.pg-drawer { position: fixed; top: 60px; right: 16px; z-index: 10; width: 300px; padding: 16px; background: white; border-radius: 8px; box-shadow: 0 0 0 1px #182b4121, 0 12px 24px -8px #182b4138 }
+.pg-drawer[hidden] { display: none }
+.pg-tok { display: grid; grid-template-columns: 1fr 44px 76px; gap: 8px; align-items: center; padding: 6px 0; border-bottom: var(--line) }
+.pg-tok input[type=color] { width: 44px; height: 24px; padding: 0; border: var(--line); background: none }
+.pg-tok code { font-size: 11px; color: var(--muted) }
+.pg-tok input[type=range] { grid-column: 2 / 4; width: 100% }
+.pg-toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); padding: 8px 16px; background: var(--ink); color: white; border-radius: 6px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 20 }
+.pg-toast.show { opacity: 1 }
+
+</style>
+<body>
+<div class="pg" id="pg">
+  <div class="pg-bar">
+    <div class="pg-brand"><img src="assets/logo/mark-color.svg" alt=""><img src="assets/png/wordmark-inapp.png" alt="win:rei"><span>사용자 스토리 플레이그라운드 · Plugsuit White</span></div>
+    <div class="pg-seg" role="group" aria-label="모드">
+      <button class="pg-btn" data-mode="proto" aria-pressed="true" title="버튼을 눌러 상태와 스토리를 이동합니다">프로토타입</button>
+      <button class="pg-btn" data-mode="edit" aria-pressed="false" title="보드의 문구를 직접 고칩니다 (E)">텍스트 편집</button>
+    </div>
+    <div class="pg-seg" role="group" aria-label="작품 가미" title="플러그 슈트 이음선, 주의 빗금, 육각 셀, 압축 숫자">
+      <button class="pg-btn" data-accent="plain">가미 없음</button>
+      <button class="pg-btn" data-accent="light">살짝</button>
+      <button class="pg-btn" data-accent="more" title="확정안">조금 더</button>
+      <button class="pg-btn" data-accent="rei" title="잉크 블록, 진한 패턴">레이</button>
+    </div>
+    <button class="pg-btn" id="btn-tokens">디자인 토큰</button>
+    <button class="pg-btn" id="btn-export">변경 내보내기</button>
+    <button class="pg-btn pg-quiet" id="btn-reset-all">전체 초기화</button>
+  </div>
+
+  <nav class="pg-nav" id="nav" aria-label="사용자 스토리"></nav>
+
+  <main class="pg-stage pg-proto" id="stage">
+    <div class="pg-states" id="states"></div>
+    <div class="pg-note" id="state-note"></div>
+    <div class="pg-board" id="board"></div>
+    <div class="pg-capture" id="capture" hidden></div>
+  </main>
+
+  <div class="pg-panel" id="panel"></div>
+</div>
+
+<div class="pg-drawer" id="drawer" hidden>
+  <div class="pg-sub" style="margin-top:0">디자인 토큰<span>screens.css :root</span></div>
+  <div id="tokens"></div>
+  <div class="pg-legend">마크와 글리프의 색은 SVG 파일에 들어 있어 여기서 바뀌지 않습니다.</div>
+  <div class="pg-row"><button class="pg-btn" id="btn-tok-reset">토큰 되돌리기</button><button class="pg-btn" id="btn-tok-close">닫기</button></div>
+</div>
+<div class="pg-toast" id="toast"></div>
+
+<script src="boards.js"></script>
+<script>
+/* ------------------------------------------------------------------ */
+/* User stories. Criteria paraphrase the cited spec sections; "디자인"  */
+/* marks a rule from docs/design/README.md rather than a spec.         */
+/* ------------------------------------------------------------------ */
+const stories = [
+{ id: 'US-01', group: '설치', title: 'Mac에 도구 연결', board: 'setup', png: 'setup',
+  who: 'Mac에서 Windows 앱을 개발하는 사람', want: 'DMG를 처음 실행할 때 CLI와 내가 쓰는 에이전트를 한 번에 연결하기를', so: '셸 설정을 직접 고치지 않고 바로 winrei를 쓸 수 있다',
+  reqs: ['PKG-01', 'PKG-03'],
+  states: [
+    { key: 'conflict', label: '기존 스킬 폴더', png: true, note: 'Codex 경로에 사용자의 폴더가 이미 있다. 덮어쓰지 않고 보관 또는 건너뛰기를 고른다.' },
+    { key: 'all', label: '모두 연결됨', note: '기존 폴더를 winrei.old로 보관하고 연결한 뒤의 화면.' },
+    { key: 'fail', label: '명령 확인 실패', note: '설치 후 새 터미널에서 winrei가 실행되지 않는다. 셸 파일을 고치지 않는 복구를 제시한다.' },
+  ],
+  criteria: [
+    ['PKG-01', '첫 실행에서 CLI와 감지된 에이전트 설정을 제안하고, 명령이 실제로 실행되는지 확인한다.'],
+    ['PKG-01', '정상 경로에서 셸 설정을 직접 고치게 하지 않는다.'],
+    ['PKG-03', '기존 스킬 폴더를 덮어쓰지 않고 보관하거나 건너뛸 수 있다.'],
+    ['PKG-03', 'Claude Code와 Codex 경로에 하나의 공유 스킬을 연결한다.'],
+    ['PKG-01', '연결에 실패하면 실패한 항목과 복구 방법을 설명한다.'],
+  ] },
+{ id: 'US-02', group: '설치', title: 'PC에 Host 설치', board: 'install', png: 'install',
+  who: 'Windows PC의 소유자', want: '이 PC에 적용될 변경을 한눈에 보고 한 번에 승인하기를', so: '기존 SSH 설정과 키가 안전하다는 것을 알고 설치할 수 있다',
+  reqs: ['PKG-02', 'CON-03', 'UI-03', 'PRD-04'],
+  states: [
+    { key: 'pro', label: 'Windows 11 Pro', png: true, note: '조건을 확인하고 관리자 권한 1회로 적용할 변경을 모아 보여준다.' },
+    { key: 'home', label: 'Windows 11 Home', note: 'RDP를 켤 수 없는 에디션. 핵심 기능은 그대로 설치된다.' },
+    { key: 'denied', label: '관리자 승인 취소', note: 'UAC에서 취소했다. 아무것도 바꾸지 않았고 필요한 조치만 남긴다. 안전 정지 표기를 쓸지 검토.' },
+  ],
+  criteria: [
+    ['PKG-02', 'OpenSSH, SFTP, PowerShell, Git, 아키텍처와 RDP를 각각 확인해 보여준다.'],
+    ['PKG-02', '필요한 변경을 모아 보여주고 가능하면 한 번에 승인받는다.'],
+    ['PKG-02', '기존 구성, 개인 SSH 설정과 사용자 편집을 보존한다고 알린다.'],
+    ['CON-03', '관리자 권한의 범위를 분명히 하고, 안전하게 등록할 수 없으면 멈추고 필요한 조치를 설명한다.'],
+    ['UI-03', 'RDP는 선택 사항이다. Windows Home이나 꺼진 RDP가 핵심 기능을 막지 않는다.'],
+    ['PKG-02', '같은 설치를 명령줄로 반복할 수 있다.'],
+  ] },
+{ id: 'US-03', group: '페어링', title: '페어링할 PC 찾기', board: 'pick', png: 'pick',
+  who: 'Mac 사용자', want: '주변 Windows PC를 이름, OS, 아키텍처로 구분해 고르기를', so: '의도한 PC하고만 페어링할 수 있다',
+  reqs: ['CON-01'],
+  states: [
+    { key: 'found', label: '주변 PC 발견', png: true, note: 'Bonjour로 찾은 PC 목록. 코드를 표시 중인 PC가 선택되어 있다.' },
+    { key: 'empty', label: '네트워크 권한 없음', note: 'macOS 로컬 네트워크 권한이 없어 목록이 비었다. 시스템 설정으로 안내한다.' },
+    { key: 'manual', label: '주소로 찾음', note: '발견에 실패해 VPN 주소를 직접 입력했다. Host와 페어링은 여전히 필요하다.' },
+  ],
+  criteria: [
+    ['CON-01', '주변 Host를 이름, OS, 아키텍처로 보여준다.'],
+    ['CON-01', '발견에 실패하면 호스트 이름, IP나 기존 VPN 주소를 직접 입력할 수 있다.'],
+    ['CON-01', '로컬 네트워크가 막혀 있으면 권한 수정을 제안한다.'],
+    ['CON-01', '주소를 직접 입력해도 설치된 Host와 페어링이 필요하다. 발견만으로는 접근할 수 없다.'],
+  ] },
+{ id: 'US-04', group: '페어링', title: 'PC에서 코드 표시와 승인', board: 'pair', png: 'pair',
+  who: 'Windows PC의 소유자', want: 'PC에서 일회용 코드를 띄우고, 요청한 Mac과 허용될 권한을 확인한 뒤 승인하기를', so: '모르는 Mac이 내 PC에 접근하지 못한다',
+  reqs: ['CON-02', 'CON-03'],
+  states: [
+    { key: 'code', label: '코드와 승인', png: true, note: '코드 창과 별도의 승인 대화상자. 확인 문구와 타이머는 예시 장치다.' },
+    { key: 'expired', label: '코드 만료', note: '짧은 만료 시간이 지났다. 새 코드로만 다시 시작할 수 있다.' },
+    { key: 'approved', label: '승인 완료', note: '승인한 Mac이 목록에 추가되고 코드는 다시 쓸 수 없다.' },
+  ],
+  criteria: [
+    ['CON-02', '페어링은 Windows에서 시작하고, 짧게 만료되는 여섯 자리 일회용 코드를 보여준다.'],
+    ['CON-02', '요청한 Mac을 Windows에서 승인한다. 키, 포트, 방화벽을 직접 다루지 않는다.'],
+    ['CON-03', '승인 전에 이 Mac이 계정 권한으로 모든 명령을 실행할 수 있음을 알린다.'],
+    ['CON-03', 'Mac마다 자격 증명이 따로 있어 한 Mac만 해제할 수 있다.'],
+    ['CON-02', '쓰인 코드나 만료된 코드는 다시 쓸 수 없다.'],
+  ] },
+{ id: 'US-05', group: '페어링', title: 'Mac에서 코드 입력', board: 'code', png: 'code',
+  who: 'Mac 사용자', want: 'PC의 코드를 입력하고 승인되기 전에 무엇을 허용하는지 확인하기를', so: '권한을 알고 연결할 수 있다',
+  reqs: ['CON-02', 'CON-03'],
+  states: [
+    { key: 'waiting', label: '승인 대기', png: true, note: '코드를 보내고 PC에서 승인을 기다린다.' },
+    { key: 'wrong', label: '코드 불일치', note: '시도 횟수는 제한된다. 남은 횟수는 예시 값이다.' },
+    { key: 'rejected', label: 'PC에서 거절', note: 'PC에서 거절했다. 키를 등록하지 않았다는 사실을 분명히 한다.' },
+  ],
+  criteria: [
+    ['CON-02', 'PC 화면의 여섯 자리 코드를 입력한다.'],
+    ['CON-02', '시도 횟수를 제한하고, 틀린 코드에는 다시 입력할 방법을 알린다.'],
+    ['CON-03', '승인하면 허용될 권한(명령, 파일, 화면 캡처)과 그 범위를 보여준다.'],
+    ['CON-02', '승인을 기다리는 동안 상태를 보여주고 취소할 수 있다.'],
+  ] },
+{ id: 'US-06', group: '준비', title: '개발 준비 확인', board: 'ready', png: 'ready',
+  who: 'Mac 사용자', want: '페어링 직후 실제 명령과 파일 왕복으로 개발할 수 있는지 확인하기를', so: '잠긴 데스크톱 때문에 빌드가 막혔다고 오해하지 않는다',
+  reqs: ['CON-02', 'UI-01', 'UI-03', 'CON-04'],
+  states: [
+    { key: 'locked', label: '데스크톱 잠김', png: true, note: '명령과 파일은 확인됐고 데스크톱만 잠겨 있다. 개발은 준비 완료.' },
+    { key: 'all', label: '모두 확인됨', note: 'PC 잠금을 해제한 뒤 데스크톱 검사만 다시 실행했다.' },
+    { key: 'fail', label: '파일 왕복 실패', note: '되돌려 받은 내용이 달랐다. 실패한 단계와 복구 동작을 알려야 한다. 빨강은 쓰지 않는다.' },
+  ],
+  criteria: [
+    ['CON-02', '실제 명령 성공과 임시 파일 왕복의 내용 검증 후에만 개발 준비 완료로 표시한다.'],
+    ['CON-02', '검사 파일을 정리한다.'],
+    ['CON-02', '실패하면 실패한 단계와 복구 동작을 알린다.'],
+    ['UI-01', '데스크톱 준비는 따로 추적한다. 잠긴 PC가 개발 준비를 막지 않는다.'],
+    ['UI-03', 'Windows App은 선택 사항이며, 없을 때 대안을 안내한다.'],
+    ['CON-04', '기본 PC 설정은 PC를 지정하지 않은 프로젝트에만 적용된다.'],
+  ] },
+{ id: 'US-07', group: '일상 작업', title: '메뉴 막대에서 상태 보기', board: 'menu', png: 'menu',
+  who: 'Mac 사용자', want: '메뉴 막대에서 기본 PC, 실행 중인 작업과 최근 결과를 한눈에 보기를', so: '설정 창을 열지 않고 상황을 파악한다',
+  reqs: ['PKG-01', 'CON-04', 'RUN-02'],
+  states: [
+    { key: 'ready', label: '준비됨 · PC 잠김', png: true, note: 'PR 캡처의 왼쪽 팝오버. 개발 준비와 데스크톱 상태를 나란히 보여준다.' },
+    { key: 'offline', label: '기본 PC 응답 없음', note: '선택한 PC가 오프라인이어도 다른 PC로 대신 보내지 않는다.' },
+    { key: 'mismatch', label: '기기 ID 불일치', note: '재부팅이나 주소 변경 뒤 다른 기기가 응답했다. 안전 정지: 무엇을 막았는지 말한다.' },
+  ],
+  criteria: [
+    ['PKG-01', '메뉴 막대에서 기기, 준비 상태, 작업, Windows App 열기와 설정을 다룬다. 닫아도 CLI는 동작한다.'],
+    ['CON-04', '선택한 PC가 없거나 오프라인이면 다른 PC로 조용히 보내지 않는다.'],
+    ['CON-04', '기기 ID가 바뀌면 아무것도 보내기 전에 멈춘다.'],
+    ['RUN-02', '실행 중인 작업은 해당 인스턴스의 로그와 중지만 다룬다. 실행만으로 GUI 성공을 주장하지 않는다.'],
+    ['디자인', '면과 패턴의 빨강은 안전 정지에만 쓰고, 상태마다 접근 가능한 이름이 있다.'],
+  ] },
+{ id: 'US-08', group: '일상 작업', title: 'PC에서 일시 중지', board: 'tray', png: 'menu',
+  who: 'PC 앞에 앉은 사람', want: '원격 요청을 즉시 멈추되 실행 중인 빌드는 유지하기를', so: '안심하고 PC를 직접 쓸 수 있다',
+  reqs: ['CON-05', 'CON-03'],
+  states: [
+    { key: 'available', label: '사용 가능', png: true, note: 'PR 캡처의 가운데 트레이. 연결된 Mac마다 상태가 보인다.' },
+    { key: 'paused', label: '일시 중지됨', png: true, note: 'PR 캡처의 오른쪽 트레이. 차단되는 것과 유지되는 것을 나눠 말한다.' },
+  ],
+  criteria: [
+    ['CON-05', '일시 중지는 새 명령, 전송, 캡처, 원격 입력을 막고 진행 중인 입력을 즉시 멈춘다.'],
+    ['CON-05', '이미 실행 중인 앱과 빌드는 계속되고 페어링은 유지된다.'],
+    ['CON-05', '재부팅해도 유지되고, 이 PC에서 사용자가 조작해야만 재개된다.'],
+    ['CON-05', '개인 SSH와 별도 RDP 세션은 계속 쓸 수 있다.'],
+    ['CON-03', '연결된 Mac을 각각 보여준다.'],
+  ] },
+{ id: 'US-09', group: '일상 작업', title: 'CLI 결과 영수증', board: 'cli', png: null,
+  who: '에이전트에게 Windows 빌드를 맡기는 개발자', want: '한 번의 호출로 짧은 결과와 로그 참조를 받기를', so: '컨텍스트를 아끼고 실패 근거를 바로 찾는다',
+  reqs: ['RUN-05', 'RUN-03', 'RUN-01', 'PKG-04'],
+  states: [
+    { key: 'ok', label: '성공', note: 'README의 영수증 예시. CLI 기본 출력은 영어다.' },
+    { key: 'fail', label: '실패', note: '핵심 오류 한 줄과 잘림 표시.' },
+    { key: 'unknown', label: '결과 불명', note: '연결이 끊겼다. 통과로 보지 않고 다시 실행하지 않는다.' },
+    { key: 'transfer', label: '전송 실패', note: '전송·실행 실패를 프로그램의 종료 코드와 구분한다.' },
+  ],
+  criteria: [
+    ['RUN-05', '기본 출력은 상태, 대상, 경과 시간과 다시 볼 수 있는 로그 참조다.'],
+    ['RUN-05', '잘린 출력은 명시한다.'],
+    ['RUN-03', '결과를 확정할 수 없으면 알 수 없음으로 두고 자동으로 다시 실행하지 않는다.'],
+    ['RUN-01', '전송·실행 실패를 원격 프로그램의 종료 코드와 구분한다.'],
+    ['PKG-04', 'CLI 기본 출력은 영어다.'],
+  ] },
+{ id: 'US-10', group: '관리와 안전', title: '기기 설정과 민감 파일 예외', board: 'settings', png: 'settings',
+  who: 'Mac 사용자', want: '기기별 상태, 작업 공간과 민감 파일 예외를 한곳에서 관리하기를', so: '예외가 다른 PC로 번지거나 해제가 반쯤 끝난 채 남지 않는다',
+  reqs: ['CON-03', 'CON-04', 'WS-03', 'UI-01'],
+  states: [
+    { key: 'lab', label: '기본 PC', png: true, note: '기기 정보, 준비 상태, 프로젝트 범위의 민감 파일 예외.' },
+    { key: 'pending', label: '해제 대기', note: 'PC가 꺼져 있어 키 제거를 확인하지 못했다. 로컬 삭제만으로 완료라 하지 않는다.' },
+  ],
+  criteria: [
+    ['CON-04', '기기마다 안정 ID, 별칭, OS, 아키텍처와 상태를 보여준다.'],
+    ['UI-01', '개발, 데스크톱, 원격 데스크톱 준비를 따로 보여준다.'],
+    ['WS-03', '민감 파일 예외는 이 프로젝트와 이 PC에만 적용되고 새 기기로 넓어지지 않는다.'],
+    ['CON-03', '페어링 해제는 PC가 확인해야 완료로 표시한다. 연결할 수 없으면 해제 대기로 둔다.'],
+    ['CON-03', '한 PC를 해제해도 다른 Mac과 개인 SSH에는 영향이 없다.'],
+  ] },
+{ id: 'US-11', group: '관리와 안전', title: '파일 충돌 검토', board: 'conflict', png: 'conflict',
+  who: 'Mac에서 원본을 편집하는 개발자', want: 'PC에서 바뀐 파일을 덮어쓰기 전에 멈추고 두 버전을 비교하기를', so: 'Windows에서 고친 내용을 잃지 않는다',
+  reqs: ['WS-05'],
+  states: [
+    { key: 'review', label: '선택 전', png: true, note: '아무것도 고르지 않아 적용할 수 없다.' },
+    { key: 'mac', label: 'Mac 버전 선택', note: '명시적 선택. 적용하면 무엇이 덮어써지는지 말한다.' },
+    { key: 'copy', label: 'Windows 사본 저장', note: '선택한 변경을 별도 파일로 가져온다. Mac 원본은 유지된다.' },
+  ],
+  criteria: [
+    ['WS-05', 'Windows에서 관리 소스가 바뀌면 덮어쓰기 전에 멈추고 아무것도 실행하지 않는다.'],
+    ['WS-05', '차이를 보여주고, 선택한 변경을 가져오거나 명시적 선택으로 Mac 버전을 쓴다.'],
+    ['WS-05', '암묵적인 양방향 병합은 없다. 고르기 전에는 적용할 수 없다.'],
+    ['WS-05', '가져올 때 더 새로운 Mac 편집을 보호한다.'],
+  ] },
+{ id: 'REF', group: '참고', title: '마크와 상태 글리프', board: 'identity', png: 'identity',
+  who: '', want: '', so: '', reqs: [],
+  states: [
+    { key: 'd', label: 'D · 빨간 고리', png: true, note: '확정안. 연블루그레이 창 셋과 왼쪽 아래 가는 빨간 고리(零). 레이의 머리색과 눈을 떠올리게 한다. 16 px 글리프는 시스템 전경색으로 그린다.' },
+    { key: 'a', label: 'A · 잉크 고리', note: '이전 기본안. 같은 형태에 고리만 잉크.' },
+    { key: 'b', label: 'B · 선', note: '1px 계열의 선으로 나눈 창과 점 하나. 가장 가볍지만 16 px에서 선이 흐려질 수 있다.' },
+    { key: 'c', label: 'C · 콜론', note: '워드마크의 콜론을 그대로 마크로. 창 하나와 고리 하나. 세로로 긴 형태라 정사각 아이콘에서 여백이 크다.' },
+  ],
+  criteria: [
+    ['디자인', '화이트와 옅은 블루그레이가 바탕이고, 마크의 빨강은 고리 하나뿐이다.'],
+    ['디자인', '16 px에서도 창과 고리가 구분된다.'],
+    ['디자인', '16 px 글리프는 시스템 전경색을 쓰고, 상태마다 접근 가능한 이름이 있다.'],
+    ['디자인', '빨강은 고리, 이음선 끝, 안전 정지에만 쓴다.'],
+  ] },
+];
+
+/* ------------------------------------------------------------------ */
+/* State, persistence and rendering                                    */
+/* ------------------------------------------------------------------ */
+const KEY = 'winrei-playground-v3';
+const specFile = { PKG: 'distribution', CON: 'connection', UI: 'desktop', WS: 'workspace', RUN: 'execution', PRD: 'product' };
+const tokenDefs = [
+  ['--ink', '잉크 · 본문, 주 버튼', 'color'],
+  ['--muted', '보조 텍스트', 'color'],
+  ['--panel', '결과 패널', 'color'],
+  ['--faint', '흐린 숫자 · 보조선', 'color'],
+  ['--red', '빨강 · 이음선 끝, 안전 정지', 'color'],
+  ['hairline', '헤어라인 (--line)', 'color'],
+  ['weight', '명조 제목 굵기 (h1)', 'range'],
+  ['radius', '창 모서리 (px)', 'range'],
+];
+const tokenDefaults = { '--ink': '#1b1f24', '--muted': '#6f7882', '--panel': '#f2f6f9', '--faint': '#a8b3bd', '--red': '#c8323c', hairline: '#e2e8ed', weight: 900, radius: 10 };
+
+const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {} } catch { return {} } };
+let db = Object.assign({ story: 'US-01', state: {}, marks: {}, notes: {}, html: {}, base: {}, tokens: {}, mode: 'proto' }, load());
+const save = () => localStorage.setItem(KEY, JSON.stringify(db));
+const $ = id => document.getElementById(id);
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const story = () => stories.find(s => s.id === db.story) || stories[0];
+const stateOf = s => db.state[s.id] && s.states.some(x => x.key === db.state[s.id]) ? db.state[s.id] : s.states[0].key;
+const boardKey = (s, st) => `${s.id}/${st}`;
+const template = (s, st) => boards[s.board](st);
+const reqLink = r => specFile[r.split('-')[0]] ? `../spec/${specFile[r.split('-')[0]]}.md#${r.toLowerCase()}` : 'README.md';
+
+function textNodes(root) {
+  const out = [], w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  while (w.nextNode()) { const t = w.currentNode.nodeValue.replace(/\s+/g, ' ').trim(); if (t) out.push(t) }
+  return out;
+}
+function textsOf(html) { const d = document.createElement('div'); d.innerHTML = html; return textNodes(d) }
+function diffOf(k) {
+  if (!db.html[k]) return null;
+  const a = textsOf(db.base[k] || ''), b = textsOf(db.html[k]);
+  if (a.length !== b.length) return { structural: true, pairs: [] };
+  return { structural: false, pairs: a.map((t, i) => [t, b[i]]).filter(([x, y]) => x !== y) };
+}
+function tally(s) {
+  const m = db.marks[s.id] || {}, vals = s.criteria.map((_, i) => m[i]);
+  return { pass: vals.filter(v => v === 'pass').length, fail: vals.filter(v => v === 'fail').length, total: s.criteria.length };
+}
+const edited = s => s.states.some(x => db.html[boardKey(s, x.key)]) || (db.notes[s.id] || '').trim();
+
+function renderNav() {
+  let g = '', out = '';
+  for (const s of stories) {
+    if (s.group !== g) { g = s.group; out += `<div class="pg-group">${esc(g)}</div>` }
+    const t = tally(s);
+    out += `<div class="pg-story" data-id="${s.id}" aria-current="${s.id === db.story}" tabindex="0">
+      <b>${s.id}</b><span>${esc(s.title)}${edited(s) ? '<i class="pg-dot" title="편집 또는 메모 있음"></i>' : ''}</span>
+      <span class="pg-tally" title="충족 / 미충족 / 전체">${t.pass}·${t.fail}/${t.total}</span>
+      <em>${s.reqs.join(' ')}</em></div>`;
+  }
+  $('nav').innerHTML = out;
+}
+
+function renderStage() {
+  const s = story(), st = stateOf(s), k = boardKey(s, st), meta = s.states.find(x => x.key === st);
+  $('states').innerHTML = `<span class="pg-label">상태</span>` +
+    s.states.map((x, i) => `<button class="pg-btn" data-state="${x.key}" aria-pressed="${x.key === st}" title="${i + 1}">${esc(x.label)}${db.html[boardKey(s, x.key)] ? ' •' : ''}</button>`).join('') +
+    `<span class="pg-tools">
+      <button class="pg-btn pg-quiet" id="btn-fit" aria-pressed="${db.fit !== false}" title="보드를 화면 폭에 맞춥니다">맞춤</button>
+      ${s.png ? `<button class="pg-btn pg-quiet" id="btn-capture" aria-pressed="${!!db.capture}" title="PR #2의 PNG를 아래에 보여줍니다">PR 캡처</button>` : ''}
+      <button class="pg-btn pg-quiet" id="btn-copy-html" title="현재 보드의 HTML을 복사합니다">HTML 복사</button>
+      ${db.html[k] ? `<button class="pg-btn pg-quiet" id="btn-reset-board">이 상태 되돌리기</button>` : ''}
+    </span>`;
+  $('state-note').innerHTML = `<b>${esc(meta.label)}</b> · ${esc(meta.note)}${meta.png ? ' <span style="opacity:.7">(PR #2 시안과 같은 상태)</span>' : ' <span style="opacity:.7">(스펙에서 파생한 탐색안)</span>'}`;
+  const board = $('board');
+  board.innerHTML = db.html[k] || template(s, st);
+  board.contentEditable = db.mode === 'edit';
+  board.spellcheck = false;
+  $('stage').classList.toggle('pg-proto', db.mode === 'proto');
+  fit();
+  const cap = $('capture');
+  cap.hidden = !(s.png && db.capture);
+  if (!cap.hidden) cap.innerHTML = `PR #2 캡처 · screens/${s.png}.png${meta.png ? '' : ' (기본 상태 기준)'}<img src="screens/${s.png}.png" alt="">`;
+}
+
+function fit() {
+  const board = $('board'), sec = board.firstElementChild;
+  board.style.zoom = 1;
+  if (!sec || db.fit === false) return;
+  const avail = $('stage').clientWidth - 16, w = sec.scrollWidth;
+  board.style.zoom = w > avail ? (avail / w).toFixed(3) : 1;
+}
+
+function renderPanel() {
+  const s = story(), m = db.marks[s.id] || {}, st = stateOf(s);
+  const label = { pass: '✓', fail: '✕', open: '?' };
+  const edits = s.states.map(x => [x, diffOf(boardKey(s, x.key))]).filter(([, d]) => d);
+  $('panel').innerHTML = `
+    <div class="pg-kicker"><span>${s.id} · ${esc(s.group)}</span><span>${s.board.toUpperCase()}</span></div>
+    <div class="pg-title">${esc(s.title)}</div>
+    ${s.who ? `<div class="pg-plate"><b>${esc(s.who)}</b>로서<br>${esc(s.want)} 원한다.<br>그러면 ${esc(s.so)}.</div>` : ''}
+    ${s.reqs.length ? `<div class="pg-sub">요구사항<span>링크는 docs/spec</span></div>
+    <div class="pg-reqs">${s.reqs.map(r => `<a class="pg-req" href="${reqLink(r)}" target="_blank">${r}</a>`).join('')}</div>` : ''}
+    <div class="pg-sub">수용 기준<span>클릭: 충족 → 미충족 → 논의 → 비움</span></div>
+    ${s.criteria.map(([id, t], i) => `<div class="pg-crit"><button class="pg-mark" data-crit="${i}" data-v="${m[i] || ''}" title="${{ pass: '충족', fail: '미충족', open: '논의 필요' }[m[i]] || '미검토'}">${label[m[i]] || ''}</button>
+      <p><code>${id}</code>${esc(t)}</p></div>`).join('')}
+    <div class="pg-legend">시안이 이 기준을 보여주는지 판단합니다. 구현 검증이 아닙니다.</div>
+    <div class="pg-sub">메모<span>이 스토리 전체</span></div>
+    <textarea class="pg-area" id="note" placeholder="예: 3단계 승인 대기 중에 남은 시간도 보여주기">${esc(db.notes[s.id] || '')}</textarea>
+    <div class="pg-sub">문구 변경<span>${edits.length ? edits.length + '개 상태' : '없음'}</span></div>
+    <div class="pg-edits">${edits.length ? edits.map(([x, d]) => d.structural
+      ? `<div><b>${esc(x.label)}</b> · 구조가 바뀜, 내보낼 때 HTML 포함</div>`
+      : d.pairs.length ? d.pairs.map(([a, b]) => `<div><b>${esc(x.label)}</b> · <del>${esc(a)}</del> → <ins>${esc(b)}</ins></div>`).join('')
+      : `<div><b>${esc(x.label)}</b> · 서식만 바뀜</div>`).join('')
+      : `<div>‘텍스트 편집’을 켜고 보드의 문구를 고치면 여기에 기록됩니다.</div>`}</div>
+    <div class="pg-row"><button class="pg-btn" id="btn-export-story">이 스토리만 내보내기</button></div>`;
+}
+
+function render() { applyAccent(); renderNav(); renderStage(); renderPanel(); applyTokens() }
+
+/* Tokens */
+const accentLabel = { plain: '가미 없음', light: '살짝', more: '조금 더', rei: '레이 (잉크 블록, 압축 명조 한 줄, 진한 패턴)' };
+function applyAccent() {
+  const a = db.accent || 'more';
+  document.body.classList.toggle('plain', a === 'plain');
+  document.body.classList.toggle('light', a === 'light');
+  document.body.classList.toggle('rei', a === 'rei');
+  document.querySelectorAll('[data-accent]').forEach(b => b.setAttribute('aria-pressed', b.dataset.accent === a));
+}
+document.querySelectorAll('[data-accent]').forEach(b => b.addEventListener('click', () => { db.accent = b.dataset.accent; save(); applyAccent(); fit() }));
+function applyTokens() {
+  const t = Object.assign({}, tokenDefaults, db.tokens);
+  let css = `.pg-stage{`;
+  for (const k of ['--ink', '--muted', '--panel', '--faint', '--red']) css += `${k}:${t[k]};`;
+  css += `--line:1px solid ${t.hairline};}`;
+  if (db.tokens.weight) css += `.pg-board h1{font-weight:${t.weight}!important}`;
+  css += `.pg-board article:not(#identity article){border-radius:${t.radius}px}`;
+  let el = $('tok-style'); if (!el) { el = document.createElement('style'); el.id = 'tok-style'; document.head.append(el) }
+  el.textContent = css;
+}
+function renderTokens() {
+  const t = Object.assign({}, tokenDefaults, db.tokens);
+  $('tokens').innerHTML = tokenDefs.map(([k, label, type]) => type === 'color'
+    ? `<label class="pg-tok"><span>${label}</span><input type="color" data-tok="${k}" value="${t[k]}"><code>${t[k]}</code></label>`
+    : `<label class="pg-tok"><span>${label}</span><code style="grid-column:3">${t[k]}</code><input type="range" data-tok="${k}" value="${t[k]}" ${k === 'weight' ? 'min="200" max="900" step="100"' : 'min="0" max="20" step="1"'}></label>`).join('');
+}
+
+/* Export */
+function storyMd(s) {
+  const m = db.marks[s.id] || {}, lines = [];
+  const marks = s.criteria.map(([id, t], i) => `- [${{ pass: 'x', fail: ' ', open: '?' }[m[i]] || ' '}] ${{ pass: '충족', fail: '미충족', open: '논의' }[m[i]] || '미검토'} · ${id} · ${t}`);
+  const reviewed = s.criteria.some((_, i) => m[i]);
+  const note = (db.notes[s.id] || '').trim();
+  const edits = s.states.map(x => [x, diffOf(boardKey(s, x.key)), boardKey(s, x.key)]).filter(([, d]) => d);
+  if (!reviewed && !note && !edits.length) return '';
+  lines.push(`## ${s.id} ${s.title} (${s.reqs.join(', ') || '디자인'})`, `보드: \`boards.js\` · ${s.board}`, '');
+  if (s.who) lines.push(`> ${s.who}로서 ${s.want} 원한다. 그러면 ${s.so}.`, '');
+  if (reviewed) lines.push('### 수용 기준', ...marks, '');
+  if (note) lines.push('### 메모', note, '');
+  if (edits.length) {
+    lines.push('### 문구 변경');
+    for (const [x, d, k] of edits) {
+      lines.push(`- 상태 **${x.label}**${x.png ? ' (PR 시안 상태)' : ' (탐색안)'}`);
+      if (d.structural) lines.push('  - 구조 변경. 편집된 HTML:', '', '```html', db.html[k].trim(), '```', '');
+      else if (!d.pairs.length) lines.push('  - 서식만 바뀜');
+      else for (const [a, b] of d.pairs) lines.push(`  - "${a}" → "${b}"`);
+    }
+    lines.push('');
+  }
+  return lines.join('\n');
+}
+function exportMd(only) {
+  const t = db.tokens, tok = Object.keys(t).filter(k => t[k] != tokenDefaults[k]);
+  const parts = [`# win:rei 디자인 피드백 · ${new Date().toLocaleDateString('sv-SE')}`, '',
+    '플레이그라운드(docs/design/playground.html)에서 작성. 수용 기준 표시는 시안 검토이며 구현 검증이 아님.', ''];
+  if (!only && (db.accent || 'more') !== 'more') parts.push('## 작품 가미', `- 강도: 조금 더 → ${accentLabel[db.accent]}`, '');
+  if (!only && tok.length) parts.push('## 디자인 토큰', ...tok.map(k => `- \`${k}\`: ${tokenDefaults[k]} → ${t[k]}`), '');
+  const body = (only ? [only] : stories).map(storyMd).filter(Boolean);
+  if (!body.length && !(tok.length && !only)) parts.push('_변경이나 검토 기록이 없습니다._');
+  return parts.concat(body).join('\n');
+}
+async function copy(text, msg) {
+  try { await navigator.clipboard.writeText(text); toast(msg) }
+  catch {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'text/markdown' }));
+    a.download = 'winrei-design-feedback.md'; a.click(); toast('클립보드를 쓸 수 없어 파일로 저장했습니다');
+  }
+}
+let toastT;
+function toast(m) { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 1800) }
+
+/* Events */
+function go(id, st) {
+  if (!stories.some(s => s.id === id)) return;
+  db.story = id; if (st) db.state[id] = st; save(); render();
+  $('stage').scrollTop = 0;
+}
+$('nav').addEventListener('click', e => { const el = e.target.closest('.pg-story'); if (el) go(el.dataset.id) });
+$('nav').addEventListener('keydown', e => { if (e.key === 'Enter') { const el = e.target.closest('.pg-story'); if (el) go(el.dataset.id) } });
+$('states').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const s = story(), k = boardKey(s, stateOf(s));
+  if (b.dataset.state) { db.state[s.id] = b.dataset.state; save(); renderStage(); return }
+  if (b.id === 'btn-fit') { db.fit = db.fit === false; save(); renderStage() }
+  if (b.id === 'btn-capture') { db.capture = !db.capture; save(); renderStage() }
+  if (b.id === 'btn-copy-html') copy($('board').innerHTML.trim(), '현재 보드 HTML을 복사했습니다');
+  if (b.id === 'btn-reset-board' && confirm('이 상태의 문구 편집을 되돌릴까요?')) { delete db.html[k]; delete db.base[k]; save(); render() }
+});
+$('board').addEventListener('click', e => {
+  if (db.mode !== 'proto') return;
+  const t = e.target.closest('[data-go],[data-story],.toggle');
+  if (!t || t.disabled) return;
+  if (t.classList.contains('toggle')) { t.classList.toggle('on'); return }
+  if (t.dataset.story) go(t.dataset.story, t.dataset.state);
+  else { db.state[story().id] = t.dataset.go; save(); renderStage() }
+});
+let inputT;
+$('board').addEventListener('input', () => {
+  clearTimeout(inputT);
+  inputT = setTimeout(() => {
+    const s = story(), st = stateOf(s), k = boardKey(s, st);
+    if (!db.base[k]) db.base[k] = template(s, st);
+    db.html[k] = $('board').innerHTML;
+    save(); renderNav(); renderPanel();
+    document.querySelectorAll('#states [data-state]').forEach(b => { if (b.dataset.state === st && !b.textContent.endsWith(' •')) b.textContent += ' •' });
+  }, 300);
+});
+$('board').addEventListener('keydown', e => { if (e.key === 'Enter' && db.mode === 'edit') e.preventDefault() });
+$('panel').addEventListener('click', e => {
+  const s = story();
+  const b = e.target.closest('.pg-mark');
+  if (b) {
+    const order = ['', 'pass', 'fail', 'open'], cur = b.dataset.v || '';
+    const next = order[(order.indexOf(cur) + 1) % order.length];
+    db.marks[s.id] = db.marks[s.id] || {};
+    if (next) db.marks[s.id][b.dataset.crit] = next; else delete db.marks[s.id][b.dataset.crit];
+    save(); renderPanel(); renderNav(); return;
+  }
+  if (e.target.id === 'btn-export-story') copy(exportMd(s), `${s.id} 피드백을 마크다운으로 복사했습니다`);
+});
+$('panel').addEventListener('input', e => { if (e.target.id === 'note') { db.notes[story().id] = e.target.value; save(); renderNav() } });
+document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+function setMode(m) {
+  db.mode = m; save();
+  document.querySelectorAll('[data-mode]').forEach(x => x.setAttribute('aria-pressed', x.dataset.mode === m));
+  renderStage();
+}
+$('btn-tokens').addEventListener('click', () => { const d = $('drawer'); d.hidden = !d.hidden; $('btn-tokens').setAttribute('aria-pressed', !d.hidden); renderTokens() });
+$('btn-tok-close').addEventListener('click', () => { $('drawer').hidden = true; $('btn-tokens').setAttribute('aria-pressed', false) });
+$('btn-tok-reset').addEventListener('click', () => { db.tokens = {}; save(); applyTokens(); renderTokens(); fit() });
+$('tokens').addEventListener('input', e => {
+  const k = e.target.dataset.tok; if (!k) return;
+  db.tokens[k] = e.target.type === 'range' ? +e.target.value : e.target.value;
+  e.target.parentElement.querySelector('code').textContent = db.tokens[k];
+  save(); applyTokens(); fit();
+});
+$('btn-export').addEventListener('click', () => copy(exportMd(), '전체 피드백을 마크다운으로 복사했습니다'));
+$('btn-reset-all').addEventListener('click', () => {
+  if (!confirm('모든 검토 표시, 메모, 문구 편집과 토큰을 지웁니다. 계속할까요?')) return;
+  localStorage.removeItem(KEY); db = { story: 'US-01', state: {}, marks: {}, notes: {}, html: {}, base: {}, tokens: {}, mode: 'proto' }; setMode('proto'); render();
+});
+document.addEventListener('keydown', e => {
+  if (e.target.closest('textarea, input, [contenteditable="true"]')) { if (e.key === 'Escape') { e.target.blur?.() } return }
+  const i = stories.findIndex(s => s.id === db.story), s = story();
+  if (e.key === 'ArrowDown' || e.key === 'j') go(stories[Math.min(stories.length - 1, i + 1)].id);
+  else if (e.key === 'ArrowUp' || e.key === 'k') go(stories[Math.max(0, i - 1)].id);
+  else if (/^[1-9]$/.test(e.key) && s.states[e.key - 1]) { db.state[s.id] = s.states[e.key - 1].key; save(); renderStage() }
+  else if (e.key === 'e') setMode(db.mode === 'edit' ? 'proto' : 'edit');
+  else return;
+  e.preventDefault();
+});
+addEventListener('resize', fit);
+document.querySelectorAll('[data-mode]').forEach(x => x.setAttribute('aria-pressed', x.dataset.mode === db.mode));
+render();
+</script>
+</body>
+</html>

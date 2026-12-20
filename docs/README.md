@@ -17,6 +17,7 @@ validation are outstanding.
 | How do we know it works? | [Acceptance checks](acceptance.md) and actual per-release evidence |
 | Why was this chosen? | [Korean decision index](decisions.md) and [change log](changes.md) |
 | How might we implement it? | [Architecture](architecture.md) and [CLI examples](cli.md) |
+| What should the screens look like? | [UI/UX design baseline](design/README.md) (proposal; the contracts above take precedence) |
 
 If an example conflicts with an agreed requirement, correct the example.
 If two requirements conflict, surface the conflict for a decision. Do not
