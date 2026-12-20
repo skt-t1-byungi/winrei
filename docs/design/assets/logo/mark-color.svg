@@ -1,2 +1,8 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="256" height="256" role="img" aria-label="win:rei mark"><title>win:rei mark</title><path d="M16 5.5H34A10.5 10.5 0 0 1 44.5 16V34A10.5 10.5 0 0 1 34 44.5H16A10.5 10.5 0 0 1 5.5 34V16A10.5 10.5 0 0 1 16 5.5Z" fill="#FFFFFF" stroke="#1E2A3A" stroke-width="3"/><path d="M66 5.5H84A10.5 10.5 0 0 1 94.5 16V34A10.5 10.5 0 0 1 84 44.5H66A10.5 10.5 0 0 1 55.5 34V16A10.5 10.5 0 0 1 66 5.5Z" fill="#E6F0FA" stroke="#1E2A3A" stroke-width="3"/><path d="M16 55.5H34A10.5 10.5 0 0 1 44.5 66V84A10.5 10.5 0 0 1 34 94.5H16A10.5 10.5 0 0 1 5.5 84V66A10.5 10.5 0 0 1 16 55.5Z" fill="#A9CBEA" stroke="#1E2A3A" stroke-width="3"/><path d="M66 54H84A12 12 0 0 1 96 66V84A12 12 0 0 1 84 96H66A12 12 0 0 1 54 84V66A12 12 0 0 1 66 54Z" fill="#E0394B"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100" role="img">
+  <title>win:rei</title>
+  <path fill="#6CAEE2" d="M4 20 41 13V47H4Z"/>
+  <path fill="#3683C7" d="M47 12 96 2V47H47Z"/>
+  <path fill="#3479B5" d="M4 53H41V87L4 80Z"/>
+  <path fill="#172B46" d="M47 53H96V66L75 94 47 88Z"/>
+  <path fill="#E33548" d="M81 95 96 74V98Z"/>
+</svg>

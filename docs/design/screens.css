@@ -1,0 +1,152 @@
+/* Static boards. One CSS pixel represents one point or effective pixel. */
+:root {
+  --ink: #182b41;
+  --muted: #52667b;
+  --line: 1px solid #d8e2eb;
+  --ice: #e6f2fc;
+  --serif: "Noto Serif KR", Batang, serif;
+}
+* { box-sizing: border-box }
+body {
+  margin: 0;
+  background: #e9eff5;
+  color: var(--ink);
+  font: 13px/1.5 -apple-system, "Segoe UI", "Noto Sans KR", sans-serif;
+  word-break: keep-all;
+}
+section { display: flex; justify-content: center; gap: 24px; padding: 32px; width: fit-content; margin: auto }
+article {
+  background: white;
+  border-radius: 12px;
+  box-shadow: 0 0 0 1px #182b4121, 0 12px 24px -8px #182b4138;
+  overflow: hidden;
+}
+#identity { width: 816px; display: grid; grid-template-columns: 1fr; gap: 16px }
+#identity article { display: flex; align-items: center; padding: 24px; justify-content: space-around }
+#identity .lockup {
+  background: url(assets/seam.svg) right top / auto 100% no-repeat, linear-gradient(110deg, white 40%, #d8edff);
+  height: 224px;
+  justify-content: start;
+  gap: 24px;
+  padding-left: 64px;
+}
+#identity article div { flex: 1; text-align: center; color: var(--muted); font-size: 12px }
+#identity img { display: block; margin: auto }
+#identity .lockup img { margin: 0 }
+.specimens div { display: grid; grid-template-rows: 80px auto; gap: 8px }
+#identity .states img { margin-bottom: 12px }
+
+/* Shared hierarchy */
+header { display: flex; align-items: center; font: 700 16px "Segoe UI", sans-serif; letter-spacing: -.5px }
+header::before { content: ""; width: 20px; height: 20px; margin-right: 8px; background: url(assets/logo/mark-inapp.svg) center / contain no-repeat }
+header img { height: 1.25em }
+.content { flex: 1; display: flex; flex-direction: column; padding: 24px 32px; counter-reset: group }
+.plate {
+  padding: 16px 24px;
+  background: url(assets/seam.svg) right top / auto 100% no-repeat, linear-gradient(110deg, #f2f9ff, #d7ebfc);
+  border-block: 1px solid #bdd4e8;
+  color: #40576d;
+}
+h1 { margin: 4px 0; font: 900 32px/1.45 var(--serif); letter-spacing: -.045em; color: var(--ink) }
+h2 { font-size: 14px; margin: 24px 0 0; padding-bottom: 8px; border-bottom: var(--line) }
+h2::before { counter-increment: group; content: counter(group, decimal-leading-zero); font: 700 15px var(--serif); color: #43769c; margin-right: 8px }
+small { display: block; font-size: 12px; color: var(--muted); font-weight: 400 }
+code { font-family: "SFMono-Regular", Consolas, monospace }
+.row, footer { display: flex; gap: 8px; align-items: center; padding: 8px 0 }
+.row + .row { border-top: var(--line) }
+.row > :first-child { flex: 1 }
+.check::before { content: "✓"; margin-right: 8px }
+footer { justify-content: flex-end; margin-top: auto; padding: 24px 0 0 }
+button { background: white; border: 1px solid #cbd4de; border-radius: 6px; padding: 3px 12px; font: inherit; color: inherit; box-shadow: 0 1px 2px #152a4010 }
+footer button { min-width: 84px }
+.primary { background: var(--ink); border-color: var(--ink); color: white }
+.selected small { color: #d3e8fa }
+
+/* Mac */
+.mac { width: 716px; min-height: 592px; display: flex }
+aside {
+  position: relative;
+  width: 184px;
+  padding: 16px;
+  background: linear-gradient(155deg, white 50%, #eaf4fc);
+  border-right: var(--line);
+}
+aside::before { content: ""; display: block; width: 12px; height: 12px; background: #ff6059; border-radius: 50%; box-shadow: 20px 0 #ffbd44, 40px 0 #29c840 }
+aside header { margin: 32px 8px }
+aside .row { padding-inline: 8px }
+.link {
+  position: absolute;
+  inset: auto 24px 24px;
+  display: flex;
+  align-items: start;
+  gap: 8px;
+  text-align: center;
+}
+.link::before { content: ""; flex: 1; border-top: 1px dashed #5d7a95; margin-top: 10px; order: 1 }
+.paired::before { border-top: 2px solid var(--ink) }
+.link span::before { content: ""; display: block; height: 20px; margin-bottom: 4px; background: center / contain no-repeat url(assets/icons/mac.svg) }
+.link span:last-child { order: 2 }
+.link span:last-child::before { background-image: url(assets/logo/mark-inapp.svg) }
+ol { list-style: none; padding: 0; color: var(--muted) }
+li { padding: 8px; counter-increment: step; margin-bottom: 4px }
+li::before { content: counter(step); font: 700 16px var(--serif); display: inline-block; width: 28px }
+[aria-current], .selected { border-radius: 6px; color: white; background: var(--ink); font-weight: 600 }
+[aria-current]::before { color: #a2dcff }
+.row.selected { padding-inline: 12px; margin-top: 8px }
+.field { padding: 4px 8px; border: var(--line); border-radius: 6px }
+.digits { font: 600 24px Consolas, monospace; letter-spacing: .2em }
+.lock { display: inline-flex; vertical-align: bottom; align-items: center; gap: 4px }
+.lock::before { content: url(assets/icons/lock.svg); height: 16px }
+.toggle { display: block; width: 34px; background: #758594; padding: 2px; border-radius: 12px }
+.toggle::after { content: ""; display: block; width: 16px; height: 16px; border-radius: 50%; background: white }
+.on { background: var(--ink) }
+.on::after { margin-left: auto }
+button:disabled { color: #64798e; background: #f0f4f8 }
+
+/* Windows */
+.win { width: 468px; font-family: "Segoe UI", "Noto Sans KR", sans-serif; font-size: 14px; border-radius: 8px; display: flex; flex-direction: column }
+.win > header { padding: 8px 16px; font-size: 13px; border-bottom: var(--line) }
+.win > header::after { content: "─　　 □　　 ×"; margin-left: auto }
+.win > header::before { width: 16px; height: 16px }
+.win .content { padding: 24px }
+.win footer { background: #f6f8fa; border-top: var(--line); padding: 16px 24px }
+.win footer :is(small,u) { margin-right: auto }
+.win button { border-radius: 4px; padding: 4px 16px; min-width: 96px }
+.win p { margin: 8px 0 16px }
+.win strong { font-size: 20px }
+#install .win { width: 584px }
+#install p { color: var(--muted); margin-bottom: 0 }
+#pair h1 { font-size: 52px; letter-spacing: 0 }
+#pair .plate { padding: 16px }
+time { display: flex; align-items: center; gap: 16px; font-size: 13px }
+time::after { content: ""; width: 180px; height: 8px; background: repeating-linear-gradient(90deg, transparent 0 3px, #e4f1fc 3px 4px), linear-gradient(90deg, #376fa0 84%, #b4cde3 84%) }
+.dialog { width: 412px }
+.phrase { margin: 8px 0; padding: 12px; font-size: 20px; letter-spacing: .08em; text-align: center; background: var(--ice) }
+.notice { padding: 12px 16px; background: #fff3ce; border-radius: 4px }
+.dialog button { flex: 1 }
+.focus { outline: 2px solid var(--ink); outline-offset: 2px }
+
+/* Menu bar and tray */
+.popover { counter-reset: group; width: 320px; padding: 16px }
+.popover header { padding: 0 0 16px; height: 36px; font-size: 15px; border: 0 }
+.popover header::after { display: none }
+.popover header small { margin-left: auto }
+.popover .plate { padding: 12px 16px; min-height: 112px }
+.popover h1 { font-size: 28px; margin: 0 0 4px }
+.popover h2 { margin-top: 16px }
+.popover > small { margin-top: 8px }
+.popover footer { margin: auto -16px -16px; padding: 16px; justify-content: space-between }
+.popover nav { padding-top: 8px; line-height: 2; border-top: var(--line) }
+
+/* Settings and review */
+.wide { width: 808px; min-height: 0 }
+.wide aside { width: 212px }
+.wide header::before { display: none }
+#settings .field { width: 180px }
+.stop { background: var(--ice) }
+table { width: 100%; margin: 16px 0; border-collapse: collapse; text-align: left }
+td, th { border-inline: var(--line); padding: 4px 12px; width: 50% }
+th { background: #f3f6f9; border-block: var(--line) }
+td { font: 13px/1.5 Consolas, monospace }
+tr:last-child { border-bottom: var(--line) }
+.changed { background: var(--ice) }

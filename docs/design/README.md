@@ -1,84 +1,90 @@
-# UI/UX design baseline
+# win:rei · Plugsuit White
 
-[Specification map](../README.md) · [Product contract](../spec/product.md) · [Copy and states](ux-copy.md)
+Design proposal for the Mac app and Windows Host. The screens use synthetic data.
+The [product specifications](../README.md) govern behavior.
 
-**Status · design proposal.** These documents describe the agreed look and
-wording for the Mac app, the Windows app and their CLI output. They come from
-a mockup review, not from a running build. The behaviour contracts under
-[spec/](../spec/) stay authoritative; if a design note conflicts with a
-requirement, the requirement wins and the conflict is raised for a decision.
+![The four-pane mark, app icons and seven 16 px menu and tray states](screens/identity.png)
 
-The visual direction is **C+ · Plugsuit White**: native macOS and Windows 11
-controls, a white and pale-blue palette, one primary result per screen and a
-small set of restrained Evangelion-inspired devices. Character art, franchise
-names and official logos are never used.
+Use the [bare mark on Windows](assets/logo/mark-color.svg) and the
+[white tile on macOS](assets/logo/app-icon-macos.svg). The narrow cross and
+wider right panes keep the window silhouette at small sizes. The red corner
+turns blue [inside the app](assets/logo/mark-inapp.svg).
 
-## Read in this order
+Keep native controls on white. Give the main result one ice-blue panel with a
+serif heading and a [dark seam](assets/seam.svg) at the right edge. Keep text
+clear of the seam. On a safety stop, replace it with a red hexagon and say
+what was prevented. Use system type for actions and a 4/8 spacing grid.
 
-| Document | Answers |
+## From pairing to work
+
+After a successful command and verified file round trip, development can be
+ready while the desktop stays locked ([CON-02](../spec/connection.md#con-02),
+[UI-01](../spec/desktop.md#ui-01)).
+
+![Mac setup complete with command and file checks and a locked desktop](screens/ready.png)
+
+<details>
+<summary>Setup, discovery and approval · PKG-01–03, CON-01–03</summary>
+
+[Set up both apps](../spec/distribution.md). Keep existing tools and keys.
+[Pair the chosen PC](../spec/connection.md) and show the account's authority
+before approval. The code, timer and comparison phrase are illustrative.
+
+![Mac terminal and agent setup with an existing skill folder](screens/setup.png)
+![Windows installation changes and optional RDP](screens/install.png)
+![Mac discovery and manual address entry](screens/pick.png)
+![Windows code display and separate Mac approval dialog](screens/pair.png)
+![Mac code entry and matching phrase](screens/code.png)
+
+</details>
+
+## Menu bar and tray
+
+![Mac device menu, Windows Host available and Windows Host paused](screens/menu.png)
+
+Use the [16 px glyphs](assets/logo/) with the corresponding accessible state
+name. List concurrent states in the menu. Keep the device visible when
+[access changes](../spec/connection.md#con-03).
+
+| Label | Meaning and next action |
 |---|---|
-| [c-plus.md](c-plus.md) | Final visual rules: lines, the level-1 plate, the red point, gray hatch, serif numerals, rulers, markings and the 4/8 spacing system. Overrides everything below where they differ. |
-| [brand.md](brand.md) | Logo A (four panes), wordmark rule, 16 px menu bar and tray glyph states, icon set, status badges and the hierarchy rules. |
-| [state-wording.md](state-wording.md) | Final state words and labels that settle earlier conflicts. |
-| [ux-review.md](ux-review.md) | Hierarchy and usability review with the rules applied before rollout. |
-| [ux-copy.md](ux-copy.md) | Korean copy, information hierarchy and CLI receipts per screen. Later documents above correct some strings. |
-| [macos.md](macos.md) · [windows.md](windows.md) | Native chrome and control metrics. Use them for sizes and platform behaviour only; their colours and brand notes are superseded. |
+| 사용 가능 / 준비됨 | The Host is available / the Mac has verified development access. |
+| 실행 중 | Show the selected run and its log. A launch alone proves no GUI result. |
+| PC 잠김 | Unlock the PC and recheck the desktop. |
+| 네트워크 권한 필요 | Show attention and offer to open System Settings. |
+| 기기 ID 불일치 | Stop before sending anything. Ask the user to verify the PC. |
+| 일시 중지됨 | Resume on the PC. Existing jobs continue. |
+| 해제 대기 | The PC has yet to confirm key removal. Retry revocation. |
+| 오프라인 / Host 응답 없음 | Keep the target. Recheck connectivity and authorization. |
 
-## Assets
+<details>
+<summary>Device settings and file conflicts · CON-03–05, WS-03, WS-05</summary>
 
-Standalone SVG and PNG files live in [assets/](assets/); its
-[index](assets/README.md) lists each file. Glyphs and icons use
-`currentColor`. The wordmark SVGs use `<text>`, so use the PNG wordmarks where
-the exact letterforms matter.
+[Keep sensitive file exceptions local to the project and PC](../spec/workspace.md#ws-03).
+[Stop before overwriting](../spec/workspace.md#ws-05) and let the user compare versions.
 
-| Folder | Contents |
-|---|---|
-| [assets/logo/](assets/logo/) | macOS and Windows app icons, colour and in-app marks, seven 16 px menu bar and tray glyphs, two wordmarks |
-| [assets/icons/](assets/icons/) | 15 hairline icons on a 16 px grid |
-| [assets/badges/](assets/badges/) | Eight state glyphs, each with a glyph-and-label chip |
-| [assets/png/](assets/png/) | App icons at 512 and 128 px, wordmarks rendered with the web fonts |
+![Device settings with a scoped exception and separate desktop readiness](screens/settings.png)
+![Conflict review with both versions and no resolution selected](screens/conflict.png)
 
-![All brand assets](assets/assets-sheet.png)
+</details>
 
-## Screens
+## CLI
 
-Static renders of the final boards at 1×. Headings such as `Mac-4-Ready` in
-the documents above refer to these screens.
+Keep [receipts](../spec/execution.md#run-05) compact. Include the target, elapsed
+time and log reference. Label truncated output. An uncertain result stays
+unknown and the command is never retried automatically. [Syntax is illustrative](../cli.md).
 
-| Overview | |
-|---|---|
-| ![Overview](screens/01-main.png) | Identity, journey and open decisions |
-| ![Symbol options](screens/02-symbol-options.png) | Four-pane mark and its uses |
-| ![Device kit](screens/03-eva-kit.png) | Lines, plate, hatch, numerals, rulers and markings |
+```text
+✓ lab-pc x64 · exit 0 · 41.2s · winrei logs r-7f3a2
+✕ lab-pc x64 · exit 1 · 18.4s · winrei logs r-81c0e
+  Test failed in settings_test.go (truncated, last 1 of 214 lines)
+```
 
-| Mac onboarding | |
-|---|---|
-| ![Mac 1](screens/04-mac-1-setup.png) | 1 · Connect tools |
-| ![Mac 2](screens/05-mac-2-findpc.png) | 2 · Choose the PC |
-| ![Mac 3](screens/06-mac-3-code.png) | 3 · Enter the code |
-| ![Mac 4](screens/07-mac-4-ready.png) | 4 · Readiness check |
+## Editing
 
-| Windows | |
-|---|---|
-| ![Windows install](screens/08-win-1-install.png) | Host installer |
-| ![Windows pairing](screens/09-win-2-pair.png) | Pairing window and approval |
-| ![Windows tray](screens/10-win-3-tray.png) | Tray flyout, normal and paused |
+Open [screens.html](screens.html) locally. It uses [shared CSS](screens.css)
+and local assets. Capture each changed `section` at 1× as `screens/<id>.png`
+with Noto Serif KR and Noto Sans KR installed. The [wordmark PNGs](assets/png/)
+preserve the lettering across systems.
 
-| Menu bar, CLI and exceptions | |
-|---|---|
-| ![Menu bar A](screens/11-menu-a.png) | Menu bar A · device first (recommended) |
-| ![Menu bar B](screens/12-menu-b.png) | Menu bar B · run first |
-| ![Menu bar states](screens/13-menu-states.png) | Seven glyph states |
-| ![CLI A](screens/14-cli-a.png) | CLI receipt A · one line (recommended) |
-| ![CLI B](screens/15-cli-b.png) | CLI receipt B · key–value |
-| ![Conflict review](screens/16-ex-conflict.png) | Conflict review |
-| ![Settings](screens/17-ex-settings.png) | Settings › Devices |
-
-The live, editable canvas is the source for these renders; re-export the PNGs
-after changing a board.
-
-## Not yet verified
-
-Real-device fonts, @2x glyph rendering, dark menu bar and taskbar variants,
-and animation. The four-pane mark resembles a window grid; a trademark search
-is still recommended before any public release.
+Native controls, dark bars, motion and trademark clearance remain unverified.

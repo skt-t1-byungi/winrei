@@ -1,2 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" role="img" aria-label="win:rei menu bar glyph (unpair-pending)"><title>win:rei menu bar glyph (unpair-pending)</title><path d="M2.9 1.5H5.1A1.4 1.4 0 0 1 6.5 2.9V5.1A1.4 1.4 0 0 1 5.1 6.5H2.9A1.4 1.4 0 0 1 1.5 5.1V2.9A1.4 1.4 0 0 1 2.9 1.5Z" fill="none" stroke="currentColor" stroke-width="1"/><path d="M10.9 1.5H13.1A1.4 1.4 0 0 1 14.5 2.9V5.1A1.4 1.4 0 0 1 13.1 6.5H10.9A1.4 1.4 0 0 1 9.5 5.1V2.9A1.4 1.4 0 0 1 10.9 1.5Z" fill="none" stroke="currentColor" stroke-width="1"/><path d="M2.9 9.5H5.1A1.4 1.4 0 0 1 6.5 10.9V13.1A1.4 1.4 0 0 1 5.1 14.5H2.9A1.4 1.4 0 0 1 1.5 13.1V10.9A1.4 1.4 0 0 1 2.9 9.5Z" fill="none" stroke="currentColor" stroke-width="1"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" role="img" fill="currentColor">
+  <title>해제 대기</title>
+  <path d="M1 3 6 2V7H1ZM7 2 15 .5V7H7ZM1 8H6V13L1 12Z"/>
+</svg>
