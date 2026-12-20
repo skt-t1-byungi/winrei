@@ -1,0 +1,297 @@
+package devices
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"errors"
+	"net/netip"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+)
+
+var (
+	ErrAddress  = errors.New("enter a hostname or IP address without a scheme, port or account")
+	ErrCode     = errors.New("enter the six digits displayed by the Windows Host")
+	ErrExpired  = errors.New("pairing expired; request a new code on Windows")
+	ErrProtocol = errors.New("authenticated Host enrollment and transport are unavailable in this build")
+	ErrDenied   = errors.New("access denied; check approval and account permissions on Windows")
+	ErrIdentity = errors.New("PC identity mismatch; verify the PC before reconnecting")
+	ErrPaused   = errors.New("WinRei is paused; resume on Windows")
+	ErrOffline  = errors.New("PC offline; check the connection to the selected PC")
+	errUnknown  = errors.New("authorization unknown; reconnect to the Windows Host")
+	errCommand  = errors.New("command check failed; verify command access on Windows")
+	errTransfer = errors.New("file check failed; verify transfer permissions and available space on Windows")
+	errCleanup  = errors.New("test file cleanup failed; check the Host temporary directory")
+)
+
+var (
+	sixDigits = regexp.MustCompile(`^[0-9]{6}$`)
+	dnsLabel  = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$`)
+)
+
+func validAddress(address string) bool {
+	if ip, err := netip.ParseAddr(address); err == nil {
+		return ip.Zone() == "" && !ip.IsUnspecified() && !ip.IsMulticast()
+	}
+	host := strings.TrimSuffix(address, ".")
+	if len(host) > 253 || strings.Trim(host, "0123456789.") == "" {
+		return false
+	}
+	for _, part := range strings.Split(host, ".") {
+		if !dnsLabel.MatchString(part) {
+			return false
+		}
+	}
+	return true
+}
+
+// This is the local client seam, not a protocol. Open leaves host nil until
+// the approved enrollment and SSH implementation is available. Enrollment
+// must bind one protected credential to one approved SSH host key, enforce
+// attempt limits, expiry and replay protection, and never log the code.
+// Reconnection, including rediscovery, must pin that key before authentication.
+type backend interface {
+	enroll(ctx context.Context, macID, address, code string) (approval, error)
+	connect(context.Context, pairing) (session, error)
+}
+
+type approval struct {
+	pairing
+	expires  time.Time
+	approved bool
+}
+
+// All methods use the same authenticated identity. The Host must recheck
+// pause and permissions on every managed operation, including reused sessions.
+type session interface {
+	status(context.Context) (status, error)
+	command(context.Context) error
+	putTemp(ctx context.Context, name string, data []byte) error
+	getTemp(ctx context.Context, name string) ([]byte, error)
+	removeTemp(ctx context.Context, name string) error
+	revoke(context.Context) error // success confirms this credential's remote removal
+	close()
+}
+
+type status struct {
+	id, hostKey, address string
+	access, desktop, rdp string
+}
+
+// Never surface arbitrary backend errors: enrollment diagnostics in particular
+// can contain secrets. Only return known recovery actions.
+func safeError(err, fallback error) error {
+	for _, known := range []error{context.Canceled, context.DeadlineExceeded, ErrCode, ErrExpired, ErrLocalNetwork, ErrIdentity, ErrPaused, ErrOffline, ErrDenied} {
+		if errors.Is(err, known) {
+			return known
+		}
+	}
+	return fallback
+}
+
+func (s *Store) Pair(ctx context.Context, address, code string) (Device, error) {
+	if !validAddress(address) {
+		return Device{}, ErrAddress
+	}
+	if !sixDigits.MatchString(code) {
+		return Device{}, ErrCode
+	}
+	if s.host == nil {
+		return Device{}, ErrProtocol
+	}
+	macID, err := s.MacID()
+	if err != nil {
+		return Device{}, err
+	}
+	a, err := s.host.enroll(ctx, macID, address, code)
+	if err != nil {
+		return Device{}, safeError(err, ErrDenied)
+	}
+	if !a.approved || !a.valid() || a.Address != address {
+		return Device{}, ErrDenied
+	}
+	a.State, a.Desktop, a.RDP = "unknown", "unknown", "unknown"
+	err = s.update(func(cfg *settings) error {
+		if cfg.MacID != macID {
+			return ErrIdentity
+		}
+		if !time.Now().Before(a.expires) {
+			return ErrExpired
+		}
+		for _, p := range cfg.Paired {
+			if p.ID == a.ID || p.Address == address || p.HostKey == a.HostKey || p.Credential == a.Credential {
+				return ErrIdentity
+			}
+		}
+		cfg.Paired = append(cfg.Paired, a.pairing)
+		return nil
+	})
+	if err != nil {
+		return Device{}, err
+	}
+	// Approval persists even if readiness fails. Retry Check, never the code.
+	return s.Check(ctx, a.ID)
+}
+
+func (s *Store) connect(ctx context.Context, p pairing) (session, status, error) {
+	if s.host == nil {
+		return nil, status{}, ErrProtocol
+	}
+	conn, err := s.host.connect(ctx, p)
+	if err != nil {
+		return nil, status{}, safeError(err, errUnknown)
+	}
+	st, err := conn.status(ctx)
+	if err != nil {
+		conn.close()
+		return nil, status{}, safeError(err, errUnknown)
+	}
+	if st.id != p.ID || st.hostKey != p.HostKey || !validAddress(st.address) {
+		conn.close()
+		return nil, status{}, ErrIdentity
+	}
+	return conn, st, nil
+}
+
+func probe(ctx context.Context, conn session) (err error) {
+	if err := conn.command(ctx); err != nil {
+		return safeError(err, errCommand)
+	}
+	name := "winrei-" + rand.Text()
+	data := []byte(rand.Text())
+	defer func() {
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+		defer cancel()
+		if conn.removeTemp(cleanup, name) != nil {
+			err = errors.Join(err, errCleanup)
+		}
+	}()
+	if err := conn.putTemp(ctx, name, bytes.Clone(data)); err != nil {
+		return safeError(err, errTransfer)
+	}
+	got, err := conn.getTemp(ctx, name)
+	if err != nil || !bytes.Equal(data, got) {
+		return safeError(err, errTransfer)
+	}
+	return nil
+}
+
+func capability(value string) string {
+	switch value {
+	case "ready", "locked", "disconnected", "unavailable", "unsupported", "disabled":
+		return value
+	default:
+		return "unknown"
+	}
+}
+
+func (s *Store) readiness(ctx context.Context, p *pairing) error {
+	p.Desktop, p.RDP = "unknown", "unknown"
+	conn, st, err := s.connect(ctx, *p)
+	if err != nil {
+		return err
+	}
+	defer conn.close()
+	p.Address, p.Desktop, p.RDP = st.address, capability(st.desktop), capability(st.rdp)
+	switch st.access {
+	case "allowed":
+		return probe(ctx, conn)
+	case "paused":
+		return ErrPaused
+	case "denied":
+		return ErrDenied
+	default:
+		return errUnknown
+	}
+}
+
+func state(err error) string {
+	switch {
+	case err == nil:
+		return "ready"
+	case errors.Is(err, ErrIdentity):
+		return "identity-changed"
+	case errors.Is(err, ErrPaused):
+		return "paused"
+	case errors.Is(err, ErrDenied):
+		return "denied"
+	case errors.Is(err, ErrOffline):
+		return "offline"
+	default:
+		return "unknown"
+	}
+}
+
+// Check refreshes capabilities for one exact ID. A successful check reports
+// readiness at that instant only, never a grant for a future command.
+func (s *Store) Check(ctx context.Context, id string) (Device, error) {
+	cfg, err := s.read()
+	if err != nil {
+		return Device{}, err
+	}
+	p, err := cfg.find(id)
+	if err != nil {
+		return Device{}, err
+	}
+	if p.State == "revocation-pending" {
+		return p.Device, ErrPending
+	}
+	before := *p
+	checkErr := s.readiness(ctx, p)
+	p.State = state(checkErr)
+	err = s.update(func(c *settings) error {
+		current, err := c.find(id)
+		if err != nil {
+			return err
+		}
+		if current.State == "revocation-pending" {
+			return ErrPending
+		}
+		if *current != before || c.MacID != cfg.MacID {
+			return errUnknown
+		}
+		*current = *p
+		return nil
+	})
+	if err != nil {
+		return Device{}, err
+	}
+	return p.Device, checkErr
+}
+
+// Revoke disables local use first. After remote confirmation leave references
+// to the missing ID in place so that another PC cannot silently take its place.
+func (s *Store) Revoke(ctx context.Context, id string) error {
+	var target pairing
+	err := s.update(func(c *settings) error {
+		p, err := c.find(id)
+		if err != nil {
+			return err
+		}
+		p.State = "revocation-pending"
+		target = *p
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	conn, _, err := s.connect(ctx, target)
+	if err != nil {
+		return errors.Join(ErrPending, err)
+	}
+	defer conn.close()
+	if err = conn.revoke(ctx); err != nil {
+		return errors.Join(ErrPending, safeError(err, ErrDenied))
+	}
+	return s.update(func(c *settings) error {
+		i := slices.Index(c.Paired, target)
+		if i < 0 {
+			return ErrIdentity
+		}
+		c.Paired = slices.Delete(c.Paired, i, i+1)
+		return nil
+	})
+}
