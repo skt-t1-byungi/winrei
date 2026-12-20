@@ -3,18 +3,44 @@
 Design proposal for the Mac app and Windows Host. The screens use synthetic data.
 The [product specifications](../README.md) govern behavior.
 
-![Three sky-blue panes and a red circle, app icons and seven 16 px menu and tray states](screens/identity.png)
+![Three pale blue-gray panes and a red ring, app icons and seven 16 px menu and tray states](screens/identity.png)
 
-The [mark](assets/logo/mark-color.svg) has three softly rounded sky-blue
-panes (`#89BBDF`) and a red circle (`#E23D50`) in place of the lower-left
-pane. Use it directly on Windows and inside both apps. The
-[macOS icon](assets/logo/app-icon-macos.svg) adds a white tile.
+The [mark](assets/logo/mark-color.svg) is a flat 2 × 2 window grid: three
+pale blue-gray panes (`#BACAD8`) and a thin red ring (`#C8323C`, zero) in
+place of the lower-left pane. No tilt or rounding beyond 2 units. Use it
+directly on Windows and inside both apps. The
+[macOS icon](assets/logo/app-icon-macos.svg) adds a white tile. The 16 px
+glyphs draw the ring in the system foreground color. Earlier
+[candidates](assets/logo/candidates/) are kept for reference.
 
-Keep the surface white. Use one flat ice-blue panel for the main result, a
-condensed serif title, an ink hairline and a 24 × 3 px red tab. On a safety
-stop, replace the tab with a red hexagon and say what was prevented.
-Reserve ruler ticks for steps and time, and the [plug](assets/icons/plug.svg)
-for a verified connection. Use native controls and a 4/8 spacing grid.
+Keep surfaces white with a cool, pale blue-gray (`#F2F6F9` panels,
+`#E2E8ED` hairlines). Set titles in a heavy, slightly compressed
+myeongjo (Noto Serif KR, 900, 84 % width) and everything else at regular
+weight. Open each result with a single ink
+hairline and a pale panel only where a value needs grouping. Use gray
+serif numerals for steps and sections. Besides the mark's ring, red
+(`#C8323C`) is a 6 px tip on each result's seam; as a hairline, hexagon or pattern it
+appears only on a safety stop that says what was prevented.
+Reserve ruler ticks for steps and time. A solid line marks a verified
+connection. Use native controls and a 4/8 spacing grid.
+
+Give each row a [16 px line icon](assets/icons/) when it names an action or
+a capability. Show state with a small point that echoes the mark: filled
+for ready, hatched for held, hollow for offline, a ring for busy, dashed for
+pending and a red hexagon for a stop. Write labels as plain Korean a user
+would say; state what the Mac may do rather than what WinRei is not.
+
+A light accent layer adds stylistic cues: a short seam with a cut end on
+each result line, cut corners on the current step and the primary action,
+caution hatching on a held capability (locked desktop), compressed heavy
+numerals for codes and timers, and one hexagon field behind device names.
+The field keeps its pattern and changes color with state: pale blue when
+available, slate when held (paused, unreachable, revoking) and red on a
+safety stop. Use at
+most one accent per surface. `body.plain` removes the layer and
+`body.light` returns titles to regular weight; the playground compares
+both, plus a heavier `body.rei` variant with ink title bars. Avoid copying marks, lettering or layouts from any
+existing work.
 
 ## From pairing to work
 
@@ -43,7 +69,7 @@ before approval. The code, timer and comparison phrase are illustrative.
 
 ![Mac device menu, Windows Host available and Windows Host paused](screens/menu.png)
 
-The [16 px glyphs](assets/logo/) keep the lower-left circle in the system
+The [16 px glyphs](assets/logo/) keep the lower-left ring in the system
 foreground color. The lower-right pane carries the state symbol. Only a
 safety stop uses red. Give each glyph its accessible state name and list
 concurrent states in the menu. Keep the device visible when
@@ -54,11 +80,11 @@ concurrent states in the menu. Keep the device visible when
 | 사용 가능 / 준비됨 | The Host is available / the Mac has verified development access. |
 | 실행 중 | Show the selected run and its log. A launch alone proves no GUI result. |
 | PC 잠김 | Unlock the PC and recheck the desktop. |
-| 네트워크 권한 필요 | Show attention and offer to open System Settings. |
-| 기기 ID 불일치 | Stop before sending anything. Ask the user to verify the PC. |
+| 로컬 네트워크 권한 필요 | Show attention and offer to open System Settings. |
+| 다른 기기가 응답함 | Stop before sending anything. Ask the user to verify the PC. |
 | 일시 중지됨 | Resume on the PC. Existing jobs continue. |
-| 해제 대기 | The PC has yet to confirm key removal. Retry revocation. |
-| 오프라인 / Host 응답 없음 | Keep the target. Recheck connectivity and authorization. |
+| 해제 대기 · 확인 대기 | The PC has yet to confirm key removal. Retry revocation. |
+| 오프라인 / 응답 없음 | Keep the target. Recheck connectivity and authorization. |
 
 <details>
 <summary>Device settings and file conflicts · CON-03–05, WS-03, WS-05</summary>
@@ -85,9 +111,14 @@ unknown and the command is never retried automatically. [Syntax is illustrative]
 
 ## Editing
 
-Open [screens.html](screens.html) locally. It uses [shared CSS](screens.css)
-and local assets. Capture each changed `section` at 1× as `screens/<id>.png`
+Open [screens.html](screens.html) locally. The boards live in
+[boards.js](boards.js), shared with the playground, and use
+[shared CSS](screens.css) and local assets. Capture each changed `section` at 1× as `screens/<id>.png`
 with Noto Serif KR and Noto Sans KR installed. The [wordmark PNGs](assets/png/)
 preserve the lettering across systems.
+
+[playground.html](playground.html) pairs each board with a user story, its
+requirement IDs and spec-derived variant states. Review criteria, edit copy or
+tokens there, then export the feedback as Markdown to apply to `boards.js`.
 
 Native controls, dark bars, motion and trademark clearance remain unverified.

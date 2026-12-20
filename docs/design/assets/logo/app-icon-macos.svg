@@ -1,8 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img">
   <title>win:rei</title>
-  <rect x="100" y="100" width="824" height="824" rx="185" fill="white" stroke="#C2CDD7" stroke-width="4"/>
-  <g transform="translate(202 218) scale(5.88)">
-    <path fill="#89BBDF" d="M4 24Q4 19 9 18.2L37 13.6Q41 13 41 17V44Q41 47 38 47H9Q4 47 4 42ZM47 16Q47 12 51 11.3L90 4.5Q96 3.5 96 9.5V42Q96 47 91 47H50Q47 47 47 44ZM47 56Q47 53 50 53H91Q96 53 96 58V90.5Q96 96.5 90 95.5L51 88.7Q47 88 47 84Z"/>
-    <circle fill="#E23D50" cx="22.5" cy="68.5" r="14.5"/>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="#FFFFFF" stroke="#D7DFE6" stroke-width="4"/>
+  <g transform="translate(262 262) scale(5)">
+    <g fill="#BACAD8">
+      <rect x="10" y="10" width="37" height="37" rx="2"/>
+      <rect x="53" y="10" width="37" height="37" rx="2"/>
+      <rect x="53" y="53" width="37" height="37" rx="2"/>
+    </g>
+    <circle cx="28.5" cy="71.5" r="15.5" fill="none" stroke="#C8323C" stroke-width="5"/>
   </g>
 </svg>
