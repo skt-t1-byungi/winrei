@@ -1,0 +1,203 @@
+package macui
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/skt-t1-byungi/winrei/internal/activity"
+	"github.com/skt-t1-byungi/winrei/internal/devices"
+	"github.com/skt-t1-byungi/winrei/internal/setup"
+	"github.com/skt-t1-byungi/winrei/internal/workspace"
+)
+
+type testStore struct {
+	service
+	pair func(context.Context, string, string) (devices.Device, error)
+}
+
+func (s testStore) Pair(c context.Context, addr, pin string) (devices.Device, error) {
+	return s.pair(c, addr, pin)
+}
+
+func render(t *testing.T, view func()) *ui.Tester {
+	t.Helper()
+	tt := ui.NewTester(view, width, height)
+	t.Cleanup(func() {
+		if bad := tt.Untracked(); len(bad) > 0 {
+			t.Errorf("untracked %v", bad)
+		}
+		if bad := tt.StaticEffects(); len(bad) > 0 {
+			t.Errorf("static %v", bad)
+		}
+		tt.Close()
+	})
+	return tt
+}
+
+func click(t *testing.T, tt *ui.Tester, label string) {
+	t.Helper()
+	if err := tt.Click(label); err != nil {
+		t.Fatalf("%s: %v", label, err)
+	}
+}
+
+func TestSetupAndManualAddress(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d := snapshot{setup: setup.Status{ClaudeDetected: true}}
+		a := newApp(false, d)
+		a.load = func() (snapshot, error) { return d, nil }
+		a.install = func(cli, codex, claude bool) (setup.Status, error) {
+			if !cli || codex || !claude {
+				t.Error("unexpected selection")
+			}
+			d.setup.CLI, d.setup.Claude = true, true
+			return d.setup, nil
+		}
+		a.browse = func(context.Context) ([]devices.Candidate, error) { return nil, devices.ErrLocalNetwork }
+		a.store = testStore{pair: func(_ context.Context, addr, pin string) (devices.Device, error) {
+			if addr != "pc.local" || pin != "012345" {
+				t.Error("wrong pairing submission")
+			}
+			return devices.Device{}, devices.ErrProtocol
+		}}
+		tt := render(t, a.window)
+		click(t, tt, "Apply selection")
+		synctest.Wait()
+		tt.Frame()
+		if !tt.HasText("app’s PATH") {
+			t.Fatalf("missing PATH recovery: %v", tt.Texts())
+		}
+		click(t, tt, "Continue")
+		synctest.Wait()
+		tt.Frame()
+		if !tt.HasText("Allow Local Network") {
+			t.Error("permission recovery missing")
+		}
+		click(t, tt, "PC address")
+		tt.Type("pc.local")
+		click(t, tt, "Continue")
+		click(t, tt, "Pairing code")
+		tt.Type("012345")
+		click(t, tt, "Request approval")
+		synctest.Wait()
+		tt.Frame()
+		if a.screen.Peek() != code || a.pin.Peek() != "" || !tt.HasText("no Windows Host transport") {
+			t.Fatalf("unsupported pairing advanced or retained input: %v", tt.Texts())
+		}
+	})
+}
+
+func TestLateApprovalDoesNotReplaceNewSearch(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := newApp(false, snapshot{})
+		a.screen.Set(code)
+		a.address.Set("pc.local")
+		a.pin.Set("012345")
+		release := make(chan struct{})
+		a.store = testStore{pair: func(context.Context, string, string) (devices.Device, error) {
+			<-release
+			return devices.Device{ID: "late"}, nil
+		}}
+		a.load = func() (snapshot, error) { return snapshot{}, nil }
+		a.browse = func(context.Context) ([]devices.Candidate, error) {
+			return []devices.Candidate{{Name: "found", Address: "new.local"}}, nil
+		}
+		tt := render(t, a.window)
+		click(t, tt, "Request approval")
+		synctest.Wait()
+		click(t, tt, "Cancel")
+		synctest.Wait()
+		tt.Frame()
+		close(release)
+		synctest.Wait()
+		tt.Frame()
+		if a.screen.Peek() != pick || a.selected.Peek() != "" || len(a.nearby.Peek()) != 1 {
+			t.Fatal("late result replaced the new screen")
+		}
+	})
+}
+
+func TestScreensAndReview(t *testing.T) {
+	for _, ko := range []bool{true, false} {
+		d := snapshot{defaultID: "pc", pcs: []devices.Device{{ID: "pc", Alias: "desk", State: "ready", Desktop: "locked", RDP: "disabled"}, {ID: "other", Alias: "other", State: "offline"}}, jobs: []activity.Entry{{DeviceID: "pc", RequestID: "R1", State: "conflict", Path: "src/a", Conflict: &workspace.Conflict{Mac: &workspace.File{Size: 1}}}, {DeviceID: "other", RequestID: "R2", State: "unknown"}}}
+		for _, p := range []page{tools, pick, code, ready, settings, conflict, jobs, "menu"} {
+			t.Run(string(p), func(t *testing.T) {
+				a := newApp(ko, d)
+				a.screen.Set(p)
+				view := a.window
+				if p == "menu" {
+					view = a.menu
+				}
+				tt := render(t, view)
+				tt.Advance(30 * time.Millisecond)
+				switch p {
+				case settings:
+					click(t, tt, a.t("페어링 해제…", "Unpair…"))
+					click(t, tt, a.t("취소", "Cancel"))
+					if !tt.HasText(a.t("PC 잠김", "PC locked")) {
+						t.Fatal("lost separate desktop state")
+					}
+				case ready:
+					if !tt.HasText(a.t("개발 준비 완료", "Ready to develop")) || !tt.HasText(a.t("PC 잠김", "PC locked")) {
+						t.Fatal("missing readiness evidence")
+					}
+				case conflict:
+					click(t, tt, a.t("두 버전 비교 · 명령 복사", "Compare versions · Copy command"))
+					if !tt.HasText(a.t("명령을 복사했습니다.", "Command copied.")) {
+						t.Fatal("command copy missing")
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestNoFallbackOrInjectedShellArguments(t *testing.T) {
+	a := newApp(false, snapshot{})
+	icon, _ := a.glyph(snapshot{defaultID: "absent", pcs: []devices.Device{{ID: "other", State: "ready"}}})
+	if icon != "attention" {
+		t.Fatal("missing target silently switched")
+	}
+	for _, id := range []string{"-h", "x;command", "\n", "host name", "$(command)", strings.Repeat("x", 129)} {
+		if safeID.MatchString(id) {
+			t.Fatal("unsafe shell argument")
+		}
+	}
+}
+
+func TestRepeatedClickCannotConfirmUnpair(t *testing.T) {
+	for _, ko := range []bool{false, true} {
+		a := newApp(ko, snapshot{pcs: []devices.Device{{ID: "pc", Alias: "desk", State: "ready"}}})
+		tt := render(t, a.window)
+		label := a.t("페어링 해제…", "Unpair…")
+		trigger, ok := tt.Find(label)
+		if !ok {
+			t.Fatal("missing unpair action")
+		}
+		tt.ClickAt(trigger.Center())
+		confirm, ok := tt.Find(a.t("해제", "Unpair"))
+		if !ok || !confirm.Intersect(trigger).Empty() {
+			t.Fatal("confirmation overlaps original action")
+		}
+		tt.ClickAt(trigger.Center())
+		if !tt.HasText(label) {
+			t.Fatal("a second click must cancel unpair")
+		}
+		if err := tt.Focus(label); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(0, ui.KeySpace)
+		if !tt.Focused(a.t("취소", "Cancel")) {
+			t.Fatal("unpair trigger lost keyboard focus")
+		}
+		tt.Key(0, ui.KeySpace)
+		if !tt.HasText(label) {
+			t.Fatal("Space twice must cancel")
+		}
+
+	}
+}
