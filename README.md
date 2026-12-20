@@ -36,6 +36,7 @@ See the [CLI guide](docs/cli.md) for output, cancellation and replacement semant
 |---|---|
 | Understand the scope and exclusions | [Product contract](docs/spec/product.md) |
 | See what ships first | [Release plan](docs/roadmap.md) |
+| Work in parallel on Mac and Windows | [Development workflow](docs/development.md) · [Shared contracts](docs/contracts.md) |
 | Work on a specific behavior | [Specification map](docs/README.md) |
 | Look up the original decision | [Q1–Q105 in Korean](docs/decisions.md) |
 | Propose a change | [Change process](CONTRIBUTING.md) |

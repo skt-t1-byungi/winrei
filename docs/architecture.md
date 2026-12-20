@@ -6,6 +6,10 @@
 The exact process layout, wire format, CLI grammar, libraries and storage
 formats remain open.
 
+For source ownership and integration, see [parallel development](development.md).
+For how the client and Host agree on observable outcomes, see
+[shared contracts](contracts.md).
+
 ```mermaid
 flowchart TB
   subgraph MAC["Mac · source of truth"]

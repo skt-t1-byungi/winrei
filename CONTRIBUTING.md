@@ -5,6 +5,17 @@ behavior, the release plan assigns timing, and test records demonstrate what
 actually worked. Git history and the [decision log](docs/changes.md) preserve
 why the contract changed.
 
+## Choose a workflow
+
+- For planned work, use a [platform task](.github/ISSUE_TEMPLATE/platform-task.md)
+  and follow the [Mac and Windows workflow](docs/development.md). Each side
+  tests its own short-lived branch. Only the Mac integrator merges to main.
+- For a shared interface change, agree on [contract examples](docs/contracts.md)
+  before splitting the work. For a new product decision, use the existing
+  [spec change template](.github/ISSUE_TEMPLATE/spec-change.md).
+- Use the [PR template](.github/pull_request_template.md) to transfer context
+  between agents. Avoid copying the full conversation or raw logs.
+
 ## Make one reviewable change
 
 1. Find the relevant requirement and AT check in the map. Open a spec proposal
