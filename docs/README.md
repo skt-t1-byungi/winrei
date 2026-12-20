@@ -2,9 +2,10 @@
 
 [English overview](../README.md) · [한국어 결정 색인](decisions.md) · [Agent entry](../AGENTS.md) · [Change process](../CONTRIBUTING.md)
 
-**Baseline 0 · Design only** — Q1 through Q105, including the final answers to
-revised questions. Product requirements are agreed. Implementation and field
-validation are outstanding.
+**Baseline 0** covers Q1 through Q105, including the final answers to
+revised questions. The [Phase 0 examples](contracts.md#phase-0-go-draft)
+exercise the draft contract. Product implementation and field validation
+are outstanding.
 
 ## Which document answers my question?
 

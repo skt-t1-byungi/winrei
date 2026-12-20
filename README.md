@@ -9,9 +9,9 @@ local edits to Windows, run the project's own commands and retrieve evidence.
 The project decides how to build. WinRei handles the connection, files and
 processes.
 
-> **Design baseline · pre-alpha.** This repository contains the agreed product
-> specification. There is no installable release yet. Commands below illustrate
-> the intended experience.
+> **Phase 0 · pre-alpha.** The [shared Go examples](docs/contracts.md#phase-0-go-draft)
+> exercise the draft execution and transfer contract. There is no runnable CLI
+> or installable release yet. Commands below illustrate the intended experience.
 
 ## One development loop
 

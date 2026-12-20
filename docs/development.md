@@ -50,8 +50,8 @@ platform branches and never synchronize two live Git checkouts with WinRei.
 
 - Mac exercises the client against a fake Host. Windows feeds the same cases
   into its native implementation. Keep test doubles local to each side.
-- Record the OS, architecture, session state and exact tested commit. Once
-  Go packages exist, run the relevant package tests on the owning OS and
+- Record the OS, architecture, session state and exact tested commit.
+  Run the relevant Go package tests on the owning OS and
   include exact commands. Mark anything that could not run as blocked or skipped.
 - If the interface is missing or ambiguous, follow [contract changes](contracts.md).
   Continue unrelated work while the integrator resolves the shared decision.

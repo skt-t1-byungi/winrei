@@ -2,8 +2,8 @@
 
 [Specification map](README.md) · [Acceptance checks](acceptance.md) · [Decision history](decisions.md)
 
-**Current state** — private design baseline. No implementation or release evidence
-has been recorded. The phase names indicate planned checkpoints, not progress.
+**Current state** — private Phase 0. The [Go examples](contracts.md#phase-0-go-draft)
+await Windows review. Paired validation and release evidence are outstanding.
 
 ## The first public alpha
 
@@ -44,8 +44,9 @@ review, combined verification and every merge to `main`.
 
 ## First two assignments
 
-These are task descriptions for the [platform issue template](../.github/ISSUE_TEMPLATE/platform-task.md).
-They can start together. No code or GitHub issues are implied by this plan.
+[Mac #4](https://github.com/skt-t1-byungi/winrei/issues/4) and
+[Windows #5](https://github.com/skt-t1-byungi/winrei/issues/5) can proceed
+together using the [platform issue template](../.github/ISSUE_TEMPLATE/platform-task.md).
 
 - **Mac · Phase 0** — Draft the first execution and transfer examples for
   RUN-01, RUN-05 and WS-04. Include a nonzero exit, ambiguous transport failure
