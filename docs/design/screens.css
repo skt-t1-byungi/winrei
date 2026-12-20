@@ -34,7 +34,7 @@ article {
 
 /* Shared hierarchy */
 header { display: flex; align-items: center; font: 700 16px "Segoe UI", sans-serif; letter-spacing: -.5px }
-header::before { content: ""; width: 20px; height: 20px; margin-right: 8px; background: url(assets/logo/mark-inapp.svg) center / contain no-repeat }
+header::before { content: ""; width: 20px; height: 20px; margin-right: 8px; background: url(assets/logo/mark-color.svg) center / contain no-repeat }
 header img { height: 1.25em }
 .content { flex: 1; display: flex; flex-direction: column; padding: 24px 32px; counter-reset: group }
 .plate {
@@ -89,7 +89,7 @@ aside .row { padding-inline: 8px }
 .paired::before { margin-top: 4px; height: 12px; border: 0; background: url(assets/icons/plug.svg) center / contain no-repeat }
 .link span::before { content: ""; display: block; height: 20px; margin-bottom: 4px; background: center / contain no-repeat url(assets/icons/mac.svg) }
 .link span:last-child { order: 2 }
-.link span:last-child::before { background-image: url(assets/logo/mark-inapp.svg) }
+.link span:last-child::before { background-image: url(assets/logo/mark-color.svg) }
 ol { list-style: none; padding: 0 0 0 12px; margin-left: 12px; color: var(--muted); border-left: 1px solid #8294a5; position: relative }
 ol::before { content: ""; position: absolute; inset: 0 100% 0 auto; width: 5px; background: repeating-linear-gradient(#8294a5 0 1px, transparent 1px 9px) }
 li { display: flex; align-items: center; gap: 8px; height: 36px; counter-increment: step }
@@ -162,7 +162,6 @@ time::after {
 /* Settings and review */
 .wide { width: 808px; min-height: 0 }
 .wide aside { width: 212px }
-.wide header::before { display: none }
 #settings .field { width: 180px }
 table { width: 100%; margin: 16px 0; border-collapse: collapse; text-align: left }
 td, th { border-inline: var(--line); padding: 4px 12px; width: 50% }

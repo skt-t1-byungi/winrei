@@ -1,10 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100" role="img">
   <title>win:rei</title>
-  <g stroke="#1E2A3A" stroke-width="3">
-    <path fill="#fff" d="M5 20 40 13V46H5Z"/>
-    <path fill="#E6F0FA" d="M48 12 95 3V46H48Z"/>
-    <path fill="#A9CBEA" d="M5 54H40V87L5 80Z"/>
-    <path fill="#fff" d="M48 54H95V96L48 87Z"/>
-  </g>
-  <circle cx="44" cy="50" r="10" fill="#E0394B" stroke="white" stroke-width="4"/>
+  <path fill="#89BBDF" d="M4 24Q4 19 9 18.2L37 13.6Q41 13 41 17V44Q41 47 38 47H9Q4 47 4 42ZM47 16Q47 12 51 11.3L90 4.5Q96 3.5 96 9.5V42Q96 47 91 47H50Q47 47 47 44ZM47 56Q47 53 50 53H91Q96 53 96 58V90.5Q96 96.5 90 95.5L51 88.7Q47 88 47 84Z"/>
+  <circle fill="#E23D50" cx="22.5" cy="68.5" r="14.5"/>
 </svg>

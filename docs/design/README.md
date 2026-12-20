@@ -3,12 +3,12 @@
 Design proposal for the Mac app and Windows Host. The screens use synthetic data.
 The [product specifications](../README.md) govern behavior.
 
-![The four-pane mark, app icons and seven 16 px menu and tray states](screens/identity.png)
+![Three sky-blue panes and a red circle, app icons and seven 16 px menu and tray states](screens/identity.png)
 
-Use the [bare mark on Windows](assets/logo/mark-color.svg) and the
-[white tile on macOS](assets/logo/app-icon-macos.svg). Keep the perspective and thin outlines of
-the four panes. A single red dot sits at their intersection. Omit it
-[inside the app](assets/logo/mark-inapp.svg).
+The [mark](assets/logo/mark-color.svg) has three softly rounded sky-blue
+panes (`#89BBDF`) and a red circle (`#E23D50`) in place of the lower-left
+pane. Use it directly on Windows and inside both apps. The
+[macOS icon](assets/logo/app-icon-macos.svg) adds a white tile.
 
 Keep the surface white. Use one flat ice-blue panel for the main result, a
 condensed serif title, an ink hairline and a 24 × 3 px red tab. On a safety
@@ -43,8 +43,10 @@ before approval. The code, timer and comparison phrase are illustrative.
 
 ![Mac device menu, Windows Host available and Windows Host paused](screens/menu.png)
 
-Use the [16 px glyphs](assets/logo/) with the corresponding accessible state
-name. List concurrent states in the menu. Keep the device visible when
+The [16 px glyphs](assets/logo/) keep the lower-left circle in the system
+foreground color. The lower-right pane carries the state symbol. Only a
+safety stop uses red. Give each glyph its accessible state name and list
+concurrent states in the menu. Keep the device visible when
 [access changes](../spec/connection.md#con-03).
 
 | Label | Meaning and next action |
