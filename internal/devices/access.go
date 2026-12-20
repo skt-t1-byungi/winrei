@@ -21,10 +21,10 @@ var (
 	ErrIdentity = errors.New("PC identity mismatch; verify the PC before reconnecting")
 	ErrPaused   = errors.New("WinRei is paused; resume on Windows")
 	ErrOffline  = errors.New("PC offline; check the connection to the selected PC")
-	errUnknown  = errors.New("authorization unknown; reconnect to the Windows Host")
-	errCommand  = errors.New("command check failed; verify command access on Windows")
-	errTransfer = errors.New("file check failed; verify transfer permissions and available space on Windows")
-	errCleanup  = errors.New("test file cleanup failed; check the Host temporary directory")
+	ErrUnknown  = errors.New("authorization unknown; reconnect to the Windows Host")
+	ErrCommand  = errors.New("command check failed; verify command access on Windows")
+	ErrTransfer = errors.New("file check failed; verify transfer permissions and available space on Windows")
+	ErrCleanup  = errors.New("test file cleanup failed; check the Host temporary directory")
 )
 
 var (
@@ -142,12 +142,12 @@ func (s *Store) connect(ctx context.Context, p pairing) (session, status, error)
 	}
 	conn, err := s.host.connect(ctx, p)
 	if err != nil {
-		return nil, status{}, safeError(err, errUnknown)
+		return nil, status{}, safeError(err, ErrUnknown)
 	}
 	st, err := conn.status(ctx)
 	if err != nil {
 		conn.close()
-		return nil, status{}, safeError(err, errUnknown)
+		return nil, status{}, safeError(err, ErrUnknown)
 	}
 	if st.id != p.ID || st.hostKey != p.HostKey || !validAddress(st.address) {
 		conn.close()
@@ -158,7 +158,7 @@ func (s *Store) connect(ctx context.Context, p pairing) (session, status, error)
 
 func probe(ctx context.Context, conn session) (err error) {
 	if err := conn.command(ctx); err != nil {
-		return safeError(err, errCommand)
+		return safeError(err, ErrCommand)
 	}
 	name := "winrei-" + rand.Text()
 	data := []byte(rand.Text())
@@ -166,15 +166,15 @@ func probe(ctx context.Context, conn session) (err error) {
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 		defer cancel()
 		if conn.removeTemp(cleanup, name) != nil {
-			err = errors.Join(err, errCleanup)
+			err = errors.Join(err, ErrCleanup)
 		}
 	}()
 	if err := conn.putTemp(ctx, name, bytes.Clone(data)); err != nil {
-		return safeError(err, errTransfer)
+		return safeError(err, ErrTransfer)
 	}
 	got, err := conn.getTemp(ctx, name)
 	if err != nil || !bytes.Equal(data, got) {
-		return safeError(err, errTransfer)
+		return safeError(err, ErrTransfer)
 	}
 	return nil
 }
@@ -204,7 +204,7 @@ func (s *Store) readiness(ctx context.Context, p *pairing) error {
 	case "denied":
 		return ErrDenied
 	default:
-		return errUnknown
+		return ErrUnknown
 	}
 }
 
@@ -251,7 +251,7 @@ func (s *Store) Check(ctx context.Context, id string) (Device, error) {
 			return ErrPending
 		}
 		if *current != before || c.MacID != cfg.MacID {
-			return errUnknown
+			return ErrUnknown
 		}
 		*current = *p
 		return nil

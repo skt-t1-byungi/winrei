@@ -12,9 +12,10 @@ import (
 )
 
 var (
+	ErrRDP          = errors.New("Remote Desktop not verified; check RDP support and settings on Windows")
 	ErrLocalNetwork = errors.New("allow Local Network access in System Settings > Privacy & Security, or enter the PC address")
 	errBrowse       = errors.New("Bonjour unavailable; enter the PC address manually")
-	errDesktop      = errors.New("open Windows App manually and add the PC by address; install Windows App if missing")
+	ErrDesktop      = errors.New("open Windows App manually and add the PC by address; install Windows App if missing")
 )
 
 // Candidate is untrusted, temporary display information. It cannot create
@@ -61,7 +62,7 @@ func OpenDesktop(ctx context.Context, d Device) error {
 		return err
 	}
 	if runtime.GOOS != "darwin" || exec.CommandContext(ctx, "/usr/bin/open", "-a", "Windows App", uri).Run() != nil {
-		return errDesktop
+		return ErrDesktop
 	}
 	return nil
 }
@@ -75,7 +76,7 @@ func desktopURI(d Device) (string, error) {
 		return "", ErrPending
 	}
 	if d.RDP != "ready" {
-		return "", errors.New("Remote Desktop not verified; check RDP support and settings on Windows")
+		return "", ErrRDP
 	}
 	if !validAddress(d.Address) {
 		return "", ErrAddress
