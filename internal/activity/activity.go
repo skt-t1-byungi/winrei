@@ -1,0 +1,117 @@
+// Package activity shares bounded, local job receipts between the Mac CLI
+// and menu bar. Never store commands, file contents, keys or raw output here.
+package activity
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"sort"
+	"time"
+)
+
+type Entry struct {
+	DeviceID, WorkspaceID, RequestID, RunID, State, Problem, Path string
+	Updated                                                       time.Time
+	InputID                                                       string
+	ConflictHash                                                  string
+	ExitCode                                                      *uint32
+}
+
+func directory() (string, error) {
+	config, e := os.UserConfigDir()
+	if e != nil {
+		return "", e
+	}
+	return filepath.Join(config, "WinRei", "activity"), nil
+}
+
+func validID(s string) bool {
+	if len(s) < 26 || len(s) > 128 {
+		return false
+	}
+	for _, r := range s {
+		if (r < 'A' || r > 'Z') && (r < '2' || r > '7') {
+			return false
+		}
+	}
+	return true
+}
+
+func Recent() ([]Entry, error) {
+	dir, e := directory()
+	if e != nil {
+		return nil, e
+	}
+	files, e := os.ReadDir(dir)
+	var list = []Entry{}
+	if errors.Is(e, os.ErrNotExist) {
+		return list, nil
+	}
+	if e != nil {
+		return nil, e
+	}
+	for _, f := range files {
+		if !f.Type().IsRegular() || !validID(f.Name()) {
+			continue
+		}
+		b, e := os.ReadFile(filepath.Join(dir, f.Name()))
+		if errors.Is(e, os.ErrNotExist) {
+			continue
+		}
+		if e != nil {
+			return nil, e
+		}
+		var entry Entry
+		if json.Unmarshal(b, &entry) != nil || entry.RequestID != f.Name() {
+			return nil, errors.New("invalid activity record")
+		}
+		list = append(list, entry)
+	}
+	sort.Slice(list, func(i, j int) bool { return list[i].Updated.After(list[j].Updated) })
+	return list, nil
+}
+
+func Save(entry Entry) error {
+	if !validID(entry.RequestID) || entry.DeviceID == "" || entry.WorkspaceID == "" {
+		return errors.New("missing receipt identity")
+	}
+	dir, e := directory()
+	if e != nil {
+		return e
+	}
+	if e = os.MkdirAll(dir, 0700); e != nil {
+		return e
+	}
+	f, e := os.CreateTemp(dir, ".receipt-")
+	if e != nil {
+		return e
+	}
+	defer os.Remove(f.Name())
+	entry.Updated = time.Now().UTC()
+	e = json.NewEncoder(f).Encode(entry)
+	if closeErr := f.Close(); e == nil {
+		e = closeErr
+	}
+	if e != nil {
+		return e
+	}
+	if e = os.Rename(f.Name(), filepath.Join(dir, entry.RequestID)); e != nil {
+		return e
+	}
+	entries, e := Recent()
+	if e != nil {
+		return e
+	}
+	const limit = 100
+	for i, item := range entries {
+		if i < limit || item.State == "running" || item.State == "unknown" || item.State == "submitting" {
+			continue
+		}
+		if e = os.Remove(filepath.Join(dir, item.RequestID)); e != nil && !errors.Is(e, os.ErrNotExist) {
+			return e
+		}
+	}
+	return nil
+}
