@@ -6,14 +6,15 @@ The [product specifications](../README.md) govern behavior.
 ![The four-pane mark, app icons and seven 16 px menu and tray states](screens/identity.png)
 
 Use the [bare mark on Windows](assets/logo/mark-color.svg) and the
-[white tile on macOS](assets/logo/app-icon-macos.svg). The narrow cross and
-wider right panes keep the window silhouette at small sizes. The red corner
-turns blue [inside the app](assets/logo/mark-inapp.svg).
+[white tile on macOS](assets/logo/app-icon-macos.svg). Keep the perspective and thin outlines of
+the four panes. A single red dot sits at their intersection. Omit it
+[inside the app](assets/logo/mark-inapp.svg).
 
-Keep native controls on white. Give the main result one ice-blue panel with a
-serif heading and a [dark seam](assets/seam.svg) at the right edge. Keep text
-clear of the seam. On a safety stop, replace it with a red hexagon and say
-what was prevented. Use system type for actions and a 4/8 spacing grid.
+Keep the surface white. Use one flat ice-blue panel for the main result, a
+condensed serif title, an ink hairline and a 24 × 3 px red tab. On a safety
+stop, replace the tab with a red hexagon and say what was prevented.
+Reserve ruler ticks for steps and time, and the [plug](assets/icons/plug.svg)
+for a verified connection. Use native controls and a 4/8 spacing grid.
 
 ## From pairing to work
 

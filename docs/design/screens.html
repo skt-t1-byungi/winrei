@@ -6,8 +6,8 @@
 <body>
 <section id="identity">
   <article class="lockup">
-    <img src="assets/logo/mark-color.svg" width="124" alt="">
-    <img src="assets/png/wordmark-brand.png" width="252" alt="win:rei">
+    <img src="assets/logo/mark-color.svg" width="96" alt="">
+    <img src="assets/png/wordmark-brand.png" width="242" alt="win:rei">
   </article>
   <article class="specimens">
     <div><img src="assets/logo/app-icon-macos.svg" width="80" alt="">macOS</div>
@@ -35,10 +35,11 @@
     </aside>
     <div class="content">
       <div class="plate">
-        <small>1단계 · 도구 연결</small>
+        <small data-id="MAC · CLI">1단계 · 도구 연결</small>
         <h1>터미널과 에이전트</h1>
         셸 설정과 프로젝트 파일은 바꾸지 않습니다.
       </div>
+      <hr>
       <h2>명령줄</h2>
       <div class="row"><div><code>winrei</code> 명령<small>터미널에서 실행 확인</small></div><b class="check">연결됨</b></div>
       <h2>에이전트 스킬</h2>
@@ -59,10 +60,11 @@
     </aside>
     <div class="content">
       <div class="plate">
-        <small>2단계 · PC 선택</small>
+        <small data-id="PC · LAN">2단계 · PC 선택</small>
         <h1>페어링할 PC 선택</h1>
         PC에서 ‘Mac 연결’을 누르면 코드가 표시됩니다.
       </div>
+      <hr>
       <h2>주변 PC</h2>
       <div class="row selected"><div>lab-pc<small>Windows 11 Pro · x64</small></div>코드 표시 중</div>
       <div class="row"><div>test-arm<small>Windows 11 Home · ARM64</small></div><small>연결 시작 전</small></div>
@@ -84,10 +86,11 @@
     </aside>
     <div class="content">
       <div class="plate">
-        <small>3단계 · 코드 입력</small>
+        <small data-id="PC · LAB">3단계 · 코드 입력</small>
         <h1>lab-pc 코드 입력</h1>
         PC 화면의 여섯 자리 숫자입니다.
       </div>
+      <hr>
       <h2>코드</h2>
       <div class="row"><code class="digits">481 207</code><b>PC에서 승인 대기 중</b></div>
       <div class="row"><div>확인 문구<small>두 화면의 문구가 같을 때만 승인하세요.</small></div><code>BLUE-FERN-42</code></div>
@@ -110,14 +113,17 @@
     </aside>
     <div class="content">
       <div class="plate">
-        <small>4단계 · 준비 확인</small>
+        <small data-id="PC · LAB">4단계 · 준비 확인</small>
         <h1>개발 준비 완료</h1>
         lab-pc · Windows 11 Pro · x64 · 계정 dev
       </div>
-      <h2>확인 결과</h2>
-      <div class="row"><div>명령 실행</div><b class="check">확인됨</b></div>
-      <div class="row"><div>파일 왕복<small>내용 일치 · 검사 파일 삭제됨</small></div><b class="check">확인됨</b></div>
-      <div class="row"><div>데스크톱<small>잠금 해제 후 창을 확인할 수 있습니다.</small></div><b class="lock">PC 잠김</b><button>다시 확인</button></div>
+      <hr>
+      <h2>확인 결과<small>검사 파일 삭제됨</small></h2>
+      <div class="checks">
+        <div><small>명령 실행</small><b class="check">확인됨</b></div>
+        <div><small>파일 왕복</small><b class="check">확인됨</b><small>내용 일치</small></div>
+        <div><small>데스크톱</small><b class="lock">PC 잠김</b><small>잠금 해제 후 확인</small><button>다시 확인</button></div>
+      </div>
       <h2>설정</h2>
       <div class="row"><div>Windows App<small>선택 사항 · 이 Mac에 없음</small></div><button>받기</button></div>
       <div class="row"><div>기본 PC로 사용<small>PC를 지정하지 않은 프로젝트에만 적용됩니다.</small></div><i class="toggle on"></i></div>
@@ -131,7 +137,7 @@
     <header><img src="assets/png/wordmark-inapp.png" alt="win:rei"></header>
     <div class="content">
       <div class="plate">
-        <small>Windows 11 Pro · x64</small>
+        <small data-id="PC · LAB">Windows 11 Pro · x64</small>
         <h1>win:rei 설치</h1>
         lab-pc · 계정 dev
       </div>
@@ -156,9 +162,9 @@
       <strong>Mac 연결</strong>
       <p>Mac에서 lab-pc를 선택하고 이 코드를 입력하세요.</p>
       <div class="plate">
-        <small>일회용 페어링 코드</small>
+        <small data-id="PC · LAB">일회용 페어링 코드</small>
         <h1>481 207</h1>
-        <time>4:12 후 만료</time>
+        <time><b>4:12</b> 후 만료</time>
       </div>
       <h2>페어링된 Mac</h2>
       <div class="row"><div>work-mac<small>마지막 연결 오늘 14:05</small></div>···</div>
@@ -183,7 +189,7 @@
 <section id="menu">
   <article class="popover">
     <header><img src="assets/png/wordmark-inapp.png" alt="win:rei"><small>Mac</small></header>
-    <div class="plate"><small>기본 PC</small><h1>lab-pc</h1><b class="check">준비됨</b>　<b class="lock">PC 잠김</b></div>
+    <div class="plate"><small data-id="PC · LAB">기본 PC</small><h1>lab-pc</h1><b class="check">준비됨</b>　<b class="lock">PC 잠김</b></div>
     <div class="row"><b>test-arm</b><small>오프라인 · 2시간 전</small></div>
     <h2>실행 중</h2>
     <div class="row"><code>build.ps1</code>1:42<button>로그</button></div>
@@ -194,7 +200,7 @@
   </article>
   <article class="popover win">
     <header><img src="assets/png/wordmark-inapp.png" alt="win:rei"><small>Windows</small></header>
-    <div class="plate"><small>이 PC · 계정 dev</small><h1>lab-pc</h1><b>사용 가능</b></div>
+    <div class="plate"><small data-id="PC · LAB">이 PC · 계정 dev</small><h1>lab-pc</h1><b>사용 가능</b></div>
     <h2>실행 중</h2>
     <div class="row"><div><code>build.ps1</code><small>studio-mac</small></div>1:42</div>
     <h2>연결된 Mac</h2>
@@ -205,7 +211,7 @@
   </article>
   <article class="popover win">
     <header><img src="assets/png/wordmark-inapp.png" alt="win:rei"><small>Windows</small></header>
-    <div class="plate"><small>이 PC · 계정 dev</small><h1>lab-pc</h1><b>Ⅱ　일시 중지됨</b></div>
+    <div class="plate"><small data-id="PC · LAB">이 PC · 계정 dev</small><h1>lab-pc</h1><b>Ⅱ　일시 중지됨</b></div>
     <h2>차단됨</h2>
     <p>새 명령 · 파일 전송 · 캡처 · 원격 입력</p>
     <h2>유지됨</h2>
@@ -225,7 +231,7 @@
     </aside>
     <div class="content">
       <div class="plate">
-        <small>기본 PC · 계정 dev</small>
+        <small data-id="PC · LAB">기본 PC · 계정 dev</small>
         <h1>lab-pc</h1>
         Windows 11 Pro · x64 · <code>wr-3f9c…e21</code>
       </div>

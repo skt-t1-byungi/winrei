@@ -1,15 +1,17 @@
 /* Static boards. One CSS pixel represents one point or effective pixel. */
 :root {
-  --ink: #182b41;
-  --muted: #52667b;
+  --ink: #1e2a3a;
+  --muted: #556678;
   --line: 1px solid #d8e2eb;
-  --ice: #e6f2fc;
+  --ice: #e6f0fa;
+  --red: #e0394b;
+  --rule: 1px solid #4a5666;
   --serif: "Noto Serif KR", Batang, serif;
 }
 * { box-sizing: border-box }
 body {
   margin: 0;
-  background: #e9eff5;
+  background: #edf1f4;
   color: var(--ink);
   font: 13px/1.5 -apple-system, "Segoe UI", "Noto Sans KR", sans-serif;
   word-break: keep-all;
@@ -21,18 +23,12 @@ article {
   box-shadow: 0 0 0 1px #182b4121, 0 12px 24px -8px #182b4138;
   overflow: hidden;
 }
-#identity { width: 816px; display: grid; grid-template-columns: 1fr; gap: 16px }
-#identity article { display: flex; align-items: center; padding: 24px; justify-content: space-around }
-#identity .lockup {
-  background: url(assets/seam.svg) right top / auto 100% no-repeat, linear-gradient(110deg, white 40%, #d8edff);
-  height: 224px;
-  justify-content: start;
-  gap: 24px;
-  padding-left: 64px;
-}
+#identity { display: block; width: 816px; padding: 32px 48px; background: white }
+#identity article { display: flex; align-items: center; padding: 24px 0; border-radius: 0; box-shadow: none; border-top: var(--line) }
+#identity .lockup { justify-content: center; gap: 16px; padding: 56px 0; border-top: var(--rule); border-bottom: var(--rule) }
+#identity .specimens { border-top: 0 }
 #identity article div { flex: 1; text-align: center; color: var(--muted); font-size: 12px }
-#identity img { display: block; margin: auto }
-#identity .lockup img { margin: 0 }
+#identity div img { display: block; margin: auto }
 .specimens div { display: grid; grid-template-rows: 80px auto; gap: 8px }
 #identity .states img { margin-bottom: 12px }
 
@@ -42,37 +38,44 @@ header::before { content: ""; width: 20px; height: 20px; margin-right: 8px; back
 header img { height: 1.25em }
 .content { flex: 1; display: flex; flex-direction: column; padding: 24px 32px; counter-reset: group }
 .plate {
+  position: relative;
   padding: 16px 24px;
-  background: url(assets/seam.svg) right top / auto 100% no-repeat, linear-gradient(110deg, #f2f9ff, #d7ebfc);
-  border-block: 1px solid #bdd4e8;
-  color: #40576d;
+  border-top: 1px solid var(--ink);
+  background: var(--ice);
+  color: var(--muted);
+  font-size: 12px;
 }
-h1 { margin: 4px 0; font: 900 32px/1.45 var(--serif); letter-spacing: -.045em; color: var(--ink) }
-h2 { font-size: 14px; margin: 24px 0 0; padding-bottom: 8px; border-bottom: var(--line) }
-h2::before { counter-increment: group; content: counter(group, decimal-leading-zero); font: 700 15px var(--serif); color: #43769c; margin-right: 8px }
+.plate:not(.stop)::before { content: ""; position: absolute; top: -1px; left: 0; width: 24px; height: 3px; background: var(--red) }
+.plate > small::after { content: attr(data-id); float: right; font: 11px/18px Consolas, monospace; letter-spacing: .14em }
+.plate b { color: var(--ink) }
+h1 { margin: 0; font: 900 38px/1.45 var(--serif); letter-spacing: -.025em; transform: scaleX(.86); transform-origin: left; color: var(--ink) }
+h2 { font-size: 13px; margin: 16px 0 0; padding-bottom: 8px; border-bottom: var(--line) }
+h2::before { counter-increment: group; content: counter(group, decimal-leading-zero); font: 600 16px var(--serif); color: #4a5666; margin-right: 8px }
 small { display: block; font-size: 12px; color: var(--muted); font-weight: 400 }
 code { font-family: "SFMono-Regular", Consolas, monospace }
 .row, footer { display: flex; gap: 8px; align-items: center; padding: 8px 0 }
 .row + .row { border-top: var(--line) }
 .row > :first-child { flex: 1 }
 .check::before { content: "✓"; margin-right: 8px }
-footer { justify-content: flex-end; margin-top: auto; padding: 24px 0 0 }
+footer { justify-content: flex-end; margin-top: auto; padding: 16px 0 0 }
 button { background: white; border: 1px solid #cbd4de; border-radius: 6px; padding: 3px 12px; font: inherit; color: inherit; box-shadow: 0 1px 2px #152a4010 }
 footer button { min-width: 84px }
 .primary { background: var(--ink); border-color: var(--ink); color: white }
 .selected small { color: #d3e8fa }
 
 /* Mac */
-.mac { width: 716px; min-height: 592px; display: flex }
+.mac { width: 716px; min-height: 552px; display: flex }
 aside {
   position: relative;
   width: 184px;
   padding: 16px;
-  background: linear-gradient(155deg, white 50%, #eaf4fc);
-  border-right: var(--line);
+  border-right: var(--rule);
 }
 aside::before { content: ""; display: block; width: 12px; height: 12px; background: #ff6059; border-radius: 50%; box-shadow: 20px 0 #ffbd44, 40px 0 #29c840 }
 aside header { margin: 32px 8px }
+hr { margin: 12px -32px 0; border: 0; border-top: var(--rule) }
+hr + h2 { margin-top: 12px }
+#pick .row, #code .row { padding-block: 4px }
 aside .row { padding-inline: 8px }
 .link {
   position: absolute;
@@ -83,16 +86,18 @@ aside .row { padding-inline: 8px }
   text-align: center;
 }
 .link::before { content: ""; flex: 1; border-top: 1px dashed #5d7a95; margin-top: 10px; order: 1 }
-.paired::before { border-top: 2px solid var(--ink) }
+.paired::before { margin-top: 4px; height: 12px; border: 0; background: url(assets/icons/plug.svg) center / contain no-repeat }
 .link span::before { content: ""; display: block; height: 20px; margin-bottom: 4px; background: center / contain no-repeat url(assets/icons/mac.svg) }
 .link span:last-child { order: 2 }
 .link span:last-child::before { background-image: url(assets/logo/mark-inapp.svg) }
-ol { list-style: none; padding: 0; color: var(--muted) }
-li { padding: 8px; counter-increment: step; margin-bottom: 4px }
-li::before { content: counter(step); font: 700 16px var(--serif); display: inline-block; width: 28px }
-[aria-current], .selected { border-radius: 6px; color: white; background: var(--ink); font-weight: 600 }
-[aria-current]::before { color: #a2dcff }
-.row.selected { padding-inline: 12px; margin-top: 8px }
+ol { list-style: none; padding: 0 0 0 12px; margin-left: 12px; color: var(--muted); border-left: 1px solid #8294a5; position: relative }
+ol::before { content: ""; position: absolute; inset: 0 100% 0 auto; width: 5px; background: repeating-linear-gradient(#8294a5 0 1px, transparent 1px 9px) }
+li { display: flex; align-items: center; gap: 8px; height: 36px; counter-increment: step }
+li::before { content: counter(step); font: 600 16px/24px var(--serif); width: 24px; text-align: center }
+li:has(~ [aria-current])::after { content: "✓"; margin-left: auto; font-size: 12px }
+[aria-current] { color: var(--ink); font-weight: 700 }
+[aria-current]::before { color: white; background: var(--ink); clip-path: polygon(0 0, 76% 0, 100% 24%, 100% 100%, 0 100%) }
+.row.selected { border-radius: 6px; color: white; background: var(--ink); font-weight: 600; padding-inline: 12px; margin-top: 8px }
 .field { padding: 4px 8px; border: var(--line); border-radius: 6px }
 .digits { font: 600 24px Consolas, monospace; letter-spacing: .2em }
 .lock { display: inline-flex; vertical-align: bottom; align-items: center; gap: 4px }
@@ -102,6 +107,15 @@ li::before { content: counter(step); font: 700 16px var(--serif); display: inlin
 .on { background: var(--ink) }
 .on::after { margin-left: auto }
 button:disabled { color: #64798e; background: #f0f4f8 }
+
+h2 small { float: right; line-height: 24px }
+.checks { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: var(--line) }
+.checks > div { padding: 12px }
+.checks > div + div { border-left: var(--line) }
+.checks small { margin-bottom: 4px }
+.checks b { display: flex; margin-bottom: 4px }
+.checks button { font-size: 12px; padding: 1px 8px }
+.checks > div:last-child { padding-left: 20px; background: repeating-linear-gradient(-45deg, #cdd7e2 0 1px, transparent 1px 6px) left / 8px 100% no-repeat }
 
 /* Windows */
 .win { width: 468px; font-family: "Segoe UI", "Noto Sans KR", sans-serif; font-size: 14px; border-radius: 8px; display: flex; flex-direction: column }
@@ -116,10 +130,17 @@ button:disabled { color: #64798e; background: #f0f4f8 }
 .win strong { font-size: 20px }
 #install .win { width: 584px }
 #install p { color: var(--muted); margin-bottom: 0 }
-#pair h1 { font-size: 52px; letter-spacing: 0 }
-#pair .plate { padding: 16px }
-time { display: flex; align-items: center; gap: 16px; font-size: 13px }
-time::after { content: ""; width: 180px; height: 8px; background: repeating-linear-gradient(90deg, transparent 0 3px, #e4f1fc 3px 4px), linear-gradient(90deg, #376fa0 84%, #b4cde3 84%) }
+#pair h1 { font-size: 68px; letter-spacing: -.025em }
+time { display: flex; align-items: baseline; gap: 8px }
+time b { font: 700 24px var(--serif) }
+time::after {
+  content: "";
+  flex: 1;
+  height: 8px;
+  background: repeating-linear-gradient(90deg, #8796a7 0 1px, transparent 1px 40px),
+    repeating-linear-gradient(90deg, #8796a7 0 1px, transparent 1px 8px) left bottom / 100% 4px no-repeat,
+    linear-gradient(90deg, var(--ink) 84%, #afbdcc 84%) left bottom / 100% 2px no-repeat;
+}
 .dialog { width: 412px }
 .phrase { margin: 8px 0; padding: 12px; font-size: 20px; letter-spacing: .08em; text-align: center; background: var(--ice) }
 .notice { padding: 12px 16px; background: #fff3ce; border-radius: 4px }
@@ -131,8 +152,8 @@ time::after { content: ""; width: 180px; height: 8px; background: repeating-line
 .popover header { padding: 0 0 16px; height: 36px; font-size: 15px; border: 0 }
 .popover header::after { display: none }
 .popover header small { margin-left: auto }
-.popover .plate { padding: 12px 16px; min-height: 112px }
-.popover h1 { font-size: 28px; margin: 0 0 4px }
+.popover .plate { padding: 12px 16px; min-height: 116px; font-size: 13px }
+.popover h1 { font-size: 34px; margin-bottom: 4px }
 .popover h2 { margin-top: 16px }
 .popover > small { margin-top: 8px }
 .popover footer { margin: auto -16px -16px; padding: 16px; justify-content: space-between }
@@ -143,7 +164,6 @@ time::after { content: ""; width: 180px; height: 8px; background: repeating-line
 .wide aside { width: 212px }
 .wide header::before { display: none }
 #settings .field { width: 180px }
-.stop { background: var(--ice) }
 table { width: 100%; margin: 16px 0; border-collapse: collapse; text-align: left }
 td, th { border-inline: var(--line); padding: 4px 12px; width: 50% }
 th { background: #f3f6f9; border-block: var(--line) }

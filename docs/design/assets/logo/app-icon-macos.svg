@@ -1,11 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img">
   <title>win:rei</title>
-  <rect x="100" y="100" width="824" height="824" rx="185" fill="white" stroke="#CDD9E5" stroke-width="4"/>
-  <g transform="translate(203 218) scale(5.88)">
-    <path fill="#6CAEE2" d="M4 20 41 13V47H4Z"/>
-    <path fill="#3683C7" d="M47 12 96 2V47H47Z"/>
-    <path fill="#3479B5" d="M4 53H41V87L4 80Z"/>
-    <path fill="#172B46" d="M47 53H96V66L75 94 47 88Z"/>
-    <path fill="#E33548" d="M81 95 96 74V98Z"/>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="white" stroke="#C2CDD7" stroke-width="4"/>
+  <g transform="translate(202 218) scale(5.88)">
+    <g stroke="#1E2A3A" stroke-width="3">
+      <path fill="#fff" d="M5 20 40 13V46H5Z"/>
+      <path fill="#E6F0FA" d="M48 12 95 3V46H48Z"/>
+      <path fill="#A9CBEA" d="M5 54H40V87L5 80Z"/>
+      <path fill="#fff" d="M48 54H95V96L48 87Z"/>
+    </g>
+    <circle cx="44" cy="50" r="10" fill="#E0394B" stroke="white" stroke-width="4"/>
   </g>
 </svg>
