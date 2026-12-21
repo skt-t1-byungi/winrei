@@ -174,10 +174,18 @@ func (a *app) perform(failure string, action func() error, success func(screen))
 			if a.pausePending {
 				a.pausePending = false
 				if !d.Paused {
-					defer a.pause(true)
+					defer func() {
+						// A queued pause must not erase a failed revoke or settings write.
+						prior := a.failure.Peek()
+						a.pause(true)
+						a.failure.Set(prior)
+					}()
 				}
 			}
 			if !d.failed && err != nil {
+				if prior := a.failure.Peek(); prior != "" {
+					failure = prior + " " + failure
+				}
 				a.failure.Set(failure)
 			}
 			if d.failed || err != nil {

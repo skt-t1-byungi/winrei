@@ -72,7 +72,7 @@ user's permissions. Workspaces are not a sandbox.
   coexist with a surviving descendant holding the workspace lease. Explicit
   force approval is required to stop the remaining owned family. A worker
   crash or blocked receipt write can leave a workspace locked for manual
-  reconciliation. The local API can release an unknown job's fence after a
+  reconciliation. The local API can release a stale job's fence after a
   proven later boot with lower uptime and matching enrollment, receipt,
   input and run ID. It preserves the original outcome and replay refusal.
   Inconclusive cases remain blocked. Never resubmit automatically.

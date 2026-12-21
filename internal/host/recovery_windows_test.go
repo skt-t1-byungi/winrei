@@ -446,6 +446,31 @@ func TestReconcileSyntheticPriorBoot(t *testing.T) {
 	if _, _, err := h.Start(who, r, in, Options{}); !errors.Is(err, ErrLookup) {
 		t.Fatal("replayed prior command", err)
 	}
+	// The direct process exited, then the Host was lost while waiting for
+	// descendants. Keep the real exit and require the same boot evidence.
+	if err := local.Write(path, prior); err != nil {
+		t.Fatal(err)
+	}
+	saved.State, saved.Reason = contract.Exited, ""
+	if err := local.Write(receipt(base, r.Key), saved); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.ReconcileAfterRestart(who, r.Key, id); !errors.Is(err, ErrBusy) {
+		t.Fatal("unconfirmed exit accepted", err)
+	}
+	saved.Exit = &contract.Exit{Code: 7}
+	if err := local.Write(receipt(base, r.Key), saved); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.ReconcileAfterRestart(who, r.Key, id); err != nil {
+		t.Fatal(err)
+	}
+	if got, live, err := h.Lookup(who, r.Key); err != nil || live != nil || got.RunID != id || got.State != contract.Exited || got.Exit == nil || got.Exit.Code != 7 {
+		t.Fatal("lost confirmed direct exit", err)
+	}
+	if _, _, err := h.Start(who, r, in, Options{}); !errors.Is(err, ErrLookup) {
+		t.Fatal("replayed exited command", err)
+	}
 	r.RequestID = "new-request"
 	j, _, err := h.Start(who, r, in, Options{})
 	if err != nil {

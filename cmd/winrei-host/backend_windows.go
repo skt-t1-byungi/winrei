@@ -74,7 +74,7 @@ func backend(args []string) (hostui.Backend, error) {
 		}
 		err = s.Uninstall()
 	case "--help":
-		fmt.Println("WinRei Host [--inspect | --self-check | --install | --uninstall]\nPer-user preview. Install includes startup at sign-in. Quit the Host before removal. Settings and workspaces are preserved.")
+		fmt.Println("WinRei Host [--inspect | --self-check | --install | --uninstall]\nPer-user preview. Install includes startup at sign-in. Quit the Host before removal. Workspaces and retained results remain. Display language resets.")
 	default:
 		return nil, errors.New("invalid-options")
 	}

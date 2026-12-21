@@ -63,8 +63,21 @@ func (h *Host) ReconcileAfterRestart(who access.Principal, k contract.Key, id st
 		}
 		var saved contract.Result
 		if local.Read(receipt(base, k), &saved) != nil || saved.Key != k || saved.RunID != id ||
-			saved.VerifiedInputID == "" || saved.VerifiedInputID != f.InputID ||
-			saved.State != contract.Unknown || saved.Exit != nil || saved.Reason == "" {
+			saved.VerifiedInputID == "" || saved.VerifiedInputID != f.InputID {
+			return ErrBusy
+		}
+		// A Host can also disappear after recording the direct exit, while
+		// descendants still own the workspace. Preserve that confirmed result.
+		switch saved.State {
+		case contract.Unknown:
+			if saved.Exit != nil || saved.Reason == "" {
+				return ErrBusy
+			}
+		case contract.Exited:
+			if saved.Exit == nil || saved.Exit.Elapsed < 0 {
+				return ErrBusy
+			}
+		default:
 			return ErrBusy
 		}
 		now := windows.DurationSinceBoot()

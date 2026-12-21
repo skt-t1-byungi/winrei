@@ -534,13 +534,16 @@ func TestTrayPauseDuringWrite(t *testing.T) {
 		f := &fake{State: State{Installed: true}}
 		a, tt := render(t, f, width, height)
 		wait := make(chan struct{})
-		a.apply("write", func() error { <-wait; return nil })
+		a.apply("Save failed", func() error { <-wait; return errors.New("private") })
 		toggle := a.menu(a.data.Peek()).Items()[2]
 		toggle.Click(toggle, nil)
 		close(wait)
 		for range 2 {
 			synctest.Wait()
 			tt.Frame()
+		}
+		if !tt.HasText("Save failed") {
+			t.Fatal("lost earlier write failure", tt.Texts())
 		}
 		if !f.Paused || !tt.HasText("Resume access") {
 			t.Fatal("tray pause dropped", tt.Texts())
