@@ -3,11 +3,13 @@ package hostui
 import (
 	"embed"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/skt-t1-byungi/winrei/internal/host/locale"
 )
 
 //go:embed assets/*
@@ -34,7 +36,7 @@ var (
 	grow      = s.Of(s.Width(0), s.Grow(1))
 	bottom    = s.Of(s.BorderWidth(0, 0, 1, 0), s.BorderColor(rule))
 	small     = s.Of(s.FontSize(12), s.TextColor(slate))
-	secondary = s.Of(s.Height(34), s.MinWidth(88), s.PaddingX(16), s.Background(paper), s.BorderWidth(1), s.BorderColor(s.Hex("#CFD8E0")), s.Radius(3), s.Hover(s.Background(panel)), s.Pressed(s.Background(rule)), s.Focused(s.BorderColor(ink), s.BorderWidth(2)))
+	secondary = s.Of(s.MinHeight(36), s.MinWidth(96), s.PaddingX(16), s.Background(paper), s.BorderWidth(1), s.BorderColor(s.Hex("#CFD8E0")), s.Radius(4), s.Hover(s.Background(panel)), s.Pressed(s.Background(rule)), s.Focused(s.BorderColor(ink), s.BorderWidth(2)))
 	icons     = map[string]*ui.SVG{}
 	wordmark  *ui.Bitmap
 )
@@ -86,18 +88,18 @@ func (a *app) view() {
 		}
 	})
 	guard := ui.NewSignal(false)
-	ui.Row().DragWindow().Style(row, bottom, s.Height(42), s.PaddingX(20)).Children(func() {
+	ui.Row().DragWindow().Style(row, bottom, s.Height(44), s.PaddingX(32)).Children(func() {
 		icon("mark-color")
 		ui.Image(wordmark).Label("win:rei").Style(s.Size(58, 18))
 		ui.Text("Windows "+strings.TrimPrefix(a.title, "WinRei ")).Style(small, s.MarginLeft(4))
 		ui.Show(slow, func() {
-			ui.Text(func() string { return a.data.Get().t("처리 중…", "Working…") }).Style(small)
+			ui.Text(func() string { return a.data.Get().words.Working }).Style(small)
 		})
 	})
 	ui.Dynamic(func() {
 		d := a.data.Get()
 		ui.ScrollView().Style(s.Height(0), s.Grow(1), s.Width(s.Fill)).Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.Padding(20, 24, 16)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(24, 32, 20)).Children(func() {
 				header(d)
 				if d.failed {
 					return
@@ -107,11 +109,11 @@ func (a *app) view() {
 				} else {
 					changes(d)
 				}
-				checks(d)
+				a.checks(d)
 			})
 		})
-		a.footer(d, guard)
 	})
+	a.footer(guard)
 }
 
 func header(d screen) {
@@ -125,17 +127,17 @@ func header(d screen) {
 		ui.Box().Style(s.Size(6, 3), s.Background(red))
 		ui.Box().Style(grow, s.Height(1), s.Background(color))
 	})
-	titlePanel := ui.Column().Style(s.Width(s.Fill), s.Padding(14, 0, 4), s.Gap(6))
+	titlePanel := ui.Column().Style(s.Width(s.Fill), s.PaddingTop(16), s.Gap(8))
 	if d.Installed {
 		titlePanel.Draw(cells(d.Paused))
 	}
 	titlePanel.Children(func() {
 		ui.Row().Style(row).Children(func() {
-			ui.Text(d.t("이 PC", "This PC")).Style(small, grow)
+			ui.Text(d.words.ThisPC).Style(small, grow)
 			ui.Text(strings.ToUpper(d.Arch)).Style(small, s.FontSize(11), s.LetterSpacing(1.5))
 		})
 		ui.Text(title).Style(s.Font(face), s.FontSize(32), s.FontWeight(s.Black), s.ScaleX(.84), s.Origin(0, .5), s.LetterSpacing(-.45))
-		ui.Text(detail).Style(small)
+		ui.Text(detail).Style(s.TextColor(slate))
 	})
 }
 
@@ -162,121 +164,228 @@ func cells(paused bool) func(*ui.Painter, ui.Rect) {
 	}
 }
 
-func section(number, title string) {
-	ui.Row().Style(row, bottom, s.MarginTop(20), s.PaddingBottom(10)).Children(func() {
-		ui.Text(number).Style(s.Font(face), s.TextColor(slate))
-		ui.Text(title).Style(s.FontWeight(s.Semibold))
+func section(number, title string, action func()) {
+	ui.Row().Style(row, bottom, s.MarginTop(28), s.MinHeight(36), s.Gap(12)).Children(func() {
+		ui.Text(number).Style(s.Font(face), s.FontSize(14), s.TextColor(s.Hex("#7A8A99")))
+		ui.Text(title).Style(grow, s.FontSize(14))
+		if action != nil {
+			action()
+		}
 	})
 }
 
 func item(iconID, label string, content func()) {
-	ui.Row().Style(row, bottom, s.MinHeight(36), s.PaddingY(6)).Children(func() {
+	ui.Row().Style(row, bottom, s.MinHeight(44), s.PaddingY(8), s.Gap(12)).Children(func() {
 		icon(iconID)
 		ui.Text(label).Style(grow)
 		content()
 	})
 }
 
-func checks(d screen) {
-	t := d.t
-	section("02", t("이 PC에서 확인한 항목", "Local checks"))
-	found, missing := t("설치됨", "Found"), t("찾을 수 없음", "Not found")
-	check := func(pic, label string, yes bool, on, off string) {
-		item(pic, label, func() {
-			point := ui.Box().Style(s.Size(7), s.BorderColor(slate), s.BorderWidth(1))
-			if yes {
-				point.Style(s.Background(ink))
-				ui.Text(on)
-			} else {
-				ui.Text(off).Style(s.TextColor(slate))
-			}
+func status(value string, yes bool) {
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		marker := ui.Box().Style(s.Size(8), s.BorderColor(slate), s.BorderWidth(1))
+		color := slate
+		if yes {
+			marker.Style(s.Background(ink), s.BorderColor(ink))
+			color = ink
+		}
+		ui.Text(value).Style(s.TextColor(color), s.FontSize(12))
+	})
+}
+
+func (a *app) checks(d screen) {
+	m := d.words
+	section("02", m.Environment, func() {
+		ui.ButtonBase().Label(m.Refresh).OnClick(a.refresh).Disabled(a.busy).Style(
+			s.MinHeight(32), s.MinWidth(96), s.PaddingX(8), s.MarginRight(-8), s.Align(s.Center), s.Justify(s.End), s.Radius(4),
+			s.Hover(s.Background(panel)), s.Pressed(s.Background(rule)), s.Focused(s.BorderColor(ink), s.BorderWidth(1))).Children(func() {
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				icon("refresh")
+				ui.Text(func() string {
+					if a.refreshed.Get() {
+						return m.Refreshed
+					}
+					return m.Refresh
+				}).Style(small)
+			})
 		})
+	})
+	if !d.Installed {
+		ui.Text(m.InstallHint).Style(small, s.Margin(12, 0, 4))
 	}
-	check("terminal", "PowerShell", d.PowerShell, found, missing)
-	check("folder", "Git", d.Git, found, missing)
-	check("key", t("OpenSSH 서버", "OpenSSH server"), d.SSH, found, missing)
-	check("transfer", t("SFTP 서버", "SFTP server"), d.SFTP, found, missing)
-	check("window", t("데스크톱 세션", "Desktop session"), d.Desktop, t("사용 가능", "Available"), t("로그인 또는 잠금 해제 필요", "Sign in or unlock"))
-	rdp := t("확인 안 됨", "Unverified")
-	if d.RDPEnabled {
-		rdp = t("켬 · 연결 미확인", "Enabled · unverified")
+	type tool struct {
+		pic, name string
+		found     bool
 	}
-	check("display", t("원격 데스크톱 (RDP 호스트)", "Remote Desktop (RDP host)"), d.RDP, t("확인됨", "Verified"), rdp)
+	tools := []tool{
+		{"terminal", "PowerShell", d.PowerShell}, {"folder", "Git", d.Git},
+		{"key", m.SSH, d.SSH}, {"transfer", m.SFTP, d.SFTP},
+	}
+	report := func(t tool) {
+		value := m.Undetected
+		if t.found {
+			value = m.Detected
+		}
+		status(value, t.found)
+	}
+	size := ui.Current().Size()
+	narrow := ui.NewMemo(func() bool { return size.Get().Width < 580 })
+	ui.Dynamic(func() {
+		if narrow.Get() {
+			for _, t := range tools {
+				item(t.pic, t.name, func() { report(t) })
+			}
+			return
+		}
+		for pair := range slices.Chunk(tools, 2) {
+			ui.Row().Style(row, bottom, s.MinHeight(44), s.Gap(24), s.PaddingY(8)).Children(func() {
+				for j, t := range pair {
+					if j != 0 {
+						ui.Box().Style(s.Width(1), s.Height(20), s.Background(rule))
+					}
+					ui.Row().Style(grow, s.Align(s.Center), s.Gap(12)).Children(func() {
+						icon(t.pic)
+						ui.Text(t.name).Style(grow)
+						report(t)
+					})
+				}
+			})
+		}
+	})
+	item("window", m.Desktop, func() {
+		value := m.Unlock
+		if d.Desktop {
+			value = m.Available
+		}
+		status(value, d.Desktop)
+	})
+	item("display", m.RDP, func() {
+		value := m.Unverified
+		if d.RDPEnabled {
+			value = m.Enabled
+		}
+		if d.RDP {
+			value = m.Verified
+		}
+		status(value, d.RDP)
+	})
 }
 
 func changes(d screen) {
-	t := d.t
-	section("01", t("설치 시 변경 사항", "Installation changes"))
-	item("folder", t("호스트 앱", "Host app"), func() { ui.Text(t("현재 사용자만", "Current user only")) })
-	item("power", t("로그인할 때", "At sign-in"), func() { ui.Text(t("트레이에서 자동 시작", "Start in the tray")) })
-	ui.Text(t("SSH와 방화벽 설정은 유지됩니다. 이 버전에서는 Mac 연결을 지원하지 않습니다.", "SSH and firewall settings stay intact. Mac connections are unavailable in this preview.")).Style(small, s.MarginTop(14))
+	m := d.words
+	section("01", m.Changes, nil)
+	item("folder", m.Scope, func() { ui.Text(m.User) })
+	item("power", m.Login, func() { ui.Text(m.Startup) })
+	ui.Text(m.Preserved).Style(small, s.MarginTop(16))
 }
 
 func (a *app) macs(d screen) {
-	t := d.t
-	section("01", t("등록된 Mac", "Registered Macs"))
+	m := d.words
+	section("01", m.Macs, nil)
 	if len(d.Macs) == 0 {
-		item("mac", t("등록된 Mac이 없습니다.", "No Macs registered."), func() {})
+		item("mac", m.NoMacs, func() {})
 	}
 	for _, mac := range d.Macs {
-		ui.Row().Style(row, bottom, s.PaddingY(7)).Children(func() {
-			icon("mac")
-			ui.Column().Style(grow, s.Gap(2)).Children(func() {
-				ui.Text(mac.Name).Style(s.SingleLine(true), s.Ellipsis("…"))
-				ui.Text(mac.ID).Style(small)
-			})
-			confirm := ui.NewSignal(false)
-			ui.Show(confirm, func() {
-				a.button(t("권한 해제", "Revoke"), false, func() {
-					a.apply(func() error { return a.backend.Revoke(mac.ID) })
-					confirm.Set(false)
-				})
-			})
-			// A repeated click or space on the initial button cancels.
-			label := func() string {
-				if confirm.Get() {
-					return t("취소", "Cancel")
-				}
-				return t("권한 해제…", "Revoke…")
+		var toggle ui.Element
+		confirm := ui.NewSignal(false)
+		ui.Row().Style(row, bottom, s.PaddingY(8), s.Gap(12)).OnKey(func(e ui.KeyEvent) bool {
+			if e.Key != ui.KeyEscape || !confirm.Peek() {
+				return false
 			}
-			ui.ButtonBase().Label(func() string { return fmt.Sprintf("%s %s", label(), mac.Name) }).OnClick(func() { confirm.Set(!confirm.Peek()) }).Disabled(a.busy).Style(secondary, s.Width(108)).Children(func() { ui.Text(label) })
+			confirm.Set(false)
+			toggle.Focus()
+			return true
+		}).Children(func() {
+			icon("mac")
+			ui.Column().Style(grow, s.Gap(4)).Children(func() {
+				ui.Text(mac.Name).Style(s.SingleLine(true), s.Ellipsis("…"))
+				ui.Text(mac.ID).Style(small, s.SingleLine(true), s.Ellipsis("…"))
+			})
+
+			// Keep the original action under the pointer as Cancel. Confirm is
+			// inserted to its left, outside the double-click target.
+			action := func() string {
+				if confirm.Get() {
+					return m.Cancel
+				}
+				return m.Review
+			}
+			label := func(name string) string { return fmt.Sprintf("%s · %s · %s", name, mac.Name, mac.ID) }
+			ui.Show(confirm, func() {
+				a.button(m.Revoke, false, func() {
+					a.apply(m.RevokeFailure, func() error { return a.backend.Revoke(mac.ID) })
+					confirm.Set(false)
+				}).Label(label(m.Revoke))
+			})
+			toggle = ui.ButtonBase().Label(func() string { return label(action()) }).OnClick(func() { confirm.Set(!confirm.Peek()) }).Disabled(a.busy).Style(secondary, s.MinWidth(108)).Children(func() { ui.Text(action) })
 		})
 	}
-	msg := t("일시 중지해도 실행 중인 작업과 개인 SSH는 계속 사용할 수 있습니다.", "Pausing keeps running jobs and personal SSH available.")
+	hint := m.PauseHint
 	if d.Paused {
-		msg = t("재시작해도 일시 중지는 유지됩니다. 이 PC에서 접근을 재개할 수 있습니다.", "The pause survives a restart. Resume access on this PC.")
+		hint = m.ResumeHint
 	}
-	ui.Text(msg).Style(small, s.MarginTop(12))
+	ui.Text(hint).Style(small, s.MarginTop(12))
+	if d.Paused {
+		ui.Text(m.Preview).Style(small, s.MarginTop(4))
+	}
 }
 
-func (a *app) footer(d screen, guard *ui.Signal[bool]) {
-	t := d.t
-	ui.Show(a.rejected, func() {
-		ui.Text(t("변경하지 못했습니다. 설정 권한을 확인하고 다시 시도하세요.", "Could not apply the change. Check settings permissions and try again.")).Style(small, s.Padding(8, 24))
+func (a *app) language() {
+	// Keep the selector mounted while localized content changes, so keyboard
+	// focus and the current selection survive a language change.
+	var restore bool
+	ui.Watch(a.choice.Get, func(tag, _ string) {
+		d := a.data.Peek()
+		if tag != d.Language {
+			restore = true
+			a.apply(d.words.LanguageFailure, func() error { return a.backend.SetLanguage(tag) })
+		}
 	})
-	ui.Row().Style(row, s.Background(panel), s.Padding(14, 24), s.BorderColor(rule), s.BorderWidth(1, 0, 0, 0)).Children(func() {
-		if !d.failed {
-			a.button(t("English", "한국어"), false, func() {
-				a.apply(func() error { return a.backend.SetLanguage(t("en", "ko")) })
-			})
+	trigger := ui.SelectNamed(a.choice, append([]string{""}, locale.Tags()...), func(tag string) string {
+		if tag == "" {
+			return a.data.Get().words.System + " · " + locale.For(a.defaultLanguage).Name
 		}
+		return locale.For(tag).Name
+	}).Label(func() string { return a.data.Get().words.Language }).Disabled(a.busy).Style(
+		s.MinWidth(144), s.MinHeight(36), s.PaddingX(8), s.Gap(12), s.Radius(4), s.BorderWidth(1), s.BorderColor(panel),
+		s.Background(panel), s.Hover(s.Background(rule)), s.Focused(s.BorderWidth(1), s.BorderColor(ink)))
+	ui.Watch(a.busy.Get, func(busy, _ bool) {
+		if !busy && restore {
+			restore = false
+			trigger.Focus()
+		}
+	})
+}
+
+func (a *app) footer(guard *ui.Signal[bool]) {
+	ui.Show(func() bool { return a.failure.Get() != "" && !a.data.Get().failed }, func() {
+		ui.Text(a.failure).Style(small, s.Padding(8, 32))
+	})
+	ui.Row().Style(row, s.Gap(8), s.Background(panel), s.Padding(16, 32), s.BorderColor(rule), s.BorderWidth(1, 0, 0, 0)).Children(func() {
+		ui.Show(func() bool { return !a.data.Get().failed }, func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(0)).Children(func() { icon("language"); a.language() })
+		})
 		ui.Spacer()
-		a.button(t("다시 확인", "Refresh"), false, func() { a.apply(func() error { return nil }) })
-		switch {
-		case d.failed:
-			a.button(t("종료", "Quit"), false, a.quit)
-		case !d.Installed:
-			a.button(t("취소", "Cancel"), false, a.quit)
-			a.button(t("설치", "Install"), true, func() { a.apply(a.backend.Install) })
-		default:
-			a.button(d.toggle(), true, func() {
-				// Ignore the second press of a double-click on Pause.
-				if !d.Paused {
-					guard.Set(true)
-					ui.Current().After(500*time.Millisecond, func() { guard.Set(false) })
-				}
-				a.pause(!d.Paused)
-			}).Disabled(func() bool { return a.busy.Get() || guard.Get() })
-		}
+		ui.Dynamic(func() {
+			d := a.data.Get()
+			m := d.words
+			switch {
+			case d.failed:
+				a.button(m.Quit, false, a.quit)
+				a.button(m.Retry, true, a.refresh)
+			case !d.Installed:
+				a.button(m.Cancel, false, a.quit)
+				a.button(m.Install, true, func() { a.apply(m.InstallFailure, a.backend.Install) })
+			default:
+				a.button(d.toggle(), true, func() {
+					if !d.Paused {
+						guard.Set(true)
+						ui.Current().After(500*time.Millisecond, func() { guard.Set(false) })
+					}
+					a.pause(!d.Paused)
+				}).Disabled(func() bool { return a.busy.Get() || guard.Get() })
+			}
+		})
 	})
 }

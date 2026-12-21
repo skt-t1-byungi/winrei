@@ -12,6 +12,7 @@ import (
 
 	"github.com/skt-t1-byungi/winrei/internal/host/access"
 	"github.com/skt-t1-byungi/winrei/internal/host/local"
+	"github.com/skt-t1-byungi/winrei/internal/host/locale"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
@@ -123,7 +124,7 @@ func (s Setup) change(fn func(*record, bool) error) error {
 }
 
 func (s Setup) Language(lang string) error {
-	if lang != "ko" && lang != "en" {
+	if !locale.Valid(lang) {
 		return ErrConflict
 	}
 	return s.change(func(r *record, ok bool) error {
@@ -138,6 +139,9 @@ func (s Setup) Language(lang string) error {
 // Re-running the identical installer can repair missing owned files. A new
 // build requires a deliberate uninstall while the old Host is stopped.
 func (s Setup) Install(source, lang string) error {
+	if !locale.Valid(lang) {
+		return ErrConflict
+	}
 	return s.change(func(r *record, owned bool) error {
 		hash, err := digest(source)
 		if err != nil {

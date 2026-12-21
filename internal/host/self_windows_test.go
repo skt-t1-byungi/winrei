@@ -30,7 +30,7 @@ func TestSelfHost(t *testing.T) {
 	h, who, r, _ := fixture(t, "build")
 	r.Dir = "."
 	root := filepath.Join("..", "..")
-	list := exec.Command("git", "ls-files", "-z", "--", "go.mod", "go.sum", "cmd/winrei-host", "internal/host/hostui", "internal/host/setup", "internal/host/access", "internal/host/local", "internal/platform/windows/desktop")
+	list := exec.Command("git", "ls-files", "-z", "--", "go.mod", "go.sum", "cmd/winrei-host", "internal/host/hostui", "internal/host/setup", "internal/host/access", "internal/host/local", "internal/host/locale", "internal/platform/windows/desktop")
 	list.Dir = root
 	paths, err := list.Output()
 	if err != nil {

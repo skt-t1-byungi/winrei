@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/skt-t1-byungi/winrei/internal/host/locale"
 )
 
 // Backend serializes operations including concurrent background refreshes.
@@ -33,12 +34,14 @@ type Mac struct{ ID, Name string }
 type screen struct {
 	State
 	failed bool
+	words  *locale.Text
 }
 
 type app struct {
 	backend                Backend
 	data                   *ui.Signal[screen]
-	busy, rejected         *ui.Signal[bool]
+	busy, refreshed        *ui.Signal[bool]
+	failure, choice        *ui.Signal[string]
 	post                   func(func())
 	quit, show, updateTray func()
 	defaultLanguage        string
@@ -48,20 +51,33 @@ type app struct {
 }
 
 func newApp(b Backend, lang string) *app {
-	a := &app{title: "WinRei Host", backend: b, defaultLanguage: lang, busy: ui.NewSignal(false), rejected: ui.NewSignal(false)}
-	a.data = ui.NewSignalFunc(a.read(), func(x, y screen) bool { return reflect.DeepEqual(x, y) })
+	a := &app{title: "WinRei Host", backend: b, defaultLanguage: lang, busy: ui.NewSignal(false), failure: ui.NewSignal(""), refreshed: ui.NewSignal(false)}
+	first := a.read("")
+	a.choice = ui.NewSignal(first.Language)
+	a.data = ui.NewSignalFunc(first, func(x, y screen) bool { return reflect.DeepEqual(x, y) })
 	return a
 }
 
-func (a *app) read() screen {
+func (a *app) read(previous string) screen {
 	d, err := a.backend.Snapshot()
 	if err != nil {
-		d = State{}
+		// Show only recovery controls, in the last readable language.
+		d = State{Language: previous}
 	}
-	if d.Language == "" {
-		d.Language = a.defaultLanguage
+	if !locale.Valid(d.Language) {
+		d.Language = ""
 	}
-	return screen{d, err != nil}
+	tag := d.Language
+	if tag == "" {
+		tag = a.defaultLanguage
+	}
+	return screen{State: d, failed: err != nil, words: locale.For(tag)}
+}
+
+func (a *app) publish(d screen) {
+	a.data.Set(d)
+	a.choice.Set(d.Language)
+	a.updateTray()
 }
 
 // Poll results that predate an action must never undo its displayed outcome.
@@ -71,90 +87,106 @@ func (a *app) poll() {
 	}
 	a.polling = true
 	gen := a.generation
+	previous := a.data.Peek().Language
 	go func() {
-		d := a.read()
+		d := a.read(previous)
 		a.post(func() {
 			a.polling = false
 			if a.generation != gen || a.busy.Peek() {
 				return
 			}
-			a.data.Set(d)
-			a.updateTray()
+			a.publish(d)
 		})
 	}()
 }
 
-func (a *app) apply(action func() error) {
+func (a *app) apply(failure string, action func() error) {
 	if a.busy.Peek() {
 		return
 	}
 	a.generation++
+	gen := a.generation
+	previous := a.data.Peek().Language
+	a.failure.Set("")
+	a.refreshed.Set(false)
 	a.busy.Set(true)
 	go func() {
-		err := action()
-		d := a.read()
+		var err error
+		if action != nil {
+			err = action()
+		}
+		d := a.read(previous)
 		a.post(func() {
-			a.data.Set(d)
+			a.publish(d)
 			a.busy.Set(false)
-			a.rejected.Set(err != nil)
-			a.updateTray()
+			if !d.failed && err != nil {
+				a.failure.Set(failure)
+			}
 			if d.failed || err != nil {
 				a.show()
+				return
+			}
+			if action == nil {
+				a.refreshed.Set(true)
+				ui.Current().After(1500*time.Millisecond, func() {
+					if gen == a.generation {
+						a.refreshed.Set(false)
+					}
+				})
 			}
 		})
 	}()
 }
 
-func (a *app) pause(paused bool) {
-	a.apply(func() error { return a.backend.SetPaused(paused) })
-}
+func (a *app) refresh() { a.apply("", nil) }
 
-func (d screen) t(ko, en string) string {
-	if d.Language == "ko" {
-		return ko
+func (a *app) pause(paused bool) {
+	m := a.data.Peek().words
+	failure := m.PauseFailure
+	if !paused {
+		failure = m.ResumeFailure
 	}
-	return en
+	a.apply(failure, func() error { return a.backend.SetPaused(paused) })
 }
 
 func (d screen) status() (glyph, title, detail string) {
-	t := d.t
+	m := d.words
 	switch {
 	case d.failed:
-		return "needs-you", t("상태 확인 필요", "Check Host status"), t("설정을 읽지 못해 변경을 막았습니다. 접근 권한을 확인하고 다시 시도하세요.", "Changes blocked. Check access to your settings and try again.")
+		return "needs-you", m.ReadFailure, m.ReadHint
 	case !d.Installed:
-		return "attention", t("win:rei 설치", "Install win:rei"), t("현재 계정에만 설치합니다. 서명되지 않아 Windows에서 실행을 차단할 수 있습니다.", "Unsigned preview for this account. Windows may warn or block installation.")
+		return "attention", m.SetupTitle, m.SetupDetail
 	case d.Paused:
-		return "paused", t("일시 중지됨", "Access paused"), t("새 명령, 파일 전송과 화면 캡처를 차단했습니다. 실행 중인 작업은 계속됩니다.", "New commands, transfers and captures are blocked. Running jobs continue.")
+		return "paused", m.PausedTitle, m.PausedDetail
 	default:
-		return "attention", t("호스트 설정", "Host settings"), t("이 버전에서는 Mac에서 원격으로 연결할 수 없습니다.", "Remote access from a Mac is unavailable in this preview.")
+		return "attention", m.SettingsTitle, m.Preview
 	}
 }
-
 func (d screen) toggle() string {
 	if d.Paused {
-		return d.t("접근 재개", "Resume access")
+		return d.words.Resume
 	}
-	return d.t("일시 중지", "Pause access")
+	return d.words.Pause
 }
 
 func (a *app) menu(d screen) *mygo.Menu {
 	_, status, _ := d.status()
 	items := []*mygo.MenuItem{
 		{Label: a.title + " · " + status, Disabled: true},
-		{Label: d.t("호스트 열기", "Open Host"), Click: func(*mygo.MenuItem, *mygo.Window) { a.show() }},
+		{Label: d.words.Open, Click: func(*mygo.MenuItem, *mygo.Window) { a.show() }},
 	}
 	if d.Installed {
 		items = append(items, &mygo.MenuItem{Label: d.toggle(), Click: func(*mygo.MenuItem, *mygo.Window) { a.pause(!d.Paused) }})
 	}
-	items = append(items, mygo.Separator(), &mygo.MenuItem{Label: d.t("호스트 종료", "Quit Host"), Click: func(*mygo.MenuItem, *mygo.Window) { a.quit() }})
+	items = append(items, mygo.Separator(), &mygo.MenuItem{Label: d.words.Quit, Click: func(*mygo.MenuItem, *mygo.Window) { a.quit() }})
 	return mygo.NewMenu(items)
 }
 
-const width, height = 584, 700
+const width, height = 640, 744
 
 func Run(b Backend, title string) error {
 	mygo.App.SetName(title)
-	mygo.App.SetLanguages("en", "ko")
+	mygo.App.SetLanguages(locale.Tags()...)
 	if !mygo.App.RequestSingleInstanceLock() {
 		return nil
 	}

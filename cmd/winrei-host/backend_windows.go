@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	"github.com/skt-t1-byungi/winrei/internal/host/hostui"
+	"github.com/skt-t1-byungi/winrei/internal/host/locale"
 	"github.com/skt-t1-byungi/winrei/internal/host/setup"
 	"github.com/skt-t1-byungi/winrei/internal/platform/windows/desktop"
 	"golang.org/x/sys/windows"
@@ -87,6 +88,9 @@ func (c *controls) Install() error {
 }
 
 func (c *controls) SetLanguage(lang string) error {
+	if !locale.Valid(lang) {
+		return setup.ErrConflict
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if ok, _, err := c.setup.Status(); err != nil {

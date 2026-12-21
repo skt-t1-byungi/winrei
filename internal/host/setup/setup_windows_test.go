@@ -64,6 +64,12 @@ func TestPerUserInstall(t *testing.T) {
 	if state, e := s.Policy().Snapshot(); e != nil || state.Paused {
 		t.Fatal("changed policy after failed removal")
 	}
+	if s.Language("unsupported") == nil || s.Language("") != nil {
+		t.Fatal("language validation or Windows default failed")
+	}
+	if _, lang, err := s.Status(); err != nil || lang != "" {
+		t.Fatal("Windows default did not persist")
+	}
 	if s.Language("en") != nil || os.Remove(s.exe()) != nil || s.Install(src, "ko") != nil {
 		t.Fatal("repair")
 	}

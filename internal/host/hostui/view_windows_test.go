@@ -29,7 +29,12 @@ func (f *fake) SetPaused(paused bool) error {
 	return f.writeErr
 }
 
-func (f *fake) SetLanguage(lang string) error { f.Language = lang; return nil }
+func (f *fake) SetLanguage(lang string) error {
+	if f.writeErr == nil {
+		f.Language = lang
+	}
+	return f.writeErr
+}
 
 func (f *fake) Revoke(id string) error {
 	f.revoked = id
@@ -69,11 +74,12 @@ func TestInstallationAndPause(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := &fake{}
 		a, tt := render(t, f, width, height)
-		if !tt.HasText("Unverified") || !tt.HasText("Mac connections") || f.installs != 0 {
+		if !tt.HasText("Connection untested") || !tt.HasText("Mac connections") || f.installs != 0 {
 			t.Fatal(tt.Texts())
 		}
+		click(t, tt, "Display language")
 		click(t, tt, "한국어")
-		if !tt.HasText("트레이에서 자동 시작") || f.installs != 0 {
+		if !tt.HasText("알림 영역에서 자동 시작") || f.installs != 0 {
 			t.Fatal(tt.Texts())
 		}
 		click(t, tt, "설치")
@@ -84,6 +90,7 @@ func TestInstallationAndPause(t *testing.T) {
 		if !f.Paused || !tt.HasText("접근 재개") {
 			t.Fatal(tt.Texts())
 		}
+		click(t, tt, "표시 언어")
 		click(t, tt, "English")
 		menu := a.menu(a.data.Peek())
 		toggle := menu.Items()[2]
@@ -103,12 +110,12 @@ func TestRevokeByIdentity(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := &fake{State: State{Installed: true, Macs: []Mac{{ID: "one", Name: "first"}, {ID: "two", Name: "second"}}}}
 		_, tt := render(t, f, width, height)
-		r, ok := tt.Find("Revoke… second")
+		r, ok := tt.Find("Revoke… · second · two")
 		if !ok {
 			t.Fatal(tt.Texts())
 		}
 		tt.ClickAt(r.Center())
-		confirm, ok := tt.Find("Revoke")
+		confirm, ok := tt.Find("Revoke · second · two")
 		if !ok || !confirm.Intersect(r).Empty() {
 			t.Fatal("unsafe confirmation target", r, confirm)
 		}
@@ -116,16 +123,19 @@ func TestRevokeByIdentity(t *testing.T) {
 		if f.revoked != "" || !tt.HasText("Revoke…") {
 			t.Fatal(tt.Texts())
 		}
-		if err := tt.Focus("Revoke… second"); err != nil {
+		if err := tt.Focus("Revoke… · second · two"); err != nil {
 			t.Fatal(err)
 		}
 		tt.Key(0, ui.KeySpace)
-		if !tt.Focused("Cancel second") {
+		if !tt.Focused("Cancel · second · two") {
 			t.Fatal("focus lost")
 		}
-		tt.Key(0, ui.KeySpace)
-		click(t, tt, "Revoke… second")
-		click(t, tt, "Revoke")
+		tt.Key(0, ui.KeyEscape)
+		if !tt.Focused("Revoke… · second · two") || f.revoked != "" {
+			t.Fatal("Escape didn't return to the selected Mac")
+		}
+		click(t, tt, "Revoke… · second · two")
+		click(t, tt, "Revoke · second · two")
 		if f.revoked != "two" || !tt.HasText("first") || tt.HasText("second") {
 			t.Fatal(tt.Texts())
 		}
@@ -136,14 +146,14 @@ func TestErrors(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := &fake{State: State{Installed: true}, readErr: errors.New("private path")}
 		a, tt := render(t, f, width, height)
-		if tt.HasText("private") || tt.HasText("Pause access") || tt.HasText("Install") || !tt.HasText("Changes blocked") {
+		if tt.HasText("private") || tt.HasText("Pause access") || tt.HasText("Install") || !tt.HasText("Can’t read Host settings") {
 			t.Fatal(tt.Texts())
 		}
 		f.writeErr = f.readErr
 		f.readErr = nil
-		click(t, tt, "Refresh")
+		click(t, tt, "Try again")
 		click(t, tt, "Pause access")
-		if !tt.HasText("Could not apply") || tt.HasText("private") || a.data.Peek().Paused {
+		if !tt.HasText("Couldn’t pause access") || tt.HasText("private") || a.data.Peek().Paused {
 			t.Fatal(tt.Texts())
 		}
 	})
@@ -162,8 +172,8 @@ func TestFooterAndLongNames(t *testing.T) {
 			return r
 		}
 		d := a.data.Peek()
-		check(d.t("설치", "Install"))
-		check(d.t("English", "한국어"))
+		check(d.words.Install)
+		check(d.words.Language)
 		d.Installed = true
 		d.Macs = []Mac{{ID: "one", Name: strings.Repeat("기기", 100)}}
 		a.data.Set(d)
@@ -214,7 +224,7 @@ func TestProgressOnlyDuringSlowAction(t *testing.T) {
 		f := &fake{State: State{Installed: true}}
 		a, tt := render(t, f, width, height)
 		wait := make(chan struct{})
-		a.apply(func() error { <-wait; return nil })
+		a.apply("test", func() error { <-wait; return nil })
 		tt.Frame()
 		tt.Advance(160 * time.Millisecond)
 		if tt.HasText("Working…") {
@@ -233,18 +243,107 @@ func TestProgressOnlyDuringSlowAction(t *testing.T) {
 	})
 }
 
+func TestLanguageKeyboard(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := &fake{State: State{Language: "ko"}}
+		a, tt := render(t, f, width, height)
+		if err := tt.Focus("표시 언어"); err != nil {
+			t.Fatal(err)
+		}
+		keys := func(keys ...ui.Key) {
+			for _, k := range keys {
+				tt.Key(0, k)
+			}
+			synctest.Wait()
+			tt.Frame()
+		}
+		keys(ui.KeySpace, ui.KeyHome, ui.KeyEscape)
+		if !tt.Focused("표시 언어") || f.Language != "ko" {
+			t.Fatal("dismiss", tt.Texts())
+		}
+		keys(ui.KeySpace, ui.KeyHome, ui.KeyDown, ui.KeyEnter)
+		if !tt.Focused("Display language") || f.Language != "en" {
+			t.Fatal("select", f.Language, tt.Texts())
+		}
+		f.writeErr = errors.New("private")
+		keys(ui.KeySpace, ui.KeyHome, ui.KeyEnter)
+		if !tt.Focused("Display language") || a.choice.Peek() != "en" || !tt.HasText(a.data.Peek().words.LanguageFailure) {
+			t.Fatal("rollback", tt.Texts())
+		}
+		f.writeErr = nil
+		keys(ui.KeySpace, ui.KeyHome, ui.KeyEnter)
+		if f.Language != "" || !tt.HasText("System · English") || f.installs != 0 {
+			t.Fatal("system", tt.Texts())
+		}
+	})
+}
+
+func TestRefreshIsInformational(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := &fake{State: State{Language: "ko"}}
+		a, tt := render(t, f, width, height)
+		m := a.data.Peek().words
+		f.Git = true
+		click(t, tt, m.Refresh)
+		if !tt.HasText(m.Refreshed) || !tt.HasText(m.Detected) || !tt.HasText(m.Undetected) || f.installs != 0 {
+			t.Fatal(tt.Texts())
+		}
+		tt.Advance(1600 * time.Millisecond)
+		if tt.HasText(m.Refreshed) || !tt.HasText(m.Refresh) {
+			t.Fatal(tt.Texts())
+		}
+		f.readErr = errors.New("private")
+		click(t, tt, m.Refresh)
+		if !tt.HasText(m.Retry) || slices.Contains(tt.Texts(), m.Install) || tt.HasText("private") {
+			t.Fatal(tt.Texts())
+		}
+		f.readErr = nil
+		click(t, tt, m.Retry)
+		click(t, tt, m.Install)
+		if f.installs != 1 {
+			t.Fatal("missing binaries blocked installation")
+		}
+	})
+}
+
 func TestCheckRowsFit(t *testing.T) {
 	for _, lang := range []string{"en", "ko"} {
 		f := &fake{State: State{Language: lang, Installed: true, Paused: true, Macs: []Mac{{ID: "lab-01", Name: "studio-mac"}, {ID: "lab-02", Name: "work-mac"}}}}
-		a, tt := render(t, f, width, height)
+		a, tt := render(t, f, 624, 735)
 		d := a.data.Peek()
-		rdp, ok := tt.Find(d.t("원격 데스크톱 (RDP 호스트)", "Remote Desktop (RDP host)"))
+		rdp, ok := tt.Find(d.words.RDP)
 		if !ok {
 			t.Fatal("missing RDP check")
 		}
 		footer, ok := tt.Find(d.toggle())
 		if !ok || rdp.Y+rdp.H+24 > footer.Y {
 			t.Fatal("RDP clipped by footer", rdp, footer)
+		}
+	}
+}
+
+func TestEnvironmentReflows(t *testing.T) {
+	for _, lang := range []string{"ko", "en"} {
+		a, tt := render(t, &fake{State: State{Language: lang, RDPEnabled: true}}, 624, 735)
+		m := a.data.Peek().words
+		rect := func(label string) ui.Rect {
+			t.Helper()
+			r, ok := tt.Find(label)
+			if !ok {
+				t.Fatal(label, tt.Texts())
+			}
+			return r
+		}
+		if rect("PowerShell").Y != rect("Git").Y || rect(m.RDP).Center().Y+32 > rect(m.Install).Y {
+			t.Fatal("wide", rect("PowerShell"), rect("Git"), rect(m.RDP), rect(m.Install))
+		}
+		tt.Resize(484, 411)
+		tt.Frame()
+		before := rect(m.Install)
+		tt.Scroll(ui.Point{X: 100, Y: 205}, 0, 1000)
+		tt.Advance(400 * time.Millisecond)
+		if rect("PowerShell").Y >= rect("Git").Y || rect(m.RDP).Center().Y+24 > before.Y || before != rect(m.Install) || rect(m.Language).Intersect(rect(m.Cancel)).W > 0 {
+			t.Fatal("narrow", rect("PowerShell"), rect("Git"), rect(m.RDP), before, rect(m.Language), rect(m.Cancel))
 		}
 	}
 }
