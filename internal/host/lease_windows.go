@@ -296,7 +296,7 @@ func (l *Lease) Commit(ctx context.Context, q v1.Commit, uploads map[string]io.R
 	if !requiredUploads(l.proposal.Files, l.view.Current, uploads) {
 		return empty, ErrTransfer
 	}
-	tr, err := l.tree.Stage(files, sizes, uploads)
+	tr, err := l.tree.StageLease(files, sizes, uploads)
 	if err != nil {
 		return empty, errors.Join(ErrTransfer, err)
 	}

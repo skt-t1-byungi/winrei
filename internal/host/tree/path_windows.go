@@ -80,6 +80,7 @@ const (
 	read
 	primaryStream // Legacy local diagnostic Read never moves or transfers metadata.
 	move
+	privateStage
 )
 
 // Open relative to a pinned directory with reparsing disabled for every
@@ -102,6 +103,10 @@ func at(root *os.File, name string, kind mode, create bool) (*os.File, error) {
 		if create {
 			disposition = windows.FILE_OPEN_IF
 		}
+	case privateStage:
+		access |= windows.FILE_GENERIC_WRITE | windows.DELETE
+		share = 0
+		disposition = windows.FILE_CREATE
 	case move:
 		access |= windows.DELETE
 	}

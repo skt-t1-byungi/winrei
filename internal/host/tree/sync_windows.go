@@ -177,6 +177,16 @@ func (tr *Transfer) PinReplacement(approved ...Conflict) (func(), error) {
 		}
 	}
 	for _, c := range tr.staged {
+		if c.pin != nil {
+			if _, err = c.pin.Seek(0, io.SeekStart); err == nil {
+				err = verifySource(c.pin, c.After.Digest, c.StagedID)
+			}
+			if err != nil {
+				release()
+				return nil, err
+			}
+			continue
+		}
 		f, err := at(root, c.incoming(), move, false)
 		if err != nil {
 			release()
@@ -213,6 +223,7 @@ func (tr *Transfer) resolve(check bool, approved ...Conflict) error {
 			return errors.Join(errPending, err)
 		}
 		s.Pending = nil
+		s.Phase = ""
 	}
 	desired, payload, paths, err := manifest(tr.files, s.Owned)
 	if err != nil {
@@ -275,8 +286,24 @@ func (tr *Transfer) resolve(check bool, approved ...Conflict) error {
 		return err
 	}
 	s.Pending = changes
+	if tr.before != nil && len(changes) != 0 {
+		s.Phase = "apply"
+	}
+	if slices.ContainsFunc(changes, func(c change) bool { return c.pin != nil }) {
+		s.Phase = "incoming"
+	}
 	if err = t.save(s); err != nil {
 		return errors.Join(err, t.cleanupStaged(changes))
+	}
+	if s.Phase == "incoming" {
+		if err = publishStages(changes); err != nil {
+			return errors.Join(err, t.rollback(root, s))
+		}
+		s.Phase = "apply"
+		if err = t.save(s); err != nil {
+			s.Phase = "incoming"
+			return errors.Join(err, t.rollback(root, s))
+		}
 	}
 	if err = apply(root, changes); err == nil {
 		for _, name := range paths {
@@ -291,11 +318,18 @@ func (tr *Transfer) resolve(check bool, approved ...Conflict) error {
 			}
 		}
 	}
+	committed := state{Owned: desired, Sizes: tr.sizes}
+	if tr.before != nil && slices.ContainsFunc(changes, func(c change) bool { return c.Before.Present }) {
+		committed.Pending, committed.Phase = changes, "retired"
+	}
 	if err == nil {
-		err = t.save(state{Owned: desired, Sizes: tr.sizes})
+		err = t.save(committed)
 	}
 	if err != nil {
 		return errors.Join(err, t.rollback(root, s))
+	}
+	if committed.Phase != "" {
+		return t.finishCleanup(committed)
 	}
 	return t.cleanupRetired(changes)
 }

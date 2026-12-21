@@ -27,12 +27,14 @@ type state struct {
 	Owned   inventory
 	Sizes   map[string]int64 `json:",omitempty"`
 	Pending []change
+	Phase   string `json:",omitempty"`
 }
 
 type change struct {
 	Name, Token        string
 	Before, After      version
 	StagedID, BeforeID uint64
+	pin                *os.File // exclusive and delete-pending until the preparation record is durable
 }
 
 func (c change) incoming() string { return c.Token + ".new" }
@@ -56,6 +58,9 @@ func loadJournal(f *os.File) (state, error) {
 	decoder := json.NewDecoder(f)
 	decoder.DisallowUnknownFields()
 	if decoder.Decode(&s) != nil || decoder.Decode(new(any)) != io.EOF || s.Owned == nil {
+		return state{}, errPending
+	}
+	if s.Phase != "" && (len(s.Pending) == 0 || s.Phase != "incoming" && s.Phase != "retired" && s.Phase != "apply") {
 		return state{}, errPending
 	}
 	for _, c := range s.Pending {
@@ -100,6 +105,16 @@ type Transfer struct {
 // Never wait on these readers under the global policy lock. Call Resolve only
 // after rechecking authorization. The caller retains ownership of the readers.
 func (t *Tree) Stage(files []File, sizes map[string]int64, streams map[string]io.Reader) (*Transfer, error) {
+	return t.stage(files, sizes, streams, false)
+}
+
+// StageLease keeps private v1 copies delete-pending until commit. A worker
+// crash before the journal exists discards even partially written sources.
+func (t *Tree) StageLease(files []File, sizes map[string]int64, streams map[string]io.Reader) (*Transfer, error) {
+	return t.stage(files, sizes, streams, true)
+}
+
+func (t *Tree) stage(files []File, sizes map[string]int64, streams map[string]io.Reader, private bool) (*Transfer, error) {
 	tr := &Transfer{tree: t, files: files, sizes: sizes, staged: make(map[string]change)}
 	for _, f := range files {
 		size, ok := sizes[f.Name]
@@ -128,7 +143,7 @@ func (t *Tree) Stage(files []File, sizes map[string]int64, streams map[string]io
 			continue
 		}
 		c := change{Name: file.Name, After: desired.version(file.Name)}
-		if err := t.receive(&c, r, sizes[file.Name]); err != nil {
+		if err := t.receive(&c, r, sizes[file.Name], private); err != nil {
 			return nil, errors.Join(err, tr.Close())
 		}
 		tr.staged[c.Name] = c
@@ -149,6 +164,9 @@ func (tr *Transfer) Close() error {
 // A disconnected channel may clean up its private staging, never a file
 // substituted at the same name or one with unverified NTFS streams.
 func (t *Tree) discard(c change) error {
+	if c.pin != nil {
+		return c.pin.Close()
+	}
 	f, err := local.PinRemoval(filepath.Join(t.base, c.incoming()))
 	if err != nil {
 		return err
@@ -162,9 +180,26 @@ func (t *Tree) discard(c change) error {
 
 // Flush each incoming file outside the execution copy. Check the received
 // bytes here and hash the staged handle again immediately before installation.
-func (t *Tree) receive(c *change, r io.Reader, size int64) error {
+func (t *Tree) receive(c *change, r io.Reader, size int64, private bool) error {
 	c.Token = rand.Text()
-	f, err := os.OpenFile(filepath.Join(t.base, c.incoming()), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	var f *os.File
+	var err error
+	if private {
+		root, e := t.root()
+		if e != nil {
+			return e
+		}
+		f, err = at(root, c.incoming(), privateStage, true)
+		root.Close()
+		if err == nil {
+			if err := local.DeletePinned(f); err != nil {
+				return errors.Join(err, f.Close())
+			}
+			c.pin = f
+		}
+	} else {
+		f, err = os.OpenFile(filepath.Join(t.base, c.incoming()), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	}
 	if err != nil {
 		c.Token = ""
 		return err
@@ -183,6 +218,12 @@ func (t *Tree) receive(c *change, r io.Reader, size int64) error {
 	}
 	if err == nil {
 		err = f.Sync()
+	}
+	if private {
+		if err != nil {
+			return errors.Join(err, f.Close())
+		}
+		return nil
 	}
 	if err = errors.Join(err, f.Close()); err != nil {
 		cleanup := t.discard(*c)
@@ -224,12 +265,12 @@ func (t *Tree) prepare(changes []change, payload map[string][]byte, staged map[s
 		}
 		if incoming, ok := staged[c.Name]; ok {
 			// The journal now owns cleanup, including after failed rollback.
-			c.Token, c.StagedID = incoming.Token, incoming.StagedID
+			c.Token, c.StagedID, c.pin = incoming.Token, incoming.StagedID, incoming.pin
 			delete(staged, c.Name)
 			continue
 		}
 		data := payload[c.Name]
-		if err = t.receive(c, bytes.NewReader(data), int64(len(data))); err != nil {
+		if err = t.receive(c, bytes.NewReader(data), int64(len(data)), false); err != nil {
 			return err
 		}
 	}
@@ -249,7 +290,9 @@ func (t *Tree) cleanupRetired(changes []change) (err error) {
 
 func (t *Tree) cleanupStaged(changes []change) (err error) {
 	for _, c := range changes {
-		if c.Token != "" && c.After.Present {
+		if c.pin != nil {
+			err = errors.Join(err, c.pin.Close())
+		} else if c.Token != "" && c.After.Present {
 			err = errors.Join(err, t.removeVerified(c.incoming(), c.After.Digest, c.StagedID))
 		}
 	}
@@ -285,6 +328,23 @@ func apply(root *os.File, changes []change) error {
 	return nil
 }
 
+// Only after saving the preparation record can staged bytes outlive
+// the process. No live move is permitted until every disposition has
+// been cleared and the ordinary pending journal has been published.
+func publishStages(changes []change) (err error) {
+	for i := range changes {
+		if f := changes[i].pin; f != nil {
+			var keep byte
+			if err == nil {
+				err = windows.SetFileInformationByHandle(windows.Handle(f.Fd()), windows.FileDispositionInfo, &keep, 1)
+			}
+			err = errors.Join(err, f.Close())
+			changes[i].pin = nil
+		}
+	}
+	return err
+}
+
 func (t *Tree) rollback(root *os.File, s state) error {
 	// A legacy or partial journal cannot prove ownership. Refuse before
 	// moving any live inputs or removing any recovery material.
@@ -292,6 +352,9 @@ func (t *Tree) rollback(root *os.File, s state) error {
 		if c.Before.Present && c.BeforeID == 0 || c.After.Present && c.StagedID == 0 {
 			return errStale
 		}
+	}
+	if s.Phase == "incoming" || s.Phase == "retired" {
+		return t.finishCleanup(s)
 	}
 	for _, c := range s.Pending {
 		name := workPath(c.Name)
@@ -316,10 +379,42 @@ func (t *Tree) rollback(root *os.File, s state) error {
 			}
 		}
 	}
-	if err := t.save(state{Owned: s.Owned, Sizes: s.Sizes}); err != nil {
+	if s.Phase == "" {
+		// Legacy transfers may have explicitly released their private file
+		// handles. Never adopt a file substituted during that interval.
+		if err := t.save(state{Owned: s.Owned, Sizes: s.Sizes}); err != nil {
+			return err
+		}
+		return t.cleanupStaged(s.Pending)
+	}
+	s.Phase = "incoming"
+	if err := t.save(s); err != nil {
 		return err
 	}
-	return t.cleanupStaged(s.Pending)
+	return t.finishCleanup(s)
+}
+
+// A cleanup record is already past the live move boundary. Resume only
+// the specified private deletions, never replay or reverse the live edit.
+// Missing files may have been removed by the kernel or a previous pass.
+func (t *Tree) finishCleanup(s state) error {
+	for _, c := range s.Pending {
+		name, expected, id := c.incoming(), c.After, c.StagedID
+		switch s.Phase {
+		case "incoming":
+		case "retired":
+			name, expected, id = c.backup(), c.Before, c.BeforeID
+		default:
+			return errPending
+		}
+		if expected.Present {
+			err := t.removeVerified(name, expected.Digest, id)
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
+		}
+	}
+	return t.save(state{Owned: s.Owned, Sizes: s.Sizes})
 }
 
 func verifySource(f *os.File, want digest, id uint64) error {
