@@ -7,6 +7,7 @@ on:
       - '.gitattributes'
       - 'go.*'
       - 'internal/contract/**'
+      - 'internal/transport/sshwire/**'
       - 'internal/workspace/**'
       - 'testdata/phase*/**'
   workflow_dispatch:
@@ -26,5 +27,5 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - run: go vet -mod=readonly ./internal/contract/...
-      - run: go test -mod=readonly -shuffle=on -count=1 -v ./internal/contract/...
+      - run: go vet -mod=readonly ./internal/contract/... ./internal/transport/sshwire
+      - run: go test -mod=readonly -shuffle=on -count=1 -v ./internal/contract/... ./internal/transport/sshwire

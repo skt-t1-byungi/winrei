@@ -4,8 +4,8 @@
 
 **Private Mac preview.** Local client work spans the Mac columns below.
 Both sides accepted the [ten foreground examples](contracts.md#phase-0-go-draft).
-The [Phase 1 control records](wire-v1.md) require matching revision checks
-on both platforms before adapter integration. The first real-pair checkpoint remains open.
+Both sides [accepted the v1 revision](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7917675913)
+for [adapter integration](wire-v1.md). The first real-pair checkpoint remains open.
 
 ## The first public alpha
 

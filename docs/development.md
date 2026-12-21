@@ -68,9 +68,9 @@ shell profiles intact. A GUI launched by Finder may have a different PATH.
   The preview tag uses synthetic data. The normal app reads local device
   and job metadata. Its menu reflects the last saved observations.
 - `go test -v ./cmd/winrei` exercises the client against an in-process peer.
-  These interfaces are Mac dependencies pending [agreement](contracts.md).
-  The packaged CLI and app have no simulated Host. They cannot pair, send
-  code, launch processes or collect windows from a Windows PC yet.
+  The CLI and GUI share the [v1 client](../internal/client/remote.go).
+  A fresh install cannot enroll yet. The production app contains no test
+  credential bootstrap, approval shortcut or simulated Host.
 
 ### Phase 1 local checks
 
@@ -103,6 +103,36 @@ and architecture, and tests install, upgrade and selective unlink in temporary
 homes. Build into a fresh local directory outside a synced folder. If image
 verification reports a busy resource, retry with a fresh output directory
 under `/private/tmp`.
+
+### Local adapter checks
+
+The [agreed v1 revision](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7917675913)
+is `7a9e832233e1ed9b9fd0131a55be77b452186094`. For CON-01–06, WS-04–06,
+RUN-01–05 and UI-01–03, test the codec, transport and client separately.
+
+```sh
+go test -race -count=3 -shuffle=on ./internal/transport/sshwire ./internal/devices ./internal/client ./cmd/winrei
+go test -run '^$' -bench BenchmarkLoopback -benchmem -count=5 ./internal/transport/sshwire
+```
+
+The SSH tests use disposable Ed25519 identities on loopback and a restricted
+object peer. The client tests script control responses, lost replies, changed
+approvals and scoped results. The transport benchmark reuses a connection.
+Keep its figures separate from end-to-end latency and real LAN throughput.
+The Windows job also runs the portable SSH tests. The production Mac client
+requires the approved device, enrollment generation, complete pinned host
+key and the matching Keychain item. Do not provision them by hand.
+
+For a combined QA checkout, record both heads, preserve the original
+manifest order for InputID and compare returned inventories by path. Use
+both subsystems on one SSH connection and close each object explicitly.
+Test positive and nonzero exits, launch failure, interrupted response and
+request lookup. Verify no second launch. In an interactive session, list,
+place and capture the exact window again after reconnect. Keep synthetic
+approvals and platform-specific test overlays out of distribution builds.
+A Windows-local loopback cannot close a paired acceptance check. Follow
+[the enrollment boundary](wire-v1.md#route-and-enrollment) before attempting
+a physical pair. Use a separate test instance, never the active Host.
 
 ### MyGo tooling
 

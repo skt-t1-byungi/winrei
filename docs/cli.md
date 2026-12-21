@@ -9,9 +9,13 @@ read saved state, `setup` checks tool links and `discover` looks for Bonjour
 candidates. Installation is in the Mac app. Use `winrei unlink --codex`,
 `--claude` or `--cli` to remove selected managed links. Flags can be combined.
 If another tool comes first on PATH, use the installed CLI by its absolute
-path. Unlinking preserves version caches, shell profiles and device data. Pairing and remote commands
-require a Host adapter. Their flags and outcomes are exercised with test
-doubles while the shared contract is under review.
+path. Unlinking preserves version caches, shell profiles and device data. The CLI and app share the
+[authenticated v1 client](wire-v1.md). New pairing is unavailable pending
+review of the enrollment provider and bootstrap profile. A fresh install
+cannot run remote tasks yet. Never import a test key or personal SSH identity.
+For a previously approved PC, `inspect` checks a disposable command and a
+temporary file round trip including removal. A successful connection alone
+does not mark the PC ready.
 
 Place options before positional arguments. Use `--project DIR` for a specific
 checkout and `--target ID` to override the local mapping. For `run`, separate
@@ -26,22 +30,28 @@ sensitive unfiltered bytes. Request `--no-retain` to disable Host log retention.
   pairing and checkout. `forget --target ID PATH` removes it. Git exclusions,
   private keys and authentication paths remain protected. Review all inputs.
   Pattern detection cannot identify every secret.
-- Review a stopped transfer with `conflict ID`. Use `diff --out NEW_FILE ID`
-  for a private comparison or `recover --out NEW_FILE ID` for the remote copy.
-  Save these outside the project. To use a reviewed Mac version on the next
-  run, supply `--resolve ID` for each conflict. A stale decision cannot
-  replace a newer edit. Use `status ID` after a lost acknowledgement.
+- List pending paths with `conflict --list REQUEST_ID`. Each choice, such
+  as `REQUEST_ID:2`, identifies one reviewed version. A bare request ID
+  selects only the first conflict. Use `conflict CHOICE` to inspect it,
+  `diff --out NEW_FILE CHOICE` for a private comparison or
+  `recover --out NEW_FILE CHOICE` for a PC copy outside the project.
+  After explicit review, repeat `--resolve CHOICE` once per selected file.
+  Unapproved PC edits block the commit. A new edit requires a fresh review.
+- Use `status REQUEST_ID` after a lost acknowledgement. A cancellation
+  request can return `running`. Check again before assuming termination.
+  For v1, the selected PC must match a requested architecture. Choose the
+  PC explicitly if necessary. A mismatch stops before transfer or replacement.
 - The Mac activity view also supports comparing text up to 256 KiB per
   version, saving a PC copy and applying selected managed Mac files after
-  confirmation. These operations require a Host adapter. Applying a decision
-  does not rerun the command.
+  confirmation. On v1, review all outstanding managed PC edits together or
+  resolve them on the PC first. Applying a decision does not rerun the command.
 
 ## Choose the smallest operation
 
 | Intent | Example | Transfer |
 |---|---|---|
 | Resolve ambiguity | `winrei list` | None |
-| Inspect an unknown environment | `winrei inspect` | None |
+| Inspect an approved PC | `winrei inspect` | Disposable file only |
 | Execute using current Mac edits | `winrei run -- dotnet test` | Verify changes first |
 | Query existing Windows state | `winrei exec -- git --version` | None |
 | Open or replace an owned app | `winrei run --gui --replace -- '.\out\Example.exe'` | Verify changes first |
