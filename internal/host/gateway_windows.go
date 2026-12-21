@@ -11,7 +11,6 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/contract"
 	"github.com/skt-t1-byungi/winrei/internal/host/access"
 	"github.com/skt-t1-byungi/winrei/internal/host/sshhost"
-	"golang.org/x/crypto/ssh"
 )
 
 // Budget is local worker capacity, not a negotiated protocol revision.
@@ -58,14 +57,14 @@ func (g *Gateway) Serve(ctx context.Context, l net.Listener, open Exchange) erro
 	return g.listen(ctx, l, func(ctx context.Context, c net.Conn) { g.handle(ctx, c, open) })
 }
 
-// serveSSH is for a verified user worker only. There is no address, default
-// account, enrollment or service-token fallback. The caller owns route policy.
-func (g *Gateway) serveSSH(ctx context.Context, l net.Listener, key ssh.Signer, account string) error {
-	srv := sshhost.Server{HostKey: key, Account: account, Authorize: g.host.Policy.SSHPrincipal, Handshake: g.budget.Handshake}
+// serveTransport receives an already scoped listener. The authorized worker
+// is injected so the service process never invokes a command itself.
+func (g *Gateway) serveTransport(ctx context.Context, l net.Listener, srv sshhost.Server, forward Dispatch) error {
+	srv.Handshake = g.budget.Handshake
 	return g.listen(ctx, l, func(parent context.Context, c net.Conn) {
 		ctx, cancel := context.WithTimeout(parent, g.budget.Lifetime)
 		defer cancel()
-		srv.ServeConn(ctx, c, g.serveControl)
+		srv.ServeConn(ctx, c, forward)
 	})
 }
 

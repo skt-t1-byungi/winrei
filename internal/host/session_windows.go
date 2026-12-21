@@ -22,7 +22,7 @@ type Session struct {
 }
 
 func (h *Host) Bind(who access.Principal) (*Session, error) {
-	if err := h.Policy.Admit(who, func() error { return nil }); err != nil {
+	if err := h.grants().Admit(who, func() error { return nil }); err != nil {
 		return nil, err
 	}
 	return &Session{h: h, who: who}, nil

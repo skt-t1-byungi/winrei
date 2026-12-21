@@ -18,19 +18,21 @@ import (
 	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
 	"github.com/skt-t1-byungi/winrei/internal/host/access"
 	"github.com/skt-t1-byungi/winrei/internal/host/objects/objtest"
+	"github.com/skt-t1-byungi/winrei/internal/host/sshhost"
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
 	"github.com/skt-t1-byungi/winrei/testdata/phase1"
 	"golang.org/x/crypto/ssh"
 )
 
 type loopback struct {
-	t    *testing.T
-	h    *Host
-	who  access.Principal
-	req  contract.Request
-	in   Input
-	addr string
-	cfg  ssh.ClientConfig
+	t      *testing.T
+	h      *Host
+	ledger access.Policy
+	who    access.Principal
+	req    contract.Request
+	in     Input
+	addr   string
+	cfg    ssh.ClientConfig
 }
 
 func loopKey(t *testing.T) ssh.Signer {
@@ -63,6 +65,8 @@ func newLoopback(t *testing.T, mode string) *loopback {
 	if err = h.Policy.StoreCredential(who, pub.Marshal()); err != nil {
 		t.Fatal(err)
 	}
+	ledger := h.Policy
+	h = &Host{Policy: access.Policy{Dir: t.TempDir()}, authority: ledger}
 	g, err := NewGateway(h, Budget{Connections: 6, Jobs: 2, Files: 20, InputBytes: 1 << 20, Handshake: 3 * time.Second, Lifetime: 30 * time.Second})
 	if err != nil {
 		t.Fatal(err)
@@ -73,7 +77,8 @@ func newLoopback(t *testing.T, mode string) *loopback {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
-	go func() { done <- g.serveSSH(ctx, l, server, "test-user") }()
+	srv := sshhost.Server{HostKey: server, Account: "test-user", Authorize: ledger.SSHPrincipal}
+	go func() { done <- g.serveTransport(ctx, l, srv, g.serveControl) }()
 	t.Cleanup(func() {
 		cancel()
 		select {
@@ -88,7 +93,7 @@ func newLoopback(t *testing.T, mode string) *loopback {
 			t.Error("private upload was not discarded")
 		}
 	})
-	return &loopback{t, h, who, req, in, l.Addr().String(), ssh.ClientConfig{User: "test-user", Auth: []ssh.AuthMethod{ssh.PublicKeys(mac)}, HostKeyCallback: ssh.FixedHostKey(server.PublicKey()), Timeout: 3 * time.Second}}
+	return &loopback{t, h, ledger, who, req, in, l.Addr().String(), ssh.ClientConfig{User: "test-user", Auth: []ssh.AuthMethod{ssh.PublicKeys(mac)}, HostKeyCallback: ssh.FixedHostKey(server.PublicKey()), Timeout: 3 * time.Second}}
 }
 
 type peer struct {
@@ -249,11 +254,11 @@ func TestV1ObjectsLeaseAndRevocation(t *testing.T) {
 	v = p.call("inspect", inspect).(*v1.Inventory)
 	transfer.SnapshotID = v.SnapshotID
 	p.call("stage", transfer)
-	if l.h.Policy.Pause(true) != nil || l.h.Policy.Pause(false) != nil {
+	if l.ledger.Pause(true) != nil || l.ledger.Pause(false) != nil {
 		t.Fatal("pause failed")
 	}
 	p.receive(p.send("inspect", inspect), "stale")
-	if l.h.Policy.Pause(true) != nil {
+	if l.ledger.Pause(true) != nil {
 		t.Fatal("pause failed")
 	}
 	p = l.connect("workspace")
@@ -262,7 +267,7 @@ func TestV1ObjectsLeaseAndRevocation(t *testing.T) {
 	}
 	p.receive(p.send("acquire", &v1.Acquire{DeviceID: l.who.Device, WorkspaceID: l.req.WorkspaceID}), "paused")
 	p.call("revoke", &v1.Empty{})
-	if _, _, err := l.h.Policy.Access(l.who); err == nil {
+	if _, _, err := l.ledger.Access(l.who); err == nil {
 		t.Fatal("revocation missed")
 	}
 	if conn, err := ssh.Dial("tcp4", l.addr, &l.cfg); err == nil {
@@ -288,7 +293,7 @@ func TestV1ObservationAfterPause(t *testing.T) {
 		t.Fatal("no job")
 	}
 	defer job.Wait()
-	if l.h.Policy.Pause(true) != nil || os.WriteFile(release, nil, 0600) != nil {
+	if l.ledger.Pause(true) != nil || os.WriteFile(release, nil, 0600) != nil {
 		t.Fatal("cannot finish test worker")
 	}
 	r := p.receive(f, "").(*contract.Result)
@@ -360,4 +365,26 @@ func TestV1LostObserverAndLiveLookup(t *testing.T) {
 		t.Fatal("lookup mismatch")
 	}
 	q.receive(q.send("logs", &v1.Log{Target: v1.Target{Key: r.Key, RunID: r.RunID}, LogRef: r.RunID}), "not-found")
+}
+
+func TestServiceBoundary(t *testing.T) {
+	l := newLoopback(t, "exit-7")
+	if _, err := OpenWorker(l.h.Policy.Dir, nil, l.ledger, testGate(t, l.h).budget); err == nil {
+		t.Fatal("accepted missing account")
+	}
+	if _, err := l.h.Policy.Snapshot(); err == nil {
+		t.Fatal("worker received private credentials")
+	}
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	if ServeApproved(t.Context(), listener, l.ledger.Dir, "test-user", testGate(t, l.h).budget, testGate(t, l.h).serveControl) == nil {
+		t.Fatal("preview account started a service")
+	}
+	if conn, err := net.DialTimeout("tcp4", listener.Addr().String(), time.Second); err == nil {
+		conn.Close()
+		t.Fatal("refused service leaked listener")
+	}
 }

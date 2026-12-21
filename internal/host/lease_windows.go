@@ -60,12 +60,15 @@ func (h *Host) Acquire(who access.Principal, q v1.Acquire) (*Lease, error) {
 	if q.DeviceID != who.Device || q.WorkspaceID == "" {
 		return nil, access.ErrDenied
 	}
-	s, err := h.Policy.Snapshot()
+	paused, epoch, err := h.grants().Access(who)
+	if paused {
+		return nil, access.ErrDenied
+	}
 	if err != nil {
 		return nil, err
 	}
 	k := contract.Key{DeviceID: q.DeviceID, WorkspaceID: q.WorkspaceID}
-	l := &Lease{ID: opaqueID(), h: h, who: who, epoch: s.PauseGeneration, workspace: q.WorkspaceID, base: h.base(who, k)}
+	l := &Lease{ID: opaqueID(), h: h, who: who, epoch: epoch, workspace: q.WorkspaceID, base: h.base(who, k)}
 	err = l.admit(func() error {
 		if err := os.MkdirAll(l.base, 0700); err != nil {
 			return err
@@ -122,7 +125,7 @@ func (l *Lease) admit(op func() error) error {
 	if l.closed.Load() {
 		return ErrStale
 	}
-	return l.h.Policy.AdmitGeneration(l.who, l.epoch, func() error {
+	return l.h.grants().AdmitGeneration(l.who, l.epoch, func() error {
 		if l.closed.Load() {
 			return ErrStale
 		}

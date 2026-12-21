@@ -37,7 +37,7 @@ func (c *control) authorize() error {
 	if generation == nil {
 		return access.ErrDenied
 	}
-	return c.gate.host.Policy.AdmitGeneration(c.who, *generation, func() error { return nil })
+	return c.gate.host.grants().AdmitGeneration(c.who, *generation, func() error { return nil })
 }
 
 func (c *control) reset() error {
@@ -165,7 +165,7 @@ func requestFault(f v1.Frame) string {
 func (c *control) answer(ctx context.Context, f v1.Frame) v1.Frame {
 	rep := v1.Frame{Version: v1.Version, Seq: f.Seq, Reply: true, Op: f.Op, Body: &v1.Empty{}}
 	fail := func(reason string) v1.Frame { rep.Body = &v1.Empty{}; rep.Fault = reason; return rep }
-	p := c.gate.host.Policy
+	p := c.gate.host.grants()
 	paused, epoch, err := p.Access(c.who)
 	if err != nil {
 		return fail("denied")

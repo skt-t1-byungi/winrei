@@ -219,3 +219,18 @@ func plan(r Report) []Action {
 	}
 	return actions
 }
+
+// StandardWorker requires the selected, non-administrative interactive
+// account. Session zero, UAC-filtered administrators and unknowns fail.
+func StandardWorker(sid *windows.SID) bool {
+	if sid == nil || !sid.IsValid() || identity() != "standard" {
+		return false
+	}
+	var session uint32
+	if windows.ProcessIdToSessionId(windows.GetCurrentProcessId(), &session) != nil || session == 0 || session == ^uint32(0) {
+		return false
+	}
+	t := windows.GetCurrentProcessToken()
+	user, err := t.GetTokenUser()
+	return err == nil && user.User.Sid.Equals(sid) && !t.IsElevated()
+}

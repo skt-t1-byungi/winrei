@@ -35,9 +35,10 @@ var (
 )
 
 type Host struct {
-	Policy access.Policy
-	active sync.Map                // workspace directory -> *Job, one per workspace
-	record func(string, any) error // internal persistence seam for crash tests
+	authority Authority // service-backed checks in a delegated worker
+	Policy    access.Policy
+	active    sync.Map                // workspace directory -> *Job, one per workspace
+	record    func(string, any) error // internal persistence seam for crash tests
 }
 
 func (h *Host) write(path string, value any) error {
@@ -102,7 +103,7 @@ func (h *Host) check(who access.Principal, k contract.Key, fn func() error) erro
 	if who.Device != k.DeviceID || k.WorkspaceID == "" || k.RequestID == "" {
 		return access.ErrDenied
 	}
-	return h.Policy.Admit(who, fn)
+	return h.grants().Admit(who, fn)
 }
 
 // plan checks the manifest and inline bytes without consuming any streams.

@@ -30,7 +30,7 @@ func (h *Host) managedAt(who access.Principal, k contract.Key, id string, epoch 
 		return op(j)
 	}
 	if epoch != nil {
-		return h.Policy.AdmitGeneration(who, *epoch, run)
+		return h.grants().AdmitGeneration(who, *epoch, run)
 	}
 	return h.check(who, k, run)
 }
