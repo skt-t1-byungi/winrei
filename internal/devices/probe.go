@@ -25,6 +25,7 @@ type channel interface {
 
 type sshSession struct {
 	channel   channel
+	redial    func(context.Context) (channel, error)
 	pair      pairing
 	workspace string
 	lease     v1.Lease
@@ -89,13 +90,67 @@ func (s *sshSession) command(ctx context.Context) (err error) {
 	request := contract.Request{Key: contract.Key{DeviceID: s.pair.ID, WorkspaceID: s.workspace, RequestID: rand.Text()},
 		Program: "cmd.exe", Args: []string{"/D", "/C", "exit", "0"}, Dir: ".", InputID: workspace.InputID(nil)}
 	var result contract.Result
-	if err = s.call(ctx, "start", &v1.Start{LeaseID: s.lease.LeaseID, Request: request, NoRetain: true, Mode: "foreground"}, &result); err != nil {
+	err = s.call(ctx, "start", &v1.Start{LeaseID: s.lease.LeaseID, Request: request, NoRetain: true, Mode: "foreground"}, &result)
+	if errors.Is(err, ErrPaused) || errors.Is(err, ErrDenied) {
 		return err
 	}
-	if result.State != contract.Exited || result.Validate(request) != nil || result.Exit.Code != 0 {
+	if err != nil || result.State == contract.Unknown {
+		if denied := hiddenOutcome(result); denied != nil {
+			return denied
+		}
+		result, err = s.lookupProbe(ctx, request, result)
+		if err != nil {
+			return err
+		}
+	}
+	if result.State != contract.Exited || result.Validate(request) != nil || result.Exit.Code != 0 || result.Exit.LogRef != "" {
 		return ErrCommand
 	}
 	return nil
+}
+
+func hiddenOutcome(r contract.Result) error {
+	if r.State == contract.Unknown {
+		switch r.Reason {
+		case "paused":
+			return ErrPaused
+		case "denied":
+			return ErrDenied
+		}
+	}
+	return nil
+}
+
+// The probe may have run even if the first channel failed. Discard its
+// lease, authenticate once on a fresh connection and look up, never start.
+func (s *sshSession) lookupProbe(ctx context.Context, req contract.Request, observed contract.Result) (contract.Result, error) {
+	var result contract.Result
+	s.lease = v1.Lease{}
+	s.channel.Close()
+	if s.redial == nil {
+		return result, ErrProbeUnknown
+	}
+	select {
+	case <-ctx.Done():
+		return result, ctx.Err()
+	case <-time.After(250 * time.Millisecond):
+	}
+	conn, err := s.redial(ctx)
+	if err != nil {
+		return result, safeError(err, ErrProbeUnknown)
+	}
+	s.channel = conn
+	q := v1.Lookup{Key: req.Key, InputID: req.InputID, RunID: observed.RunID}
+	if err := s.call(ctx, "lookup", &q, &result); err != nil {
+		return result, safeError(err, ErrProbeUnknown)
+	}
+	if denied := hiddenOutcome(result); denied != nil {
+		return result, denied
+	}
+	if result.State == contract.Unknown || result.Validate(req) != nil || (q.RunID != "" && result.RunID != q.RunID) {
+		return result, ErrProbeUnknown
+	}
+	return result, nil
 }
 
 func (s *sshSession) putTemp(ctx context.Context, name string, data []byte) error {

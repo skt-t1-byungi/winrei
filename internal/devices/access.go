@@ -13,18 +13,20 @@ import (
 )
 
 var (
-	ErrAddress  = errors.New("enter a hostname or IP address without a scheme, port or account")
-	ErrCode     = errors.New("enter the six digits displayed by the Windows Host")
-	ErrExpired  = errors.New("pairing expired; request a new code on Windows")
-	ErrProtocol = errors.New("new PC pairing is unavailable in this build")
-	ErrDenied   = errors.New("access denied; check approval and account permissions on Windows")
-	ErrIdentity = errors.New("PC identity or route conflict; verify the existing pairing before reconnecting")
-	ErrPaused   = errors.New("WinRei is paused; resume on Windows")
-	ErrOffline  = errors.New("PC offline; check the connection to the selected PC")
-	ErrUnknown  = errors.New("authorization unknown; reconnect to the Windows Host")
-	ErrCommand  = errors.New("command check failed; verify command access on Windows")
-	ErrTransfer = errors.New("file check failed; verify transfer permissions and available space on Windows")
-	ErrCleanup  = errors.New("test file cleanup failed; check the Host temporary directory")
+	ErrAddress       = errors.New("enter a hostname or IP address without a scheme, port or account")
+	ErrCode          = errors.New("enter the six digits displayed by the Windows Host")
+	ErrExpired       = errors.New("pairing expired; request a new code on Windows")
+	ErrProtocol      = errors.New("new PC pairing is unavailable in this build")
+	ErrDenied        = errors.New("access denied; check approval and account permissions on Windows")
+	ErrIdentity      = errors.New("PC identity or route conflict; verify the existing pairing before reconnecting")
+	ErrPaused        = errors.New("WinRei is paused; resume on Windows")
+	ErrOffline       = errors.New("PC offline; check the connection to the selected PC")
+	ErrUnknown       = errors.New("authorization unknown; reconnect to the Windows Host")
+	ErrCheckRequired = errors.New("readiness unconfirmed; run winrei inspect for the selected PC")
+	ErrProbeUnknown  = errors.New("readiness command outcome unknown; check the Windows Host before running another check")
+	ErrCommand       = errors.New("command check failed; verify command access on Windows")
+	ErrTransfer      = errors.New("file check failed; verify transfer permissions and available space on Windows")
+	ErrCleanup       = errors.New("test file cleanup failed; check the Host temporary directory")
 )
 
 var (
@@ -90,7 +92,7 @@ type status struct {
 // Never surface arbitrary backend errors: enrollment diagnostics in particular
 // can contain secrets. Only return known recovery actions.
 func safeError(err, fallback error) error {
-	for _, known := range []error{context.Canceled, context.DeadlineExceeded, ErrCode, ErrExpired, ErrLocalNetwork, ErrIdentity, ErrPaused, ErrOffline, ErrDenied, ErrPending, ErrCleanup} {
+	for _, known := range []error{context.Canceled, context.DeadlineExceeded, ErrCode, ErrExpired, ErrLocalNetwork, ErrIdentity, ErrPaused, ErrOffline, ErrDenied, ErrPending, ErrCleanup, ErrProbeUnknown} {
 		if errors.Is(err, known) {
 			return known
 		}
@@ -249,7 +251,12 @@ func (s *Store) Authorize(ctx context.Context, d Device) error {
 // Live refreshes access and desktop status without a command, file write or
 // settings change. A status response alone never promotes a PC to ready.
 func (s *Store) Live(ctx context.Context, id string) (Device, error) {
-	return s.live(ctx, id, "")
+	d, err := s.live(ctx, id, "")
+	if err == nil && d.State != "ready" {
+		d.State = "unknown"
+		return d, ErrCheckRequired
+	}
+	return d, err
 }
 
 func (s *Store) live(ctx context.Context, id, enrollment string) (Device, error) {

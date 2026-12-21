@@ -114,8 +114,8 @@ func TestLiveAccessWithoutSideEffects(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.facts.access = "allowed"
-	if live, err := s.Live(t.Context(), d.ID); err != nil || live.State == "ready" {
-		t.Fatal("status promoted to ready")
+	if live, err := s.Live(t.Context(), d.ID); err != ErrCheckRequired || live.State != "unknown" {
+		t.Fatal("status did not request a fresh readiness check", live.State, err)
 	}
 }
 
@@ -203,6 +203,9 @@ func TestProbeV1(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			p := &probePeer{t: t, mode: mode}
 			s := &sshSession{channel: p, pair: pairing{Device: Device{ID: "pc"}}}
+			if mode == "lost" {
+				s.redial = func(context.Context) (channel, error) { return nil, ErrOffline }
+			}
 			err := probe(t.Context(), s)
 			if !errors.Is(err, want) {
 				t.Fatalf("probe got %v, want %v", err, want)
@@ -265,9 +268,148 @@ func TestPinnedDiscoveryRetries(t *testing.T) {
 					}
 					return hints, nil
 				}
-				_, err := s.reconnect(t.Context(), p, dial, discover)
+				_, err := s.reconnect(t.Context(), p, []string{"workspace", "foreground"}, dial, discover)
 				if err != tc.want || tries != tc.tries || time.Since(start) != tc.delay {
 					t.Fatalf("error %v tries %d delay %v", err, tries, time.Since(start))
+				}
+			})
+		})
+	}
+}
+
+type recoveryPeer struct {
+	*probePeer
+	observed v1.Lookup
+	closed   bool
+}
+
+func (p *recoveryPeer) Close() error { p.closed = true; return nil }
+func (p *recoveryPeer) Call(ctx context.Context, op string, q, r any) error {
+	if p.closed {
+		p.t.Fatal("reused failed channel")
+	}
+	switch op {
+	case "start":
+		p.ops = append(p.ops, op)
+		req := q.(*v1.Start).Request
+		p.observed = v1.Lookup{Key: req.Key, InputID: req.InputID}
+		switch p.mode {
+		case "fault":
+			return sshwire.Fault("unknown")
+		case "lost":
+			return sshwire.ErrConnection
+		}
+		p.observed.RunID = "known-run"
+		*r.(*contract.Result) = contract.Result{Key: req.Key, VerifiedInputID: req.InputID, State: contract.Unknown, RunID: p.observed.RunID, Reason: p.mode}
+		return nil
+	case "lookup":
+		p.ops = append(p.ops, op)
+		if *q.(*v1.Lookup) != p.observed {
+			p.t.Fatal("lost original receipt", q, p.observed)
+		}
+		if p.mode == "no evidence" {
+			return sshwire.Fault("not-found")
+		}
+		v := contract.Result{Key: p.observed.Key, VerifiedInputID: p.observed.InputID, RunID: "known-run", State: contract.Exited, Exit: &contract.Exit{}}
+		if p.mode == "wrong run" {
+			v.RunID = "other"
+		}
+		if p.mode == "suppressed" {
+			v.State = contract.Unknown
+			v.Reason = "paused"
+			v.Exit = nil
+		}
+		*r.(*contract.Result) = v
+		return nil
+	default:
+		return p.probePeer.Call(ctx, op, q, r)
+	}
+}
+
+func TestProbeUsesFreshLookup(t *testing.T) {
+	for mode, want := range map[string]error{"fault": nil, "lost": nil, "uncertain": nil, "paused": ErrPaused, "denied": ErrDenied, "wrong run": ErrProbeUnknown, "suppressed": ErrPaused, "no evidence": ErrProbeUnknown, "expired": context.DeadlineExceeded, "revoked": ErrPending} {
+		t.Run(mode, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx := t.Context()
+				if mode == "expired" {
+					var cancel context.CancelFunc
+					ctx, cancel = context.WithTimeout(ctx, time.Millisecond)
+					defer cancel()
+				}
+				peer := &probePeer{t: t, mode: mode}
+				initial := &recoveryPeer{probePeer: peer}
+				s := &sshSession{channel: initial, pair: pairing{Device: Device{ID: "pc"}}}
+				var attempts int
+				s.redial = func(ctx context.Context) (channel, error) {
+					attempts++
+					if !initial.closed || ctx.Err() != nil {
+						t.Fatal("bad recovery lifetime")
+					}
+					if mode == "revoked" {
+						return nil, ErrPending
+					}
+					return &recoveryPeer{probePeer: peer, observed: initial.observed}, nil
+				}
+				err := probe(ctx, s)
+				if !errors.Is(err, want) {
+					t.Fatalf("got %v, want %v", err, want)
+				}
+				expected := []string{"start", "lookup"}
+				if mode == "paused" || mode == "denied" || mode == "expired" || mode == "revoked" {
+					expected = expected[:1]
+				}
+				actual := slices.DeleteFunc(peer.ops, func(op string) bool { return op != "start" && op != "lookup" })
+				if !slices.Equal(expected, actual) || attempts > 1 || peer.retired != (want == nil) {
+					t.Fatal("unexpected replay or incomplete file probe", actual, attempts, peer.retired)
+				}
+			})
+		})
+	}
+}
+
+type roamHost struct {
+	*fakeHost
+	store *Store
+	tries int
+}
+
+func (h *roamHost) connect(ctx context.Context, p pairing) (session, error) {
+	return h.store.reconnect(ctx, p, nil, func(address string) (session, error) {
+		h.tries++
+		if address == h.facts.address {
+			return h.fakeHost, nil
+		}
+		return nil, ErrOffline
+	}, func(context.Context) ([]Candidate, error) {
+		return []Candidate{{Name: p.Alias, Address: h.facts.address, OS: p.OS, Arch: p.Arch}}, nil
+	})
+}
+
+func TestPendingRevocationRediscovery(t *testing.T) {
+	for _, mode := range []string{"success", "lost response", "wrong pin"} {
+		t.Run(mode, func(t *testing.T) {
+			s, h := testStore(t), host("paired")
+			d := enroll(t, s, h)
+			h.facts.address = "new.local"
+			if mode == "lost response" {
+				h.revokeErr = ErrOffline
+			}
+			if mode == "wrong pin" {
+				h.facts.hostKey = "changed"
+			}
+			roaming := &roamHost{fakeHost: h, store: s}
+			s.host = roaming
+			if _, err := s.Live(t.Context(), d.ID); err != ErrOffline || roaming.tries != 1 {
+				t.Fatal("passive status tried discovery", err)
+			}
+			roaming.tries = 0
+			synctest.Test(t, func(t *testing.T) {
+				err := s.Revoke(t.Context(), d.ID)
+				if mode == "success" && err != nil || mode != "success" && !errors.Is(err, ErrPending) {
+					t.Fatal(err)
+				}
+				if roaming.tries != 3 || mode == "wrong pin" && h.revokes != 0 || mode != "wrong pin" && h.revokes != 1 {
+					t.Fatal("unexpected dispatch", roaming.tries, h.revokes)
 				}
 			})
 		})
