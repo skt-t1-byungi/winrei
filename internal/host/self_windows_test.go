@@ -120,11 +120,26 @@ func TestSelfHost(t *testing.T) {
 	if err = session.Move(ref, 88, 100, 600, 720); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = session.List(j.key, j.id); err != nil {
-		t.Fatal(err)
+	// Reproduce the Mac client's list -> select -> list -> act sequence.
+	// Until the cross-call lifetime is agreed, never silently retarget.
+	again, err := session.List(j.key, j.id)
+	if err != nil || len(again) != 1 || again[0].Ref == "" || again[0].Ref == ref {
+		t.Fatal("expected a fresh selection after relist", err)
 	}
 	if _, err = session.Capture(ref); err == nil {
 		t.Fatal("reference survived relist")
+	}
+	if err = session.Move(ref, 88, 100, 600, 720); err == nil {
+		t.Fatal("moved using an expired selection")
+	}
+	if _, err = session.Capture(again[0].Ref); err != nil {
+		t.Fatal("current selection unavailable", err)
+	}
+	if _, err = session.List(j.key, "wrong-run"); err == nil {
+		t.Fatal("listed an unrelated run")
+	}
+	if _, err = session.Capture(again[0].Ref); err == nil {
+		t.Fatal("reference survived failed relist")
 	}
 	if err = h.Policy.Pause(true); err != nil {
 		t.Fatal(err)
