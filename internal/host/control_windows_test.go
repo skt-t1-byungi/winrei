@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/binary"
 	"errors"
 	"net"
 	"os"
@@ -304,4 +305,59 @@ func TestV1ReplayClosesConnection(t *testing.T) {
 	if _, err := v1.Read(p.ch); err == nil {
 		t.Fatal("replay accepted")
 	}
+}
+
+func TestV1SlotExpiryAndQuotas(t *testing.T) {
+	l := newLoopback(t, "exit-7")
+	p := l.connect("workspace")
+	lease := p.syncInput()
+	view := p.call("inspect", &v1.Inspect{LeaseID: lease.LeaseID, Files: p.in.Files}).(*v1.Inventory)
+	slot := p.call("read", &v1.Transfer{LeaseID: lease.LeaseID, SnapshotID: view.SnapshotID, File: p.in.Files[0]}).(*v1.Slot)
+	p.receive(p.send("current", &v1.Lease{}), "invalid")
+	open := binary.BigEndian.AppendUint32(objtest.String([]byte("/objects/"+slot.Token)), 1)
+	kind, msg := p.objects().Do(3, binary.BigEndian.AppendUint32(open, 0))
+	if kind != 101 || len(msg) < 4 || binary.BigEndian.Uint32(msg) == 0 {
+		t.Fatal("stale download survived malformed control request")
+	}
+	p.receive(p.send("start", &v1.Start{LeaseID: lease.LeaseID, Request: l.req, Mode: "foreground"}), "unsupported")
+	for _, size := range []int64{v1.MaxFileSize + 1, 1<<20 + 1} {
+		file := p.in.Files[0]
+		file.Size = size
+		p.receive(p.send("inspect", &v1.Inspect{LeaseID: lease.LeaseID, Files: []workspace.File{file}}), "limit")
+	}
+	p.call("close", lease)
+}
+
+func TestV1LostObserverAndLiveLookup(t *testing.T) {
+	l := newLoopback(t, "crash-worker")
+	p := l.connect("workspace", "foreground", "live")
+	lease := p.syncInput()
+	r := p.call("start", &v1.Start{LeaseID: lease.LeaseID, Request: p.req, Mode: "background", NoRetain: true}).(*contract.Result)
+	if r.State != "running" || p.hello.CheckResult(p.req, nil, *r) != nil {
+		t.Fatal("missing direct process evidence")
+	}
+	p.conn.Close()
+	_, job, err := l.h.Lookup(l.who, l.req.Key)
+	if err != nil || job == nil {
+		t.Fatal("job lost on disconnect", err)
+	}
+	release := filepath.Join(l.h.base(l.who, l.req.Key), "work", l.req.Dir, "release")
+	defer func() { os.WriteFile(release, nil, 0600); job.Wait() }()
+	q := l.connect("workspace", "foreground", "live", "logs")
+	request := &v1.Lookup{Key: l.req.Key, InputID: l.req.InputID, RunID: r.RunID}
+	if q.call("lookup", request).(*contract.Result).State != "running" {
+		t.Fatal("lost live state")
+	}
+	q.receive(q.send("acquire", &v1.Acquire{DeviceID: q.who.Device, WorkspaceID: l.req.WorkspaceID}), "busy")
+	if err = os.WriteFile(release, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = job.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	got := q.call("lookup", request).(*contract.Result)
+	if got.Exit == nil || got.Exit.Code != 0 || got.Exit.LogRef != "" || q.hello.CheckResult(l.req, r, *got) != nil {
+		t.Fatal("lookup mismatch")
+	}
+	q.receive(q.send("logs", &v1.Log{Target: v1.Target{Key: r.Key, RunID: r.RunID}, LogRef: r.RunID}), "not-found")
 }

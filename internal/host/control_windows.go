@@ -130,6 +130,36 @@ func fault(err error) string {
 	return "unavailable"
 }
 
+// Distinguish unsupported capability sets and interoperability quotas
+// from malformed input without granting any unnegotiated capability.
+func requestFault(f v1.Frame) string {
+	switch q := f.Body.(type) {
+	case *v1.Inspect:
+		if len(q.Files) > v1.MaxFiles {
+			return "limit"
+		}
+		left := int64(v1.MaxInputSize)
+		for _, file := range q.Files {
+			if file.Size < 0 {
+				return "invalid"
+			}
+			if file.Size > v1.MaxFileSize || file.Size > left {
+				return "limit"
+			}
+			left -= file.Size
+		}
+	case *v1.Transfer:
+		if q.File.Size > v1.MaxFileSize {
+			return "limit"
+		}
+	case *v1.Commit:
+		if len(q.UseMac) > v1.MaxFiles {
+			return "limit"
+		}
+	}
+	return "invalid"
+}
+
 func (c *control) answer(ctx context.Context, f v1.Frame) v1.Frame {
 	rep := v1.Frame{Version: v1.Version, Seq: f.Seq, Reply: true, Op: f.Op, Body: &v1.Empty{}}
 	fail := func(reason string) v1.Frame { rep.Body = &v1.Empty{}; rep.Fault = reason; return rep }
@@ -150,8 +180,14 @@ func (c *control) answer(ctx context.Context, f v1.Frame) v1.Frame {
 		rep.Body = &hello
 		return rep
 	}
+	// Even an invalid control operation ends the preceding read slot.
+	pending := c.store.Next()
 	if c.hello.CheckRequest(f, f.Seq) != nil {
-		return fail("invalid")
+		full := v1.Hello{DeviceID: c.hello.DeviceID, Capabilities: []string{"workspace", "foreground", "live", "desktop", "replace", "pull", "logs"}}
+		if full.CheckRequest(f, f.Seq) == nil {
+			return fail("unsupported")
+		}
+		return fail(requestFault(f))
 	}
 	if f.Op == "revoke" {
 		if err := p.RevokeEnrollment(c.who); err != nil {
@@ -164,8 +200,8 @@ func (c *control) answer(ctx context.Context, f v1.Frame) v1.Frame {
 			return fail("unavailable")
 		}
 	}
-	if err := c.store.Next(); err != nil {
-		return fail(fault(err))
+	if pending != nil {
+		return fail(fault(pending))
 	}
 	if f.Op == "status" {
 		s := v1.Status{Access: "allowed", Desktop: "unavailable", RDP: "unknown"}
