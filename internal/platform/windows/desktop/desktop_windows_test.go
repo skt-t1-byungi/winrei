@@ -133,6 +133,11 @@ func TestNativeSample(t *testing.T) {
 				user.NewProc("SetWindowTextW").Call(heading, uintptr(unsafe.Pointer(text)))
 				user.NewProc("UpdateWindow").Call(heading)
 				windows.NewLazySystemDLL("dwmapi.dll").NewProc("DwmFlush").Call()
+			case "reuse":
+				// Same numeric HWND and owner, synthetic lifecycle notifications.
+				notify := user.NewProc("NotifyWinEvent")
+				notify.Call(eventDestroy, main, 0, 0)
+				notify.Call(eventCreate, main, 0, 0)
 			case "dialog":
 				dialog = makeWindow(main, "WinRei   |   Dialog sample", 240)
 			case "dismiss":
