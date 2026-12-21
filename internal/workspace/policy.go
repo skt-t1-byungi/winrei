@@ -110,7 +110,11 @@ type detector struct {
 func (d *detector) Write(b []byte) (int, error) {
 	data := append(d.tail, b...)
 	d.private = d.private || keyHeader.Match(data)
-	d.sensitive = d.sensitive || secretAssignment.Match(data) || credentialURL.Match(data)
+	// Every accepted assignment and URL contains a literal separator.
+	// Include the overlap so a split match cannot bypass the check.
+	if !d.sensitive && (bytes.IndexByte(data, ':') >= 0 || bytes.IndexByte(data, '=') >= 0) {
+		d.sensitive = secretAssignment.Match(data) || credentialURL.Match(data)
+	}
 	d.tail = append(data[:0], data[max(0, len(data)-256):]...)
 	return len(b), nil
 }
