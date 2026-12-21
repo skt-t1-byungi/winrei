@@ -444,3 +444,171 @@ func TestBinaryConflictRequiresRecovery(t *testing.T) {
 		t.Fatal("binary notice presented as patch")
 	}
 }
+
+// A lookup can finish after another CLI instance has already learnt the outcome.
+type delayedLookup struct {
+	*fake
+	beforeReply func()
+}
+
+func (h delayedLookup) Lookup(ctx context.Context, k contract.Key) (contract.Result, error) {
+	r, err := h.fake.Lookup(ctx, k)
+	h.beforeReply()
+	return r, err
+}
+
+func TestLateLookupCannotReviveCompletedRun(t *testing.T) {
+	r := newRig(t)
+	r.call(0, "run", "--background", "--", "probe")
+	request := r.f.starts[0].RequestID
+	other := r
+	other.cli = &client.Client{Root: r.root, Registry: r.f, Host: r.f}
+	r.cli.Host = delayedLookup{r.f, func() {
+		done := r.f.cases[request]
+		done.State, done.Exit = contract.Exited, &contract.Exit{Code: 7}
+		r.f.cases[request] = done
+		other.call(7, "status", request)
+	}}
+	r.call(1, "cancel", request)
+	entries, err := activity.Recent()
+	if err != nil || len(entries) != 1 || entries[0].State != "exited" || entries[0].ExitCode == nil || *entries[0].ExitCode != 7 || r.f.cancelled {
+		t.Fatal("stale cancellation or overwritten result", entries, err)
+	}
+}
+
+func TestInterruptedRunCannotBecomeSuccess(t *testing.T) {
+	r := newRig(t)
+	r.call(0, "run", "--background", "--", "probe")
+	request := r.f.starts[0].RequestID
+	reply := r.f.cases[request]
+	reply.State, reply.Reason = "interrupted", "Host restarted"
+	r.f.cases[request] = reply
+	r.call(1, "status", request)
+	reply.State, reply.Exit = contract.Exited, &contract.Exit{}
+	r.f.cases[request] = reply
+	out, _ := r.call(1, "status", "--json", request)
+	entries, err := activity.Recent()
+	if strings.Contains(out, "exitCode") || err != nil || len(entries) != 1 || entries[0].State != "interrupted" {
+		t.Fatal(out, entries, err)
+	}
+}
+
+func TestRestartAfterLostAck(t *testing.T) {
+	r := newRig(t)
+	r.f.lost, r.f.disconnected = true, true
+	r.call(1, "run", "--", "probe")
+	first := r.f.starts[0]
+	// Reconstruct from disk and the same enrollment without any live client state.
+	r.cli = &client.Client{Root: r.root, Registry: r.f, Host: r.f}
+	out, _ := r.call(1, "status", "--json", first.RequestID)
+	if !strings.Contains(out, first.InputID) || !strings.Contains(out, "do not resubmit") {
+		t.Fatal(out)
+	}
+	r.f.disconnected = false
+	good := r.f.cases[first.RequestID]
+	for _, state := range []contract.State{contract.TransportFailed, contract.Denied, contract.Unsupported, contract.TransferFailed} {
+		r.f.cases[first.RequestID] = contract.Result{Key: first.Key, State: state, Reason: "lookup failed"}
+		out, _ := r.call(1, "status", "--json", first.RequestID)
+		if !strings.Contains(out, `"state":"unknown"`) || strings.Contains(out, "exitCode") {
+			t.Fatal(out)
+		}
+	}
+	// The request alone cannot identify the input or workspace.
+	foreign := good
+	foreign.VerifiedInputID = "different"
+	r.f.cases[first.RequestID] = foreign
+	out, _ = r.call(1, "status", "--json", first.RequestID)
+	if strings.Contains(out, "exitCode") || !strings.Contains(out, first.InputID) {
+		t.Fatal(out)
+	}
+	r.f.cases[first.RequestID] = good
+	r.f.device.Enrollment = "changed"
+	lookups := r.f.lookups
+	r.call(1, "status", first.RequestID)
+	if r.f.lookups != lookups {
+		t.Fatal("looked up a different pairing")
+	}
+	r.f.device.Enrollment = "test"
+	r.call(7, "status", first.RequestID)
+	if len(r.f.starts) != 1 {
+		t.Fatal("resubmitted after lost acknowledgement")
+	}
+}
+
+type interruptedTransfer struct{ *fake }
+type partialLease struct{ workspace.Lease }
+
+func (h interruptedTransfer) Acquire(ctx context.Context, device, id string) (workspace.Lease, error) {
+	l, err := h.fake.Acquire(ctx, device, id)
+	return partialLease{l}, err
+}
+
+func (l partialLease) Stage(ctx context.Context, f workspace.File, r io.Reader) error {
+	if f.Path == "two.txt" {
+		r = io.LimitReader(r, 2)
+	}
+	return l.Lease.Stage(ctx, f, r)
+}
+
+func TestInterruptedTransferThenExplicitRetry(t *testing.T) {
+	r := newRig(t)
+	name := filepath.Join(r.root, "two.txt")
+	if e := os.WriteFile(name, []byte("two"), 0600); e != nil {
+		t.Fatal(e)
+	}
+	r.cli.Host = interruptedTransfer{r.f}
+	out, _ := r.call(1, "run", "--json", "--", "probe")
+	if !strings.Contains(out, `"error":"transfer-failed"`) || len(r.f.starts) != 0 || r.f.lookups != 0 {
+		t.Fatal(out)
+	}
+	if entries, e := activity.Recent(); e != nil || len(entries) != 0 {
+		t.Fatal(entries, e)
+	}
+	if e := os.WriteFile(name, []byte("new"), 0600); e != nil {
+		t.Fatal(e)
+	}
+	r.cli.Host = r.f
+	r.call(7, "run", "--", "probe")
+	if len(r.f.starts) != 1 {
+		t.Fatal("unexpected number of launches")
+	}
+	for name, want := range map[string]string{"source.txt": "edit", "two.txt": "new"} {
+		got, e := os.ReadFile(filepath.Join(r.f.Dir(r.f.starts[0].WorkspaceID), name))
+		if e != nil || string(got) != want {
+			t.Fatal(name, string(got), e)
+		}
+	}
+}
+
+type lostWithRun struct{ *fake }
+
+func (h lostWithRun) Start(ctx context.Context, cmd client.Launch) (contract.Result, error) {
+	r, _ := h.fake.Start(ctx, cmd)
+	r.State, r.Exit, r.Reason = contract.Unknown, nil, "lost exit"
+	return r, io.ErrUnexpectedEOF
+}
+
+func (h lostWithRun) Lookup(ctx context.Context, k contract.Key) (contract.Result, error) {
+	// Simulate another process reading the receipt while this lookup blocks.
+	entries, err := activity.Recent()
+	if err != nil || len(entries) != 1 || entries[0].RunID != "job-1" || entries[0].State != "unknown" {
+		return contract.Result{}, errors.New("missing identity")
+	}
+	r, err := h.fake.Lookup(ctx, k)
+	r.RunID = "other-run"
+	return r, err
+}
+
+func TestRunIdentityCheckpoint(t *testing.T) {
+	r := newRig(t)
+	r.cli.Host = lostWithRun{r.f}
+	out, _ := r.call(1, "run", "--json", "--", "probe")
+	if !strings.Contains(out, `"run":"job-1"`) || strings.Contains(out, "other-run") || r.f.lookups != 1 {
+		t.Fatal(out, r.f.lookups)
+	}
+	r.cli.Host = r.f
+	r.call(7, "status", "job-1")
+	if len(r.f.starts) != 1 || r.f.lookups != 2 {
+		t.Fatal("repeated start or missing lookup")
+	}
+}
