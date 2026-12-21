@@ -170,3 +170,18 @@ func TestToolStatusOffersOnlyRelevantActions(t *testing.T) {
 		t.Fatal(tt.Texts())
 	}
 }
+
+func TestInstallMessageTracksCurrentState(t *testing.T) {
+	d := snapshot{setup: setup.Status{CLIState: setup.Installed, CodexState: setup.Installed, ClaudeState: setup.Installed}}
+	a := newApp(false, d)
+	tt := render(t, a.window)
+	if !tt.HasText("Installation complete") || tt.HasText("Reinstall") {
+		t.Fatal(tt.Texts())
+	}
+	d.setup.ClaudeState, d.setup.CodexState = setup.Repair, setup.Repair
+	a.data.Set(d)
+	tt.Frame()
+	if tt.HasText("Installation complete") || !tt.HasText("agents share this skill") {
+		t.Fatal(tt.Texts())
+	}
+}

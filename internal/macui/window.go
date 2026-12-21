@@ -185,7 +185,7 @@ func (a *app) setup(data snapshot) func() {
 	t, d := a.t, data.setup
 	sub := t("이 Mac에 설치할 항목을 선택하세요.", "Choose what to install on this Mac.")
 	if d.CLIState == setup.Installed && d.CodexState == setup.Installed && d.ClaudeState == setup.Installed {
-		sub = t("명령어와 스킬이 모두 설치되었습니다.", "The command and skills are installed.")
+		sub = t("설치를 마쳤습니다. 이제 연결할 PC를 선택하세요.", "Installation complete. Continue to choose a PC.")
 	}
 	a.step(0, t("터미널과 에이전트", "Terminal and agents"), sub)
 	var cli, codex, claude *ui.Signal[bool]
@@ -196,7 +196,11 @@ func (a *app) setup(data snapshot) func() {
 		switch state {
 		case setup.Repair:
 			label = t("다시 설치", "Reinstall")
-			description = t("설치 파일이 없거나 실행할 수 없습니다.", "Installation files are missing or unusable.")
+			if ic == "terminal" {
+				description = t("명령어 파일이 없거나 실행 권한이 없습니다.", "The command is missing or can’t be executed.")
+			} else {
+				description = t("스킬 파일을 찾을 수 없습니다.", "The skill file is missing.")
+			}
 		case setup.Update:
 			label = t("업데이트", "Update")
 			description = t("설치된 버전이 이 앱에 포함된 버전과 다릅니다.", "The app includes a different version.")
@@ -230,7 +234,11 @@ func (a *app) setup(data snapshot) func() {
 		claude = option("folder", "Claude Code", "~/.claude/skills/winrei", d.ClaudeState, d.ClaudeDetected)
 		codex = option("folder", "Codex", "~/.agents/skills/winrei", d.CodexState, d.CodexDetected)
 		ui.Box().Style(s.Height(16))
-		mutedText(t("PC를 연결하면 에이전트에 Windows 빌드와 테스트를 맡길 수 있습니다.", "After pairing, ask your agent to build and test on Windows."))
+		if d.ClaudeState == setup.Repair && d.CodexState == setup.Repair {
+			mutedText(t("두 에이전트가 함께 사용하는 스킬입니다. 다시 설치하면 두 곳에서 사용할 수 있습니다.", "The agents share this skill. Reinstalling it restores access for both."))
+		} else {
+			mutedText(t("PC를 연결하면 에이전트에 Windows 빌드와 테스트를 맡길 수 있습니다.", "After pairing, ask your agent to build and test on Windows."))
+		}
 	})
 	return func() {
 		ui.Row().Style(row, s.Justify(s.End), s.PaddingTop(20)).Children(func() {
@@ -254,9 +262,8 @@ func (a *app) setup(data snapshot) func() {
 								a.note.Set(t("설치를 마치지 못했습니다. 대상 폴더의 기존 파일과 쓰기 권한을 확인하세요.", "Couldn’t finish installation. Check existing files and write permissions."))
 							}, nil
 						}
-						return func() {
-							a.note.Set(t("설치를 마쳤습니다. 이제 연결할 PC를 선택하세요.", "Installation complete. Continue to choose a PC."))
-						}, nil
+						// The refreshed installation state supplies the success message.
+						return nil, nil
 					})
 				}).Disabled(a.working)
 			})
