@@ -20,9 +20,11 @@ const (
 // Output is a raw prefix, potentially sensitive and not necessarily UTF-8.
 // Err means capture failed, even if the process returned an exit code.
 type Output struct {
-	Bytes     []byte
-	Truncated bool
-	Err       error
+	Bytes        []byte
+	Truncated    bool
+	Err          error
+	Log          []byte // Optional longer prefix. Always consult LogTruncated and Err.
+	LogTruncated bool
 }
 
 // Result is local to the Host. Only a non-nil State proves an exit code.
@@ -37,6 +39,27 @@ type Result struct {
 // no launch. After launch, wait and capture errors accompany the available
 // evidence. A nonzero exit alone is a completed command, not a Run error.
 func Run(dir, program string, args ...string) (*Result, error) {
+	child, err := Start(dir, program, false, args...)
+	if err != nil {
+		return nil, err
+	}
+	return child.Wait()
+}
+
+// Child owns the original process handle until Wait. Operations on Process
+// must use WithHandle or Kill to avoid targeting a recycled PID.
+type Child struct {
+	cmd            *exec.Cmd
+	start          time.Time
+	out, errOut    *os.File
+	stdout, stderr <-chan Output
+}
+
+func (c *Child) Process() *os.Process { return c.cmd.Process }
+
+// Start is the asynchronous form of Run. Its caller must arrange exactly
+// one Wait even when the initiating client disconnects.
+func Start(dir, program string, retain bool, args ...string) (*Child, error) {
 	if !filepath.IsAbs(dir) {
 		return nil, errors.New("working directory must be absolute")
 	}
@@ -52,13 +75,21 @@ func Run(dir, program string, args ...string) (*Result, error) {
 	if err != nil {
 		return nil, fmt.Errorf("create stdout pipe: %w", err)
 	}
-	defer out.Close()
+	defer func() {
+		if err != nil {
+			out.Close()
+		}
+	}()
 	errOut, errW, err := os.Pipe()
 	if err != nil {
 		outW.Close()
 		return nil, fmt.Errorf("create stderr pipe: %w", err)
 	}
-	defer errOut.Close()
+	defer func() {
+		if err != nil {
+			errOut.Close()
+		}
+	}()
 	cmd.Stdout, cmd.Stderr = outW, errW
 	start := time.Now()
 	err = cmd.Start()
@@ -68,7 +99,15 @@ func Run(dir, program string, args ...string) (*Result, error) {
 		return nil, fmt.Errorf("start process: %w", err)
 	}
 
-	stdout, stderr := capture(out), capture(errOut)
+	return &Child{cmd, start, out, errOut, capture(out, retain), capture(errOut, retain)}, nil
+}
+
+func (c *Child) Wait() (*Result, error) {
+	cmd, start, out, errOut := c.cmd, c.start, c.out, c.errOut
+	defer out.Close()
+	defer errOut.Close()
+	stdout, stderr := c.stdout, c.stderr
+	var err error
 	err = cmd.Wait()
 	result := &Result{State: cmd.ProcessState, Elapsed: time.Since(start)}
 	if _, exited := err.(*exec.ExitError); exited {
@@ -112,19 +151,27 @@ func executable(dir, name string) (string, error) {
 	return path, nil
 }
 
-func capture(pipe *os.File) <-chan Output {
+func capture(pipe *os.File, retain bool) <-chan Output {
 	done := make(chan Output, 1)
 	go func() {
-		data, err := io.ReadAll(io.LimitReader(pipe, excerptLimit+1))
-		truncated := len(data) > excerptLimit
+		limit := excerptLimit
+		if retain {
+			limit = 4 << 20
+		}
+		data, err := io.ReadAll(io.LimitReader(pipe, int64(limit+1)))
+		truncated := len(data) > limit
 		if truncated {
-			data = data[:excerptLimit]
+			data = data[:limit]
 			// Continue consuming so even a very noisy child can exit.
 			if err == nil {
 				_, err = io.Copy(io.Discard, pipe)
 			}
 		}
-		done <- Output{Bytes: data, Truncated: truncated, Err: err}
+		o := Output{Bytes: data[:min(len(data), excerptLimit)], Truncated: len(data) > excerptLimit || truncated, Err: err}
+		if retain {
+			o.Log, o.LogTruncated = data, truncated
+		}
+		done <- o
 	}()
 	return done
 }
