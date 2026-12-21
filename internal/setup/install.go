@@ -81,15 +81,15 @@ func componentPath(name string) string {
 	return name
 }
 
-// Managed payloads are immutable. Never follow a substituted directory
-// when checking an installation or publishing a repair.
-func (l layout) safeDir(version, name string) bool {
-	dir := filepath.Dir(filepath.Dir(l.base()))
-	parts := []string{"WinRei", "installed", version}
-	if name == "skill" {
-		parts = append(parts, name)
+// Inspect every parent below the user's home, including the discovery
+// folders. Never install through a link redirecting writes elsewhere.
+func (l layout) safeDir(path string) bool {
+	rel, err := filepath.Rel(l.home, path)
+	if err != nil || !filepath.IsLocal(rel) {
+		return false
 	}
-	for _, part := range parts {
+	dir := l.home
+	for _, part := range strings.Split(rel, string(os.PathSeparator)) {
 		dir = filepath.Join(dir, part)
 		info, err := os.Lstat(dir)
 		if errors.Is(err, os.ErrNotExist) {
@@ -116,6 +116,9 @@ func digest(path string) (string, error) {
 }
 
 func (l layout) state(link, name string) string {
+	if !l.safeDir(filepath.Dir(link)) || !l.safeDir(l.base()) {
+		return Blocked
+	}
 	target, err := os.Readlink(link)
 	if errors.Is(err, os.ErrNotExist) {
 		return Missing
@@ -125,10 +128,13 @@ func (l layout) state(link, name string) string {
 	}
 	version := filepath.Base(filepath.Dir(target))
 	if len(version) != 64 || strings.Trim(version, "abcdef0123456789") != "" ||
-		target != filepath.Join(l.base(), version, name) || !l.safeDir(version, name) {
+		target != filepath.Join(l.base(), version, name) {
 		return Blocked
 	}
 	path := filepath.Join(l.base(), version, componentPath(name))
+	if !l.safeDir(filepath.Dir(path)) {
+		return Blocked
+	}
 	info, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return Repair
@@ -141,6 +147,9 @@ func (l layout) state(link, name string) string {
 		return Blocked
 	}
 	if name == "winrei" && info.Mode()&0100 == 0 {
+		if !singleLink(info) {
+			return Blocked
+		}
 		return Repair
 	}
 	if l.resources != "" {
@@ -164,15 +173,15 @@ func (l layout) inspect() Status {
 		ClaudeState:   l.state(l.skill(".claude"), "skill"),
 		CodexDetected: detected("codex"), ClaudeDetected: detected("claude"),
 	}
-	st.CLI, st.Codex, st.Claude = active(st.CLIState), active(st.CodexState), active(st.ClaudeState)
 	if path, e := exec.LookPath("winrei"); e == nil {
 		ours, err := os.Stat(l.cli())
 		found, lookup := os.Stat(path)
-		st.OnPath = st.CLI && err == nil && lookup == nil && os.SameFile(ours, found)
+		st.OnPath = active(st.CLIState) && err == nil && lookup == nil && os.SameFile(ours, found)
 		if path != l.cli() && !st.OnPath {
 			st.CLIState = Blocked
 		}
 	}
+	st.CLI, st.Codex, st.Claude = active(st.CLIState), active(st.CodexState), active(st.ClaudeState)
 	return st
 }
 
@@ -204,11 +213,11 @@ func (l layout) install(cli, codex, claude bool) error {
 			return errors.New("missing bundled component; run setup from the installed WinRei app")
 		}
 		version := fmt.Sprintf("%x", sha256.Sum256(data))
-		if !l.safeDir(version, x.name) {
-			return errors.New("unsafe installation directory")
-		}
 		dir := filepath.Join(l.base(), version)
 		out := filepath.Join(dir, source)
+		if !l.safeDir(filepath.Dir(out)) || !l.safeDir(filepath.Dir(x.link)) {
+			return errors.New("unsafe installation directory")
+		}
 		if err = os.MkdirAll(filepath.Dir(out), 0700); err != nil {
 			return err
 		}
@@ -277,8 +286,8 @@ func publish(path string, data []byte, executable bool) error {
 						return e
 					}
 					defer owned.Close()
-					if now, e := owned.Stat(); e != nil || !os.SameFile(fi, now) {
-						return errors.New("installation changed during repair")
+					if now, e := owned.Stat(); e != nil || !os.SameFile(fi, now) || !singleLink(now) {
+						return errors.New("cannot verify exclusive ownership for permission repair")
 					}
 					return owned.Chmod(0700)
 				}

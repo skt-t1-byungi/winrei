@@ -222,3 +222,77 @@ func TestRejectRedirectedPayload(t *testing.T) {
 		t.Fatal("wrote through symlink")
 	}
 }
+
+func TestInstalledCommandShadowed(t *testing.T) {
+	l := setupHome(t)
+	if err := l.install(true, false, false); err != nil {
+		t.Fatal(err)
+	}
+	other := t.TempDir()
+	if err := os.WriteFile(filepath.Join(other, "winrei"), []byte("other"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", other+string(os.PathListSeparator)+filepath.Dir(l.cli()))
+	if s := l.inspect(); s.CLIState != Blocked || s.CLI || s.OnPath {
+		t.Fatal(s)
+	}
+	if err := l.install(true, false, false); err == nil {
+		t.Fatal("ignored command shadowing")
+	}
+	t.Setenv("PATH", filepath.Dir(l.cli()))
+	if s := l.inspect(); s.CLIState != Installed || !s.CLI || !s.OnPath {
+		t.Fatal(s)
+	}
+}
+
+func TestHardlinkCannotChangeOriginalPermissions(t *testing.T) {
+	l := setupHome(t)
+	if err := l.install(true, false, false); err != nil {
+		t.Fatal(err)
+	}
+	dest, err := os.Readlink(l.cli())
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := filepath.Join(t.TempDir(), "original")
+	if err := os.WriteFile(original, []byte("winrei"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(dest); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(original, dest); err != nil {
+		t.Fatal(err)
+	}
+	if st := l.inspect(); st.CLIState != Blocked || st.CLI || st.OnPath {
+		t.Fatal(st)
+	}
+	if err := l.install(true, false, false); err == nil {
+		t.Fatal("accepted hardlinked repair")
+	}
+	// A hardlink can appear between preflight and publication.
+	if err := publish(dest, []byte("winrei"), true); err == nil {
+		t.Fatal("changed hardlinked permissions")
+	}
+	if info, err := os.Stat(original); err != nil || info.Mode().Perm() != 0600 {
+		t.Fatal("original changed", err)
+	}
+}
+
+func TestDisallowRedirectedParents(t *testing.T) {
+	for _, parent := range []string{".local", ".agents", ".claude", "Library"} {
+		t.Run(parent, func(t *testing.T) {
+			l := setupHome(t)
+			outside := t.TempDir()
+			if err := os.Symlink(outside, filepath.Join(l.home, parent)); err != nil {
+				t.Fatal(err)
+			}
+			if err := l.install(true, true, true); err == nil {
+				t.Fatal("accepted redirected parent")
+			}
+			if files, err := os.ReadDir(outside); err != nil || len(files) > 0 {
+				t.Fatal("created files through symlink", err)
+			}
+		})
+	}
+}
