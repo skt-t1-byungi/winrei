@@ -296,3 +296,101 @@ func TestDisallowRedirectedParents(t *testing.T) {
 		})
 	}
 }
+
+func TestIncompleteBundleDoesNotActivateUpgrade(t *testing.T) {
+	l := setupHome(t)
+	if err := l.install(true, true, true); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.Readlink(l.cli())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(l.resources, "winrei"), []byte("upgrade"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(l.resources, "skill/SKILL.md")); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.install(true, true, true); err == nil {
+		t.Fatal("accepted an incomplete bundle")
+	}
+	if after, err := os.Readlink(l.cli()); err != nil || after != before {
+		t.Fatal("activated a partial upgrade", after, err)
+	}
+}
+
+func TestUninstallSelectedLinks(t *testing.T) {
+	l := setupHome(t)
+	if err := l.install(true, true, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Uninstall(false, false, false); err == nil {
+		t.Fatal("missing selection")
+	}
+	for range 2 {
+		s, err := Uninstall(false, true, false)
+		if err != nil || !s.CLI || !s.OnPath || s.CodexState != Missing || !s.Claude {
+			t.Fatal(s, err)
+		}
+	}
+	if err := os.Remove(filepath.Join(l.skill(".claude"), "SKILL.md")); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := Uninstall(true, false, true); err != nil || s.CLIState != Missing || s.ClaudeState != Missing {
+		t.Fatal("dangling managed link", s, err)
+	}
+}
+
+func TestUninstallPreservesConflicts(t *testing.T) {
+	l := setupHome(t)
+	if err := l.install(true, true, false); err != nil {
+		t.Fatal(err)
+	}
+	foreign := l.skill(".claude")
+	if err := os.MkdirAll(filepath.Dir(foreign), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("foreign", foreign); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := Uninstall(true, true, true); err == nil || !s.CLI || !s.Codex {
+		t.Fatal("ignored a conflict or unlinked another entry", s, err)
+	}
+	if got, err := os.Readlink(foreign); err != nil || got != "foreign" {
+		t.Fatal(got, err)
+	}
+	if err := os.WriteFile(l.cli(), []byte("user edit"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Uninstall(true, false, false); err == nil {
+		t.Fatal("unlinked an edited file")
+	}
+	if got, err := os.ReadFile(l.cli()); err != nil || string(got) != "user edit" {
+		t.Fatal(string(got), err)
+	}
+	if s, err := Uninstall(false, true, false); err != nil || s.CodexState != Missing {
+		t.Fatal("unselected conflict", s, err)
+	}
+}
+
+func TestUninstallRejectsRedirectedParent(t *testing.T) {
+	l := setupHome(t)
+	if err := l.install(false, true, false); err != nil {
+		t.Fatal(err)
+	}
+	parent := filepath.Dir(l.skill(".agents"))
+	relocated := filepath.Join(t.TempDir(), "skills")
+	if err := os.Rename(parent, relocated); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(relocated, parent); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Uninstall(false, true, false); err == nil {
+		t.Fatal("accepted a redirected parent")
+	}
+	if _, err := os.Readlink(filepath.Join(relocated, "winrei")); err != nil {
+		t.Fatal("removed a redirected link", err)
+	}
+}

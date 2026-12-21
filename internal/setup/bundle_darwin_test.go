@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -39,4 +40,46 @@ func TestBundleInstall(t *testing.T) {
 		t.Fatal(err, string(data))
 	}
 	t.Log("both skills and CLI linked outside image; PATH missing detected; fresh zsh with ~/.local/bin resolves help")
+}
+
+// Exercise an existing installation after moving to a different app bundle.
+func TestBundleUpgradeAndUnlink(t *testing.T) {
+	resources := os.Getenv("WINREI_TEST_RESOURCES")
+	if resources == "" {
+		t.Skip("set WINREI_TEST_RESOURCES to a mounted preview's Contents/Resources")
+	}
+	l := setupHome(t)
+	profile := filepath.Join(l.home, ".zshrc")
+	if err := os.WriteFile(profile, []byte("# user settings"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.install(true, true, true); err != nil {
+		t.Fatal(err)
+	}
+	l.resources = resources
+	if s := l.inspect(); s.CLIState != Update || s.CodexState != Update || s.ClaudeState != Update {
+		t.Fatal("bundle difference undetected", s)
+	}
+	if err := l.install(true, true, true); err != nil {
+		t.Fatal(err)
+	}
+	if s := l.inspect(); s.CLIState != Installed || s.CodexState != Installed || s.ClaudeState != Installed {
+		t.Fatal("incomplete upgrade", s)
+	}
+	cmd := exec.Command(l.cli(), "setup", "--json")
+	cmd.Dir = l.home
+	cmd.Env = []string{"HOME=" + l.home, "PATH=" + filepath.Dir(l.cli()) + ":/usr/bin:/bin"}
+	data, err := cmd.Output()
+	var s Status
+	if err != nil || json.Unmarshal(data, &s) != nil || !s.OnPath || !s.CLI || !s.Codex || !s.Claude {
+		t.Fatal("upgraded CLI setup inspection", err, string(data))
+	}
+	s, err = Uninstall(true, true, true)
+	if err != nil || s.CLIState != Missing || s.CodexState != Missing || s.ClaudeState != Missing || s.OnPath {
+		t.Fatal("unlink failed", s, err)
+	}
+	if data, err := os.ReadFile(profile); err != nil || string(data) != "# user settings" {
+		t.Fatal("shell profile changed", err)
+	}
+	t.Log("upgraded CLI and both skills, ran packaged setup with isolated HOME, unlinked tools and preserved profile")
 }
