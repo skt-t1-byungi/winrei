@@ -34,7 +34,7 @@ func (s *Session) Foreground(ctx context.Context, req contract.Request, input In
 	if err := ctx.Err(); err != nil {
 		return contract.Result{Key: req.Key, State: contract.TransportFailed, Reason: "Submission cancelled before dispatch."}, err
 	}
-	j, ack, err := s.h.Start(s.who, req, input, Options{})
+	j, ack, err := s.h.start(ctx, s.who, req, input, Options{})
 	if err != nil {
 		return ack, err
 	}

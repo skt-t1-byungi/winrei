@@ -3,6 +3,7 @@
 package host
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -137,6 +138,10 @@ func (in Input) plan(id string) ([]tree.File, map[string]int64, error) {
 // An accepted but unconfirmed start leaves a durable fence. After a Host
 // crash the operator must reconcile that workspace before reuse.
 func (h *Host) Start(who access.Principal, req contract.Request, in Input, opts Options) (*Job, contract.Result, error) {
+	return h.start(context.Background(), who, req, in, opts)
+}
+
+func (h *Host) start(ctx context.Context, who access.Principal, req contract.Request, in Input, opts Options) (*Job, contract.Result, error) {
 	res := contract.Result{Key: req.Key, State: contract.Denied, Reason: "Access denied."}
 	if err := res.Validate(req); err != nil {
 		return nil, res, err
@@ -213,6 +218,9 @@ func (h *Host) Start(who access.Principal, req contract.Request, in Input, opts 
 	res.State, res.Reason = contract.Denied, "Access denied."
 	err = h.check(who, req.Key, func() error {
 		res.State, res.Reason = contract.TransferFailed, "Verify workspace input and resolve conflicts."
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if !opts.Existing {
 			if err = transfer.Resolve(in.Reviewed...); err != nil {
 				return err
@@ -242,6 +250,12 @@ func (h *Host) Start(who access.Principal, req contract.Request, in Input, opts 
 			if err := desktop.Ready(); err != nil {
 				return err
 			}
+		}
+		// A disconnect before admission must not turn a completed upload into
+		// an unattended launch. Once intent is committed, only lookup is safe.
+		if err := ctx.Err(); err != nil {
+			res.State, res.Reason = contract.TransportFailed, "Disconnected before submission."
+			return err
 		}
 		// Commit intent before CreateProcess. Losing the acknowledgement can
 		// never turn this request into a second launch.
