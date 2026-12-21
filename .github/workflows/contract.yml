@@ -8,6 +8,7 @@ on:
       - 'go.*'
       - 'internal/contract/**'
       - 'internal/workspace/**'
+      - 'internal/transport/enroll/**'
       - 'testdata/phase*/**'
   workflow_dispatch:
 
@@ -28,3 +29,5 @@ jobs:
           cache: false
       - run: go vet -mod=readonly ./internal/contract/...
       - run: go test -mod=readonly -shuffle=on -count=1 -v ./internal/contract/...
+      - run: go vet -mod=readonly ./internal/transport/enroll
+      - run: go test -mod=readonly -count=1 -shuffle=on ./internal/transport/enroll
