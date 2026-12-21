@@ -29,7 +29,9 @@ func (l Link) eligible() bool {
 
 // Candidates reads the local Windows adapter table once. A private IP
 // does not imply a trusted network. The caller must also check policy.
-func Candidates() ([]Link, error) {
+func Candidates() ([]Link, error) { return inventory(false) }
+
+func inventory(routes bool) ([]Link, error) {
 	const flags = windows.GAA_FLAG_SKIP_ANYCAST | windows.GAA_FLAG_SKIP_MULTICAST | windows.GAA_FLAG_SKIP_DNS_SERVER | windows.GAA_FLAG_SKIP_FRIENDLY_NAME
 	size := uint32(15000)
 	for range 3 {
@@ -45,17 +47,21 @@ func Candidates() ([]Link, error) {
 		if err != nil {
 			return nil, err
 		}
-		return candidates(first), nil
+		return collect(first, routes), nil
 	}
 	return nil, ErrUnavailable
 }
 
-func candidates(first *windows.IpAdapterAddresses) []Link {
+func candidates(first *windows.IpAdapterAddresses) []Link { return collect(first, false) }
+
+func collect(first *windows.IpAdapterAddresses, routes bool) []Link {
 	var links []Link
 	const noMulticast = 0x10 // IP_ADAPTER_NO_MULTICAST
 	for a := first; a != nil; a = a.Next {
-		if a.OperStatus != windows.IfOperStatusUp || a.Flags&noMulticast != 0 ||
-			(a.IfType != windows.IF_TYPE_ETHERNET_CSMACD && a.IfType != windows.IF_TYPE_IEEE80211) {
+		lan := a.IfType == windows.IF_TYPE_ETHERNET_CSMACD || a.IfType == windows.IF_TYPE_IEEE80211
+		const virtual = 53 // IF_TYPE_PROP_VIRTUAL
+		vpn := a.IfType == windows.IF_TYPE_PPP || a.IfType == windows.IF_TYPE_TUNNEL || a.IfType == virtual
+		if a.OperStatus != windows.IfOperStatusUp || (!routes && (!lan || a.Flags&noMulticast != 0)) || (routes && !lan && !vpn) {
 			continue
 		}
 		for u := a.FirstUnicastAddress; u != nil; u = u.Next {
@@ -71,7 +77,7 @@ func candidates(first *windows.IpAdapterAddresses) []Link {
 				index = a.Ipv6IfIndex
 			}
 			l := Link{Index: index, LUID: a.Luid, Network: a.NetworkGuid, Address: ip}
-			if l.eligible() {
+			if (!routes && l.eligible()) || (routes && l.routeEligible()) {
 				links = append(links, l)
 			}
 		}

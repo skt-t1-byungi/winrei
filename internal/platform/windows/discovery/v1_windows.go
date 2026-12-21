@@ -44,7 +44,7 @@ func v1Record(display, host string, ver *windows.OsVersionInfoEx, machine uint16
 		}
 	}
 	return record{
-		instance: display + "._winrei._tcp.local.", target: host + ".local.", port: 49731,
+		instance: display + "._winrei._tcp.local.", target: host + ".local.", port: enrollmentPort,
 		txt: [3]string{"v=1", "os=Windows 11", "arch=" + arch},
 	}, nil
 }
