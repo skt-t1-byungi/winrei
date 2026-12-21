@@ -60,7 +60,8 @@ type app struct {
 	data                   *ui.Signal[screen]
 	busy, refreshed        *ui.Signal[bool]
 	complete, expanded     *ui.Signal[bool]
-	hide, fitSettings      func()
+	hide                   func()
+	fitHeight              func(int)
 	failure, choice        *ui.Signal[string]
 	post                   func(func())
 	quit, show, updateTray func()
@@ -112,7 +113,11 @@ func (a *app) publish(d screen) {
 		a.complete.Set(false)
 		a.expanded.Set(false)
 	}
+	prev := a.data.Peek()
 	a.data.Set(d)
+	if a.fitHeight != nil && (prev.pending() != d.pending() || prev.failed != d.failed || prev.Repairable != d.Repairable) {
+		a.fitHeight(d.preferredHeight())
+	}
 	a.choice.Set(d.Language)
 	a.updateTray()
 }
@@ -145,6 +150,9 @@ func (a *app) install() {
 	a.perform(a.data.Peek().words.InstallFailure, a.backend.Install, func(d screen) {
 		if d.Installed {
 			a.complete.Set(true)
+			if a.fitHeight != nil {
+				a.fitHeight(420)
+			}
 			ui.Current().Announce(d.words.Completed)
 		} else {
 			a.failure.Set(d.words.InstallFailure)
@@ -213,8 +221,8 @@ func (a *app) refresh() { a.apply("", nil) }
 
 func (a *app) openSettings() {
 	a.complete.Set(false)
-	if a.fitSettings != nil {
-		a.fitSettings()
+	if a.fitHeight != nil {
+		a.fitHeight(a.data.Peek().preferredHeight())
 	}
 }
 
@@ -273,6 +281,19 @@ func (a *app) menu(d screen) *mygo.Menu {
 
 const width, height, setupHeight = 624, 640, 504
 
+func (d screen) preferredHeight() int {
+	switch {
+	case d.failed || d.Repairable:
+		return 420
+	case !d.Installed:
+		return setupHeight
+	case d.pending():
+		return 552
+	default:
+		return height
+	}
+}
+
 func Run(b Backend, title string) error {
 	mygo.App.SetName(title)
 	mygo.App.SetLanguages(locale.Tags()...)
@@ -292,14 +313,9 @@ func Run(b Backend, title string) error {
 	mygo.App.WhenReady(func() {
 		tray, err := mygo.NewTray(mygo.TrayOptions{ID: "winrei-host", Icon: asset("glyph-16-attention.png"), IconIsTemplate: true, ToolTip: title})
 		d := a.data.Peek()
-		h := height
+		h := d.preferredHeight()
 		if available := mygo.Screen.PrimaryDisplay().WorkArea.Height; available > 0 {
 			h = min(h, max(420, available-24))
-		}
-		if d.failed || d.Repairable {
-			h = min(h, 420)
-		} else if !d.Installed {
-			h = min(h, setupHeight)
 		}
 		w := mygo.NewWindow(mygo.WindowOptions{
 			Title: title, TitleBarStyle: mygo.TitleBarHidden,
@@ -309,15 +325,16 @@ func Run(b Backend, title string) error {
 		})
 		a.post = w.Update
 		a.show = func() { w.Show(); w.Focus() }
-		a.fitSettings = func() {
+		a.fitHeight = func(want int) {
 			// Leave a user-resized or maximized window alone.
 			r := w.Bounds()
 			if w.IsMaximized() || r.Height != h || r.Width != width {
 				return
 			}
 			work := mygo.Screen.DisplayMatching(r).WorkArea
-			target := min(height, work.Height-24)
-			if target > r.Height {
+			target := max(420, min(want, work.Height-24))
+			if target != r.Height {
+				h = target
 				r.Y = max(work.Y, min(r.Y-(target-r.Height)/2, work.Y+work.Height-target))
 				r.Height = target
 				w.SetBounds(r)

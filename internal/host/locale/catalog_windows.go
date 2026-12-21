@@ -5,6 +5,7 @@ package locale
 import "strings"
 
 type Text struct {
+	LocalStatus, MacCount                                                                              string
 	Held, Continues, NewCommands, Transfer, Capture, RunningJobs, Registration                         string
 	OneTimeCode, TimeLeft, MacRights, RunCommand, FileScope, WindowScope                               string
 	Repair, RepairTitle, RepairDetail, RepairFailed                                                    string
@@ -58,6 +59,7 @@ func For(tag string) *Text {
 }
 
 var english = Text{
+	LocalStatus: "PC status", MacCount: "%d registered",
 	Held: "Paused", Continues: "Still active", NewCommands: "New commands", Transfer: "File transfer", Capture: "Window capture", RunningJobs: "Running jobs", Registration: "Mac registrations",
 	OneTimeCode: "One-time code", TimeLeft: "left", MacRights: "What this Mac can do", RunCommand: "Commands", FileScope: "Files outside the workspace are accessible", WindowScope: "Only windows of apps it launches",
 	Repair: "Repair", RepairTitle: "Repair WinRei Host", RepairDetail: "Restore missing app files or the sign-in entry. Your settings and workspaces stay in place.", RepairFailed: "Repair failed. Check file and sign-in permissions.",
@@ -66,11 +68,11 @@ var english = Text{
 	Tag: "en", Name: "English", Language: "Display language", System: "System",
 	ThisPC: "This PC", SetupTitle: "Install WinRei Host", SetupDetail: "This preview is unsigned. Windows may warn or block installation.",
 	SettingsTitle: "Host settings", Preview: "Mac connections are unavailable in this preview.",
-	PausedTitle: "Access paused", PausedDetail: "New commands, transfers and captures are paused. Running jobs continue.",
+	PausedTitle: "Access paused", PausedDetail: "New commands, transfers and captures are paused.\nRunning jobs continue.",
 	Changes: "Installation changes", Scope: "Install for", User: "Current user only", Login: "At sign-in", Startup: "Start in the system tray",
 
 	Completed: "Installation complete", Installed: "WinRei Host is running.",
-	TrayHint: "Select the WinRei icon in the system tray to reopen settings.",
+	TrayHint: "Open settings from the WinRei icon in the system tray.",
 
 	Settings: "Open settings", Done: "Done", Environment: "PC environment details",
 	Refresh: "Refresh", Refreshed: "Updated",
@@ -91,6 +93,7 @@ var english = Text{
 }
 
 var korean = Text{
+	LocalStatus: "PC 상태", MacCount: "%d대 등록됨",
 	Held: "멈춘 작업", Continues: "계속되는 작업", NewCommands: "새 명령", Transfer: "파일 전송", Capture: "화면 캡처", RunningJobs: "실행 중인 작업", Registration: "등록된 Mac",
 	OneTimeCode: "일회용 코드", TimeLeft: "남음", MacRights: "승인하면 이 Mac은", RunCommand: "명령 실행", FileScope: "작업 폴더 밖의 파일에도 접근 가능", WindowScope: "이 Mac이 실행한 앱의 창만",
 	Repair: "복구", RepairTitle: "WinRei Host 복구", RepairDetail: "누락된 앱 파일이나 자동 시작 등록을 복구합니다. 설정과 작업 폴더는 유지됩니다.", RepairFailed: "복구하지 못했습니다. 파일과 자동 시작 등록 권한을 확인하세요.",
@@ -99,11 +102,11 @@ var korean = Text{
 	Tag: "ko", Name: "한국어", Language: "표시 언어", System: "시스템",
 	ThisPC: "이 PC", SetupTitle: "WinRei Host 설치", SetupDetail: "서명되지 않아 Windows에서 설치를 차단할 수 있습니다.",
 	SettingsTitle: "호스트 설정", Preview: "이 버전은 Mac 연결을 지원하지 않습니다.",
-	PausedTitle: "일시 중지됨", PausedDetail: "새 명령과 파일 전송, 화면 캡처를 중지했습니다. 실행 중인 작업은 계속됩니다.",
+	PausedTitle: "일시 중지됨", PausedDetail: "새 명령과 파일 전송, 화면 캡처가 멈췄습니다.\n실행 중인 작업은 계속됩니다.",
 	Changes: "설치 시 변경 사항", Scope: "설치 범위", User: "현재 사용자만", Login: "로그인 시", Startup: "알림 영역에서 자동 시작",
 
 	Completed: "설치 완료", Installed: "WinRei Host가 실행 중입니다.",
-	TrayHint: "알림 영역의 WinRei 아이콘을 누르면 설정이 열립니다.",
+	TrayHint: "알림 영역의 WinRei 아이콘에서 설정을 열 수 있습니다.",
 
 	Settings: "설정 열기", Done: "완료", Environment: "PC 환경 상세 정보",
 	Refresh: "새로 고침", Refreshed: "확인 완료",

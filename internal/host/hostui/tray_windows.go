@@ -1,7 +1,7 @@
 package hostui
 
 import (
-	"strconv"
+	"fmt"
 	"strings"
 
 	"github.com/egoist/mygo"
@@ -93,7 +93,7 @@ func (a *app) trayPanel(dismiss func()) {
 				ui.Column().Style(s.Width(s.Fill), s.PaddingY(12), s.Gap(6)).Draw(cells(tint)).Children(func() {
 					ui.Row().Style(row).Children(func() {
 						ui.Text(m.ThisPC).Style(small, grow)
-						ui.Text(strings.ToUpper(d.Arch)).Style(small, s.Font("monospace"), s.FontSize(10), s.LetterSpacing(1.6))
+						ui.Text(strings.ToUpper(d.Arch)).Style(s.Background(paper), s.PaddingX(3), small, s.Font("monospace"), s.FontSize(10), s.LetterSpacing(1.6))
 					})
 					ui.Text("WinRei Host").Style(s.Font(face), s.FontWeight(s.Black), s.FontSize(30), s.ScaleX(.84), s.Origin(0, .5))
 					badge(state, false, d.Paused)
@@ -106,13 +106,13 @@ func (a *app) trayPanel(dismiss func()) {
 					trayLine("power", m.RunningJobs, "mac", m.Registration)
 					ui.Text(m.ResumeHint).Style(small, s.MarginTop(12))
 				} else {
-					section("01", m.ThisPC)
+					section("01", m.LocalStatus)
 					item("display", m.Desktop, func() { badge(d.desktopStatus(), d.Desktop, !d.Desktop) })
 					item("window", m.RDP, func() { badge(d.rdpStatus(), d.RDP, false) })
 					section("02", m.Macs)
 					label := m.NoMacs
 					if len(d.Macs) > 0 {
-						label = strconv.Itoa(len(d.Macs))
+						label = fmt.Sprintf(m.MacCount, len(d.Macs))
 					}
 					ui.Row().Style(row, s.PaddingY(12)).Children(func() { icon("mac"); ui.Text(label).Style(grow) })
 				}

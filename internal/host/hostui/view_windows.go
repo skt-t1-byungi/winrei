@@ -175,14 +175,14 @@ func header(d screen, complete bool) {
 		ui.Row().Style(row).Children(func() {
 			ui.Text(d.words.ThisPC).Style(small, grow)
 			if d.Installed {
-				ui.Text(strings.ToUpper(d.Arch)).Style(small, s.Font("monospace"), s.FontSize(10), s.LetterSpacing(1.6))
+				ui.Text(strings.ToUpper(d.Arch)).Style(s.Background(paper), s.PaddingX(3), small, s.Font("monospace"), s.FontSize(10), s.LetterSpacing(1.6))
 			}
 		})
 		ui.Row().Style(row).Children(func() {
 			ui.Text(title).Style(grow, s.Font(face), s.FontSize(32), s.FontWeight(s.Black), s.ScaleX(.84), s.Origin(0, .5), s.LetterSpacing(-.45), s.MaxLines(2), s.Ellipsis("…"))
 		})
 		if detail != "" {
-			ui.Text(detail).Style(small)
+			ui.Text(detail).Style(small, s.Background(paper))
 		}
 	})
 }
@@ -199,7 +199,7 @@ func cells(tint s.Color) func(*ui.Painter, ui.Rect) {
 		p.Clip(r, 0, func() {
 			for i := range 24 {
 				offset := float32(i+1) * 14
-				opacity := alpha * min(1, max(0, (r.W*.64-offset)/(r.W*.46)))
+				opacity := alpha * min(1, max(0, (r.W*.54-offset)/(r.W*.39)))
 				if opacity == 0 {
 					break
 				}
