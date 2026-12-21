@@ -70,3 +70,155 @@ func TestPreservesConflict(t *testing.T) {
 		os.Remove(path)
 	}
 }
+
+func setupHome(t *testing.T) layout {
+	t.Helper()
+	l := layout{t.TempDir(), t.TempDir()}
+	t.Setenv("HOME", l.home)
+	t.Setenv("PATH", filepath.Dir(l.cli()))
+	if err := os.Mkdir(filepath.Join(l.resources, "skill"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"winrei", "skill/SKILL.md"} {
+		if err := os.WriteFile(filepath.Join(l.resources, name), []byte(name), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return l
+}
+
+func TestComponentStates(t *testing.T) {
+	l := setupHome(t)
+	if s := l.inspect(); s.CLIState != Missing || s.CodexState != Missing || s.ClaudeState != Missing {
+		t.Fatal(s)
+	}
+	if err := l.install(true, true, true); err != nil {
+		t.Fatal(err)
+	}
+	if s := l.inspect(); s.CLIState != Installed || s.CodexState != Installed || s.ClaudeState != Installed || !s.OnPath {
+		t.Fatal(s)
+	}
+	t.Setenv("PATH", t.TempDir())
+	if s := l.inspect(); s.CLIState != Installed || s.OnPath {
+		t.Fatal("PATH absence should not trigger repair", s)
+	}
+	if err := os.Chmod(l.cli(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(l.skill(".agents"), "SKILL.md")); err != nil {
+		t.Fatal(err)
+	}
+	if s := l.inspect(); s.CLIState != Repair || s.CodexState != Repair || s.ClaudeState != Repair || s.CLI || s.Codex || s.Claude {
+		t.Fatal(s)
+	}
+	if err := l.install(true, true, false); err != nil {
+		t.Fatal(err)
+	}
+	if s := l.inspect(); s.CLIState != Installed || s.CodexState != Installed || s.ClaudeState != Installed {
+		t.Fatal(s)
+	}
+	for _, name := range []string{"winrei", "skill/SKILL.md"} {
+		if err := os.WriteFile(filepath.Join(l.resources, name), []byte("new "+name), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if s := l.inspect(); s.CLIState != Update || s.CodexState != Update || s.ClaudeState != Update || !s.CLI || !s.Codex || !s.Claude {
+		t.Fatal(s)
+	}
+	if s, err := Inspect(); err != nil || s.CLIState != Installed || s.CodexState != Installed || s.ClaudeState != Installed {
+		t.Fatal("standalone inspection", s, err)
+	}
+	if err := l.install(false, true, false); err != nil {
+		t.Fatal(err)
+	}
+	if s := l.inspect(); s.CLIState != Update || s.CodexState != Installed || s.ClaudeState != Update {
+		t.Fatal("replaced an unselected entry", s)
+	}
+}
+
+func TestBlockedEntries(t *testing.T) {
+	l := setupHome(t)
+	if err := l.install(true, true, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(l.skill(".claude"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{l.cli(), filepath.Join(l.skill(".agents"), "SKILL.md")} {
+		if err := os.WriteFile(path, []byte("local edit"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if s := l.inspect(); s.CLIState != Blocked || s.CodexState != Blocked || s.ClaudeState != Blocked {
+		t.Fatal(s)
+	}
+	// An update must not silently unlink an edited version.
+	if err := os.WriteFile(filepath.Join(l.resources, "winrei"), []byte("upgrade"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.install(true, false, false); err == nil {
+		t.Fatal("replaced edited CLI")
+	}
+	if data, err := os.ReadFile(l.cli()); err != nil || string(data) != "local edit" {
+		t.Fatal("lost edit", err)
+	}
+}
+
+func TestCommandConflict(t *testing.T) {
+	l := setupHome(t)
+	other := t.TempDir()
+	if err := os.WriteFile(filepath.Join(other, "winrei"), []byte("other"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", other)
+	if s := l.inspect(); s.CLIState != Blocked || s.CLI || s.OnPath {
+		t.Fatal(s)
+	}
+	if err := l.install(true, false, false); err == nil {
+		t.Fatal("ignored command shadowing")
+	}
+	if err := l.install(false, true, true); err != nil {
+		t.Fatal("unselected CLI conflict blocked skills", err)
+	}
+}
+
+func TestConcurrentInstallation(t *testing.T) {
+	l := setupHome(t)
+	errs := make(chan error, 6)
+	for range cap(errs) {
+		go func() { errs <- l.install(true, true, true) }()
+	}
+	for range cap(errs) {
+		if err := <-errs; err != nil {
+			t.Error(err)
+		}
+	}
+	if s := l.inspect(); s.CLIState != Installed || s.CodexState != Installed || s.ClaudeState != Installed {
+		t.Fatal(s)
+	}
+}
+
+func TestRejectRedirectedPayload(t *testing.T) {
+	l := setupHome(t)
+	if err := l.install(false, true, false); err != nil {
+		t.Fatal(err)
+	}
+	link := l.skill(".agents")
+	target, err := os.Readlink(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(target, target+".old"); err != nil {
+		t.Fatal(err)
+	}
+	outside := t.TempDir()
+	if err := os.Symlink(outside, target); err != nil {
+		t.Fatal(err)
+	}
+	if l.inspect().CodexState != Blocked || l.install(false, true, false) == nil {
+		t.Fatal("accepted redirected directory")
+	}
+	if _, err := os.Stat(filepath.Join(outside, "SKILL.md")); !os.IsNotExist(err) {
+		t.Fatal("wrote through symlink")
+	}
+}

@@ -6,15 +6,27 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 )
 
+// Update indicates a different payload in the running app bundle. It
+// makes no claim about remote releases or the ordering of versions.
+const (
+	Installed = "installed"
+	Missing   = "missing"
+	Repair    = "repair"
+	Update    = "update"
+	Blocked   = "blocked"
+)
+
 type Status struct {
-	CLI, Codex, Claude, OnPath    bool
-	CodexDetected, ClaudeDetected bool
+	CLIState, CodexState, ClaudeState string
+	CLI, Codex, Claude, OnPath        bool
+	CodexDetected, ClaudeDetected     bool
 }
 
 type layout struct{ home, resources string }
@@ -28,7 +40,14 @@ func paths() (layout, error) {
 	if err != nil {
 		return layout{}, err
 	}
-	return layout{home, filepath.Join(filepath.Dir(exe), "..", "Resources")}, nil
+	// The standalone CLI is installed outside the bundle. Do not mistake
+	// an unrelated neighboring Resources directory for an available upgrade.
+	dir := filepath.Dir(exe)
+	var resources string
+	if filepath.Base(dir) == "MacOS" && filepath.Base(filepath.Dir(dir)) == "Contents" {
+		resources = filepath.Join(filepath.Dir(dir), "Resources")
+	}
+	return layout{home, resources}, nil
 }
 
 func Inspect() (Status, error) {
@@ -55,71 +74,140 @@ func (l layout) base() string {
 func (l layout) cli() string             { return filepath.Join(l.home, ".local", "bin", "winrei") }
 func (l layout) skill(dir string) string { return filepath.Join(l.home, dir, "skills", "winrei") }
 
-func (l layout) owns(link, component string) bool {
-	target, err := os.Readlink(link)
+func componentPath(name string) string {
+	if name == "skill" {
+		return "skill/SKILL.md"
+	}
+	return name
+}
+
+// Managed payloads are immutable. Never follow a substituted directory
+// when checking an installation or publishing a repair.
+func (l layout) safeDir(version, name string) bool {
+	dir := filepath.Dir(filepath.Dir(l.base()))
+	parts := []string{"WinRei", "installed", version}
+	if name == "skill" {
+		parts = append(parts, name)
+	}
+	for _, part := range parts {
+		dir = filepath.Join(dir, part)
+		info, err := os.Lstat(dir)
+		if errors.Is(err, os.ErrNotExist) {
+			return true
+		}
+		if err != nil || !info.IsDir() {
+			return false
+		}
+	}
+	return true
+}
+
+func digest(path string) (string, error) {
+	f, err := os.Open(path)
 	if err != nil {
-		return false
+		return "", err
 	}
-	rel, err := filepath.Rel(l.base(), target)
-	if err != nil || !filepath.IsLocal(rel) {
-		return false
+	defer f.Close()
+	h := sha256.New()
+	if _, err = io.Copy(h, f); err != nil {
+		return "", err
 	}
-	version, name := filepath.Split(rel)
-	return name == component && len(version) == 65 && strings.Trim(version[:64], "abcdef0123456789") == ""
+	return fmt.Sprintf("%x", h.Sum(nil)), nil
+}
+
+func (l layout) state(link, name string) string {
+	target, err := os.Readlink(link)
+	if errors.Is(err, os.ErrNotExist) {
+		return Missing
+	}
+	if err != nil {
+		return Blocked
+	}
+	version := filepath.Base(filepath.Dir(target))
+	if len(version) != 64 || strings.Trim(version, "abcdef0123456789") != "" ||
+		target != filepath.Join(l.base(), version, name) || !l.safeDir(version, name) {
+		return Blocked
+	}
+	path := filepath.Join(l.base(), version, componentPath(name))
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return Repair
+	}
+	if err != nil || !info.Mode().IsRegular() {
+		return Blocked
+	}
+	got, err := digest(path)
+	if err != nil || got != version {
+		return Blocked
+	}
+	if name == "winrei" && info.Mode()&0100 == 0 {
+		return Repair
+	}
+	if l.resources != "" {
+		if bundled, err := digest(filepath.Join(l.resources, componentPath(name))); err == nil && bundled != version {
+			return Update
+		}
+	}
+	return Installed
 }
 
 func (l layout) inspect() Status {
-	linked := func(path, file string) bool {
-		if !l.owns(path, "skill") {
-			return false
-		}
-		info, e := os.Stat(filepath.Join(path, file))
-		return e == nil && info.Mode().IsRegular()
-	}
 	detected := func(name string) bool {
 		_, err := exec.LookPath(name)
 		fi, e := os.Stat(filepath.Join(l.home, "."+name))
 		return err == nil || (e == nil && fi.IsDir())
 	}
-	path, _ := exec.LookPath("winrei")
-	ours, err := os.Stat(l.cli())
-	found, lookup := os.Stat(path)
-	cli := err == nil && ours.Mode().IsRegular() && ours.Mode()&0111 != 0 && l.owns(l.cli(), "winrei")
-	return Status{CLI: cli, OnPath: cli && lookup == nil && os.SameFile(ours, found), Codex: linked(l.skill(".agents"), "SKILL.md"), Claude: linked(l.skill(".claude"), "SKILL.md"), CodexDetected: detected("codex"), ClaudeDetected: detected("claude")}
+	active := func(state string) bool { return state == Installed || state == Update }
+	st := Status{
+		CLIState:      l.state(l.cli(), "winrei"),
+		CodexState:    l.state(l.skill(".agents"), "skill"),
+		ClaudeState:   l.state(l.skill(".claude"), "skill"),
+		CodexDetected: detected("codex"), ClaudeDetected: detected("claude"),
+	}
+	st.CLI, st.Codex, st.Claude = active(st.CLIState), active(st.CodexState), active(st.ClaudeState)
+	if path, e := exec.LookPath("winrei"); e == nil {
+		ours, err := os.Stat(l.cli())
+		found, lookup := os.Stat(path)
+		st.OnPath = st.CLI && err == nil && lookup == nil && os.SameFile(ours, found)
+		if path != l.cli() && !st.OnPath {
+			st.CLIState = Blocked
+		}
+	}
+	return st
 }
 
 func (l layout) install(cli, codex, claude bool) error {
-	type item struct{ link, name string }
+	if l.resources == "" {
+		return errors.New("run setup from the installed WinRei app")
+	}
+	st := l.inspect()
+	type item struct{ link, name, state string }
 	var selected []item
 	if cli {
-		selected = append(selected, item{l.cli(), "winrei"})
+		selected = append(selected, item{l.cli(), "winrei", st.CLIState})
 	}
 	if codex {
-		selected = append(selected, item{l.skill(".agents"), "skill"})
+		selected = append(selected, item{l.skill(".agents"), "skill", st.CodexState})
 	}
 	if claude {
-		selected = append(selected, item{l.skill(".claude"), "skill"})
+		selected = append(selected, item{l.skill(".claude"), "skill", st.ClaudeState})
 	}
 	for _, x := range selected {
-		if _, err := os.Lstat(x.link); !errors.Is(err, os.ErrNotExist) && !l.owns(x.link, x.name) {
-			return fmt.Errorf("existing %s entry preserved: %s", x.name, x.link)
-		}
-	}
-	if cli {
-		if existing, e := exec.LookPath("winrei"); e == nil && existing != l.cli() && !l.inspect().OnPath {
-			return errors.New("another winrei command already resolves on PATH")
+		if x.state == Blocked {
+			return fmt.Errorf("existing %s entry or conflicting tool preserved: %s", x.name, x.link)
 		}
 	}
 	for _, x := range selected {
-		source := x.name
-		if source == "skill" {
-			source = "skill/SKILL.md"
-		}
+		source := componentPath(x.name)
 		data, err := os.ReadFile(filepath.Join(l.resources, source))
 		if err != nil || len(data) == 0 {
 			return errors.New("missing bundled component; run setup from the installed WinRei app")
 		}
-		dir := filepath.Join(l.base(), fmt.Sprintf("%x", sha256.Sum256(data)))
+		version := fmt.Sprintf("%x", sha256.Sum256(data))
+		if !l.safeDir(version, x.name) {
+			return errors.New("unsafe installation directory")
+		}
+		dir := filepath.Join(l.base(), version)
 		out := filepath.Join(dir, source)
 		if err = os.MkdirAll(filepath.Dir(out), 0700); err != nil {
 			return err
@@ -131,9 +219,16 @@ func (l layout) install(cli, codex, claude bool) error {
 			return err
 		}
 		dest := filepath.Join(dir, x.name)
-		if l.owns(x.link, x.name) {
-			if old, _ := os.Readlink(x.link); old == dest {
+		if err = os.Symlink(dest, x.link); errors.Is(err, os.ErrExist) {
+			old, e := os.Readlink(x.link)
+			if e != nil {
+				return errors.New("existing setup entry preserved")
+			}
+			if old == dest {
 				continue
+			}
+			if x.state == Missing || l.state(x.link, x.name) == Blocked {
+				return errors.New("setup destination changed")
 			}
 			tmp, err := os.MkdirTemp(filepath.Dir(x.link), ".winrei-")
 			if err != nil {
@@ -144,13 +239,13 @@ func (l layout) install(cli, codex, claude bool) error {
 			if err = os.Symlink(dest, next); err != nil {
 				return err
 			}
-			if !l.owns(x.link, x.name) {
+			if now, e := os.Readlink(x.link); e != nil || now != old {
 				return errors.New("setup destination changed")
 			}
 			if err = os.Rename(next, x.link); err != nil {
 				return err
 			}
-		} else if err = os.Symlink(dest, x.link); err != nil {
+		} else if err != nil {
 			return err
 		}
 	}
