@@ -33,7 +33,15 @@ var (
 
 type Host struct {
 	Policy access.Policy
-	active sync.Map // workspace directory -> *Job, one per workspace
+	active sync.Map                // workspace directory -> *Job, one per workspace
+	record func(string, any) error // internal persistence seam for crash tests
+}
+
+func (h *Host) write(path string, value any) error {
+	if h.record != nil {
+		return h.record(path, value)
+	}
+	return local.Write(path, value)
 }
 
 // Input is a local harness convenience. Use the client's existing manifest
@@ -215,7 +223,7 @@ func (h *Host) Start(who access.Principal, req contract.Request, in Input, opts 
 			return err
 		}
 		if !opts.Existing {
-			if err = local.Write(manifest, in.Files); err != nil {
+			if err = h.write(manifest, in.Files); err != nil {
 				return err
 			}
 		}
@@ -239,24 +247,27 @@ func (h *Host) Start(who access.Principal, req contract.Request, in Input, opts 
 		// never turn this request into a second launch.
 		res.State, res.Reason, res.VerifiedInputID = contract.Unknown, "Look up the original request.", req.InputID
 		id := rand.Text()
-		if err := local.Write(path, res); err != nil {
+		if err := h.write(path, pendingReceipt{res, id}); err != nil {
 			return err
 		}
-		record := executionFence{Key: req.Key, RunID: id, InputID: req.InputID, Boot: bootSequence(), Uptime: windows.DurationSinceBoot()}
-		if err := local.Write(fence, record); err != nil {
+		record := executionFence{Key: req.Key, RunID: id, InputID: req.InputID, Reserved: true, Boot: bootSequence(), Uptime: windows.DurationSinceBoot()}
+		if err := h.write(fence, record); err != nil {
 			return err
 		}
-		child, err := process.Start(dir, req.Program, !opts.NoRetain, req.Args...)
+		child, err := process.StartPinned(dir, req.Program, !opts.NoRetain, func() {
+			release()
+			release = nil
+		}, req.Args...)
 		if err != nil {
 			res.State, res.Reason = contract.LaunchFailed, "Could not start the executable."
-			return errors.Join(err, local.Write(path, res), os.Remove(fence))
+			return errors.Join(err, h.write(path, pendingReceipt{res, id}), os.Remove(fence))
 		}
 		job = &Job{child: child, key: req.Key, id: id, who: who, gui: opts.GUI, done: make(chan struct{}), directDone: make(chan struct{})}
 		h.active.Store(base, job)
 		res.RunID = id
 		// Persist the live identity before acknowledging it. Even if this
 		// write fails, keep supervising the child and report the error at Wait.
-		job.err = local.Write(path, res)
+		job.err = h.write(path, res)
 		go h.finish(job, base, lease, res, opts.NoRetain)
 		return nil
 	})
@@ -305,7 +316,7 @@ func (h *Host) finish(j *Job, base string, lease *os.File, r contract.Result, no
 		s.Bytes = nil
 	}
 	saved.Exit = &exit
-	if err = local.Write(receipt(base, j.key), saved); err != nil {
+	if err = h.write(receipt(base, j.key), saved); err != nil {
 		j.err = errors.Join(j.err, err)
 		j.child.WaitFamilyObserved(publish)
 		return

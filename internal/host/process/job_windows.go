@@ -14,7 +14,7 @@ import (
 // descendant remains in the job before the first instruction runs.
 type family windows.Handle
 
-func track(p *os.Process) (family, error) {
+func track(p *os.Process, release func()) (family, error) {
 	job, err := windows.CreateJobObject(nil, nil)
 	if err != nil {
 		return 0, err
@@ -27,7 +27,7 @@ func track(p *os.Process) (family, error) {
 		err = assign
 	}
 	if err == nil {
-		err = resumeChild(uint32(p.Pid))
+		err = resumeChild(uint32(p.Pid), release)
 	}
 	if err != nil {
 		windows.CloseHandle(job)
@@ -38,7 +38,7 @@ func track(p *os.Process) (family, error) {
 
 // os/exec retains the process handle but closes the initial thread handle.
 // Reopen only our new child's thread and recheck its owner before resuming.
-func resumeChild(pid uint32) error {
+func resumeChild(pid uint32, release func()) error {
 	snap, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPTHREAD, 0)
 	if err != nil {
 		return err
@@ -58,6 +58,9 @@ func resumeChild(pid uint32) error {
 		owner, _, _ := windows.NewLazySystemDLL("kernel32.dll").NewProc("GetProcessIdOfThread").Call(uintptr(th))
 		if uint32(owner) != pid {
 			return errors.New("child thread changed")
+		}
+		if release != nil {
+			release()
 		}
 		if n, e := windows.ResumeThread(th); e != nil || n != 1 {
 			return errors.New("child startup unconfirmed")

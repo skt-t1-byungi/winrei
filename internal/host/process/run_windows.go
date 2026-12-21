@@ -43,7 +43,7 @@ type Result struct {
 // no launch. After launch, wait and capture errors accompany the available
 // evidence. A nonzero exit alone is a completed command, not a Run error.
 func Run(dir, program string, args ...string) (*Result, error) {
-	child, err := startChild(dir, program, false, false, args...)
+	child, err := startChild(dir, program, false, false, nil, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -90,10 +90,17 @@ func (c *Child) MatchesLaunch(dir, program string) bool {
 // Start is the asynchronous form of Run. Its caller must arrange exactly
 // one Wait followed by WaitFamily even when the initiating client disconnects.
 func Start(dir, program string, retain bool, args ...string) (*Child, error) {
-	return startChild(dir, program, retain, true, args...)
+	return StartPinned(dir, program, retain, nil, args...)
 }
 
-func startChild(dir, program string, retain, managed bool, args ...string) (*Child, error) {
+// StartPinned drops the caller's verification handles after CreateProcess and
+// job assignment, immediately before the suspended child can edit its inputs.
+// The caller must also release the handles if setup fails before that point.
+func StartPinned(dir, program string, retain bool, release func(), args ...string) (*Child, error) {
+	return startChild(dir, program, retain, true, release, args...)
+}
+
+func startChild(dir, program string, retain, managed bool, release func(), args ...string) (*Child, error) {
 	if !filepath.IsAbs(dir) {
 		return nil, errors.New("working directory must be absolute")
 	}
@@ -141,7 +148,7 @@ func startChild(dir, program string, retain, managed bool, args ...string) (*Chi
 	if managed {
 		// Record the targets while the new process is still suspended.
 		image, cwd = fileIdentity(path), fileIdentity(dir)
-		group, err = track(cmd.Process)
+		group, err = track(cmd.Process, release)
 		if err != nil {
 			cmd.Process.Kill()
 			cmd.Wait()

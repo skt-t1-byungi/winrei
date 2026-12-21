@@ -28,6 +28,12 @@ func TestWorker(t *testing.T) {
 	fmt.Fprintln(f, "once")
 	f.Close()
 	switch os.Args[3] {
+	case "edit":
+		if err := os.WriteFile("first.bin", []byte("edited"), 0600); err != nil {
+			fmt.Fprint(os.Stderr, err)
+			os.Exit(93)
+		}
+		os.Exit(0)
 	case "spawn":
 		cmd := exec.Command(os.Args[0], "-test.run=^TestWorker$", "--", "descendant")
 		if cmd.Start() != nil {
