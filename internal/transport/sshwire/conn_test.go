@@ -355,3 +355,65 @@ func BenchmarkLoopback(b *testing.B) {
 		}
 	}
 }
+
+func TestSlotBinding(t *testing.T) {
+	for _, mode := range []string{"wrong token", "wrong direction", "truncated", "excess", "wrong hash", "superseded"} {
+		t.Run(mode, func(t *testing.T) {
+			payload := []byte("abc")
+			c := objectsPeer(t, transcript(payload, false))
+			q := &v1.Transfer{LeaseID: "l", SnapshotID: token, File: workspace.File{Path: "a", Size: 3, SHA256: fmt.Sprintf("%x", sha256.Sum256(payload))}}
+			ctx := t.Context()
+			var slot v1.Slot
+			if err := c.Call(ctx, "stage", q, &slot); err != nil {
+				t.Fatal(err)
+			}
+			switch mode {
+			case "wrong token":
+				slot.Token = "BBBBBBBBBBBBBBBBBBBBBA"
+			case "truncated":
+				payload = payload[:2]
+			case "excess":
+				payload = append(payload, 'x')
+			case "wrong hash":
+				payload = []byte("xyz")
+			}
+			var err error
+			switch mode {
+			case "wrong direction":
+				err = c.Download(ctx, slot, io.Discard)
+			case "superseded":
+				err = c.Call(ctx, "status", &v1.Empty{}, &v1.Status{})
+			default:
+				err = c.Upload(ctx, slot, bytes.NewReader(payload))
+			}
+			if err == nil {
+				t.Fatal("accepted mismatched transfer")
+			}
+		})
+	}
+}
+
+func TestBoundedObjectResponse(t *testing.T) {
+	for _, mode := range []string{"oversize", "wrong id", "unexpected kind", "zero-length data", "trailing bytes"} {
+		t.Run(mode, func(t *testing.T) {
+			reply := packet(103, 7, struct{ Value []byte }{[]byte("x")})
+			switch mode {
+			case "oversize":
+				big.PutUint32(reply, ^uint32(0))
+			case "wrong id":
+				reply[8]++
+			case "unexpected kind":
+				reply[4] = 102
+			case "zero-length data":
+				big.PutUint32(reply, 9)
+				big.PutUint32(reply[9:], 0)
+			case "trailing bytes":
+				big.PutUint32(reply[9:], 0)
+			}
+			s := sftp{rw: bytes.NewBuffer(reply), id: 7, packetBuf: make([]byte, packetSize)}
+			if _, err := s.exchange([]byte{0, 0, 0, 0}, data); !errors.Is(err, v1.ErrFrame) {
+				t.Fatal(err)
+			}
+		})
+	}
+}

@@ -24,7 +24,11 @@ const (
 	status     = 101
 	handle     = 102
 	data       = 103
-	chunk      = 32 << 10
+	// Fit the payload and largest WRITE header in a single 32 KiB SSH
+	// channel packet. SFTP v3 bounds the opaque handle at 256 bytes.
+	packetSize = 32 << 10
+	maxHandle  = 256
+	chunk      = packetSize - 25 - maxHandle
 )
 
 var big = binary.BigEndian
@@ -32,11 +36,18 @@ var big = binary.BigEndian
 type sftp struct {
 	rw io.ReadWriter
 	id uint32
+	// One request at a time. Reuse its packet for the corresponding reply.
+	packetBuf []byte
 }
 
 func (s *sftp) packet(op byte, name []byte) []byte {
-	s.id++
-	b := big.AppendUint32([]byte{0, 0, 0, 0, op}, s.id)
+	if op == initPacket {
+		s.id = 3 // INIT carries the protocol version instead of a request ID.
+	} else {
+		s.id++
+	}
+	s.packetBuf[4] = op
+	b := big.AppendUint32(s.packetBuf[:5], s.id)
 	if op != initPacket {
 		b = big.AppendUint32(b, uint32(len(name)))
 		b = append(b, name...)
@@ -51,15 +62,15 @@ func (s *sftp) exchange(b []byte, want byte) ([]byte, error) {
 	if n, err := s.rw.Write(b); err != nil || n != len(b) {
 		return nil, ErrConnection
 	}
-	var header [9]byte
-	if _, err := io.ReadFull(s.rw, header[:]); err != nil {
+	header := s.packetBuf[:9]
+	if _, err := io.ReadFull(s.rw, header); err != nil {
 		return nil, ErrConnection
 	}
-	size := big.Uint32(header[:])
+	size := big.Uint32(header)
 	if size < 5 || size > chunk+9 || big.Uint32(header[5:]) != s.id {
 		return nil, v1.ErrFrame
 	}
-	body := make([]byte, size-5)
+	body := s.packetBuf[9 : 4+size]
 	if _, err := io.ReadFull(s.rw, body); err != nil {
 		return nil, ErrConnection
 	}
@@ -82,8 +93,11 @@ func (s *sftp) exchange(b []byte, want byte) ([]byte, error) {
 	if want == version && len(body) == 0 {
 		return nil, nil
 	}
-	if want != handle && want != data || len(body) <= 4 || big.Uint32(body) != uint32(len(body)-4) || (want == handle && len(body) > 260) {
+	if want != handle && want != data || len(body) <= 4 || big.Uint32(body) != uint32(len(body)-4) || (want == handle && len(body) > 4+maxHandle) {
 		return nil, v1.ErrFrame
+	}
+	if want == handle {
+		return bytes.Clone(body[4:]), nil
 	}
 	return body[4:], nil
 }
@@ -117,11 +131,12 @@ func (c *Conn) transfer(ctx context.Context, slot v1.Slot, r io.Reader, w io.Wri
 				return err
 			}
 			s.rw = ch
-			s.id = 2 // INIT carries protocol version 3 instead of a request ID.
+			s.packetBuf = make([]byte, packetSize)
 			if _, err = s.exchange(s.packet(initPacket, nil), version); err != nil {
 				return err
 			}
 		}
+		defer clear(s.packetBuf)
 		flags := uint32(1)
 		if r != nil {
 			flags = 2
@@ -150,16 +165,16 @@ func (c *Conn) transfer(ctx context.Context, slot v1.Slot, r io.Reader, w io.Wri
 					break
 				}
 				size := min(slot.Size-offset, chunk)
-				buf := make([]byte, size)
+				b := big.AppendUint64(s.packet(write, h), uint64(offset))
+				b = big.AppendUint32(b, uint32(size))
+				buf := b[len(b) : len(b)+int(size)]
 				if _, err := io.ReadFull(r, buf); err != nil {
 					return v1.ErrFrame
 				}
-				b := big.AppendUint64(s.packet(write, h), uint64(offset))
-				b = big.AppendUint32(b, uint32(size))
-				if _, err := s.exchange(append(b, buf...), status); err != nil {
+				hash.Write(buf)
+				if _, err := s.exchange(b[:len(b)+len(buf)], status); err != nil {
 					return err
 				}
-				hash.Write(buf)
 				offset += size
 			} else {
 				b := big.AppendUint64(s.packet(read, h), uint64(offset))
@@ -180,7 +195,7 @@ func (c *Conn) transfer(ctx context.Context, slot v1.Slot, r io.Reader, w io.Wri
 				offset += int64(len(buf))
 			}
 		}
-		if offset != slot.Size || !bytes.Equal(hex.AppendEncode(nil, hash.Sum(nil)), []byte(slot.SHA256)) {
+		if offset != slot.Size || hex.EncodeToString(hash.Sum(nil)) != slot.SHA256 {
 			return v1.ErrFrame
 		}
 		_, err = s.exchange(s.packet(closeFile, h), status)
