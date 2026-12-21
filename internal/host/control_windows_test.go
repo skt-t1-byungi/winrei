@@ -156,7 +156,11 @@ func (p *peer) acquire() *v1.Lease {
 }
 func (p *peer) syncInput() *v1.Lease {
 	p.t.Helper()
-	l := p.acquire()
+	return p.syncLease(p.acquire())
+}
+
+func (p *peer) syncLease(l *v1.Lease) *v1.Lease {
+	p.t.Helper()
 	inspect := &v1.Inspect{LeaseID: l.LeaseID, Files: p.in.Files}
 	v := p.call("inspect", inspect).(*v1.Inventory)
 	for _, file := range p.in.Files {
