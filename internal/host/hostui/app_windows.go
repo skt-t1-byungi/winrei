@@ -4,7 +4,6 @@ package hostui
 
 import (
 	"errors"
-	"github.com/skt-t1-byungi/winrei/internal/host/prereq"
 	"reflect"
 	"time"
 
@@ -12,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/skt-t1-byungi/winrei/internal/host/access"
 	"github.com/skt-t1-byungi/winrei/internal/host/locale"
+	"github.com/skt-t1-byungi/winrei/internal/host/prereq"
 )
 
 // Backend serializes operations including concurrent background refreshes.

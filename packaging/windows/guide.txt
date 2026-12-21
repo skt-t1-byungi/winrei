@@ -1,0 +1,35 @@
+WinRei Host · Windows 11 x64 · Private preview
+
+This build is unsigned. Follow Windows and organization policy if blocked.
+Mac connections are unavailable. No SSH, firewall or RDP settings change.
+
+1. Open WinRei-Setup.exe. Choose a language and select Install.
+   Setup adds a sign-in entry for this user and opens the Host.
+2. Open settings from the notification area. PC environment details are
+   optional. A detected tool does not confirm a working connection.
+3. To check the local worker without installing, run in PowerShell
+   .\WinRei-Setup.exe --self-check | Out-String
+   A successful result says local-only and exit 0. This uses temporary
+   files and a separate local policy. It does not contact a Mac.
+4. Use the same build to repair missing app files or sign-in registration.
+   To remove, quit the Host and use the external installer in PowerShell
+   Start-Process .\WinRei-Setup.exe -ArgumentList --uninstall -Wait
+   Access stays paused. Settings, workspaces and retained results remain.
+
+WinRei Host · Windows 11 x64 · 비공개 미리보기
+
+서명되지 않은 빌드입니다. 차단되면 Windows와 조직의 보안 정책을 따르세요.
+이 빌드로는 Mac을 연결할 수 없습니다. SSH, 방화벽, 원격 데스크톱 설정은 유지됩니다.
+
+1. WinRei-Setup.exe를 열고 언어를 선택한 뒤 설치를 누르세요.
+   현재 사용자의 로그인 시 자동 시작이 등록되고 호스트가 실행됩니다.
+2. 알림 영역에서 설정을 엽니다. PC 환경 상세 정보는 필요할 때만 확인하세요.
+   도구가 감지돼도 연결 가능 여부를 보장하지 않습니다.
+3. 설치 없이 로컬 실행을 확인하려면 PowerShell에서 다음 명령을 실행하세요.
+   .\WinRei-Setup.exe --self-check | Out-String
+   성공하면 local-only와 종료 코드 0이 표시됩니다. 별도의 임시 파일과 권한
+   설정을 사용하며 Mac과 통신하지 않습니다.
+4. 앱 파일 또는 자동 시작 등록이 사라지면 같은 빌드로 복구할 수 있습니다.
+   제거하려면 호스트를 종료한 뒤 외부 설치 파일이 있는 폴더에서 실행하세요.
+   Start-Process .\WinRei-Setup.exe -ArgumentList --uninstall -Wait
+   접근은 일시 중지되고 설정, 작업 폴더, 저장된 실행 결과는 남습니다.

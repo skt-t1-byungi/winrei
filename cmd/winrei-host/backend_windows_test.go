@@ -1,10 +1,10 @@
 package main
 
 import (
-	"github.com/skt-t1-byungi/winrei/internal/host/prereq"
 	"path/filepath"
 	"testing"
 
+	"github.com/skt-t1-byungi/winrei/internal/host/prereq"
 	"github.com/skt-t1-byungi/winrei/internal/host/setup"
 )
 

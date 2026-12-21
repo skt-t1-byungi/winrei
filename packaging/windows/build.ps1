@@ -40,8 +40,15 @@ try {
         $text = Get-Content -Raw -Encoding utf8 -LiteralPath $entry.Value
         "----- $($entry.Key) -----",$text | Add-Content -Encoding utf8 "$out/NOTICES.txt"
     }
-    'Unsigned Windows preview. Windows may warn or block execution. Respect device policy. No Mac access in this build.' |
-        Set-Content -Encoding utf8 "$out/README.txt"
+    Copy-Item -LiteralPath "$repo/packaging/windows/guide.txt" -Destination "$out/README.txt"
+    $report = & $exe --self-check | Out-String
+    if ($LASTEXITCODE) { throw 'Packaged Host self-check failed.' }
+    $check = ConvertFrom-Json -InputObject $report
+    if ($check.Scope -ne 'local-only' -or $check.Exit -ne 0 -or
+        $check.InputID -ne '8f86eb2161c9b83f388937b7f29596fc0bf46d3a31a4e51a39a99a5e53921c3c' -or
+        !$check.Readback -or !$check.Lookup -or !$check.DuplicateBlocked -or !$check.Pause -or !$check.Revocation) {
+        throw 'Incomplete local Host evidence.'
+    }
     Get-ChildItem -File -LiteralPath $out | Sort-Object Name | ForEach-Object {
         "$((Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash)  $($_.Name)"
     } | Set-Content -Encoding utf8 "$out/SHA256SUMS"
