@@ -2,8 +2,10 @@
 
 [Roadmap](roadmap.md) · [Requirements](README.md) · [Change process](../CONTRIBUTING.md)
 
-**Joint acceptance remains open.** [Mac checks](development.md#mac-preview)
-cover parts of these scenarios. A row describes the required evidence. Record outcomes per candidate and device in a PR or a linked test report.
+**Joint acceptance remains open.** The [first physical connection plan](first-pair.md)
+separates the initial AT-04 and AT-13 observations from complete acceptance.
+Each row describes the required evidence. Record outcomes per candidate
+and device in a PR or a linked test report.
 Use pass, fail, blocked or skipped. Keep the original run and attach a new
 result on retry. Do not publish raw private artifacts.
 

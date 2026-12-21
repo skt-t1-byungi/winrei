@@ -9,11 +9,12 @@ local edits to Windows, run the project's own commands and retrieve evidence.
 The project decides how to build. WinRei handles the connection, files and
 processes.
 
-> **Private Mac preview.** Try `go run ./cmd/winrei preview` to review local
-> source selection. Build the [Mac app and DMG](docs/development.md#mac-preview)
-> for local setup. The Mac client implements [v1](docs/wire-v1.md) for an
-> approved identity. New enrollment is disabled pending security review.
-> The loop below is the alpha goal and still needs a real Mac and Windows PC.
+> **Private integration build.** The Mac client and Windows Host share
+> [v1](docs/wire-v1.md). Try `go run ./cmd/winrei preview` or build the
+> [Mac app and DMG](docs/development.md#mac-preview). New registration is
+> disabled pending independent security review and service integration.
+> Follow the [first physical connection plan](docs/first-pair.md) to verify
+> the development loop below.
 
 ## One development loop
 
