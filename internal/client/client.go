@@ -317,7 +317,7 @@ func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 			if valid(reply, entry) && reply.RunID != "" {
 				// The client might quit while the recovery lookup is pending.
 				entry.State, entry.RunID = string(contract.Unknown), reply.RunID
-				if activity.Save(entry) != nil {
+				if activity.Update(entry) != nil {
 					out.Result = uncertain(entry)
 					return errors.Join(ErrUnknown, ErrReceipt)
 				}
@@ -386,6 +386,12 @@ func uncertain(entry activity.Entry) contract.Result {
 func (c Client) lookup(ctx context.Context, entry activity.Entry) (contract.Result, error) {
 	r, err := c.Host.Lookup(ctx, keyFor(entry))
 	if err != nil {
+		// A partial reply may confirm the run but cannot prove its exit.
+		// Pass the validated identity to record, which persists uncertainty.
+		if entry.RunID == "" && r.RunID != "" && valid(r, entry) {
+			entry.RunID = r.RunID
+			return uncertain(entry), nil
+		}
 		return uncertain(entry), ErrUnknown
 	}
 	switch r.State {
@@ -411,7 +417,7 @@ func record(entry activity.Entry, r contract.Result, cause error) (contract.Resu
 	if r.Exit != nil {
 		entry.ExitCode = &r.Exit.Code
 	}
-	if err := activity.Save(entry); errors.Is(err, activity.ErrChanged) {
+	if err := activity.Update(entry); errors.Is(err, activity.ErrChanged) {
 		// A different observer won the race. Do not expose the stale reply.
 		entry.RunID = previousRun
 		return uncertain(entry), ErrUnknown

@@ -75,6 +75,9 @@ func TestStaleOutcomeCannotResurrectPrunedReceipt(t *testing.T) {
 	if err = os.Remove(filepath.Join(dir, entry.RequestID)); err != nil {
 		t.Fatal(err)
 	}
+	if err = Update(entry); err != ErrChanged {
+		t.Fatal("unstamped update after pruning", err)
+	}
 	if err = Save(list[0]); err != ErrChanged {
 		t.Fatal(err)
 	}

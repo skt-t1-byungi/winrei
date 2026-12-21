@@ -620,3 +620,24 @@ func TestUnlinkRequiresSelection(t *testing.T) {
 	r.call(2, "unlink", "--cli", "--project", r.root)
 	r.call(0, "unlink", "--codex")
 }
+
+type incompleteLookup struct{ *fake }
+
+func (h incompleteLookup) Lookup(ctx context.Context, k contract.Key) (contract.Result, error) {
+	r, _ := h.fake.Lookup(ctx, k)
+	return r, io.ErrUnexpectedEOF
+}
+func TestInterruptedLookupPreservesIdentityOnly(t *testing.T) {
+	r := newRig(t)
+	r.f.lost = true
+	r.cli.Host = incompleteLookup{r.f}
+	out, _ := r.call(1, "run", "--json", "--", "probe")
+	if !strings.Contains(out, `"run":"job-1"`) || !strings.Contains(out, `"state":"unknown"`) || strings.Contains(out, "exitCode") {
+		t.Fatal(out)
+	}
+	r.cli.Host = r.f
+	r.call(7, "status", "job-1")
+	if len(r.f.starts) != 1 {
+		t.Fatal("started twice")
+	}
+}

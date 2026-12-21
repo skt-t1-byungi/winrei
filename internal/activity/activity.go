@@ -115,7 +115,13 @@ func (previous Entry) accepts(next Entry) bool {
 	}
 }
 
-func Save(entry Entry) error {
+// Update requires an existing receipt even when the submitting process
+// still holds its original, unstamped entry.
+func Update(entry Entry) error { return save(entry, true) }
+
+func Save(entry Entry) error { return save(entry, false) }
+
+func save(entry Entry, updating bool) error {
 	if !validID(entry.RequestID) || entry.DeviceID == "" || entry.WorkspaceID == "" {
 		return errors.New("missing receipt identity")
 	}
@@ -143,7 +149,7 @@ func Save(entry Entry) error {
 			return ErrChanged
 		}
 		entries = slices.Delete(entries, i, i+1)
-	} else if !entry.Updated.IsZero() {
+	} else if updating || !entry.Updated.IsZero() {
 		return ErrChanged // pruned during lookup
 	}
 	f, e := os.CreateTemp(dir, ".receipt-")
