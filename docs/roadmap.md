@@ -3,8 +3,9 @@
 [Specification map](README.md) · [Acceptance checks](acceptance.md) · [Decision history](decisions.md)
 
 **Private Mac preview.** Local client work spans the Mac columns below.
-The [draft contract](contracts.md#phase-0-go-draft) awaits Windows review.
-Joint checkpoints remain open, starting with the Phase 0 agreement.
+Both sides accepted the [ten foreground examples](contracts.md#phase-0-go-draft).
+The [Phase 1 proposal](contracts.md#phase-1-interoperability-proposal) awaits
+joint review. The first real-pair checkpoint remains open.
 
 ## The first public alpha
 
@@ -48,7 +49,7 @@ review, combined verification and every merge to `main`.
 [Mac #4](https://github.com/skt-t1-byungi/winrei/issues/4) covered the initial
 draft. Keep the independent Mac work together in one reviewable candidate.
 [Windows #5](https://github.com/skt-t1-byungi/winrei/issues/5) tracks the
-native checks and remaining review of the shared revision.
+native checks and remaining transport and live-job decisions.
 
 The Mac [test procedure](development.md#mac-preview) uses an injected peer.
 Before connecting a real Host, agree on the contract revision, approval and

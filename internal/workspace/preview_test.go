@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"os/exec"
@@ -228,4 +229,44 @@ func TestIndexCaseOnlyRename(t *testing.T) {
 		t.Fatal(e)
 	}
 	checkFiles(t, preview(t, Options{Root: root}), "entry.go")
+}
+
+func TestParallelScanOrderAndIsolation(t *testing.T) {
+	opts := Options{Root: t.TempDir()}
+	for i := range 32 {
+		dir := fmt.Sprintf("%02d/", i)
+		// A match straddles the read boundary. Neither partial tokens nor a
+		// positive decision can carry over to the next file on the same worker.
+		write(t, opts.Root, dir+"a", strings.Repeat(" ", 32765)+"token"+"=dummy")
+		write(t, opts.Root, dir+"b", "token")
+		write(t, opts.Root, dir+"c", "=dummy")
+		write(t, opts.Root, dir+"d.key", "excluded by name")
+		write(t, opts.Root, dir+"e", "")
+	}
+	var want Manifest
+	for i := range 5 {
+		m := preview(t, opts)
+		if len(m.Files) != 96 || len(m.Excluded) != 64 {
+			t.Fatalf("unexpected counts %d/%d", len(m.Files), len(m.Excluded))
+		}
+		for j := range 32 {
+			dir := fmt.Sprintf("%02d/", j)
+			if m.Excluded[j*2] != (Exclusion{dir + "a", "sensitive input"}) || m.Excluded[j*2+1].Path != dir+"d.key" {
+				t.Fatalf("wrong exclusions for %s", dir)
+			}
+		}
+		if i > 0 && !reflect.DeepEqual(m, want) {
+			t.Fatal("worker completion order changed manifest")
+		}
+		want = m
+	}
+}
+
+func TestSplitCredentials(t *testing.T) {
+	opts := Options{Root: t.TempDir()}
+	prefix := strings.Repeat(" ", (32<<10)-268)
+	write(t, opts.Root, "url", prefix+"https://"+strings.Repeat("가", 80)+":"+strings.Repeat("x", 30)+"@sample.invalid")
+	write(t, opts.Root, "header", prefix+"Authorization: Bearer"+strings.Repeat(" ", 64<<10)+"X")
+	write(t, opts.Root, "empty", prefix+"Authorization: Bearer"+strings.Repeat(" ", 64<<10))
+	checkFiles(t, preview(t, opts), "empty")
 }

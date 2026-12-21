@@ -11,7 +11,10 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"runtime"
 	"slices"
+	"sync"
+	"sync/atomic"
 )
 
 // Options is supplied by the trusted client. Only exclusions and desired
@@ -77,6 +80,15 @@ func scan(ctx context.Context, root *os.Root, opts Options) (Manifest, error) {
 	if err != nil {
 		return Manifest{}, err
 	}
+	// Keep filesystem order independent of worker completion. Validate names
+	// and exclusions before opening any source payload.
+	type entry struct {
+		file      File
+		reason    string
+		permitted bool
+		err       error
+	}
+	var entries []entry
 	seen := names{}
 	err = fs.WalkDir(root.FS(), ".", func(name string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -106,22 +118,8 @@ func scan(ctx context.Context, root *os.Root, opts Options) (Manifest, error) {
 			if !d.Type().IsRegular() {
 				return fmt.Errorf("exclude unsupported link or special file %q before transfer", name)
 			}
-			var check detector
-			file, err := fingerprint(ctx, root, name, &check)
-			if err != nil {
-				return err
-			}
-			switch {
-			case check.private:
-				reason = "authentication material"
-			case check.sensitive && !permitted:
-				reason = "sensitive input"
-			default:
-				m.Files = append(m.Files, file)
-				return nil
-			}
 		}
-		m.Excluded = append(m.Excluded, Exclusion{name, reason})
+		entries = append(entries, entry{file: File{Path: name}, reason: reason, permitted: permitted})
 		if d.IsDir() {
 			return fs.SkipDir
 		}
@@ -129,6 +127,50 @@ func scan(ctx context.Context, root *os.Root, opts Options) (Manifest, error) {
 	})
 	if err != nil {
 		return Manifest{}, err
+	}
+	// Bound open descriptors and scratch memory even on large machines.
+	var wg sync.WaitGroup
+	var next atomic.Uint64
+	for range min(runtime.GOMAXPROCS(0), 8, len(entries)) {
+		wg.Go(func() {
+			buf := make([]byte, 32<<10)
+			var check detector
+			for ctx.Err() == nil {
+				i := next.Add(1) - 1
+				if i >= uint64(len(entries)) {
+					return
+				}
+				item := &entries[i]
+				if item.reason != "" {
+					continue
+				}
+				check = detector{tail: check.tail[:0]}
+				item.file, item.err = fingerprintBuffer(ctx, root, item.file.Path, &check, buf)
+				if item.err != nil {
+					return
+				}
+				switch {
+				case check.private:
+					item.reason = "authentication material"
+				case check.sensitive && !item.permitted:
+					item.reason = "sensitive input"
+				}
+			}
+		})
+	}
+	wg.Wait()
+	if err := ctx.Err(); err != nil {
+		return Manifest{}, err
+	}
+	for _, item := range entries {
+		if item.err != nil {
+			return Manifest{}, item.err
+		}
+		if item.reason != "" {
+			m.Excluded = append(m.Excluded, Exclusion{item.file.Path, item.reason})
+		} else {
+			m.Files = append(m.Files, item.file)
+		}
 	}
 	m.InputID = InputID(m.Files)
 	return m, nil
@@ -176,13 +218,17 @@ func (r cancellable) Read(b []byte) (int, error) {
 }
 
 func fingerprint(ctx context.Context, root *os.Root, name string, copyTo io.Writer) (File, error) {
+	return fingerprintBuffer(ctx, root, name, copyTo, nil)
+}
+
+func fingerprintBuffer(ctx context.Context, root *os.Root, name string, copyTo io.Writer, buf []byte) (File, error) {
 	src, err := openRegular(root, name)
 	if err != nil {
 		return File{}, err
 	}
 	defer src.Close()
 	h := sha256.New()
-	size, err := io.Copy(io.MultiWriter(h, copyTo), cancellable{ctx, src})
+	size, err := io.CopyBuffer(io.MultiWriter(h, copyTo), cancellable{ctx, src}, buf)
 	if err != nil {
 		return File{}, err
 	}

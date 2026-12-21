@@ -17,7 +17,7 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/setup"
 )
 
-//go:embed ko.json
+//go:embed ko.json en.json
 var translations embed.FS
 
 func init() {

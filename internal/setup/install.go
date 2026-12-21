@@ -36,6 +36,10 @@ func paths() (layout, error) {
 	if err != nil {
 		return layout{}, err
 	}
+	home = filepath.Clean(home)
+	if !filepath.IsAbs(home) || filepath.Dir(home) == home {
+		return layout{}, errors.New("invalid home directory")
+	}
 	exe, err := os.Executable()
 	if err != nil {
 		return layout{}, err
@@ -185,12 +189,9 @@ func (l layout) inspect() Status {
 	return st
 }
 
-func (l layout) install(cli, codex, claude bool) error {
-	if l.resources == "" {
-		return errors.New("run setup from the installed WinRei app")
-	}
-	st := l.inspect()
-	type item struct{ link, name, state string }
+type item struct{ link, name, state string }
+
+func (l layout) selection(st Status, cli, codex, claude bool) ([]item, error) {
 	var selected []item
 	if cli {
 		selected = append(selected, item{l.cli(), "winrei", st.CLIState})
@@ -203,10 +204,87 @@ func (l layout) install(cli, codex, claude bool) error {
 	}
 	for _, x := range selected {
 		if x.state == Blocked {
-			return fmt.Errorf("existing %s entry or conflicting tool preserved: %s", x.name, x.link)
+			return nil, fmt.Errorf("existing %s entry or conflicting tool preserved: %s", x.name, x.link)
 		}
 	}
+	return selected, nil
+}
+
+// Uninstall detaches the selected, managed links. Keep cached versions,
+// shared skill files and device data intact.
+func Uninstall(cli, codex, claude bool) (Status, error) {
+	l, err := paths()
+	if err != nil {
+		return Status{}, err
+	}
+	if !cli && !codex && !claude {
+		return l.inspect(), errors.New("select at least one tool to unlink")
+	}
+	// A different executable earlier on PATH blocks installation, but
+	// cannot take ownership of the managed link at its exact location.
+	st := l.inspect()
+	if cli {
+		st.CLIState = l.state(l.cli(), "winrei")
+	}
+	selected, err := l.selection(st, cli, codex, claude)
+	if err != nil {
+		return l.inspect(), err
+	}
 	for _, x := range selected {
+		if x.state != Missing {
+			if err := l.unlink(x); err != nil {
+				return l.inspect(), err
+			}
+		}
+	}
+	return l.inspect(), nil
+}
+
+func (l layout) unlink(x item) error {
+	if !l.safeDir(filepath.Dir(x.link)) {
+		return errors.New("unsafe installation directory")
+	}
+	target, err := os.Readlink(x.link)
+	if err != nil || l.state(x.link, x.name) == Blocked {
+		return errors.New("setup destination changed")
+	}
+	// Move before deletion so a file swapped in after inspection survives.
+	dir, err := os.MkdirTemp(filepath.Dir(x.link), ".winrei-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(dir) // Only if empty.
+	moved := filepath.Join(dir, "link")
+	if err := os.Rename(x.link, moved); err != nil {
+		return err
+	}
+	if got, err := os.Readlink(moved); err != nil || got != target || l.state(moved, x.name) == Blocked {
+		if err := os.Link(moved, x.link); err != nil {
+			return fmt.Errorf("entry changed and was preserved at %s: %w", moved, err)
+		}
+		if err := os.Remove(moved); err != nil {
+			return err
+		}
+		return errors.New("setup destination changed")
+	}
+	return os.Remove(moved)
+}
+
+func (l layout) install(cli, codex, claude bool) error {
+	if l.resources == "" {
+		return errors.New("run setup from the installed WinRei app")
+	}
+	selected, err := l.selection(l.inspect(), cli, codex, claude)
+	if err != nil {
+		return err
+	}
+	// Stage every selected payload before switching any links. A missing or
+	// unreadable second component must not activate a partial bundle upgrade.
+	destinations := make(map[string]string)
+	for _, x := range selected {
+		if destinations[x.name] != "" {
+			continue
+		}
 		source := componentPath(x.name)
 		data, err := os.ReadFile(filepath.Join(l.resources, source))
 		if err != nil || len(data) == 0 {
@@ -224,10 +302,16 @@ func (l layout) install(cli, codex, claude bool) error {
 		if err = publish(out, data, x.name == "winrei"); err != nil {
 			return err
 		}
+		destinations[x.name] = filepath.Join(dir, x.name)
+	}
+	for _, x := range selected {
+		if !l.safeDir(filepath.Dir(x.link)) {
+			return errors.New("unsafe installation directory")
+		}
 		if err = os.MkdirAll(filepath.Dir(x.link), 0700); err != nil {
 			return err
 		}
-		dest := filepath.Join(dir, x.name)
+		dest := destinations[x.name]
 		if err = os.Symlink(dest, x.link); errors.Is(err, os.ErrExist) {
 			old, e := os.Readlink(x.link)
 			if e != nil {
