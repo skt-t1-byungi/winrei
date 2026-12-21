@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/skt-t1-byungi/winrei/internal/activity"
 	"github.com/skt-t1-byungi/winrei/internal/client"
@@ -702,5 +703,27 @@ func TestReviewMultipleConflictsByExactChoice(t *testing.T) {
 	}
 	if len(r.f.starts) != 2 {
 		t.Fatal("wrong launch count")
+	}
+}
+
+func TestCancelPairInput(t *testing.T) {
+	in, writer := io.Pipe()
+	defer in.Close()
+	defer writer.Close()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { _, err := readCode(ctx, in); done <- err }()
+	if _, err := writer.Write([]byte("00")); err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatal(err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("blocked on producer")
 	}
 }

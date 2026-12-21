@@ -38,16 +38,20 @@ type Device struct {
 // Store keeps private keys and pairing codes out of settings. Credential is
 // an opaque local key reference, never an SSH identity file or account login.
 type Store struct {
-	dir        string
-	host       backend
-	credential func(string) ([]byte, error)
+	dir              string
+	host             backend
+	credential       func(string) ([]byte, error)
+	addCredential    func(string, []byte) error
+	removeCredential func(string, []byte) error
+	exchange         exchangeFunc
 }
 
 type pairing struct {
 	Scope string
 	Device
-	HostKey    string
-	Credential string
+	HostKey       string
+	Credential    string
+	RemoteRevoked bool `json:",omitempty"`
 }
 
 type settings struct {
@@ -82,6 +86,8 @@ func Open(dir string) (*Store, error) {
 	s := &Store{dir: dir}
 	if system {
 		s.credential = keychainCredential
+		s.addCredential = addKeychainCredential
+		s.removeCredential = deleteKeychainCredential
 	}
 	return s, nil
 }
@@ -124,7 +130,7 @@ func label(v string) bool {
 }
 
 func (p pairing) valid() bool {
-	return label(p.ID) && label(p.Alias) && validAddress(p.Address) && label(p.OS) && label(p.Arch) && label(p.HostKey) && label(p.Credential)
+	return (!p.RemoteRevoked || p.State == "revocation-pending") && label(p.ID) && label(p.Alias) && validAddress(p.Address) && label(p.OS) && label(p.Arch) && label(p.HostKey) && label(p.Credential)
 }
 
 // Serialize writers across CLI and menu bar processes. No Host call holds

@@ -215,11 +215,19 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 				return c.fail("usage", errors.New("use a pipe for the code"))
 			}
 		}
-		code, e := io.ReadAll(io.LimitReader(in, 9))
+		code, e := readCode(ctx, in)
+		defer clear(code)
+		if ctx.Err() != nil {
+			return c.fail("pairing", ctx.Err())
+		}
 		if e != nil || len(code) > 8 {
 			return c.fail("pairing", devices.ErrCode)
 		}
-		return c.value(store.Pair(ctx, id, strings.TrimSuffix(strings.TrimSuffix(string(code), "\n"), "\r")))
+		digits := strings.TrimSuffix(strings.TrimSuffix(string(code), "\n"), "\r")
+		return c.value(store.PairWithFingerprint(ctx, id, digits, func(fingerprint string) error {
+			_, err := fmt.Fprintln(stderr, "Compare this Mac key on Windows before approval:", fingerprint)
+			return err
+		}))
 	case "allow", "forget":
 		return c.value("local input permission updated", cli.Permission(ctx, id, cmd == "allow"))
 	case "default":
@@ -293,4 +301,28 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 func validDir(dir string) bool {
 	dir = strings.ReplaceAll(dir, `\`, "/")
 	return filepath.IsLocal(dir) && !strings.Contains(dir, ":") && !slices.Contains(strings.Split(dir, "/"), "..")
+}
+
+// A producer can keep stdin open indefinitely. The CLI process must still
+// exit on interrupt without submitting any digits or logging the input.
+func readCode(ctx context.Context, in io.Reader) ([]byte, error) {
+	type input struct {
+		code []byte
+		err  error
+	}
+	done := make(chan input)
+	go func() {
+		code, err := io.ReadAll(io.LimitReader(in, 9))
+		select {
+		case done <- input{code, err}:
+		case <-ctx.Done():
+			clear(code)
+		}
+	}()
+	select {
+	case v := <-done:
+		return v.code, v.err
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }

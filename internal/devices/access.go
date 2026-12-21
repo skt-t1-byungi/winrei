@@ -26,6 +26,9 @@ var (
 	ErrProbeUnknown  = errors.New("readiness command outcome unknown; check the Windows Host before running another check")
 	ErrCommand       = errors.New("command check failed; verify command access on Windows")
 	ErrTransfer      = errors.New("file check failed; verify transfer permissions and available space on Windows")
+	ErrCredential    = errors.New("could not finish Keychain setup")
+	ErrUntracked     = errors.New("registration incomplete. Check Windows and remove any unused approval before trying again")
+	ErrLocalRemoval  = errors.New("Windows confirmed removal. Restore access to the original Keychain and retry revoke on this Mac")
 	ErrCleanup       = errors.New("test file cleanup failed; check the Host temporary directory")
 )
 
@@ -101,9 +104,15 @@ func safeError(err, fallback error) error {
 }
 
 // PairingAvailable remains false until the enrollment provider is reviewed.
-func (s *Store) PairingAvailable() bool { return s.host != nil }
+func (s *Store) PairingAvailable() bool { return s.host != nil || s.exchange != nil }
 
 func (s *Store) Pair(ctx context.Context, address, code string) (Device, error) {
+	return s.PairWithFingerprint(ctx, address, code, nil)
+}
+
+// PairWithFingerprint shows the new public key locally for comparison with
+// the Windows prompt. A display failure must stop before an attempt is sent.
+func (s *Store) PairWithFingerprint(ctx context.Context, address, code string, show func(string) error) (Device, error) {
 	if !validAddress(address) {
 		return Device{}, ErrAddress
 	}
@@ -134,6 +143,9 @@ func (s *Store) Pair(ctx context.Context, address, code string) (Device, error) 
 	if err != nil {
 		return Device{}, err
 	}
+	if s.host == nil {
+		return s.register(ctx, macID, address, code, show, proveGrant)
+	}
 	a, err := s.host.enroll(ctx, macID, address, code)
 	if err != nil {
 		return Device{}, safeError(err, ErrDenied)
@@ -141,28 +153,33 @@ func (s *Store) Pair(ctx context.Context, address, code string) (Device, error) 
 	if !a.approved || !a.valid() || routeKey(a.Address) != routeKey(address) {
 		return Device{}, ErrDenied
 	}
+	a.Scope = rand.Text()
+	if err = s.remember(ctx, macID, a.pairing, a.expires); err != nil {
+		return Device{}, err
+	}
+	return s.check(ctx, a.ID, a.Scope)
+}
+
+func (s *Store) remember(ctx context.Context, macID string, a pairing, expires time.Time) error {
 	a.State, a.Desktop, a.RDP = "unknown", "unknown", "unknown"
-	err = s.update(func(cfg *settings) error {
+	return s.update(func(cfg *settings) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if cfg.MacID != macID {
 			return ErrIdentity
 		}
-		if !time.Now().Before(a.expires) {
+		if !time.Now().Before(expires) {
 			return ErrExpired
 		}
 		for _, p := range cfg.Paired {
-			if p.ID == a.ID || routeKey(p.Address) == routeKey(address) || p.HostKey == a.HostKey || p.Credential == a.Credential {
+			if p.ID == a.ID || routeKey(p.Address) == routeKey(a.Address) || p.HostKey == a.HostKey || p.Credential == a.Credential {
 				return ErrIdentity
 			}
 		}
-		a.Scope = rand.Text()
-		cfg.Paired = append(cfg.Paired, a.pairing)
+		cfg.Paired = append(cfg.Paired, a)
 		return nil
 	})
-	if err != nil {
-		return Device{}, err
-	}
-	// Approval persists even if readiness fails. Retry Check, never the code.
-	return s.Check(ctx, a.ID)
 }
 
 func (s *Store) connect(ctx context.Context, p pairing, capabilities ...string) (session, status, error) {
@@ -324,6 +341,10 @@ func state(err error) string {
 // Check refreshes capabilities for one exact ID. A successful check reports
 // readiness at that instant only, never a grant for a future command.
 func (s *Store) Check(ctx context.Context, id string) (Device, error) {
+	return s.check(ctx, id, "")
+}
+
+func (s *Store) check(ctx context.Context, id, scope string) (Device, error) {
 	cfg, err := s.read()
 	if err != nil {
 		return Device{}, err
@@ -334,6 +355,9 @@ func (s *Store) Check(ctx context.Context, id string) (Device, error) {
 	}
 	if p.State == "revocation-pending" {
 		return p.Device, ErrPending
+	}
+	if scope != "" && p.Scope != scope {
+		return Device{}, ErrIdentity
 	}
 	before := *p
 	checkErr := s.readiness(ctx, p)
@@ -377,18 +401,37 @@ func (s *Store) Revoke(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	conn, _, err := s.connect(ctx, target)
-	if err != nil {
-		return errors.Join(ErrPending, err)
-	}
-	defer conn.close()
-	if err = conn.revoke(ctx); err != nil {
-		return errors.Join(ErrPending, safeError(err, ErrDenied))
+	if !target.RemoteRevoked {
+		conn, _, err := s.connect(ctx, target)
+		if err != nil {
+			return errors.Join(ErrPending, err)
+		}
+		defer conn.close()
+		if err = conn.revoke(ctx); err != nil {
+			return errors.Join(ErrPending, safeError(err, ErrDenied))
+		}
+		// Record the acknowledgement before touching Keychain. Subsequent
+		// cleanup attempts must not reconnect with a revoked credential.
+		err = s.update(func(c *settings) error {
+			i := slices.Index(c.Paired, target)
+			if i < 0 {
+				return ErrIdentity
+			}
+			target.RemoteRevoked = true
+			c.Paired[i] = target
+			return nil
+		})
+		if err != nil {
+			return err
+		}
 	}
 	return s.update(func(c *settings) error {
 		i := slices.Index(c.Paired, target)
 		if i < 0 {
 			return ErrIdentity
+		}
+		if err := s.eraseCredential(target); err != nil {
+			return err
 		}
 		c.Paired = slices.Delete(c.Paired, i, i+1)
 		return nil
