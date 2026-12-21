@@ -50,7 +50,9 @@ func protect(path string, data []byte, seal bool) ([]byte, error) {
 		return nil, err
 	}
 	defer windows.LocalFree(windows.Handle(unsafe.Pointer(out.Data)))
-	return append([]byte(nil), unsafe.Slice(out.Data, out.Size)...), nil
+	result := unsafe.Slice(out.Data, out.Size)
+	defer clear(result)
+	return append([]byte(nil), result...), nil
 }
 
 // Serialize readers and replacement across processes. MoveFileEx may
@@ -69,6 +71,7 @@ func Read(path string, v any) error {
 	if err != nil {
 		return err
 	}
+	defer clear(plain)
 	return json.Unmarshal(plain, v)
 }
 
@@ -83,7 +86,8 @@ func Protected(f *os.File) bool {
 	if _, err := io.ReadFull(f, b); err != nil {
 		return false
 	}
-	_, err = protect(f.Name(), b, false)
+	plain, err := protect(f.Name(), b, false)
+	clear(plain)
 	return err == nil
 }
 
@@ -101,6 +105,7 @@ func write(path string, v any, flags uint32) error {
 	if err != nil {
 		return err
 	}
+	defer clear(plain)
 	b, err := protect(path, plain, true)
 	if err != nil {
 		return err

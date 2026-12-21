@@ -55,7 +55,20 @@ func (p Policy) Initialize() error {
 	return local.Write(p.path(), State{Device: rand.Text(), Macs: map[string]Grant{}})
 }
 
+// The private payload never enters snapshots or diagnostics. Keep it in
+// the same user-protected transaction as the grants so revocation is atomic.
+// An older Host that discards this optional field loses the credential and
+// must refuse the connection.
+type policyRecord struct {
+	State
+	Credentials map[string][]byte `json:",omitempty"`
+}
+
 func (p Policy) with(write bool, fn func(*State) error) error {
+	return p.record(write, func(r *policyRecord) error { return fn(&r.State) })
+}
+
+func (p Policy) record(write bool, fn func(*policyRecord) error) error {
 	if !filepath.IsAbs(p.Dir) {
 		return ErrDenied
 	}
@@ -64,7 +77,12 @@ func (p Policy) with(write bool, fn func(*State) error) error {
 		return ErrDenied
 	}
 	defer lock.Close()
-	var state State
+	var state policyRecord
+	defer func() {
+		for _, v := range state.Credentials {
+			clear(v)
+		}
+	}()
 	if local.Read(p.path(), &state) != nil || state.Device == "" || state.Macs == nil {
 		return ErrDenied
 	}
@@ -72,6 +90,19 @@ func (p Policy) with(write bool, fn func(*State) error) error {
 		return err
 	}
 	if write {
+		for generation, data := range state.Credentials {
+			keep := false
+			for _, grant := range state.Macs {
+				if generation != "" && generation == grant.Generation {
+					keep = true
+					break
+				}
+			}
+			if !keep {
+				clear(data)
+				delete(state.Credentials, generation)
+			}
+		}
 		return local.Write(p.path(), state)
 	}
 	return nil
@@ -203,4 +234,38 @@ func (e *Enrollment) Decide(name string, approve bool) (Principal, error) {
 		return Principal{}, err
 	}
 	return *who, nil
+}
+
+// StoreCredential associates an opaque local credential with an already
+// approved relationship. Never import personal SSH material or accept a
+// credential directly from a request. Rotation requires fresh enrollment.
+func (p Policy) StoreCredential(who Principal, value []byte) error {
+	if len(value) == 0 || len(value) > 64<<10 {
+		return ErrDenied
+	}
+	return p.record(true, func(r *policyRecord) error {
+		if r.Paused || !r.matches(who) || r.Credentials[who.Generation] != nil {
+			return ErrDenied
+		}
+		if r.Credentials == nil {
+			r.Credentials = make(map[string][]byte)
+		}
+		r.Credentials[who.Generation] = append([]byte(nil), value...)
+		return nil
+	})
+}
+
+// UseCredential is for a short local verification step. The callback must
+// neither retain the slice nor perform network I/O or reenter the policy.
+func (p Policy) UseCredential(who Principal, verify func([]byte) bool) error {
+	return p.record(false, func(r *policyRecord) error {
+		if verify == nil || r.Paused || !r.matches(who) {
+			return ErrDenied
+		}
+		data := r.Credentials[who.Generation]
+		if len(data) == 0 || !verify(data) {
+			return ErrDenied
+		}
+		return nil
+	})
 }
