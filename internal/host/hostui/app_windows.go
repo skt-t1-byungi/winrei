@@ -346,7 +346,7 @@ func Run(b Backend, title string) error {
 		})
 		a.updateTray = func() {}
 		if err == nil {
-			tray.OnClick(a.show)
+			a.attachTray(tray)
 			var previous screen
 			a.updateTray = func() {
 				s := a.data.Peek()
@@ -358,7 +358,6 @@ func Run(b Backend, title string) error {
 				_ = tray.SetIcon(asset("glyph-16-"+glyph+".png"), glyph != "needs-you")
 				tray.SetToolTip(a.title + " · " + title)
 				tray.SetAccessibilityLabel(a.title + " · " + title)
-				tray.SetMenu(a.menu(s))
 			}
 			a.updateTray()
 		}
