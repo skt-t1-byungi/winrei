@@ -45,12 +45,16 @@ func checkFiles(files []workspace.File) error {
 	return nil
 }
 
-func (s Slot) valid() bool {
-	if len(s.Token) != 22 || strings.ContainsAny(s.Token, "\r\n") {
+func validToken(token string) bool {
+	if len(token) != 22 || strings.ContainsAny(token, "\r\n") {
 		return false
 	}
-	_, err := base64.RawURLEncoding.Strict().DecodeString(s.Token)
-	return err == nil && s.Size >= 0 && s.Size <= MaxFileSize && digest(s.SHA256)
+	_, err := base64.RawURLEncoding.Strict().DecodeString(token)
+	return err == nil
+}
+
+func (s Slot) valid() bool {
+	return validToken(s.Token) && s.Size >= 0 && s.Size <= MaxFileSize && digest(s.SHA256)
 }
 
 // Verify checks one complete, private, EOF-delimited SFTP object. Omission is
@@ -108,18 +112,21 @@ func (h Hello) validKey(k contract.Key) bool {
 	return k.DeviceID != "" && k.DeviceID == h.DeviceID && k.WorkspaceID != "" && k.RequestID != ""
 }
 
+func validRun(id string) bool {
+	return id != "" && len(id) <= 128 && !strings.HasPrefix(id, "-") && strings.Trim(id, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-") == ""
+}
 func (h Hello) validTarget(t Target) bool {
-	return h.validKey(t.Key) && t.RunID != ""
+	return h.validKey(t.Key) && validRun(t.RunID)
+}
+
+func validProgram(dir, program string) bool {
+	return program != "" && !strings.ContainsRune(program, 0) && withinPathLimit(dir) &&
+		(dir == "." || workspace.CheckFilePaths([]workspace.File{{Path: dir}}) == nil)
 }
 
 func validLaunch(q contract.Request, arch string) bool {
-	if !digest(q.InputID) || !withinPathLimit(q.Dir) || q.Dir == "" || q.Program == "" || strings.ContainsRune(q.Program, 0) || arch != "" && arch != "x64" && arch != "arm64" {
-		return false
-	}
-	if q.Dir != "." && workspace.CheckFilePaths([]workspace.File{{Path: q.Dir}}) != nil {
-		return false
-	}
-	return !slices.ContainsFunc(q.Args, func(arg string) bool { return strings.ContainsRune(arg, 0) })
+	return digest(q.InputID) && validProgram(q.Dir, q.Program) && (arch == "" || arch == "x64" || arch == "arm64") &&
+		!slices.ContainsFunc(q.Args, func(arg string) bool { return strings.ContainsRune(arg, 0) })
 }
 
 // CheckRequest gates a decoded post-hello frame before dispatch. The caller
@@ -139,14 +146,14 @@ func (h Hello) CheckRequest(f Frame, next uint32) error {
 		ok = b.DeviceID == h.DeviceID && b.WorkspaceID != ""
 		if r := b.Replace; r != nil {
 			ok = ok && h.has("replace") && h.validTarget(r.Incumbent) && r.Incumbent.Key.WorkspaceID == b.WorkspaceID &&
-				h.validKey(r.Next.Key) && r.Next.WorkspaceID == b.WorkspaceID && r.Next.RequestID != r.Incumbent.Key.RequestID && validLaunch(r.Next, r.Architecture)
+				validProgram(r.Dir, r.Program)
 		}
 	case *Lease:
 		ok = b.LeaseID != ""
 	case *Inspect:
 		ok = b.LeaseID != "" && checkFiles(b.Files) == nil
 	case *Transfer:
-		ok = b.LeaseID != "" && b.SnapshotID != "" && checkFiles([]workspace.File{b.File}) == nil
+		ok = b.LeaseID != "" && validToken(b.SnapshotID) && checkFiles([]workspace.File{b.File}) == nil
 	case *Commit:
 		if len(b.UseMac) > MaxFiles {
 			return ErrFrame
@@ -158,14 +165,14 @@ func (h Hello) CheckRequest(f Frame, next uint32) error {
 			}
 			paths[i].Path = name
 		}
-		ok = b.LeaseID != "" && b.SnapshotID != "" && digest(b.InputID) && workspace.CheckFilePaths(paths) == nil
+		ok = b.LeaseID != "" && validToken(b.SnapshotID) && digest(b.InputID) && workspace.CheckFilePaths(paths) == nil
 	case *Pull:
 		ok = b.LeaseID != "" && withinPathLimit(b.Path) && workspace.CheckFilePaths([]workspace.File{{Path: b.Path}}) == nil
 	case *Start:
 		mode := b.Mode == "foreground" || b.Mode == "background" && h.has("live") || b.Mode == "gui" && h.has("desktop")
 		ok = mode && h.has("workspace") && b.LeaseID != "" && h.validKey(b.Request.Key) && validLaunch(b.Request, b.Architecture)
 	case *Lookup:
-		ok = h.validKey(b.Key) && digest(b.InputID)
+		ok = h.validKey(b.Key) && digest(b.InputID) && (b.RunID == "" || validRun(b.RunID))
 	case *Target:
 		ok = h.validTarget(*b)
 	case *Log:
@@ -181,6 +188,70 @@ func (h Hello) CheckRequest(f Frame, next uint32) error {
 	return nil
 }
 
+// verificationSet includes retired destinations so the client can prove
+// deletion. Retain the original manifest order for input hashing.
+func (q Inspect) verificationSet(owned []workspace.File) ([]workspace.File, error) {
+	if checkFiles(q.Files) != nil || checkFiles(owned) != nil {
+		return nil, ErrFrame
+	}
+	names := make(map[string]bool, len(q.Files))
+	for _, f := range q.Files {
+		names[f.Path] = true
+	}
+	all := slices.Clone(q.Files)
+	for _, f := range owned {
+		if !names[f.Path] {
+			all = append(all, f)
+		}
+	}
+	return all, checkFiles(all)
+}
+
+// Preflight must succeed before committing this inspected manifest. Reserve
+// room for both sides of the follow-up verification, including deleted files.
+func (q Inspect) Preflight(owned []workspace.File) error {
+	all, err := q.verificationSet(owned)
+	if err != nil {
+		return err
+	}
+	verify := Frame{Version: Version, Seq: ^uint32(0), Op: "inspect", Body: &Inspect{LeaseID: q.LeaseID, Files: all}}
+	if _, err := Encode(verify); err != nil {
+		return err
+	}
+	verify.Reply = true
+	verify.Body = &Inventory{SnapshotID: strings.Repeat("A", 22), Owned: q.Files, Current: q.Files}
+	_, err = Encode(verify)
+	return err
+}
+
+func (q Inspect) accepts(r *Inventory) bool {
+	if !validToken(r.SnapshotID) || checkFiles(r.Current) != nil {
+		return false
+	}
+	all, err := q.verificationSet(r.Owned)
+	if err != nil {
+		return false
+	}
+	allowed := make(map[string]bool, len(all))
+	for _, f := range all {
+		allowed[f.Path] = true
+	}
+	for _, f := range r.Current {
+		if !allowed[f.Path] {
+			return false
+		}
+	}
+	return true
+}
+
+func validStatus(s string) bool {
+	switch s {
+	case "ready", "locked", "disconnected", "unavailable", "unsupported", "disabled", "unknown":
+		return true
+	}
+	return false
+}
+
 // Match correlates a decoded response with a validated request, including
 // object bindings. CheckResult separately checks process evidence against
 // the original receipt. A matched fault never establishes a process outcome.
@@ -194,10 +265,12 @@ func (f Frame) Match(response Frame) bool {
 	switch r := response.Body.(type) {
 	case *Hello:
 		return f.Body.(*Hello).Accept(*r) == nil
+	case *Status:
+		return (r.Access == "allowed" || r.Access == "paused" || r.Access == "denied" || r.Access == "unknown") && validStatus(r.Desktop) && validStatus(r.RDP)
 	case *Lease:
 		return r.LeaseID != ""
 	case *Inventory:
-		return r.SnapshotID != "" && checkFiles(r.Owned) == nil && checkFiles(r.Current) == nil
+		return f.Body.(*Inspect).accepts(r)
 	case *Slot:
 		q, transfer := f.Body.(*Transfer)
 		return r.valid() && (!transfer || r.Size == q.File.Size && r.SHA256 == q.File.SHA256)
@@ -212,7 +285,7 @@ func (f Frame) Match(response Frame) bool {
 		}
 		seen := map[string]bool{}
 		for _, w := range r.Windows {
-			if w.ID == "" || seen[w.ID] {
+			if w.ID == "" || seen[w.ID] || w.Bounds.Width <= 0 || w.Bounds.Height <= 0 {
 				return false
 			}
 			seen[w.ID] = true
@@ -222,7 +295,7 @@ func (f Frame) Match(response Frame) bool {
 	case *contract.Result:
 		switch q := f.Body.(type) {
 		case *Start:
-			return r.Key == q.Request.Key
+			return r.Key == q.Request.Key && (!q.NoRetain || r.Exit == nil || r.Exit.LogRef == "")
 		case *Lookup:
 			return r.Key == q.Key && (q.RunID == "" || q.RunID == r.RunID) && r.VerifiedInputID == q.InputID
 		case *Target:
@@ -235,7 +308,7 @@ func (f Frame) Match(response Frame) bool {
 // CheckResult validates an observation against the original request and
 // optional prior evidence. It never authorizes a new launch or a retry.
 func (h Hello) CheckResult(req contract.Request, prior *contract.Result, r contract.Result) error {
-	if !h.validKey(req.Key) || !h.has("foreground") || !validLaunch(req, "") {
+	if r.RunID != "" && !validRun(r.RunID) || !h.validKey(req.Key) || !h.has("foreground") || !validLaunch(req, "") {
 		return ErrFrame
 	}
 	switch r.State {

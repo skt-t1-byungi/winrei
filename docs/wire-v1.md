@@ -86,7 +86,9 @@ Never use a truncated response as evidence of failure before submission.
   or a fault. No implicit downgrade. Old peers stop before content or launch.
   A newly connected channel negotiates again. Use [Accept, CheckRequest,
   Match and CheckResult](../internal/contract/v1/check.go) with the original
-  validated request. Decoding only checks shape. Each adapter must also
+  validated request. For restart lookup supply receipt Key and InputID,
+  Dir dot, Program redacted and no Args to CheckResult. Do not persist the
+  command to perform validation. Decoding only checks shape. Each adapter must also
   validate arguments, current policy, resources, operation state and replies.
 - Status and revoke need only hello. Foreground lookup can use foreground
   alone. Start needs workspace and foreground. Live requires foreground,
@@ -144,12 +146,17 @@ before indexing workspace or request. Never accept a caller-supplied principal.
   Check against previously owned names too. Never silently rename or normalize.
 - Limit a manifest to 50,000 files, each path to 4,096 UTF-8 bytes and 128
   components, each file to 8 GiB and total input to 64 GiB. Frame limit also
-  applies to inventories. Refuse oversize records before mutation. No paging
-  in v1. These are interoperability limits, not performance targets.
+  applies to inventories. Before any mutation or incumbent close, run
+  `Inspect.Preflight` on the proposed manifest and previously owned records.
+  The union (desired wins on exact overlap) and both encoded verification
+  frames must fit. Snapshot IDs are 22 ASCII base64url characters. Return
+  limit on overflow. No paging in v1. These are interoperability limits, not performance targets.
 - A slot names exactly one SFTP v3 object at `/objects/<Token>` using
   unpadded base64url random tokens (128 bits of randomness). Bind
-  direction, connection, grant, operation, digest and size. One open, sequential
-  offsets, exact close, no listing, link, path traversal or metadata operations.
+  direction, connection, grant, operation, digest and size. Host pre-creates
+  the object. One OPEN with only WRITE for upload or READ for download.
+  Sequential offsets from zero, no gaps, read to EOF, require successful
+  CLOSE even for an empty object. No listing, link, path traversal or metadata operations.
   Consume downloads before the next control request. No stage means reuse
   only after verification. A zero-byte change requires an explicit empty slot.
   Issue a fresh slot on a new transaction. Expire idle pre-admission leases
@@ -166,6 +173,8 @@ before indexing workspace or request. Never accept a caller-supplied principal.
 ## Jobs and evidence
 
 RUN-01–05, UI-01–03, AT-13–17, AT-20. The sole command entry is start.
+Public RunID is 1–128 ASCII letters, digits, dots, underscores or hyphens,
+never starting with a hyphen. Never interpret an ID as a path.
 Preserve literal argv (including empty arguments), relative Dir or dot,
 Program and optional Architecture (empty, x64, arm64). Reject embedded NULs,
 unsafe paths, incompatible architecture and unsupported modes before dispatch.
@@ -193,8 +202,9 @@ desktop and the approved interactive session. Wire modes are lowercase
    and the last eight owned pairs per workspace. NoRetain omits logs and
    LogRef. Receipts retain no raw output. Missing logs return not-found.
 5. Before GUI replacement, reserve only the verified incumbent in the same
-   workspace. Supply the complete next request and architecture on acquire.
-   Bind them to the reservation and require an identical GUI start. Stage privately, revalidate program, directory, ownership and
+   workspace. Supply the intended program and directory on acquire.
+   Bind them to the reservation and require a matching GUI start with a new
+   request ID. Stage privately, revalidate program, directory, ownership and
    input before requesting graceful close at commit. Keep competing writers
    excluded through the transfer. On refusal leave the live tree alone.
    Reverify after close. A later failure can leave the old app closed.

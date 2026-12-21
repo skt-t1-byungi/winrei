@@ -159,9 +159,8 @@ func TestOptionalOperations(t *testing.T) {
 	sel := v1.Selection{Target: target, WindowID: "choice"}
 	slot := v1.Slot{Token: "AAAAAAAAAAAAAAAAAAAAAA", SHA256: phase1.InputID, Size: 80}
 	obs := &contract.Result{Key: req.Key, RunID: target.RunID, VerifiedInputID: req.InputID, State: "running"}
-	next := req
-	next.RequestID = "new"
-	replace := &v1.Acquire{DeviceID: req.DeviceID, WorkspaceID: req.WorkspaceID, Replace: &v1.Replacement{Incumbent: target, Next: next}}
+
+	replace := &v1.Acquire{DeviceID: req.DeviceID, WorkspaceID: req.WorkspaceID, Replace: &v1.Replacement{Incumbent: target, Dir: req.Dir, Program: req.Program}}
 	cases := []struct {
 		op   string
 		q, r any
@@ -174,7 +173,7 @@ func TestOptionalOperations(t *testing.T) {
 		{"cancel", &target, obs},
 		{"logs", &v1.Log{Target: target, LogRef: "ref"}, &v1.Logs{}},
 		{"pull", &v1.Pull{LeaseID: "lease", Path: "out/file"}, &slot},
-		{"windows", &target, &v1.List{Target: target, Windows: []v1.Window{{ID: "choice"}}}},
+		{"windows", &target, &v1.List{Target: target, Windows: []v1.Window{{ID: "choice", Bounds: v1.Rect{Width: 640, Height: 360}}}}},
 		{"place", &v1.Placement{Selection: sel, Bounds: v1.Rect{Width: 20, Height: 80}}, &v1.Empty{}},
 		{"capture", &sel, &v1.Image{Selection: sel, PNG: slot}},
 	}
@@ -194,7 +193,7 @@ func TestOptionalOperations(t *testing.T) {
 			}
 		}
 	}
-	replace.Replace.Next.WorkspaceID = "foreign"
+	replace.Replace.Incumbent.Key.WorkspaceID = "foreign"
 	if h.CheckRequest(v1.Frame{Version: 1, Seq: 2, Op: "acquire", Body: replace}, 2) == nil {
 		t.Fatal("wrong incumbent workspace")
 	}
@@ -209,5 +208,80 @@ func TestOptionalOperations(t *testing.T) {
 	img.PNG.Token = "../unrelated"
 	if q.Match(r) {
 		t.Fatal("unsafe slot")
+	}
+}
+
+func TestReplyScope(t *testing.T) {
+	frames := phase1.Transcript()
+	frames[18].Body.(*v1.Start).NoRetain = true
+	if frames[18].Match(frames[19]) {
+		t.Fatal("log retained")
+	}
+	status := v1.Frame{Version: 1, Seq: 2, Op: "status", Body: &v1.Empty{}}
+	if status.Match(v1.Frame{Version: 1, Seq: 2, Op: "status", Reply: true, Body: &v1.Status{Access: "unexpected", Desktop: "locked", RDP: "ready"}}) {
+		t.Fatal("invalid status")
+	}
+	target := v1.Target{Key: contract.Key{DeviceID: "pc", WorkspaceID: "ws", RequestID: "q"}, RunID: "id"}
+	list := v1.Frame{Version: 1, Seq: 2, Op: "windows", Body: &target}
+	if list.Match(v1.Frame{Version: 1, Seq: 2, Op: "windows", Reply: true, Body: &v1.List{Target: target, Windows: []v1.Window{{ID: "w"}}}}) {
+		t.Fatal("invalid bounds")
+	}
+	inv := frames[13].Body.(*v1.Inventory)
+	inv.Current = slices.Clone(inv.Current)
+	inv.Current[0].Path = "FIRST.bin"
+	if frames[12].Match(frames[13]) {
+		t.Fatal("unexpected current path")
+	}
+}
+
+func TestPreflightRetiredFiles(t *testing.T) {
+	q := phase1.Transcript()[4].Body.(*v1.Inspect)
+	if q.Preflight(q.Files) != nil {
+		t.Fatal("unchanged set")
+	}
+	old := slices.Clone(q.Files)
+	old[0].Path = "FIRST.bin"
+	if q.Preflight(old) == nil {
+		t.Fatal("case-only change")
+	}
+	var before, after []workspace.File
+	for i := range 5 {
+		f := workspace.File{Path: fmt.Sprint(i), Size: v1.MaxFileSize, SHA256: phase1.InputID}
+		before = append(before, f)
+		f.Path += "new"
+		after = append(after, f)
+	}
+	q.Files = after
+	if q.Preflight(nil) != nil || q.Preflight(before) == nil {
+		t.Fatal("retired verification bytes")
+	}
+}
+
+func TestRunID(t *testing.T) {
+	frames := phase1.Transcript()
+	h := frames[0].Body.(*v1.Hello)
+	q := frames[18].Body.(*v1.Start).Request
+	r := frames[19].Body.(*contract.Result)
+	for _, bad := range []string{"-flag", "run/id", strings.Repeat("x", 129)} {
+		r.RunID = bad
+		if h.CheckResult(q, nil, *r) == nil {
+			t.Fatal("invalid RunID")
+		}
+	}
+}
+
+func TestVerificationFrameSize(t *testing.T) {
+	// Two copies of the same proposed inventory can overflow a reply
+	// even when every request and the old inventory fit individually.
+	q := v1.Inspect{LeaseID: "lease"}
+	for i := range 2200 {
+		p := strings.Repeat(strings.Repeat("a", 235)+"/", 16) + fmt.Sprint(i)
+		q.Files = append(q.Files, workspace.File{Path: p, SHA256: phase1.InputID})
+	}
+	if _, err := v1.Encode(v1.Frame{Version: 1, Seq: 3, Op: "inspect", Body: &q}); err != nil {
+		t.Fatal(err)
+	}
+	if q.Preflight(nil) == nil {
+		t.Fatal("oversize follow-up reply")
 	}
 }

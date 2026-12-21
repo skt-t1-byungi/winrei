@@ -5,13 +5,12 @@ package v1
 import (
 	"bytes"
 	"encoding/binary"
+	jsonv1 "encoding/json"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"io"
 	"reflect"
-	"strconv"
-	"time"
 
 	"github.com/skt-t1-byungi/winrei/internal/contract"
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
@@ -53,8 +52,7 @@ type Acquire struct {
 }
 type Replacement struct {
 	Incumbent    Target
-	Next         contract.Request
-	Architecture string
+	Dir, Program string
 }
 type Lease struct{ LeaseID string }
 type Inspect struct {
@@ -152,15 +150,8 @@ var operations = map[string]operation{
 	"capture": op[Selection, Image]("desktop"),
 }
 
-// Duration is the observed process lifetime in signed nanoseconds.
-var encodeDuration = json.WithMarshalers(json.MarshalFunc(func(d time.Duration) ([]byte, error) {
-	return strconv.AppendInt(nil, int64(d), 10), nil
-}))
-var decodeDuration = json.WithUnmarshalers(json.UnmarshalFunc(func(b []byte, d *time.Duration) error {
-	n, err := strconv.ParseInt(string(b), 10, 64)
-	*d = time.Duration(n)
-	return err
-}))
+// Keep Go durations as signed integer nanoseconds on both platforms.
+var nanoseconds = jsonv1.FormatDurationAsNano(true)
 
 func (f Frame) bodyType() reflect.Type {
 	o, ok := operations[f.Op]
@@ -194,7 +185,7 @@ func Encode(f Frame) ([]byte, error) {
 	if !f.typed() {
 		return nil, ErrFrame
 	}
-	b, err := json.Marshal(f, encodeDuration)
+	b, err := json.Marshal(f, nanoseconds)
 	if err != nil || len(b) > MaxFrame {
 		return nil, ErrFrame
 	}
@@ -228,10 +219,10 @@ func Read(r io.Reader) (Frame, error) {
 		return Frame{}, ErrFrame
 	}
 	f.Body = reflect.New(typ).Interface()
-	if json.Unmarshal(raw, f.Body, json.RejectUnknownMembers(true), decodeDuration) != nil {
+	if json.Unmarshal(raw, f.Body, json.RejectUnknownMembers(true), nanoseconds) != nil {
 		return Frame{}, ErrFrame
 	}
-	canonical, err := json.Marshal(f, encodeDuration)
+	canonical, err := json.Marshal(f, nanoseconds)
 	if err != nil || !bytes.Equal(b, canonical) {
 		return Frame{}, ErrFrame
 	}

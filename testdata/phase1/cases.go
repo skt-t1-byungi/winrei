@@ -33,14 +33,14 @@ func Transcript() []v1.Frame {
 	}
 	add("hello", hello(), hello())
 	add("acquire", &v1.Acquire{DeviceID: ex.Request.DeviceID, WorkspaceID: ex.Request.WorkspaceID}, &v1.Lease{LeaseID: "lease"})
-	add("inspect", &v1.Inspect{LeaseID: "lease", Files: files}, &v1.Inventory{SnapshotID: "before"})
+	add("inspect", &v1.Inspect{LeaseID: "lease", Files: files}, &v1.Inventory{SnapshotID: "AAAAAAAAAAAAAAAAAAAABA"})
 	for i, f := range files {
-		add("stage", &v1.Transfer{LeaseID: "lease", SnapshotID: "before", File: f}, &v1.Slot{Token: []string{"AAAAAAAAAAAAAAAAAAAAAA", "AAAAAAAAAAAAAAAAAAAAAQ"}[i], Size: f.Size, SHA256: f.SHA256})
+		add("stage", &v1.Transfer{LeaseID: "lease", SnapshotID: "AAAAAAAAAAAAAAAAAAAABA", File: f}, &v1.Slot{Token: []string{"AAAAAAAAAAAAAAAAAAAAAA", "AAAAAAAAAAAAAAAAAAAAAQ"}[i], Size: f.Size, SHA256: f.SHA256})
 	}
-	add("commit", &v1.Commit{LeaseID: "lease", SnapshotID: "before", InputID: InputID}, &v1.Verified{InputID: InputID})
-	add("inspect", &v1.Inspect{LeaseID: "lease", Files: files}, &v1.Inventory{SnapshotID: "after", Owned: files, Current: files})
+	add("commit", &v1.Commit{LeaseID: "lease", SnapshotID: "AAAAAAAAAAAAAAAAAAAABA", InputID: InputID}, &v1.Verified{InputID: InputID})
+	add("inspect", &v1.Inspect{LeaseID: "lease", Files: files}, &v1.Inventory{SnapshotID: "AAAAAAAAAAAAAAAAAAAABQ", Owned: files, Current: files})
 	for i, f := range files {
-		add("read", &v1.Transfer{LeaseID: "lease", SnapshotID: "after", File: f}, &v1.Slot{Token: []string{"AAAAAAAAAAAAAAAAAAAAAg", "AAAAAAAAAAAAAAAAAAAAAw"}[i], Size: f.Size, SHA256: f.SHA256})
+		add("read", &v1.Transfer{LeaseID: "lease", SnapshotID: "AAAAAAAAAAAAAAAAAAAABQ", File: f}, &v1.Slot{Token: []string{"AAAAAAAAAAAAAAAAAAAAAg", "AAAAAAAAAAAAAAAAAAAAAw"}[i], Size: f.Size, SHA256: f.SHA256})
 	}
 	add("start", &v1.Start{LeaseID: "lease", Request: ex.Request, Mode: "foreground"}, &ex.Want)
 	add("close", &v1.Lease{LeaseID: "lease"}, &v1.Empty{})
