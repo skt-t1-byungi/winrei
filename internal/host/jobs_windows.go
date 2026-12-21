@@ -3,6 +3,7 @@
 package host
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -11,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -155,33 +157,49 @@ func (h *Host) start(ctx context.Context, who access.Principal, req contract.Req
 	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
 		return nil, contract.Result{}, ErrLookup
 	}
-	if opts.Replace != nil {
-		// A one-shot source cannot be consumed twice. Require an inline or
-		// already staged manifest for a combined graceful replacement.
-		if len(in.Streams) != 0 {
-			return nil, res, ErrInstance
-		}
-		if err := h.replace(who, req, opts, in); err != nil {
-			return nil, res, err
-		}
-	}
-	lease, err := local.Lock(filepath.Join(base, "workspace.lock"), false)
+	// Serialize all writers, including a replacement staging privately
+	// while the exact incumbent still holds workspace.lock. The reservation
+	// remains held across graceful shutdown and acquisition of that lock.
+	writer, err := local.Lock(filepath.Join(base, "writer.lock"), false)
 	if err != nil {
 		return nil, res, ErrBusy
 	}
-	var job *Job
-	defer func() {
-		if job == nil {
-			lease.Close()
-		}
-	}()
+	defer writer.Close()
 	if _, err = os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
 		return nil, contract.Result{}, ErrLookup
 	}
-	fence := filepath.Join(base, "active")
-	if _, err = os.Lstat(fence); !errors.Is(err, os.ErrNotExist) {
-		return nil, res, ErrBusy
+	if err := ctx.Err(); err != nil {
+		res.State, res.Reason = contract.TransportFailed, "Disconnected before submission."
+		return nil, res, err
 	}
+
+	var lease *os.File
+	var job *Job
+	defer func() {
+		if job == nil && lease != nil {
+			lease.Close()
+		}
+	}()
+	fence := filepath.Join(base, "active")
+	acquire := func() error {
+		var err error
+		lease, err = local.Lock(filepath.Join(base, "workspace.lock"), false)
+		if err != nil {
+			return ErrBusy
+		}
+		if _, err = os.Lstat(fence); !errors.Is(err, os.ErrNotExist) {
+			return ErrBusy
+		}
+		return nil
+	}
+	if opts.Replace != nil {
+		if err := h.checkReplacement(who, req, opts); err != nil {
+			return nil, res, err
+		}
+	} else if err := acquire(); err != nil {
+		return nil, res, err
+	}
+
 	var release func()
 	defer func() {
 		if release != nil {
@@ -211,9 +229,38 @@ func (h *Host) start(ctx context.Context, who access.Principal, req contract.Req
 	if err != nil {
 		return nil, res, err
 	}
-	transfer, err := t.Stage(files, sizes, in.Streams)
+	streams := in.Streams
+	if opts.Replace != nil && len(in.Payload) != 0 {
+		// Flush inline edits privately too. No source is consumed twice or
+		// trusted to remain readable after the incumbent receives WM_CLOSE.
+		streams = make(map[string]io.Reader, len(in.Streams)+len(in.Payload))
+		maps.Copy(streams, in.Streams)
+		for i, f := range files {
+			if f.Data == nil {
+				continue
+			}
+			if _, dup := streams[f.Name]; dup {
+				return nil, res, errors.New("duplicate file payload")
+			}
+			streams[f.Name] = bytes.NewReader(f.Data)
+			files[i].Data = nil
+		}
+	}
+	transfer, err := t.Stage(files, sizes, streams)
 	if err != nil {
 		return nil, res, err
+	}
+	if opts.Replace != nil {
+		err = h.replace(ctx, who, req, opts, transfer, in.Reviewed)
+		if err == nil {
+			err = acquire()
+		}
+		if err != nil {
+			if errors.Is(err, access.ErrDenied) {
+				res.State, res.Reason = contract.Denied, "Access denied."
+			}
+			return nil, res, errors.Join(err, transfer.Close())
+		}
 	}
 	var dir string
 	res.State, res.Reason = contract.Denied, "Access denied."

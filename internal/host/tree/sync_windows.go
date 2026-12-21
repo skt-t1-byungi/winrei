@@ -135,7 +135,43 @@ func (tr *Transfer) Resolve(approved ...Conflict) error {
 // Check tests a proposed replacement against the live workspace without
 // recovery or writes. Always repeat verification under the new launch lease.
 func (tr *Transfer) Check(approved ...Conflict) error {
-	return tr.resolve(true, approved...)
+	release, err := tr.PinReplacement(approved...)
+	if err == nil {
+		release()
+	}
+	return err
+}
+
+// PinReplacement checks live ownership and keeps every verified staged file
+// protected against writers and renames through the graceful close request.
+// Release these handles before Resolve or Close.
+func (tr *Transfer) PinReplacement(approved ...Conflict) (func(), error) {
+	if err := tr.resolve(true, approved...); err != nil {
+		return nil, err
+	}
+	root, err := tr.tree.root()
+	if err != nil {
+		return nil, err
+	}
+	held := []*os.File{root}
+	release := func() {
+		for _, f := range held {
+			f.Close()
+		}
+	}
+	for _, c := range tr.staged {
+		f, err := at(root, c.incoming(), move, false)
+		if err != nil {
+			release()
+			return nil, err
+		}
+		held = append(held, f)
+		if err = verifySource(f, c.After.Digest, c.StagedID); err != nil {
+			release()
+			return nil, err
+		}
+	}
+	return release, nil
 }
 
 func (tr *Transfer) resolve(check bool, approved ...Conflict) error {

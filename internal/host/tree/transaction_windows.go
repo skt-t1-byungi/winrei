@@ -16,6 +16,7 @@ import (
 	"strings"
 	"unsafe"
 
+	"github.com/skt-t1-byungi/winrei/internal/host/local"
 	"golang.org/x/sys/windows"
 )
 
@@ -132,11 +133,25 @@ func (t *Tree) Stage(files []File, sizes map[string]int64, streams map[string]io
 func (tr *Transfer) Close() error {
 	var err error
 	for name, c := range tr.staged {
-		err = errors.Join(err, os.Remove(filepath.Join(tr.tree.base, c.incoming())))
+		err = errors.Join(err, tr.tree.discard(c))
 		delete(tr.staged, name)
 	}
 	tr.tree = nil
 	return err
+}
+
+// A disconnected channel may clean up its private staging, never a file
+// substituted at the same name or one with unverified NTFS streams.
+func (t *Tree) discard(c change) error {
+	f, err := local.PinRemoval(filepath.Join(t.base, c.incoming()))
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if id, err := fileID(f); err != nil || id == 0 || id != c.StagedID {
+		return errStale
+	}
+	return local.DeletePinned(f)
 }
 
 // Flush each incoming file outside the execution copy. Check the received
@@ -148,23 +163,25 @@ func (t *Tree) receive(c *change, r io.Reader, size int64) error {
 		c.Token = ""
 		return err
 	}
-	h := sha256.New()
-	n, err := io.Copy(io.MultiWriter(f, h), io.LimitReader(r, size+1))
-	if err == nil && (n != size || digest(h.Sum(nil)) != c.After.Digest) {
-		err = errIncomplete
+	c.StagedID, err = fileID(f)
+	if err == nil && c.StagedID == 0 {
+		err = errPath
 	}
 	if err == nil {
-		c.StagedID, err = fileID(f)
-		if err == nil && c.StagedID == 0 {
-			err = errPath
+		h := sha256.New()
+		var n int64
+		n, err = io.Copy(io.MultiWriter(f, h), io.LimitReader(r, size+1))
+		if err == nil && (n != size || digest(h.Sum(nil)) != c.After.Digest) {
+			err = errIncomplete
 		}
 	}
 	if err == nil {
 		err = f.Sync()
 	}
 	if err = errors.Join(err, f.Close()); err != nil {
+		cleanup := t.discard(*c)
 		c.Token = ""
-		return errors.Join(err, os.Remove(f.Name()))
+		return errors.Join(err, cleanup)
 	}
 	return nil
 }
@@ -252,14 +269,7 @@ func (t *Tree) rollback(root *os.File, s state) error {
 	return nil
 }
 
-// Move the checked handle, with ReplaceIfExists disabled. A competing
-// Windows write or newly created destination must stop the update.
-func relocate(root *os.File, src, dst string, want digest, id uint64) error {
-	f, err := at(root, src, move, false)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
+func verifySource(f *os.File, want digest, id uint64) error {
 	if id != 0 {
 		got, err := fileID(f)
 		if err != nil || got != id {
@@ -272,6 +282,20 @@ func relocate(root *os.File, src, dst string, want digest, id uint64) error {
 	}
 	if got != want {
 		return errStale
+	}
+	return nil
+}
+
+// Move the checked handle, with ReplaceIfExists disabled. A competing
+// Windows write or newly created destination must stop the update.
+func relocate(root *os.File, src, dst string, want digest, id uint64) error {
+	f, err := at(root, src, move, false)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if err := verifySource(f, want, id); err != nil {
+		return err
 	}
 	parent := root
 	if dir := path.Dir(dst); dir != "." {
