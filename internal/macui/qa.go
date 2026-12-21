@@ -17,7 +17,9 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
 )
 
-type previewStore struct{}
+type previewStore struct{ pairing bool }
+
+func (s previewStore) PairingAvailable() bool { return s.pairing }
 
 func (previewStore) Pair(context.Context, string, string) (devices.Device, error) {
 	return devices.Device{}, devices.ErrProtocol
@@ -37,6 +39,10 @@ func Preview(screen, lang string) error {
 	mygo.App.SetName("WinRei Preview")
 	mygo.App.SetLanguages(lang)
 	d := snapshot{setup: setup.Status{CLIState: setup.Installed, ClaudeState: setup.Installed, CodexState: setup.Missing, CLI: true, OnPath: true, CodexDetected: true, Claude: true, ClaudeDetected: true}}
+	pairing := screen != "local" && screen != "menu-local"
+	if screen == "local" {
+		screen = "setup"
+	}
 	if screen == "repair" {
 		screen = "setup"
 		d.setup.CLI = false
@@ -54,7 +60,7 @@ func Preview(screen, lang string) error {
 	case "menu-warning":
 		screen = "menu"
 		d.pcs[0].State = "identity-changed"
-	case "menu-empty":
+	case "menu-empty", "menu-local":
 		screen = "menu"
 		d = snapshot{}
 	case "menu-many":
@@ -90,7 +96,7 @@ func Preview(screen, lang string) error {
 		d.jobs = append([]activity.Entry{{DeviceID: d.defaultID, RequestID: "request-C9901", Path: names[0], ProjectRoot: "/demo/winrei-demo", State: "conflict", Conflict: &list[0], Conflicts: list}}, d.jobs...)
 	}
 	a := newApp(lang == "ko", d)
-	a.store = previewStore{}
+	a.store = previewStore{pairing: pairing}
 	if fixture != nil {
 		a.reviewFor = func(activity.Entry) reviewer { return fixture }
 		a.savePath = func(name string) (string, error) { return name, nil }
@@ -114,7 +120,7 @@ func Preview(screen, lang string) error {
 		}
 		mygo.App.WhenReady(func() {
 			a.quit = mygo.App.Quit
-			mygo.NewWindow(mygo.WindowOptions{Title: "WinRei Menu", Width: menuWidth, Height: menuHeight, Frameless: true, Content: ui.View(a.menu)})
+			mygo.NewWindow(mygo.WindowOptions{Title: "WinRei Menu", Width: menuWidth, Height: a.flyoutHeight(), Frameless: true, Content: ui.View(a.menu)})
 		})
 		return mygo.App.Run()
 	}
