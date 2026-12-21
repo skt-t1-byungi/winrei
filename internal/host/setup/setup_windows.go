@@ -4,6 +4,7 @@ package setup
 
 import (
 	"crypto/sha256"
+	"encoding/binary"
 	"errors"
 	"io"
 	"os"
@@ -44,6 +45,29 @@ func (s Setup) receipt() string { return filepath.Join(s.Dir, "install.dat") }
 
 func (s Setup) command() string { return "\"" + s.exe() + "\" --tray" }
 
+// Require the complete, terminated REG_SZ. GetStringValue alone can hide
+// additional data after the first NUL, which is not our registration.
+func (s Setup) registration(key registry.Key) (bool, error) {
+	want, err := windows.UTF16FromString(s.command())
+	if err != nil || len(want) > 260 {
+		return false, ErrConflict
+	}
+	data := make([]byte, 2*len(want))
+	n, typ, err := key.GetValue(value, data)
+	if errors.Is(err, registry.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil || typ != registry.SZ || n != len(data) {
+		return false, ErrConflict
+	}
+	for i, u := range want {
+		if binary.LittleEndian.Uint16(data[2*i:]) != u {
+			return false, ErrConflict
+		}
+	}
+	return true, nil
+}
+
 func digest(path string) ([32]byte, error) {
 	var result [32]byte
 	fi, err := os.Lstat(path)
@@ -58,9 +82,13 @@ func digest(path string) ([32]byte, error) {
 		return result, err
 	}
 	defer f.Close()
+	return fileDigest(f)
+}
+
+func fileDigest(f *os.File) ([32]byte, error) {
 	h := sha256.New()
-	if _, err = io.Copy(h, f); err != nil {
-		return result, err
+	if _, err := io.Copy(h, f); err != nil {
+		return [32]byte{}, err
 	}
 	return [32]byte(h.Sum(nil)), nil
 }
@@ -71,14 +99,15 @@ func (s Setup) inspect() (r record, present bool, err error) {
 	} else if e != nil || !fi.IsDir() || fi.Mode()&os.ModeSymlink != 0 {
 		return r, false, ErrConflict
 	}
-	err = local.Read(s.receipt(), &r)
+	// A probe of an unrelated directory must not create a records lock.
+	receipt, err := os.Lstat(s.receipt())
 	if errors.Is(err, os.ErrNotExist) {
 		if _, e := os.Lstat(s.exe()); !errors.Is(e, os.ErrNotExist) {
 			return r, false, ErrConflict
 		}
 		return r, false, nil
 	}
-	if err != nil {
+	if err != nil || !receipt.Mode().IsRegular() || local.Read(s.receipt(), &r) != nil {
 		return r, false, ErrConflict
 	}
 	return r, true, nil
@@ -97,8 +126,7 @@ func (s Setup) Status() (bool, string, error) {
 		return false, "", ErrConflict
 	}
 	defer key.Close()
-	got, typ, err := key.GetStringValue(value)
-	if err != nil || typ != registry.SZ || got != s.command() {
+	if registered, e := s.registration(key); e != nil || !registered {
 		return false, "", ErrConflict
 	}
 	return true, r.Language, nil
@@ -155,11 +183,7 @@ func (s Setup) Install(source, lang string) error {
 			return err
 		}
 		defer key.Close()
-		got, typ, err := key.GetStringValue(value)
-		if !errors.Is(err, registry.ErrNotExist) && (err != nil || !owned || got != s.command() || typ != registry.SZ) {
-			return ErrConflict
-		}
-		if len([]rune(s.command())) >= 260 {
+		if registered, e := s.registration(key); e != nil || registered && !owned {
 			return ErrConflict
 		}
 		if _, err = s.Policy().Snapshot(); err != nil {
@@ -182,6 +206,13 @@ func (s Setup) Install(source, lang string) error {
 			}
 		} else if e != nil || before != hash {
 			return ErrConflict
+		}
+		// Copy and policy initialization can take time. Recheck ownership
+		// before writing so a new, unrelated entry is never treated as ours.
+		if registered, e := s.registration(key); e != nil || registered && !owned {
+			return ErrConflict
+		} else if registered {
+			return nil
 		}
 		return key.SetStringValue(value, s.command())
 	})
@@ -208,6 +239,34 @@ func copyNew(src, dst string, want [32]byte) error {
 	return os.Link(f.Name(), dst)
 }
 
+// Pin the verified image through deletion. A path-based Remove could delete a
+// different file after verification or silently clear a read-only attribute.
+func (s Setup) removableImage(want [32]byte) (*os.File, error) {
+	path, err := windows.UTF16PtrFromString(s.exe())
+	if err != nil {
+		return nil, err
+	}
+	h, err := windows.CreateFile(path, windows.GENERIC_READ|windows.DELETE, windows.FILE_SHARE_READ, nil, windows.OPEN_EXISTING, windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
+	if errors.Is(err, windows.ERROR_FILE_NOT_FOUND) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	f := os.NewFile(uintptr(h), s.exe())
+	var info windows.ByHandleFileInformation
+	if windows.GetFileInformationByHandle(h, &info) != nil || info.NumberOfLinks != 1 ||
+		info.FileAttributes&(windows.FILE_ATTRIBUTE_REPARSE_POINT|windows.FILE_ATTRIBUTE_READONLY) != 0 {
+		f.Close()
+		return nil, ErrConflict
+	}
+	if hash, e := fileDigest(f); e != nil || hash != want {
+		f.Close()
+		return nil, ErrConflict
+	}
+	return f, nil
+}
+
 // Remove only unchanged owned entries. Leave the policy paused, preserving
 // revocations, workspaces, receipts and user edits for review.
 func (s Setup) Uninstall() error {
@@ -218,37 +277,42 @@ func (s Setup) Uninstall() error {
 		if !owned {
 			return nil
 		}
-		hash, err := digest(s.exe())
-		missing := errors.Is(err, os.ErrNotExist)
-		if !missing && (err != nil || hash != r.Digest) {
-			return ErrConflict
+		image, err := s.removableImage(r.Digest)
+		if err != nil {
+			return err
+		}
+		if image != nil {
+			defer image.Close()
 		}
 		registered := false
 		key, err := registry.OpenKey(registry.CURRENT_USER, s.runKey, registry.QUERY_VALUE|registry.SET_VALUE)
 		if err == nil {
 			defer key.Close()
-			got, typ, e := key.GetStringValue(value)
-			if !errors.Is(e, registry.ErrNotExist) {
-				if e != nil || typ != registry.SZ || got != s.command() {
-					return ErrConflict
-				}
-				registered = true
+			registered, err = s.registration(key)
+			if err != nil {
+				return err
 			}
 		} else if !errors.Is(err, registry.ErrNotExist) {
 			return err
 		}
-		if !missing {
-			if err = os.Remove(s.exe()); err != nil {
-				return err
-			}
+		// Do not strand a running policy if removal is interrupted. Keep the
+		// receipt until cleanup succeeds, so an interrupted removal can retry.
+		if err = s.Policy().Pause(true); err != nil {
+			return err
 		}
 		if registered {
+			if present, e := s.registration(key); e != nil || !present {
+				return ErrConflict
+			}
 			if err = key.DeleteValue(value); err != nil {
 				return err
 			}
 		}
-		if err = s.Policy().Pause(true); err != nil {
-			return err
+		if image != nil {
+			remove := byte(1)
+			if err = windows.SetFileInformationByHandle(windows.Handle(image.Fd()), windows.FileDispositionInfo, &remove, 1); err != nil {
+				return err
+			}
 		}
 		return os.Remove(s.receipt())
 	})
