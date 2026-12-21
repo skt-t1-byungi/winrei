@@ -1,5 +1,8 @@
 # Windows Host · native evidence
 
+This is the initial baseline. See the [updated Host screens and test results](ux.md)
+and [Mac confirmation of the ten foreground examples](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7908014000).
+
 **Private candidate for [#5](https://github.com/skt-t1-byungi/winrei/issues/5).** Local checks passed. Mac acceptance remains open.
 The proposed Phase 0 revision is `a7ade1964bfd719bd6c050433c95f9d319b80300`.
 [Joint decisions](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7907459682) are pending.

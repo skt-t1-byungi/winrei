@@ -1,6 +1,6 @@
 # Windows Host · private preview
 
-[Native evidence](verification.md) · [MyGo QA](../../internal/host/hostui/README.md) · [Issue #5](https://github.com/skt-t1-byungi/winrei/issues/5)
+[Current Windows UI and Mac comparison](ux.md) · [Initial native evidence](verification.md) · [MyGo QA](../../internal/host/hostui/README.md) · [Issue #5](https://github.com/skt-t1-byungi/winrei/issues/5)
 
 The EXE installs a per-user tray and settings app. Mac pairing and network
 access are unavailable. Local tests exercise the Windows job and desktop

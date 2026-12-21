@@ -9,6 +9,21 @@ The backend owns all changes. A tool found on disk indicates presence only.
 An RDP configuration flag does not prove a working connection. Keep display
 names separate from the stable, nonsecret device IDs used for revocation.
 
+## Languages and layout
+
+The language selector uses native names. An empty preference follows Windows
+at launch. English is the fallback. To add a translation, register one
+complete `Text` in [the Host catalog](../locale/catalog_windows.go). The
+menu, supported tags and installer validation use that same list. Check
+the typeface, long labels, keyboard navigation and the narrow layout before
+shipping another locale. Run `go test -mod=readonly ./internal/host/locale`
+to check for missing strings and duplicate tags.
+
+Compare the [current Windows captures](../../../packaging/windows/ux.md)
+with the [Mac examples](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7913987963).
+Keep the title divider full width. Reserve the outer inset for scrolling
+and keep the per-device confirmation attached to the selected row.
+
 ## Isolated view checks
 
 Build from the repository root on Windows.
@@ -25,7 +40,9 @@ $env:MYGO_AUTOMATION_SESSION = "host-qa"
 ```
 
 The QA window uses synthetic state and a separate single-instance lock.
-Choose `setup`, `settings`, `paused`, `long` or `error` with `en` or `ko`.
+Choose `setup`, `settings`, `paused`, `long` or `error` with `en`, `ko` or
+`system`. An initial read error has no saved language and uses the system
+default.
 Use the pinned `automation` guide to inspect this window from another
 shell. Give the helper the same session and socket. The release executable
 does not import the fixture or automation plugin. Verify tray interaction
