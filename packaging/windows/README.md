@@ -1,6 +1,6 @@
 # Windows Host · private preview
 
-[Windows v1 connection evidence](connection.md) · [Current Windows design](design.md) · [Local handoff](handoff.md) · [English and Korean quick start](guide.txt) · [Windows UI and Mac comparison](ux.md) · [Initial native evidence](verification.md) · [MyGo QA](../../internal/host/hostui/README.md) · [Issue #5](https://github.com/skt-t1-byungi/winrei/issues/5)
+[Windows v1 connection evidence](connection.md) · [Current Windows design](design.md) · [Local handoff](handoff.md) · [English and Korean quick start](guide.txt) · [Windows UI and Mac comparison](ux.md) · [Initial native evidence](verification.md) · [MyGo QA](../../internal/host/hostui/README.md) · [First physical connection](../../docs/first-pair.md)
 
 The EXE installs a per-user tray and settings app. Mac pairing and network
 access are unavailable. Local tests exercise the Windows job and desktop
@@ -19,7 +19,12 @@ $exe = Join-Path $out 'WinRei-Setup.exe'
 Get-FileHash -LiteralPath $exe -Algorithm SHA256
 & $exe --inspect | Out-String
 & $exe --self-check | Out-String
+& $exe --pair-check | Out-String
 ```
+
+The read-only `--pair-check` reports local prerequisites. Check `Ready`
+and `Blockers`. A successful probe alone grants no access. See the
+[Windows handoff](../../docs/first-pair.md#work-that-can-start-in-parallel).
 
 The build runs a fixed local self-check against the packaged binary before
 writing checksums. It uses a temporary policy, the two-file proposal from

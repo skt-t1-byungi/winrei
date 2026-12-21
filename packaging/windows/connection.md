@@ -71,4 +71,6 @@ go test -mod=readonly -run '^$' -bench '^(BenchmarkReceive|BenchmarkJournalReadb
 - At 2d9de48, three 1 s benchmark samples on Ryzen 7 5800X gave median 2.56 ms per repeated read with a 1,024-entry journal reload and 0.305 ms with the journal pinned, 2,145 versus 28 allocations. The file itself was still rehashed. For a 32 MiB file, the local tree benchmark sent 33,554,432 bytes when changed and zero unchanged. These are local component measurements before the final interruption hardening. Measure end-to-end latency on the real pair.
 - [Full repository failure breakdown](review.md#whole-repository-on-windows) covers the same 37 Mac-side test names on Windows. Keep those checks visible. No shared test or dependency was changed.
 
-Only the Mac integrator makes the final merge decision. Keep #5 open through real-pair validation.
+[#5](https://github.com/skt-t1-byungi/winrei/issues/5) archives the isolated checks.
+Continue [real-pair validation](../../docs/first-pair.md) in #14.
+Only the Mac integrator merges into main.

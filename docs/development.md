@@ -88,7 +88,7 @@ go test -run '^$' -bench BenchmarkWorkspace -benchmem -benchtime 1x -count 5 ./i
 
 Run the first command unchanged on Windows too. The [Windows contract job](../.github/workflows/contract.yml)
 and Mac preview job check the same [v1 transcript](../testdata/phase1/control.jsonl).
-Record the exact tested head in [#5](https://github.com/skt-t1-byungi/winrei/issues/5).
+Record both tested heads in the [first physical connection task](first-pair.md).
 These tests exercise the contract only. They do not enable transport or replace native Host tests.
 
 The benchmark uses 1,000 synthetic 1 KiB files. The preview checks the Mac
@@ -201,6 +201,10 @@ to review on its own branch. Never push to main, merge PRs or enable auto-merge
 from Windows.
 
 ## 5. Integrate on Mac
+
+The owner deferred physical testing for the [private merge of #13, #11
+and #12](first-pair.md#evidence-at-the-private-merge) only. Apply the
+following procedure to subsequent coupled changes.
 
 1. Check the latest main and both PR heads against the expected contract.
    Review file ownership, dependencies and the native results.

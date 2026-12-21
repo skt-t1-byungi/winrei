@@ -5,10 +5,10 @@
 맥에서 코드를 편집하고, 내 Windows PC에서 빌드와 실행 결과를 확인하는 도구입니다.
 Claude Code, Codex, 터미널 사용자가 같은 CLI를 사용합니다.
 
-> **Mac 비공개 미리보기**에서 `go run ./cmd/winrei preview`로 전송 대상과 제외 사유를 확인할 수 있습니다.
-> [Mac 앱과 DMG 빌드 방법](docs/development.md#mac-preview)도 제공합니다.
-> 승인된 기기용 [연결 규격 v1](docs/wire-v1.md)을 구현했습니다. 인증 보안 검토가 끝날 때까지 새 PC 등록은 비활성 상태입니다.
-> 아래 개발 흐름은 실제 Mac과 Windows PC에서 함께 검증해야 합니다.
+> **비공개 통합 빌드**에 Mac 클라이언트와 Windows Host가 포함돼 있습니다.
+> `go run ./cmd/winrei preview`로 전송 대상을 확인하거나 [Mac 앱과 DMG](docs/development.md#mac-preview)를 빌드할 수 있습니다.
+> 독립 보안 검토와 Windows 서비스 연동이 남아 있어 새 PC 등록은 비활성 상태입니다.
+> [첫 실기기 연결 절차](docs/first-pair.md)와 [공동 이슈 #14](https://github.com/skt-t1-byungi/winrei/issues/14)에서 이어서 진행합니다.
 
 ## 한 번 연결한 뒤의 개발 흐름
 

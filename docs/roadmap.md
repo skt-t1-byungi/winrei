@@ -2,10 +2,10 @@
 
 [Specification map](README.md) · [Acceptance checks](acceptance.md) · [Decision history](decisions.md)
 
-**Private Mac preview.** Local client work spans the Mac columns below.
-Both sides accepted the [ten foreground examples](contracts.md#phase-0-go-draft).
-Both sides [accepted the v1 revision](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7917675913)
-for [adapter integration](wire-v1.md). The first real-pair checkpoint remains open.
+**Private integration build.** Both sides accepted the
+[foreground examples](contracts.md#phase-0-go-draft) and the
+[v1 control revision](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7917675913).
+The next joint milestone is the [first physical connection](first-pair.md).
 
 ## The first public alpha
 
@@ -46,16 +46,12 @@ review, combined verification and every merge to `main`.
 
 ## Integration checkpoint
 
-[Mac #4](https://github.com/skt-t1-byungi/winrei/issues/4) covered the initial
-draft. Keep the independent Mac work together in one reviewable candidate.
-[Windows #5](https://github.com/skt-t1-byungi/winrei/issues/5) tracks the
-native checks and remaining transport and live-job decisions.
-
-The Mac [test procedure](development.md#mac-preview) uses an injected peer.
-Before connecting a real Host, agree on the contract revision, approval and
-credential scope, discovery records, request identity and file ownership.
-Follow the [handoff procedure](development.md) and
-[evidence format](acceptance.md) before closing each phase.
+[Mac #4](https://github.com/skt-t1-byungi/winrei/issues/4) and
+[combined QA #5](https://github.com/skt-t1-byungi/winrei/issues/5) preserve
+the platform work. Phase 1 still requires a real command and file
+round trip. That check depends on Phase 2 enrollment and Host setup. Continue both in
+[#14](https://github.com/skt-t1-byungi/winrei/issues/14) from private
+`main`. Later local checks do not close the joint milestones above.
 
 Use WinRei to build a **separate test instance** of its own Windows Host as soon
 as the loop works. Do not replace the active connection while testing a candidate.
