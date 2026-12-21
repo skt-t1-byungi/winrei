@@ -1,0 +1,334 @@
+// Package host coordinates authorized local Windows operations. It has no
+// listener. Only a trusted caller can supply a principal and selected inputs.
+package host
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"github.com/skt-t1-byungi/winrei/internal/contract"
+	"github.com/skt-t1-byungi/winrei/internal/host/access"
+	"github.com/skt-t1-byungi/winrei/internal/host/local"
+	"github.com/skt-t1-byungi/winrei/internal/host/process"
+	"github.com/skt-t1-byungi/winrei/internal/host/tree"
+	"github.com/skt-t1-byungi/winrei/internal/platform/windows/desktop"
+	"github.com/skt-t1-byungi/winrei/internal/workspace"
+	"os"
+	"path/filepath"
+	"slices"
+	"sync"
+)
+
+var (
+	ErrBusy     = errors.New("workspace in use or previous execution requires reconciliation")
+	ErrLookup   = errors.New("request already recorded or uncertain; look up the original key")
+	ErrInstance = errors.New("no matching active managed instance")
+)
+
+type Host struct {
+	Policy access.Policy
+	active sync.Map // workspace directory -> *Job, one per workspace
+}
+
+// Input is a local harness convenience. Use the client's existing manifest
+// calculation to exercise input checks without defining a transport.
+type Input struct {
+	Files    []workspace.File
+	Payload  map[string][]byte
+	Reviewed []tree.Conflict
+}
+type Options struct {
+	GUI, NoRetain bool
+	// Existing verifies the last accepted input without changing the workspace.
+	Existing bool
+	Replace  *Job
+}
+
+type Job struct {
+	child  *process.Child
+	key    contract.Key
+	id     string
+	who    access.Principal
+	gui    bool
+	done   chan struct{}
+	result contract.Result
+	err    error
+}
+
+func (j *Job) ID() string                     { return j.id }
+func (j *Job) Done() <-chan struct{}          { return j.done }
+func (j *Job) Wait() (contract.Result, error) { <-j.done; return j.result, j.err }
+
+func token(parts ...string) string {
+	b, _ := json.Marshal(parts)
+	return fmt.Sprintf("%x", sha256.Sum256(b))
+}
+func (h *Host) base(who access.Principal, k contract.Key) string {
+	return filepath.Join(h.Policy.Dir, "workspaces", token(k.DeviceID, who.Mac, who.Generation, k.WorkspaceID))
+}
+func receipt(base string, k contract.Key) string {
+	return filepath.Join(base, token(k.RequestID)+".job")
+}
+
+func (h *Host) check(who access.Principal, k contract.Key, fn func() error) error {
+	if who.Device != k.DeviceID || k.WorkspaceID == "" || k.RequestID == "" {
+		return access.ErrDenied
+	}
+	return h.Policy.Admit(who, fn)
+}
+
+func (in Input) apply(t *tree.Tree, id string) error {
+	if workspace.InputID(in.Files) != id {
+		return errors.New("manifest differs from requested input")
+	}
+	files := make([]tree.File, 0, len(in.Files))
+	sent := 0
+	for _, f := range in.Files {
+		digest, err := hex.DecodeString(f.SHA256)
+		if err != nil || len(digest) != 32 || f.Size < 0 {
+			return errors.New("invalid file identity")
+		}
+		data, ok := in.Payload[f.Path]
+		if ok {
+			sent++
+			if data == nil || int64(len(data)) != f.Size {
+				return errors.New("incomplete file")
+			}
+		}
+		files = append(files, tree.File{Name: f.Path, Digest: [32]byte(digest), Data: data})
+	}
+	if sent != len(in.Payload) {
+		return errors.New("unexpected payload")
+	}
+	return t.Resolve(files, in.Reviewed...)
+}
+
+// Start holds a cross-process workspace lease from transfer through Wait.
+// An accepted but unconfirmed start leaves a durable fence. After a Host
+// crash the operator must reconcile that workspace before reuse.
+func (h *Host) Start(who access.Principal, req contract.Request, in Input, opts Options) (*Job, contract.Result, error) {
+	res := contract.Result{Key: req.Key, State: contract.Denied, Reason: "Access denied."}
+	if err := res.Validate(req); err != nil {
+		return nil, res, err
+	}
+	base := h.base(who, req.Key)
+	if err := h.check(who, req.Key, func() error { return os.MkdirAll(base, 0700) }); err != nil {
+		return nil, res, err
+	}
+	path := receipt(base, req.Key)
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		return nil, contract.Result{}, ErrLookup
+	}
+	if old := opts.Replace; old != nil {
+		if !opts.GUI || !old.gui || old.who != who || old.key.WorkspaceID != req.WorkspaceID {
+			return nil, res, ErrInstance
+		}
+		if err := h.Cancel(who, old.key, old.id, false); err != nil {
+			return nil, res, err
+		}
+	}
+	lease, err := local.Lock(filepath.Join(base, "workspace.lock"), false)
+	if err != nil {
+		return nil, res, ErrBusy
+	}
+	var job *Job
+	defer func() {
+		if job == nil {
+			lease.Close()
+		}
+	}()
+	if _, err = os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		return nil, contract.Result{}, ErrLookup
+	}
+	fence := filepath.Join(base, "active")
+	if _, err = os.Lstat(fence); !errors.Is(err, os.ErrNotExist) {
+		return nil, res, ErrBusy
+	}
+	var dir string
+	err = h.check(who, req.Key, func() error {
+		res.State, res.Reason = contract.TransferFailed, "Verify workspace input and resolve conflicts."
+		t, err := tree.Open(base)
+		if err != nil {
+			return err
+		}
+		manifest := filepath.Join(base, "accepted.dat")
+		if opts.Existing {
+			if in.Payload != nil || in.Files != nil || in.Reviewed != nil {
+				return errors.New("existing input cannot include edits")
+			}
+			if err = local.Read(manifest, &in.Files); err != nil {
+				return err
+			}
+		}
+		if err = in.apply(t, req.InputID); err != nil {
+			return err
+		}
+		if !opts.Existing {
+			if err = local.Write(manifest, in.Files); err != nil {
+				return err
+			}
+		}
+		dir, err = t.Dir(req.Dir)
+		return err
+	})
+	if err != nil {
+		return nil, res, err
+	}
+	res.State, res.Reason = contract.Denied, "Access denied."
+	err = h.check(who, req.Key, func() error {
+		if opts.GUI {
+			if err := desktop.Ready(); err != nil {
+				return err
+			}
+		}
+		// Commit intent before CreateProcess. Losing the acknowledgement can
+		// never turn this request into a second launch.
+		res.State, res.Reason, res.VerifiedInputID = contract.Unknown, "Look up the original request.", req.InputID
+		id := rand.Text()
+		if err := local.Write(path, res); err != nil {
+			return err
+		}
+		if err := local.Write(fence, id); err != nil {
+			return err
+		}
+		child, err := process.Start(dir, req.Program, !opts.NoRetain, req.Args...)
+		if err != nil {
+			res.State, res.Reason = contract.LaunchFailed, "Could not start the executable."
+			return errors.Join(err, local.Write(path, res), os.Remove(fence))
+		}
+		job = &Job{child: child, key: req.Key, id: id, who: who, gui: opts.GUI, done: make(chan struct{})}
+		h.active.Store(base, job)
+		res.RunID = id
+		go h.finish(job, base, lease, res, opts.NoRetain)
+		return nil
+	})
+	return job, res, err
+}
+
+type Logs struct{ Stdout, Stderr contract.Stream }
+
+func stream(o process.Output, log bool) contract.Stream {
+	if log {
+		return contract.Stream{Bytes: o.Log, Truncated: o.LogTruncated, Incomplete: o.Err != nil}
+	}
+	return contract.Stream{Bytes: o.Bytes, Truncated: o.Truncated, Incomplete: o.Err != nil}
+}
+func (h *Host) finish(j *Job, base string, lease *os.File, r contract.Result, noRetain bool) {
+	defer close(j.done)
+	defer lease.Close()
+	defer h.active.Delete(base)
+	p, err := j.child.Wait()
+	j.err = err
+	defer func() { j.result = r }()
+	if p.State == nil {
+		return
+	}
+	r.State, r.Reason = contract.Exited, ""
+	r.Exit = &contract.Exit{Code: uint32(p.State.ExitCode()), Elapsed: p.Elapsed, Stdout: stream(p.Stdout, false), Stderr: stream(p.Stderr, false)}
+	if !noRetain {
+		logs := Logs{stream(p.Stdout, true), stream(p.Stderr, true)}
+		if err = saveLogs(base, j.id, logs); err == nil {
+			r.Exit.LogRef = j.id
+		} else {
+			j.err = errors.Join(j.err, err)
+		}
+	}
+	// Receipts survive log eviction and never contain raw output.
+	saved := r
+	exit := *r.Exit
+	for _, s := range []*contract.Stream{&exit.Stdout, &exit.Stderr} {
+		s.Truncated = s.Truncated || len(s.Bytes) > 0
+		s.Bytes = nil
+	}
+	saved.Exit = &exit
+	if err = local.Write(receipt(base, j.key), saved); err != nil {
+		j.err = errors.Join(j.err, err)
+		return
+	}
+	j.err = errors.Join(j.err, os.Remove(filepath.Join(base, "active")))
+}
+
+// Keep the most recent eight bounded log pairs per workspace.
+func saveLogs(base, id string, logs Logs) error {
+	dir := filepath.Join(base, "logs")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	files, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	var old []os.FileInfo
+	for _, f := range files {
+		if filepath.Ext(f.Name()) != ".log" {
+			continue
+		}
+		info, err := f.Info()
+		if err != nil {
+			return err
+		}
+		old = append(old, info)
+	}
+	slices.SortFunc(old, func(a, b os.FileInfo) int { return b.ModTime().Compare(a.ModTime()) })
+	for _, f := range old[min(7, len(old)):] {
+		if err = os.Remove(filepath.Join(dir, f.Name())); err != nil {
+			return err
+		}
+	}
+	return local.Write(filepath.Join(dir, id+".log"), logs)
+}
+
+// Lookup returns only confirmed results or explicit uncertainty. A live
+// handle is separate from the draft foreground observation.
+func (h *Host) Lookup(who access.Principal, k contract.Key) (r contract.Result, live *Job, err error) {
+	err = h.check(who, k, func() error {
+		base := h.base(who, k)
+		if e := local.Read(receipt(base, k), &r); e != nil {
+			return e
+		}
+		if r.Key != k {
+			return ErrLookup
+		}
+		if r.State == contract.Unknown {
+			if v, ok := h.active.Load(base); ok && v.(*Job).key == k {
+				live = v.(*Job)
+				r.RunID = live.id
+			}
+		}
+		if r.Exit != nil && r.Exit.LogRef != "" {
+			if _, e := os.Stat(filepath.Join(base, "logs", r.RunID+".log")); e != nil {
+				r.Exit.LogRef = ""
+			}
+		}
+		return nil
+	})
+	return
+}
+
+func (h *Host) Logs(who access.Principal, k contract.Key, id string) (out Logs, err error) {
+	err = h.check(who, k, func() error {
+		base := h.base(who, k)
+		var r contract.Result
+		if local.Read(receipt(base, k), &r) != nil || r.Key != k || r.Exit == nil || id == "" || id != r.Exit.LogRef {
+			return ErrInstance
+		}
+		return local.Read(filepath.Join(base, "logs", id+".log"), &out)
+	})
+	return
+}
+
+func (h *Host) Pull(who access.Principal, k contract.Key, name string) (out []byte, err error) {
+	err = h.check(who, k, func() error {
+		base := h.base(who, k)
+		t, e := tree.Open(base)
+		if e != nil {
+			return e
+		}
+		out, e = t.Read(name)
+		return e
+	})
+	return
+}
