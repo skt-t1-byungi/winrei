@@ -48,6 +48,7 @@ type app struct {
 	title                  string
 	generation             uint64
 	polling                bool
+	restoreRefresh         bool
 }
 
 func newApp(b Backend, lang string) *app {
@@ -123,11 +124,13 @@ func (a *app) apply(failure string, action func() error) {
 				a.failure.Set(failure)
 			}
 			if d.failed || err != nil {
+				a.restoreRefresh = false
 				a.show()
 				return
 			}
 			if action == nil {
 				a.refreshed.Set(true)
+				ui.Current().Announce(d.words.Refreshed)
 				ui.Current().After(1500*time.Millisecond, func() {
 					if gen == a.generation {
 						a.refreshed.Set(false)

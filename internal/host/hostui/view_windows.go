@@ -102,6 +102,12 @@ func (a *app) view() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(24, 32, 20)).Children(func() {
 				header(d)
 				if d.failed {
+					// Recovery must not share a double-click target with
+					// Install or Resume when a fast retry succeeds.
+					ui.Row().Style(row, s.MarginTop(24)).Children(func() {
+						a.button(d.words.Retry, true, a.refresh)
+						a.button(d.words.Quit, false, a.quit)
+					})
 					return
 				}
 				if d.Installed {
@@ -113,7 +119,7 @@ func (a *app) view() {
 			})
 		})
 	})
-	a.footer(guard)
+	ui.Show(func() bool { return !a.data.Get().failed }, func() { a.footer(guard) })
 }
 
 func header(d screen) {
@@ -184,7 +190,7 @@ func item(iconID, label string, content func()) {
 
 func status(value string, yes bool) {
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-		marker := ui.Box().Style(s.Size(8), s.BorderColor(slate), s.BorderWidth(1))
+		marker := ui.Box().Style(s.Size(8), s.Radius(4), s.BorderColor(slate), s.BorderWidth(1))
 		color := slate
 		if yes {
 			marker.Style(s.Background(ink), s.BorderColor(ink))
@@ -197,7 +203,11 @@ func status(value string, yes bool) {
 func (a *app) checks(d screen) {
 	m := d.words
 	section("02", m.Environment, func() {
-		ui.ButtonBase().Label(m.Refresh).OnClick(a.refresh).Disabled(a.busy).Style(
+		refresh := ui.ButtonBase().Label(m.Refresh).Disabled(a.busy)
+		refresh.OnClick(func() {
+			a.restoreRefresh = refresh.Focused()
+			a.refresh()
+		}).Style(
 			s.MinHeight(32), s.MinWidth(96), s.PaddingX(8), s.MarginRight(-8), s.Align(s.Center), s.Justify(s.End), s.Radius(4),
 			s.Hover(s.Background(panel)), s.Pressed(s.Background(rule)), s.Focused(s.BorderColor(ink), s.BorderWidth(1))).Children(func() {
 			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
@@ -209,6 +219,14 @@ func (a *app) checks(d screen) {
 					return m.Refresh
 				}).Style(small)
 			})
+		})
+		// A changed snapshot mounts a new button. Restore keyboard focus
+		// on the current instance after it becomes enabled.
+		ui.Effect(func() {
+			if !a.busy.Get() && a.restoreRefresh {
+				a.restoreRefresh = false
+				refresh.AutoFocus()
+			}
 		})
 	})
 	if !d.Installed {
@@ -359,25 +377,19 @@ func (a *app) language() {
 }
 
 func (a *app) footer(guard *ui.Signal[bool]) {
-	ui.Show(func() bool { return a.failure.Get() != "" && !a.data.Get().failed }, func() {
+	ui.Show(func() bool { return a.failure.Get() != "" }, func() {
 		ui.Text(a.failure).Style(small, s.Padding(8, 32))
 	})
 	ui.Row().Style(row, s.Gap(8), s.Background(panel), s.Padding(16, 32), s.BorderColor(rule), s.BorderWidth(1, 0, 0, 0)).Children(func() {
-		ui.Show(func() bool { return !a.data.Get().failed }, func() {
-			ui.Row().Style(s.Align(s.Center), s.Gap(0)).Children(func() { icon("language"); a.language() })
-		})
+		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() { icon("language"); a.language() })
 		ui.Spacer()
 		ui.Dynamic(func() {
 			d := a.data.Get()
 			m := d.words
-			switch {
-			case d.failed:
-				a.button(m.Quit, false, a.quit)
-				a.button(m.Retry, true, a.refresh)
-			case !d.Installed:
+			if !d.Installed {
 				a.button(m.Cancel, false, a.quit)
 				a.button(m.Install, true, func() { a.apply(m.InstallFailure, a.backend.Install) })
-			default:
+			} else {
 				a.button(d.toggle(), true, func() {
 					if !d.Paused {
 						guard.Set(true)

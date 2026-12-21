@@ -284,7 +284,15 @@ func TestRefreshIsInformational(t *testing.T) {
 		a, tt := render(t, f, width, height)
 		m := a.data.Peek().words
 		f.Git = true
-		click(t, tt, m.Refresh)
+		if err := tt.Focus(m.Refresh); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(0, ui.KeySpace)
+		synctest.Wait()
+		tt.Frame()
+		if !tt.Focused(m.Refresh) || !slices.Contains(tt.Announcements(), m.Refreshed) {
+			t.Fatal("refresh focus or announcement", tt.Focused(m.Refresh), tt.Announcements())
+		}
 		if !tt.HasText(m.Refreshed) || !tt.HasText(m.Detected) || !tt.HasText(m.Undetected) || f.installs != 0 {
 			t.Fatal(tt.Texts())
 		}
@@ -319,6 +327,27 @@ func TestCheckRowsFit(t *testing.T) {
 		if !ok || rdp.Y+rdp.H+24 > footer.Y {
 			t.Fatal("RDP clipped by footer", rdp, footer)
 		}
+	}
+}
+
+func TestRetryCannotAuthorizeNextAction(t *testing.T) {
+	for _, installed := range []bool{false, true} {
+		synctest.Test(t, func(t *testing.T) {
+			f := &fake{State: State{Installed: installed, Paused: installed}, readErr: errors.New("unavailable")}
+			_, tt := render(t, f, 484, 411)
+			retry, ok := tt.Find("Try again")
+			if !ok {
+				t.Fatal(tt.Texts())
+			}
+			f.readErr = nil
+			click(t, tt, "Try again")
+			tt.ClickAt(retry.Center())
+			synctest.Wait()
+			tt.Frame()
+			if f.installs != 0 || f.Paused != installed || tt.HasText("Try again") {
+				t.Fatal("second click", tt.Texts())
+			}
+		})
 	}
 }
 
