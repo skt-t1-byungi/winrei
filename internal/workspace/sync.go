@@ -300,6 +300,11 @@ func Recover(ctx context.Context, opts Options, peer Peer, c Conflict, dest stri
 		if !c.matches(current) {
 			return ErrConflictChanged
 		}
+		if opts.CheckAccess != nil {
+			if err = opts.CheckAccess(); err != nil {
+				return err
+			}
+		}
 		f, err := os.CreateTemp(filepath.Dir(dest), ".winrei-recovery-*")
 		if err != nil {
 			return err

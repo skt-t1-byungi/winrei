@@ -221,9 +221,42 @@ func (s *Store) readiness(ctx context.Context, p *pairing) error {
 	}
 	defer conn.close()
 	p.Address, p.Desktop, p.RDP = st.address, capability(st.desktop), capability(st.rdp)
+	if err = st.authorized(); err != nil {
+		return err
+	}
+	return probe(ctx, conn)
+}
+
+// Authorize authenticates a live status response without writing settings,
+// starting commands or transferring probe files. Each operation must still
+// enforce the same access and identity checks at the Host.
+func (s *Store) Authorize(ctx context.Context, d Device) error {
+	cfg, err := s.read()
+	if err != nil {
+		return err
+	}
+	p, err := cfg.find(d.ID)
+	if err != nil {
+		return err
+	}
+	if p.Enrollment != d.Enrollment {
+		return ErrIdentity
+	}
+	if p.State == "revocation-pending" {
+		return ErrPending
+	}
+	conn, st, err := s.connect(ctx, *p)
+	if err != nil {
+		return err
+	}
+	defer conn.close()
+	return st.authorized()
+}
+
+func (st status) authorized() error {
 	switch st.access {
 	case "allowed":
-		return probe(ctx, conn)
+		return nil
 	case "paused":
 		return ErrPaused
 	case "denied":

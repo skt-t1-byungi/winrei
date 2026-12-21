@@ -68,6 +68,11 @@ func Review(ctx context.Context, opts Options, peer Peer, c Conflict) (Compariso
 			return nil
 		}
 		if c.Windows != nil {
+			if opts.CheckAccess != nil {
+				if err = opts.CheckAccess(); err != nil {
+					return err
+				}
+			}
 			var remote reviewBuffer
 			if err = lease.Read(ctx, *c.Windows, &remote); err != nil {
 				return err

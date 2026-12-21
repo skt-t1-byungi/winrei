@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -19,16 +20,25 @@ import (
 // Only a lease is available. An accidental command launch fails the test.
 type reviewHost struct {
 	Host
-	peer   *workspacetest.Host
-	device devices.Device
+	peer    *workspacetest.Host
+	device  devices.Device
+	event   func(string)
+	liveErr error
 }
 
 func (h *reviewHost) Acquire(ctx context.Context, device, id string) (workspace.Lease, error) {
-	return h.peer.Acquire(ctx, device, id)
+	lease, err := h.peer.Acquire(ctx, device, id)
+	if err != nil || h.event == nil {
+		return lease, err
+	}
+	h.event("acquire")
+	return trackedLease{lease, h.event}, nil
 }
-func (h *reviewHost) MacID() (string, error)                                { return "mac", nil }
-func (h *reviewHost) Resolve(string, string) (devices.Device, error)        { return h.device, nil }
-func (h *reviewHost) Check(context.Context, string) (devices.Device, error) { return h.device, nil }
+func (h *reviewHost) MacID() (string, error)                         { return "mac", nil }
+func (h *reviewHost) Resolve(string, string) (devices.Device, error) { return h.device, nil }
+func (h *reviewHost) Check(context.Context, string) (devices.Device, error) {
+	return h.device, h.liveErr
+}
 
 func writeSource(t *testing.T, dir, name, body string) {
 	t.Helper()
@@ -202,5 +212,106 @@ func TestReviewMissingAndNonText(t *testing.T) {
 	}
 	for _, p := range []string{"a", "b"} {
 		assertSource(t, pc, p, "initial")
+	}
+}
+
+type trackedLease struct {
+	workspace.Lease
+	event func(string)
+}
+
+func (l trackedLease) Inspect(ctx context.Context, files []workspace.File) (workspace.Inventory, error) {
+	inv, err := l.Lease.Inspect(ctx, files)
+	l.event("inspect")
+	return inv, err
+}
+func (l trackedLease) Read(ctx context.Context, f workspace.File, w io.Writer) error {
+	l.event("read")
+	return l.Lease.Read(ctx, f, w)
+}
+func (l trackedLease) Stage(ctx context.Context, f workspace.File, r io.Reader) error {
+	l.event("stage")
+	return l.Lease.Stage(ctx, f, r)
+}
+func (l trackedLease) Commit(ctx context.Context, changes workspace.ChangeSet) error {
+	l.event("commit")
+	return l.Lease.Commit(ctx, changes)
+}
+
+func TestReviewRechecksAccess(t *testing.T) {
+	for _, operation := range []string{"review", "save", "apply"} {
+		for _, state := range []string{"paused", "denied", "identity-changed", "live-denial"} {
+			for _, when := range []string{"acquire", "inspect", "stage"} {
+				if when == "stage" && operation != "apply" {
+					continue
+				}
+				t.Run(operation+"/"+state+"/"+when, func(t *testing.T) {
+					c, pc := reviewPair(t)
+					writeSource(t, pc, "a", "manual")
+					id := findConflicts(t, c, 1).RequestID
+					h := c.Registry.(*reviewHost)
+					revoked := false
+					h.event = func(op string) {
+						if revoked && (op == "read" || op == "stage" || op == "commit") {
+							t.Fatalf("%s attempted after authorization loss", op)
+						}
+						if op == when {
+							revoked = true
+							if state == "live-denial" {
+								h.liveErr = devices.ErrDenied
+							} else {
+								h.device.State = state
+							}
+						}
+					}
+					dest := filepath.Join(t.TempDir(), "copy")
+					var err error
+					switch operation {
+					case "review":
+						var got Comparison
+						got, err = c.Review(t.Context(), id, 0)
+						if got != (Comparison{}) {
+							t.Fatal("returned blocked data")
+						}
+					case "save":
+						err = c.SaveCopy(t.Context(), id, 0, dest)
+					case "apply":
+						err = c.ApplyMac(t.Context(), id, []int{0})
+					}
+					if !revoked || err == nil {
+						t.Fatal("failed to block stale access", err)
+					}
+					if _, err = os.Stat(dest); !os.IsNotExist(err) {
+						t.Fatal("saved after authorization loss")
+					}
+					assertSource(t, pc, "a", "manual")
+				})
+			}
+		}
+	}
+}
+
+func TestReviewVersionChangesBeforeApply(t *testing.T) {
+	for _, side := range []string{"Mac", "Windows", "both"} {
+		t.Run(side, func(t *testing.T) {
+			c, pc := reviewPair(t)
+			writeSource(t, pc, "a", "manual")
+			id := findConflicts(t, c, 1).RequestID
+			if _, err := c.Review(t.Context(), id, 0); err != nil {
+				t.Fatal(err)
+			}
+			remote := "manual"
+			if side != "Windows" {
+				writeSource(t, c.Root, "a", "changed")
+			}
+			if side != "Mac" {
+				remote = "edited"
+				writeSource(t, pc, "a", remote)
+			}
+			if err := c.ApplyMac(t.Context(), id, []int{0}); !errors.Is(err, ErrConflictChanged) {
+				t.Fatal("accepted stale review", err)
+			}
+			assertSource(t, pc, "a", remote)
+		})
 	}
 }

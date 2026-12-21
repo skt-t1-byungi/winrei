@@ -156,6 +156,7 @@ func (c Client) Conflict(id, dest string, ctx context.Context) (*workspace.Confl
 		if _, e = c.ready(ctx, k, false); e != nil {
 			return nil, e
 		}
+		opts.CheckAccess = func() error { return c.checkScope(ctx, k) }
 		e = workspace.Recover(ctx, opts, c.Host, *r.Conflict, dest)
 	}
 	return r.Conflict, e
@@ -189,15 +190,46 @@ func (c Client) Preview(ctx context.Context, exclude []string) (workspace.Manife
 	return workspace.Preview(ctx, w)
 }
 
-func (c Client) checkScope(k contract.Key) error {
-	_, current, err := c.scope()
+// Re-resolve the selected pairing after lease waits, then check live access.
+// A cached ready state alone never authorizes a read or write.
+func (c Client) checkScope(ctx context.Context, k contract.Key) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	d, err := c.Registry.Resolve(c.Target, c.Root)
+	if err != nil {
+		return err
+	}
+	_, current, err := c.deviceScope(d)
 	if err != nil {
 		return err
 	}
 	if current.DeviceID != k.DeviceID || current.WorkspaceID != k.WorkspaceID {
 		return devices.ErrIdentity
 	}
-	return nil
+	switch d.State {
+	case "paused":
+		return devices.ErrPaused
+	case "identity-changed":
+		return devices.ErrIdentity
+	case "offline":
+		return devices.ErrOffline
+	case "revocation-pending":
+		return devices.ErrPending
+	case "ready":
+	default:
+		return devices.ErrDenied
+	}
+	if c.Host == nil {
+		return ErrUnavailable
+	}
+	if live, ok := c.Registry.(interface {
+		Authorize(context.Context, devices.Device) error
+	}); ok {
+		return live.Authorize(ctx, d)
+	}
+	_, err = c.ready(ctx, k, false)
+	return err
 }
 
 func (c Client) prepare(ctx context.Context, w *workspace.Options, k contract.Key) error {
@@ -207,7 +239,7 @@ func (c Client) prepare(ctx context.Context, w *workspace.Options, k contract.Ke
 	}
 	w.Grants = stored
 	w.CheckAccess = func() error {
-		if err := c.checkScope(k); err != nil {
+		if err := c.checkScope(ctx, k); err != nil {
 			return err
 		}
 		return workspace.CheckGrants(*w, k.WorkspaceID, stored)

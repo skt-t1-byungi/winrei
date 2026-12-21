@@ -39,7 +39,7 @@ func (c Client) selection(ctx context.Context, requestID string, indices []int, 
 		}
 		selected = append(selected, f)
 	}
-	if _, err = c.ready(ctx, k, false); err != nil {
+	if err = c.checkScope(ctx, k); err != nil {
 		return w, nil, err
 	}
 	if !copyOnly {
@@ -48,7 +48,7 @@ func (c Client) selection(ctx context.Context, requestID string, indices []int, 
 		}
 	} else {
 		// Recovering a PC copy does not require renewing a one-shot send grant.
-		w.CheckAccess = func() error { return c.checkScope(k) }
+		w.CheckAccess = func() error { return c.checkScope(ctx, k) }
 	}
 	return w, selected, nil
 }

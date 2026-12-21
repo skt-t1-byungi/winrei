@@ -225,3 +225,28 @@ func TestProbeFailures(t *testing.T) {
 		})
 	}
 }
+
+func TestAuthorizeChecksLiveAccessWithoutProbe(t *testing.T) {
+	s, h := testStore(t), host("lab")
+	d := enroll(t, s, h)
+	commands, writes, removes := h.commands, h.writes, h.removes
+	for access, want := range map[string]error{"allowed": nil, "paused": ErrPaused, "denied": ErrDenied, "unexpected": ErrUnknown} {
+		h.facts.access = access
+		if err := s.Authorize(t.Context(), d); err != want {
+			t.Fatalf("%s: %v", access, err)
+		}
+	}
+	h.facts.access = "allowed"
+	h.facts.hostKey = "changed"
+	if err := s.Authorize(t.Context(), d); err != ErrIdentity {
+		t.Fatal(err)
+	}
+	h.facts.hostKey = h.HostKey
+	d.Enrollment = "changed"
+	if err := s.Authorize(t.Context(), d); err != ErrIdentity {
+		t.Fatal(err)
+	}
+	if h.commands != commands || h.writes != writes || h.removes != removes {
+		t.Fatal("authorization issued a probe")
+	}
+}
