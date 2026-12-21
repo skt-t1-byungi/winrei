@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"errors"
-	"os"
 	"sync"
 	"unsafe"
 
@@ -32,8 +31,8 @@ type Binding struct {
 // local process. Session and account must come from trusted local selection,
 // never a remote request. Keep the process until the binding is closed.
 // A successful check alone cannot authenticate a helper or authorize work.
-func (b *Bridge) Bind(helper *os.Process, session uint32, account *windows.SID) (*Binding, error) {
-	if helper == nil || session == 0 || session == ^uint32(0) || account == nil || !account.IsValid() {
+func (b *Bridge) Bind(helper Peer, session uint32, account *windows.SID) (*Binding, error) {
+	if !validPeer(helper) || session == 0 || session == ^uint32(0) || account == nil || !account.IsValid() {
 		return nil, ErrHelper
 	}
 	owner, err := account.Copy()
@@ -60,7 +59,7 @@ func (b *Bridge) Bind(helper *os.Process, session uint32, account *windows.SID) 
 
 // Cancel waiting operations on helper death without polling or owning Wait.
 // Keep the wake handle until any concurrent cancellation has finished.
-func watchProcess(ctx context.Context, cancel context.CancelFunc, helper *os.Process, event windows.Handle) {
+func watchProcess(ctx context.Context, cancel context.CancelFunc, helper Peer, event windows.Handle) {
 	defer windows.CloseHandle(event)
 	defer cancel()
 	done := make(chan struct{})
@@ -158,8 +157,8 @@ func Observe[T any](ctx context.Context, b *Binding, call func(context.Context) 
 
 // Never reopen a peer from a numeric PID. The caller keeps the original
 // process handle from a trusted launch until its channel is closed.
-func matchesProcess(helper *os.Process, pid, session uint32, owner *windows.SID) bool {
-	if helper == nil || owner == nil {
+func matchesProcess(helper Peer, pid, session uint32, owner *windows.SID) bool {
+	if !validPeer(helper) || owner == nil {
 		return false
 	}
 	matched := false

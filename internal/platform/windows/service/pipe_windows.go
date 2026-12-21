@@ -49,11 +49,11 @@ func listen(service, account *windows.SID, session uint32) (*HelperPipe, error) 
 	if err != nil {
 		return nil, ErrHelper
 	}
-	self, err := os.FindProcess(os.Getpid())
+	self, err := pinProcess(windows.CurrentProcess())
 	if err != nil {
 		return nil, ErrHelper
 	}
-	defer self.Release()
+	defer self.Close()
 	if !matchesProcess(self, 0, session, service) {
 		return nil, ErrHelper
 	}
@@ -91,7 +91,7 @@ func (p *HelperPipe) Close() error {
 // Accept consumes the listener. Require the exact selected non-elevated
 // helper process and user session before passing any bytes to the service.
 // The caller must bind that process in Bridge for visual operations.
-func (p *HelperPipe) Accept(ctx context.Context, helper *os.Process, session uint32) (io.ReadWriteCloser, error) {
+func (p *HelperPipe) Accept(ctx context.Context, helper Peer, session uint32) (io.ReadWriteCloser, error) {
 	h := p.take()
 	if h == 0 {
 		return nil, ErrHelper
@@ -134,7 +134,7 @@ func connect(ctx context.Context, h windows.Handle) error {
 
 // DialService requires an independently trusted service process handle.
 // Merely knowing the launch address or a process ID cannot establish trust.
-func DialService(ctx context.Context, name string, service *os.Process) (io.ReadWriteCloser, error) {
+func DialService(ctx context.Context, name string, service Peer) (io.ReadWriteCloser, error) {
 	sid, _, _, err := windows.LookupSID("", "NT SERVICE\\WinReiHost")
 	if err != nil {
 		return nil, ErrHelper
@@ -142,7 +142,7 @@ func DialService(ctx context.Context, name string, service *os.Process) (io.Read
 	return dial(ctx, name, service, sid, 0)
 }
 
-func dial(ctx context.Context, name string, service *os.Process, sid *windows.SID, session uint32) (io.ReadWriteCloser, error) {
+func dial(ctx context.Context, name string, service Peer, sid *windows.SID, session uint32) (io.ReadWriteCloser, error) {
 	id, ok := strings.CutPrefix(name, pipePrefix)
 	if !ok || len(id) < 26 || len(id) > 64 || strings.Trim(id, "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567") != "" || ctx.Err() != nil || !matchesProcess(service, 0, session, sid) {
 		return nil, ErrHelper
@@ -161,7 +161,7 @@ func dial(ctx context.Context, name string, service *os.Process, sid *windows.SI
 
 // Reuse the native process wait so cancellation and peer death also interrupt
 // pending reads and writes. The pipe never owns or terminates the process.
-func observePipe(ctx context.Context, h windows.Handle, peer *os.Process, verify func(context.Context) bool) (io.ReadWriteCloser, error) {
+func observePipe(ctx context.Context, h windows.Handle, peer Peer, verify func(context.Context) bool) (io.ReadWriteCloser, error) {
 	event, err := windows.CreateEvent(nil, 1, 0, nil)
 	if err != nil {
 		windows.CloseHandle(h)

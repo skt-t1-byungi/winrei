@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"strconv"
+	"syscall"
 	"testing"
 	"time"
 
@@ -29,29 +30,34 @@ func syntheticSession(t *testing.T) (*windows.SID, uint32) {
 	return me.User.Sid, session
 }
 
-// Only this synthetic child uses the parent test's PID as a fixture.
-// Actual calls require an independently trusted handle to the service.
+// The synthetic bootstrap inherits only a limited handle to the parent.
+// No service or external process is selected by PID.
 func TestPipeChild(t *testing.T) {
 	if len(os.Args) != 6 || os.Args[2] != "--" {
 		return
 	}
 	owner, session := syntheticSession(t)
-	pid, err := strconv.Atoi(os.Args[3])
+	raw, err := strconv.ParseUint(os.Args[3], 10, 64)
 	if err != nil {
 		t.Fatal(err)
 	}
+	parent, err := PinPeer(windows.Handle(raw))
+	windows.CloseHandle(windows.Handle(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer parent.Close()
 	mode := os.Args[5]
 	if mode == "exit" {
 		return
 	}
 	if mode == "other-server" {
-		pid = os.Getpid()
+		parent, err = pinProcess(windows.CurrentProcess())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer parent.Close()
 	}
-	parent, err := os.FindProcess(pid)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer parent.Release()
 	c, err := dial(t.Context(), os.Args[4], parent, owner, session)
 	if mode == "other-server" {
 		if err == nil {
@@ -78,11 +84,11 @@ func TestPipeChild(t *testing.T) {
 
 func TestHelperPipe(t *testing.T) {
 	owner, session := syntheticSession(t)
-	self, err := os.FindProcess(os.Getpid())
+	self, err := pinProcess(windows.CurrentProcess())
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer self.Release()
+	defer self.Close()
 	for _, mode := range []string{"exchange", "other-server", "other-helper", "exit"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
@@ -92,7 +98,14 @@ func TestHelperPipe(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer listener.Close()
-			cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestPipeChild$", "--", strconv.Itoa(os.Getpid()), listener.Name(), mode)
+			var inherited windows.Handle
+			here := windows.CurrentProcess()
+			if err := windows.DuplicateHandle(here, here, here, &inherited, peerRights, true, 0); err != nil {
+				t.Fatal(err)
+			}
+			defer windows.CloseHandle(inherited)
+			cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestPipeChild$", "--", strconv.FormatUint(uint64(inherited), 10), listener.Name(), mode)
+			cmd.SysProcAttr = &syscall.SysProcAttr{AdditionalInheritedHandles: []syscall.Handle{syscall.Handle(inherited)}}
 			cmd.Stderr = os.Stderr
 			cmd.Stdout = os.Stdout
 			if err := cmd.Start(); err != nil {
@@ -104,7 +117,7 @@ func TestHelperPipe(t *testing.T) {
 					cmd.Wait()
 				}
 			}()
-			expected := cmd.Process
+			var expected Peer = cmd.Process
 			if mode == "other-helper" {
 				expected = self
 			}
@@ -144,11 +157,11 @@ func TestHelperPipe(t *testing.T) {
 
 func TestHelperPipeRefusal(t *testing.T) {
 	owner, session := syntheticSession(t)
-	self, err := os.FindProcess(os.Getpid())
+	self, err := pinProcess(windows.CurrentProcess())
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer self.Release()
+	defer self.Close()
 	other, err := windows.CreateWellKnownSid(windows.WinNullSid)
 	if err != nil {
 		t.Fatal(err)
@@ -179,11 +192,11 @@ func TestHelperPipeRefusal(t *testing.T) {
 
 func TestHelperPipeCancellation(t *testing.T) {
 	owner, session := syntheticSession(t)
-	self, err := os.FindProcess(os.Getpid())
+	self, err := pinProcess(windows.CurrentProcess())
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer self.Release()
+	defer self.Close()
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	listener, err := listen(owner, owner, session)

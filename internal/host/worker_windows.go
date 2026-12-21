@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"os"
 
 	"github.com/skt-t1-byungi/winrei/internal/platform/windows/service"
 	"golang.org/x/sys/windows"
@@ -17,8 +16,8 @@ type PipeNames struct{ Control, Objects, Grants string }
 // AttachWorker prepares three one-use service pipes for each verified SSH
 // session. notify delivers just the names to the selected resident worker.
 // Never reopen the worker by PID. Its handle must outlive all sessions.
-func AttachWorker(account *windows.SID, worker *os.Process, session uint32, notify func(context.Context, PipeNames) error) (Attach, error) {
-	if account == nil || !account.IsValid() || worker == nil || session == 0 || session == ^uint32(0) || notify == nil {
+func AttachWorker(account *windows.SID, worker service.Peer, session uint32, notify func(context.Context, PipeNames) error) (Attach, error) {
+	if account == nil || !account.IsValid() || !service.LivePeer(worker) || session == 0 || session == ^uint32(0) || notify == nil {
 		return nil, service.ErrHelper
 	}
 	owner, err := account.Copy()
@@ -48,8 +47,8 @@ func AttachWorker(account *windows.SID, worker *os.Process, session uint32, noti
 
 // ConnectService runs in the worker. Its caller must independently retain
 // the original verified service handle. The pipe names convey no authority.
-func ConnectService(ctx context.Context, n PipeNames, broker *os.Process) (WorkerPipes, error) {
-	if broker == nil || n.Control == "" || n.Objects == "" || n.Grants == "" || n.Control == n.Objects || n.Control == n.Grants || n.Objects == n.Grants {
+func ConnectService(ctx context.Context, n PipeNames, broker service.Peer) (WorkerPipes, error) {
+	if !service.LivePeer(broker) || n.Control == "" || n.Objects == "" || n.Grants == "" || n.Control == n.Objects || n.Control == n.Grants || n.Objects == n.Grants {
 		return WorkerPipes{}, service.ErrHelper
 	}
 	names := [3]string{n.Control, n.Objects, n.Grants}
