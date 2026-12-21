@@ -22,7 +22,9 @@ serif numerals for steps and sections. Besides the mark's ring, red
 (`#C8323C`) is a 6 px tip on each result's seam; as a hairline, hexagon or pattern it
 appears only on a safety stop that says what was prevented.
 Reserve ruler ticks for steps and time. A solid line marks a verified
-connection. Use native controls and a 4/8 spacing grid.
+connection. Use [MyGo Native UI](../architecture.md#mygo-native-ui) widgets
+and a 4/8 spacing grid. Preserve keyboard focus and accessible names when
+styling controls.
 
 Give each row a [16 px line icon](assets/icons/) when it names an action or
 a capability. Show state with a small point that echoes the mark: filled
@@ -121,4 +123,5 @@ preserve the lettering across systems.
 requirement IDs and spec-derived variant states. Review criteria, edit copy or
 tokens there, then export the feedback as Markdown to apply to `boards.js`.
 
-Native controls, dark bars, motion and trademark clearance remain unverified.
+MyGo rendering on both platforms, dark bars, motion and trademark clearance
+remain unverified.

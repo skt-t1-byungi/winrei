@@ -1,0 +1,99 @@
+package workspace
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path"
+	"path/filepath"
+	"strings"
+
+	"golang.org/x/text/unicode/norm"
+)
+
+// Preserve a tracked file after a case-only rename on a case-insensitive
+// volume. A different, ignored file on a case-sensitive disk must stay out.
+type gitSet map[string][]string
+
+func (g gitSet) add(name string) {
+	key := strings.ToUpper(name)
+	for _, existing := range g[key] {
+		if name == existing {
+			return
+		}
+	}
+	g[key] = append(g[key], name)
+}
+
+func (g gitSet) contains(root *os.Root, name string) bool {
+	nfc := norm.NFC.String(name)
+	choices := g[strings.ToUpper(nfc)]
+	for _, s := range choices {
+		if s == nfc {
+			return true
+		}
+		a, err := root.Lstat(s)
+		b, e := root.Lstat(name)
+		if e == nil && err == nil && os.SameFile(a, b) {
+			return true
+		}
+	}
+	return false
+}
+
+// gitFiles returns nil for a non-repository. Query the index without changing
+// it, invoking fsmonitor hooks or asking Git to read/convert working bytes.
+func gitFiles(ctx context.Context, root string) (gitSet, error) {
+	for dir := root; ; dir = filepath.Dir(dir) {
+		info, err := os.Lstat(filepath.Join(dir, ".git"))
+		if err == nil {
+			if !info.IsDir() && !info.Mode().IsRegular() {
+				return nil, errors.New("unsafe Git metadata path")
+			}
+			break
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+		if dir == filepath.Dir(dir) {
+			return nil, nil
+		}
+	}
+	cmd := exec.CommandContext(ctx, "git", "--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "ls-files", "-t", "-z", "--cached", "--others", "--exclude-standard", "--", ".")
+	cmd.Dir = root
+	for _, s := range os.Environ() {
+		if !strings.HasPrefix(s, "GIT_") {
+			cmd.Env = append(cmd.Env, s)
+		}
+	}
+	cmd.Env = append(cmd.Env, "GIT_TERMINAL_PROMPT=0", "GIT_NO_LAZY_FETCH=1")
+	data, err := cmd.Output()
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, errors.New("cannot resolve Git source set; check Git installation and repository access")
+	}
+	files := make(gitSet)
+	for entry := range bytes.SplitSeq(data, []byte{0}) {
+		if len(entry) == 0 {
+			continue
+		}
+		if len(entry) < 3 || (entry[0] != '?' && entry[0] != 'H') {
+			return nil, errors.New("resolve sparse or unmerged Git entries before transfer")
+		}
+		// The Git index may use NFC even when readdir returns decomposed names.
+		name := norm.NFC.String(string(entry[2:]))
+		if strings.HasSuffix(name, "/") {
+			return nil, errors.New("nested Git project requires an explicit project root")
+		}
+		files.add(name)
+		for p := path.Dir(name); p != "."; p = path.Dir(p) {
+			files.add(p)
+		}
+	}
+	return files, nil
+}

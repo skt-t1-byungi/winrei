@@ -3,7 +3,7 @@
 [Map](README.md) · [Product contract](spec/product.md) · [Acceptance](acceptance.md)
 
 **Design baseline.** The diagrams describe responsibilities and evidence flow.
-The exact process layout, wire format, CLI grammar, libraries and storage
+The exact process layout, wire format, CLI grammar and storage
 formats remain open.
 
 For source ownership and integration, see [parallel development](development.md).
@@ -15,13 +15,13 @@ flowchart TB
   subgraph MAC["Mac · source of truth"]
     AI["Claude Code or Codex"] --> SK["One user skill"] --> CLI["winrei CLI"]
     Human["Developer"] --> CLI
-    Human --> GUI["Menu bar and setup"]
+    Human --> GUI["MyGo · menu bar and setup"]
     CLI --> Core["Shared Go core"]
     GUI --> Core
     Tree["Working files"] --> Core
   end
   subgraph PC["Paired Windows PC"]
-    Host["WinRei Host · enrollment and policy"]
+    HostUI["MyGo · tray and settings"] --> Host["WinRei Host · enrollment and policy"]
     SSH["OpenSSH and SFTP"]
     Jobs["Managed execution and result records"]
     Files["Dedicated workspace"]
@@ -58,6 +58,20 @@ equivalent. Confine any platform-language code to a demonstrated capability gap.
 Share behavior through a single repository and common core. Avoid separate CLI
 and GUI business logic. No second model, remote build recipe engine or new
 cloud control plane.
+
+## MyGo Native UI
+
+[Decision D-001](changes.md#subsequent-decisions) selects
+[MyGo Native UI](https://mygo.run/docs/ui) for the Mac app and the Windows
+Host interface. Build views in Go with `ui.View` and MyGo widgets. Use the
+system menu bar and tray for desktop entry points. MyGo renders the views
+itself. The [HTML boards](design/README.md) are design references only.
+
+Keep MyGo in the presentation layer. On Mac the CLI and app call the same
+core. On Windows the interactive UI presents Host state and requests actions.
+The Host enforces authorization and pause even when settings are closed.
+Keep background work and desktop capture independent of UI lifetime.
+Projects running through WinRei remain free to use any framework (PRD-02).
 
 ## A request with a lost connection
 
@@ -100,12 +114,11 @@ completion and cancellation observable independently of the foreground CLI.
 
 ## Engineering questions to prove
 
-These are open technical evaluations. No particular library is required by the
-product agreement.
+The GUI framework is selected. Verify the following on the target platforms.
 
-| Evaluation | Evidence before adopting |
+| Evaluation | Evidence needed |
 |---|---|
-| Go GUI and platform bindings | Accessible first-run UX, menu bar, Windows tray, localization, clean install and startup behavior on real machines. |
+| MyGo Native UI (PKG-01, PKG-02, PKG-04) | Check first run, menu bar and tray, window closure, Korean IME, English and Korean labels, keyboard navigation and screen readers on each OS. Verify installation and startup on clean profiles (AT-03). |
 | Pairing implementation | Independent review of the established enrollment method, device binding, limited attempts, expiry, revocation and least privilege. Never use the six digits as a permanent credential. |
 | SFTP with bundled rclone or another client | Validate host identity, rapid rewrites, spaces and Unicode, links, path collisions, transfer interruption and preservation of remote-only files. Compare installed size and license obligations. |
 | Windows worker and session bridge | Demonstrate keep-running, cancellation and safe replacement with two same-name processes. Test locked and disconnected sessions separately. |
