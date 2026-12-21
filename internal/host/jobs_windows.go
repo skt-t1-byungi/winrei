@@ -64,6 +64,7 @@ type Options struct {
 }
 
 type Job struct {
+	targets    *windowSet
 	child      *process.Child
 	key        contract.Key
 	id         string
@@ -277,6 +278,9 @@ func (h *Host) start(ctx context.Context, who access.Principal, req contract.Req
 			return errors.Join(err, h.write(path, pendingReceipt{res, id}), os.Remove(fence))
 		}
 		job = &Job{child: child, key: req.Key, id: id, who: who, gui: opts.GUI, done: make(chan struct{}), directDone: make(chan struct{})}
+		if job.gui {
+			job.targets = &windowSet{}
+		}
 		h.active.Store(base, job)
 		res.RunID = id
 		// Persist the live identity before acknowledging it. Even if this
@@ -306,6 +310,9 @@ func (h *Host) finish(j *Job, base string, lease *os.File, r contract.Result, no
 	defer lease.Close()
 	defer h.active.Delete(base)
 	p, err := j.child.Wait()
+	if j.targets != nil {
+		j.targets.close()
+	}
 	j.err = errors.Join(j.err, err)
 
 	if p.State == nil {
