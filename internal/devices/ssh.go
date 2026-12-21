@@ -115,31 +115,44 @@ func (s *Store) connectSSH(ctx context.Context, p pairing, capabilities []string
 	if err != nil {
 		return nil, err
 	}
-	// Only an explicit readiness check can update a stored route. Live
-	// authorization and revocation never initiate network discovery.
+	// Retain the exact credential and selected route for a possible
+	// submission lookup. A changed local generation cancels the redial.
 	dial := func(address string) (session, error) {
-		cfg.Address = net.JoinHostPort(address, "49732")
-		c, err := sshwire.Dial(ctx, cfg, capabilities)
-		if err != nil {
-			return nil, wireError(err)
+		pin := cfg
+		pin.Address = net.JoinHostPort(address, "49732")
+		open := func(ctx context.Context) (channel, error) {
+			if err := s.checkBinding(p, address); err != nil {
+				return nil, err
+			}
+			c, err := sshwire.Dial(ctx, pin, capabilities)
+			if err != nil {
+				return nil, wireError(err)
+			}
+			if err := s.checkBinding(p, address); err != nil {
+				c.Close()
+				return nil, err
+			}
+			return c, nil
 		}
-		if err := s.checkBinding(p, address); err != nil {
-			c.Close()
+		c, err := open(ctx)
+		if err != nil {
 			return nil, err
 		}
 		matched := p
 		matched.Address = address
-		return &sshSession{channel: c, pair: matched}, nil
+		return &sshSession{channel: c, pair: matched, redial: open}, nil
 	}
-	if len(capabilities) == 0 {
-		return dial(p.Address)
-	}
-	return s.reconnect(ctx, p, dial, Browse)
+	return s.reconnect(ctx, p, capabilities, dial, Browse)
 }
 
 // Retry setup only. Never replay a probe, approval or revocation. A new
 // Bonjour hint still has to authenticate with the original pin and ID.
-func (s *Store) reconnect(ctx context.Context, p pairing, dial func(string) (session, error), discover func(context.Context) ([]Candidate, error)) (session, error) {
+func (s *Store) reconnect(ctx context.Context, p pairing, capabilities []string, dial func(string) (session, error), discover func(context.Context) ([]Candidate, error)) (session, error) {
+	// An explicit revoke marks the pairing pending before connecting.
+	// Rediscover for that one operation, never for passive authorization.
+	if len(capabilities) == 0 && p.State != "revocation-pending" {
+		return dial(p.Address)
+	}
 	conn, err := dial(p.Address)
 	for retry, delay := range []time.Duration{250 * time.Millisecond, time.Second} {
 		if !errors.Is(err, ErrOffline) {
