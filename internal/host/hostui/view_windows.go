@@ -142,25 +142,31 @@ func header(d screen) {
 		ui.Box().Style(grow, s.Height(1), s.Background(color))
 	})
 	titlePanel := ui.Column().Style(s.Width(s.Fill), s.Padding(16, 0, 28), s.Gap(6))
-	if d.Installed {
-		titlePanel.Draw(cells(d.Paused))
+	switch {
+	case d.failed:
+		titlePanel.Draw(cells(red))
+	case d.Paused:
+		titlePanel.Draw(cells(s.Hex("#3E5266")))
+	case d.Installed:
+		titlePanel.Draw(cells(s.Hex("#7F9AB3")))
 	}
 	titlePanel.Children(func() {
 		ui.Row().Style(row).Children(func() {
 			ui.Text(d.words.ThisPC).Style(small, grow)
 			ui.Text(strings.ToUpper(d.Arch)).Style(small, s.Font("monospace"), s.FontSize(10), s.LetterSpacing(1.6))
 		})
-		ui.Text(title).Style(s.Font(face), s.FontSize(32), s.FontWeight(s.Black), s.ScaleX(.84), s.Origin(0, .5), s.LetterSpacing(-.45), s.MaxLines(2), s.Ellipsis("…"))
+		ui.Row().Style(row).Children(func() {
+			if d.failed {
+				ui.Image(icons["stop"]).Style(s.Size(28), s.NoShrink(true))
+			}
+			ui.Text(title).Style(grow, s.Font(face), s.FontSize(32), s.FontWeight(s.Black), s.ScaleX(.84), s.Origin(0, .5), s.LetterSpacing(-.45), s.MaxLines(2), s.Ellipsis("…"))
+		})
 		ui.Text(detail).Style(small)
 	})
 }
 
 // Keep the Host title treatment in sync with the Mac device view.
-func cells(paused bool) func(*ui.Painter, ui.Rect) {
-	tint := s.Hex("#7F9AB3")
-	if paused {
-		tint = s.Hex("#3E5266")
-	}
+func cells(tint s.Color) func(*ui.Painter, ui.Rect) {
 	return func(p *ui.Painter, r ui.Rect) {
 		p.Clip(r, 0, func() {
 			for i := range 16 {
@@ -297,7 +303,7 @@ func (a *app) checks(d screen) {
 		}
 	})
 	if !d.Installed {
-		item("display", m.Desktop, func() { status(d.desktopStatus(), d.Desktop) })
+		item("display", m.Desktop, func() { badge(d.desktopStatus(), d.Desktop, !d.Desktop) })
 		item("window", m.RDP, func() { status(d.rdpStatus(), d.RDP) })
 	}
 	end = ui.Box().Style(s.Height(16))
