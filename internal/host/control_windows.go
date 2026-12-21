@@ -60,16 +60,16 @@ func (g *Gateway) serveControl(ctx context.Context, who access.Principal, rw, da
 	c := &control{gate: g, who: who}
 	// Bound partial frames, slow readers and abandoned leases. An admitted
 	// foreground wait has its own lifetime and never times out the job.
-	timer := time.AfterFunc(idleLimit, func() { rw.Close() })
-	progress := func() { timer.Reset(idleLimit) }
-	c.store = objects.New(g.host.Policy.Dir, c.authorize, progress)
+	idle := watchIdle(func() { rw.Close() })
+	c.store = objects.New(g.host.Policy.Dir, c.authorize, idle.progress)
+	c.store.Verifying = idle.begin
 	var workers sync.WaitGroup
 	workers.Go(func() { c.store.Serve(data) })
 	defer func() {
 		rw.Close()
 		data.Close()
 		workers.Wait()
-		timer.Stop()
+		idle.timer.Stop()
 		c.release()
 	}()
 	for next := uint32(1); next != 0; next++ {
@@ -80,13 +80,8 @@ func (g *Gateway) serveControl(ctx context.Context, who access.Principal, rw, da
 		if f.Reply || f.Seq != next || ctx.Err() != nil {
 			return v1.ErrFrame
 		}
-		progress()
-		// No network input is awaited during dispatch.
-		if f.Op == "start" {
-			timer.Stop()
-		}
+		resume := idle.begin()
 		reply := c.answer(ctx, f)
-		progress()
 		if !f.Match(reply) {
 			return v1.ErrFrame
 		}
@@ -94,6 +89,13 @@ func (g *Gateway) serveControl(ctx context.Context, who access.Principal, rw, da
 		if err != nil {
 			return err
 		}
+		// Recheck after encoding a potentially large inventory, log or PNG
+		// reference. Never hold the policy lock during socket writes. A lost
+		// post-dispatch response requires lookup, never a blind resubmission.
+		if reply.Fault == "" && c.epoch.Load() != nil && f.Op != "revoke" && f.Op != "status" && c.authorize() != nil {
+			return access.ErrDenied
+		}
+		resume()
 		if n, err := rw.Write(b); err != nil || n != len(b) {
 			return io.ErrShortWrite
 		}

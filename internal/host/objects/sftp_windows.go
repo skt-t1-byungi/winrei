@@ -160,6 +160,9 @@ func (s *subsystem) dispatch(kind byte, id uint32, p []byte) []byte {
 		if len(body) != 0 {
 			return fail(malformed)
 		}
+		if o.upload != nil && s.Verifying != nil {
+			defer s.Verifying()()
+		}
 		if !o.finish() {
 			return fail(failure)
 		}

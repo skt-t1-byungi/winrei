@@ -28,6 +28,9 @@ var ErrTransfer = errors.New("incomplete or invalid transfer")
 // validation, the idle deadline and Reset on disconnect or lease turnover.
 // Callbacks must not reenter this store.
 type Store struct {
+	// Verifying optionally suspends the peer idle timer during local hashing.
+	// Set only before Serve. The returned callback resumes the timer.
+	Verifying func() func()
 	mu        sync.Mutex
 	dir       string
 	authorize func() error

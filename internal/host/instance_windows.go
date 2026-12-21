@@ -132,7 +132,7 @@ func (h *Host) replace(ctx context.Context, who access.Principal, req contract.R
 		}
 		var err error
 		if release, err = tr.PinReplacement(reviewed...); err != nil {
-			return err
+			return errors.Join(ErrConflict, err)
 		}
 		if err := h.matchReplacement(active, old, req); err != nil {
 			return err
