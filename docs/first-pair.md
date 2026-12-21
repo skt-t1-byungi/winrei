@@ -106,3 +106,31 @@ archives the checks. No physical acceptance or release was approved.
 | [Control v1](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7917675913) `7a9e832` and [enrollment](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7919648263) `95ef946` | Shared fixtures and functional compatibility. [AI review with conditions](wire-v1.md#enrollment-review) of the exchange at `426f885`, unchanged since `95ef946` | Not a formal audit. Owner acceptance and activation remain open |
 | [Mac #11](https://github.com/skt-t1-byungi/winrei/pull/11) `2ebe8df` | [158 top-level race passes on the candidate](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7919876162), repeated on `0cd8fa3` with Bonjour and mounted DMG resources | Local SSH, disposable credentials and isolated packaging |
 | [Windows #12](https://github.com/skt-t1-byungi/winrei/pull/12) `f056d04` | [220 targeted native passes on the candidate](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7919950369), five isolated rounds of seven consent and three execution cases | 22 TCP listener checks excluded, service creation simulated, [37 earlier Mac-side failures](../packaging/windows/review.md#whole-repository-on-windows) tracked separately |
+
+## Evidence from the physical pair
+
+On 2026-12-22 an Apple Silicon Mac on macOS 27.3 paired with a Windows 11
+x64 PC over the owner's Wi-Fi. The network kept its Public label. The PC ran
+the installed Host from `43e09d4` under the signed-in account. The Mac ran
+the CLI from the matching trial line. Enrollment is active only on the
+`codex/first-pair-trial` branches, never on main. The owner entered the
+code, compared the full fingerprint and approved on the PC.
+
+| Check | Result |
+|---|---|
+| Pair by direct address, reach SSH with the pinned Host key (AT-04, partial) | Pass |
+| `inspect` at normal speed | **Fail**, 12 of 12. The Host kept the workspace for about 0.2 s after its probe command and refused the next acquire as busy |
+| `inspect` with the same CLI slowed by pausing its process | Pass once. The device became ready |
+| Output, exit 0, exit 7 and a missing program (AT-13, partial) | Pass in two rounds |
+| Exact bytes of an empty, a 300 KB binary and a Korean-named file, there and back | Pass in two rounds. Windows hashed the binary |
+| Mac edit read on Windows, file made on Windows pulled to the Mac | Pass in two rounds |
+| Eight commands in a row without a pause | Pass |
+| CLI killed during a command, then lookup by request ID (AT-08, partial) | Pass. The command ended once with its exit 5 and its file came back. No replay |
+
+The two rounds left 0.5 s between CLI calls. The [bounded acquire](wire-v1.md)
+that removes the need for both workarounds passes against a local SSH peer
+only. A rebuilt ad hoc CLI cannot read the paired key, so it needs a new
+pairing on the real PC. Discovery saw the service but its host name had no
+address record, so automatic address entry failed. Revocation, pause, expiry
+of a grant, changed identity, GUI programs, the Mac app and a Mac or PC
+restart were not tried on this pair.

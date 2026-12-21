@@ -217,8 +217,21 @@ func (c *Conn) run(ctx context.Context, fn func() error) error {
 
 // Call requires pointers to the matching v1 records. A successful slot reply
 // must be consumed on this same connection before the next control request.
+//
+// A finished command can hold its workspace a moment longer, until its console
+// host exits. A busy acquire started nothing, so only that request is repeated.
 func (c *Conn) Call(ctx context.Context, op string, request, response any) error {
-	return c.run(ctx, func() error { return c.call(op, request, response) })
+	for end := time.Now().Add(2 * time.Second); ; {
+		err := c.run(ctx, func() error { return c.call(op, request, response) })
+		if op != "acquire" || err != Fault("busy") || time.Now().After(end) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
 }
 
 func (c *Conn) call(op string, request, response any) error {

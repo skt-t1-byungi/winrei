@@ -217,6 +217,9 @@ Never use a truncated response as evidence of failure before submission.
   attempts, delays 250 ms then 1 s). Retry content only from a newly inspected
   snapshot. Never retry approval, start, cancel, replacement or revocation
   automatically. A fault after possible submission requires lookup.
+- A direct exit can precede the end of its console host or descendants. Until
+  then an acquire is busy and starts nothing. A client may repeat only that
+  acquire, every 100 ms for at most 2 seconds, then reports busy.
 - Status Access is allowed, paused, denied or unknown. Desktop and RDP are
   independent (ready, locked, disconnected, unavailable, unsupported, disabled,
   unknown). Use unknown without evidence. Development readiness requires a
