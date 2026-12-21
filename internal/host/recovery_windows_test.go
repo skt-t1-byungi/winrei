@@ -20,6 +20,7 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/host/tree"
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
 	"github.com/skt-t1-byungi/winrei/testdata/phase0"
+	"golang.org/x/sys/windows"
 )
 
 func TestRecheckReusedAndExisting(t *testing.T) {
@@ -144,6 +145,9 @@ func TestDescendantHoldsLease(t *testing.T) {
 	}
 	if out, lease, err := h.Lookup(who, j.key); err != nil || out.Exit == nil || lease != j {
 		t.Fatal("missing family")
+	}
+	if !errors.Is(h.ReconcileAfterRestart(who, j.key, j.id), ErrBusy) {
+		t.Fatal("released a surviving descendant")
 	}
 	if h.Cancel(who, j.key, j.id, false) == nil {
 		t.Fatal("silent force")
@@ -317,6 +321,9 @@ func TestRecoverIdentityAfterHostCrash(t *testing.T) {
 	}
 	r := crashRequest(who.Device)
 	dir := filepath.Join(h.base(who, r.Key), "work")
+	if !errors.Is(h.ReconcileAfterRestart(who, r.Key, string(id)), ErrBusy) {
+		t.Fatal("released a worker after losing the Host process")
+	}
 	if err := os.WriteFile(filepath.Join(dir, "release"), nil, 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -337,9 +344,22 @@ func TestRecoverIdentityAfterHostCrash(t *testing.T) {
 	if _, _, err := h.Start(who, r, Input{}, Options{}); !errors.Is(err, ErrLookup) {
 		t.Fatal("duplicate after lost acknowledgement", err)
 	}
+	if !errors.Is(h.ReconcileAfterRestart(who, r.Key, string(id)), ErrBusy) {
+		t.Fatal("trusted a worker-written completion file")
+	}
 	r.RequestID = "different"
 	if _, _, err := h.Start(who, r, Input{}, Options{}); !errors.Is(err, ErrBusy) {
 		t.Fatal("ignored unresolved execution", err)
+	}
+	// A different workspace and a deliberately new command remain available.
+	r.WorkspaceID = "independent"
+	r.Args[2] = "exit-7"
+	job, _, err := h.Start(who, r, Input{}, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err := job.Wait(); err != nil || out.Exit == nil || out.Exit.Code != 7 {
+		t.Fatal("independent workspace blocked", err)
 	}
 	b, err := os.ReadFile(filepath.Join(dir, "launches"))
 	if err != nil || string(b) != "once\n" {
@@ -365,5 +385,73 @@ func TestInputPreflight(t *testing.T) {
 		if _, _, err := in.plan(workspace.InputID(in.Files)); err == nil {
 			t.Fatal("accepted invalid input before admission")
 		}
+	}
+}
+
+func TestReconcileSyntheticPriorBoot(t *testing.T) {
+	h, who, r, in := fixture(t, "stdout")
+	base := h.base(who, r.Key)
+	if err := os.MkdirAll(base, 0700); err != nil {
+		t.Fatal(err)
+	}
+	boot := bootSequence()
+	if boot <= 1 {
+		t.Skip("no preceding boot sequence available")
+	}
+
+	// Only synthetic local state. Never restart the PC or edit a live lease.
+	const id = "synthetic-run"
+	saved := contract.Result{Key: r.Key, RunID: id, State: contract.Unknown, VerifiedInputID: r.InputID, Reason: "unconfirmed"}
+	if err := local.Write(receipt(base, r.Key), saved); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(base, "active")
+	prior := executionFence{Key: r.Key, InputID: r.InputID, RunID: id, Boot: boot - 1, Uptime: windows.DurationSinceBoot() + time.Hour}
+	for _, bad := range []any{
+		id,
+		executionFence{Key: r.Key, InputID: "different", RunID: id, Boot: boot - 1, Uptime: prior.Uptime},
+		executionFence{Key: r.Key, InputID: r.InputID, RunID: id, Boot: 0, Uptime: prior.Uptime},
+		executionFence{Key: r.Key, InputID: r.InputID, RunID: id, Boot: boot, Uptime: prior.Uptime},
+		executionFence{Key: r.Key, InputID: r.InputID, RunID: id, Boot: boot - 1, Uptime: time.Millisecond},
+		executionFence{Key: r.Key, InputID: r.InputID, RunID: "stale", Boot: boot - 1, Uptime: prior.Uptime},
+	} {
+		if err := local.Write(path, bad); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.ReconcileAfterRestart(who, r.Key, id); !errors.Is(err, ErrBusy) {
+			t.Fatal("released insufficient restart evidence", err)
+		}
+	}
+	if err := local.Write(path, prior); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.ReconcileAfterRestart(who, r.Key, "wrong"); !errors.Is(err, ErrBusy) {
+		t.Fatal("released another run", err)
+	}
+	if err := h.Policy.Pause(true); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.ReconcileAfterRestart(who, r.Key, id); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("release bypassed pause", err)
+	}
+	if err := h.Policy.Pause(false); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.ReconcileAfterRestart(who, r.Key, id); err != nil {
+		t.Fatal(err)
+	}
+	if got, live, err := h.Lookup(who, r.Key); err != nil || live != nil || got != saved {
+		t.Fatal("reconciliation changed prior receipt", err)
+	}
+	if _, _, err := h.Start(who, r, in, Options{}); !errors.Is(err, ErrLookup) {
+		t.Fatal("replayed prior command", err)
+	}
+	r.RequestID = "new-request"
+	j, _, err := h.Start(who, r, in, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := j.Wait(); err != nil || got.Exit == nil || got.Exit.Code != 0 {
+		t.Fatal("new request did not run", err)
 	}
 }

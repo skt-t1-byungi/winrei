@@ -22,6 +22,7 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/host/tree"
 	"github.com/skt-t1-byungi/winrei/internal/platform/windows/desktop"
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
+	"golang.org/x/sys/windows"
 )
 
 var (
@@ -241,7 +242,8 @@ func (h *Host) Start(who access.Principal, req contract.Request, in Input, opts 
 		if err := local.Write(path, res); err != nil {
 			return err
 		}
-		if err := local.Write(fence, id); err != nil {
+		record := executionFence{Key: req.Key, RunID: id, InputID: req.InputID, Boot: bootSequence(), Uptime: windows.DurationSinceBoot()}
+		if err := local.Write(fence, record); err != nil {
 			return err
 		}
 		child, err := process.Start(dir, req.Program, !opts.NoRetain, req.Args...)
