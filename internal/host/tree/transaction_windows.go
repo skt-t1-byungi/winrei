@@ -1,11 +1,14 @@
 package tree
 
 import (
+	"bytes"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"io"
 	"io/fs"
+	"math"
 	"os"
 	"path"
 	"path/filepath"
@@ -77,9 +80,96 @@ func fileID(f *os.File) (uint64, error) {
 	return uint64(info.FileIndexHigh)<<32 | uint64(info.FileIndexLow), err
 }
 
-// Flush incoming files outside the execution copy. A torn payload cannot
-// affect even the first source in a multi-file change.
-func (t *Tree) prepare(changes []change, payload map[string][]byte) (err error) {
+// A Transfer holds private incoming files under the caller's workspace lease.
+// Always Close after Stage succeeds, even if authorization later changes.
+type Transfer struct {
+	tree   *Tree
+	files  []File
+	sizes  map[string]int64
+	staged map[string]change
+}
+
+// Stage consumes one EOF-delimited reader per supplied path in manifest order.
+// Never wait on these readers under the global policy lock. Call Resolve only
+// after rechecking authorization. The caller retains ownership of the readers.
+func (t *Tree) Stage(files []File, sizes map[string]int64, streams map[string]io.Reader) (*Transfer, error) {
+	tr := &Transfer{t, files, sizes, make(map[string]change)}
+	for _, f := range files {
+		size, ok := sizes[f.Name]
+		if !ok || size < 0 || size == math.MaxInt64 || (f.Data != nil && int64(len(f.Data)) != size) {
+			return nil, errIncomplete
+		}
+		if r, supplied := streams[f.Name]; supplied && (r == nil || f.Data != nil) {
+			return nil, errIncomplete
+		}
+	}
+	if len(streams) == 0 {
+		return tr, nil
+	}
+	desired, _, _, err := manifest(files, inventory{})
+	if err != nil {
+		return nil, err
+	}
+	for name := range streams {
+		if !desired.version(name).Present {
+			return nil, errIncomplete
+		}
+	}
+	for _, file := range files {
+		r, ok := streams[file.Name]
+		if !ok {
+			continue
+		}
+		c := change{Name: file.Name, After: desired.version(file.Name)}
+		if err := t.receive(&c, r, sizes[file.Name]); err != nil {
+			return nil, errors.Join(err, tr.Close())
+		}
+		tr.staged[c.Name] = c
+	}
+	return tr, nil
+}
+
+func (tr *Transfer) Close() error {
+	var err error
+	for name, c := range tr.staged {
+		err = errors.Join(err, os.Remove(filepath.Join(tr.tree.base, c.incoming())))
+		delete(tr.staged, name)
+	}
+	tr.tree = nil
+	return err
+}
+
+// Flush each incoming file outside the execution copy. Check the received
+// bytes here and hash the staged handle again immediately before installation.
+func (t *Tree) receive(c *change, r io.Reader, size int64) error {
+	c.Token = rand.Text()
+	f, err := os.OpenFile(filepath.Join(t.base, c.incoming()), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		c.Token = ""
+		return err
+	}
+	h := sha256.New()
+	n, err := io.Copy(io.MultiWriter(f, h), io.LimitReader(r, size+1))
+	if err == nil && (n != size || digest(h.Sum(nil)) != c.After.Digest) {
+		err = errIncomplete
+	}
+	if err == nil {
+		c.StagedID, err = fileID(f)
+		if err == nil && c.StagedID == 0 {
+			err = errPath
+		}
+	}
+	if err == nil {
+		err = f.Sync()
+	}
+	if err = errors.Join(err, f.Close()); err != nil {
+		c.Token = ""
+		return errors.Join(err, os.Remove(f.Name()))
+	}
+	return nil
+}
+
+func (t *Tree) prepare(changes []change, payload map[string][]byte, staged map[string]change) (err error) {
 	defer func() {
 		if err != nil {
 			t.cleanup(changes)
@@ -87,33 +177,18 @@ func (t *Tree) prepare(changes []change, payload map[string][]byte) (err error) 
 	}()
 	for i := range changes {
 		c := &changes[i]
-		c.Token = rand.Text()
 		if !c.After.Present {
+			c.Token = rand.Text()
 			continue
 		}
-		f, err := os.OpenFile(filepath.Join(t.base, c.incoming()), os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
-		if err != nil {
-			c.Token = ""
-			return err
+		if incoming, ok := staged[c.Name]; ok {
+			// The journal now owns cleanup, including after failed rollback.
+			c.Token, c.StagedID = incoming.Token, incoming.StagedID
+			delete(staged, c.Name)
+			continue
 		}
-		_, err = f.Write(payload[c.Name])
-		if err == nil {
-			_, err = f.Seek(0, io.SeekStart)
-		}
-		if err == nil {
-			var sum digest
-			sum, err = hash(f)
-			if err == nil && sum != c.After.Digest {
-				err = errIncomplete
-			}
-		}
-		if err == nil {
-			c.StagedID, err = fileID(f)
-			if err == nil && c.StagedID == 0 {
-				err = errPath
-			}
-		}
-		if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
+		data := payload[c.Name]
+		if err = t.receive(c, bytes.NewReader(data), int64(len(data))); err != nil {
 			return err
 		}
 	}
@@ -191,7 +266,7 @@ func relocate(root *os.File, src, dst string, want digest, id uint64) error {
 			return errStale
 		}
 	}
-	got, err := hash(f)
+	got, _, err := hash(f)
 	if err != nil {
 		return err
 	}

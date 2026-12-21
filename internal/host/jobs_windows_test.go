@@ -34,9 +34,12 @@ func TestWorker(t *testing.T) {
 			os.Exit(97)
 		}
 		os.Exit(0)
-	case "descendant":
+	case "descendant", "crash-worker":
 		for range 500 {
 			if _, err := os.Stat("release"); err == nil {
+				if os.Args[3] == "crash-worker" && os.WriteFile("completed", nil, 0600) != nil {
+					os.Exit(95)
+				}
 				os.Exit(0)
 			}
 			time.Sleep(20 * time.Millisecond)

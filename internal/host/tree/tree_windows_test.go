@@ -203,7 +203,7 @@ func interrupt(t *testing.T, tree *Tree) {
 		{Name: "a", Before: s.Owned.version("a"), After: version{file("a", "v2").Digest, true}},
 		{Name: "b", Before: s.Owned.version("b")},
 	}
-	if err = tree.prepare(s.Pending, map[string][]byte{"a": []byte("v2")}); err != nil {
+	if err = tree.prepare(s.Pending, map[string][]byte{"a": []byte("v2")}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err = tree.save(s); err != nil {
@@ -303,7 +303,7 @@ func TestForeignArrivalBeforeInstall(t *testing.T) {
 	}
 	defer root.Close()
 	s := state{Owned: inventory{}, Pending: []change{{Name: "target", After: version{file("target", "wanted").Digest, true}}}}
-	if err = tree.prepare(s.Pending, map[string][]byte{"target": []byte("wanted")}); err != nil {
+	if err = tree.prepare(s.Pending, map[string][]byte{"target": []byte("wanted")}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err = tree.save(s); err != nil {
@@ -322,7 +322,7 @@ func TestForeignArrivalBeforeInstall(t *testing.T) {
 func TestStagedPayloadChanged(t *testing.T) {
 	tree, _ := workspace(t)
 	changes := []change{{Name: "a", After: version{file("a", "complete").Digest, true}}}
-	if !errors.Is(tree.prepare(changes, map[string][]byte{"a": []byte("partial")}), errIncomplete) {
+	if !errors.Is(tree.prepare(changes, map[string][]byte{"a": []byte("partial")}, nil), errIncomplete) {
 		t.Fatal("accepted partial staging")
 	}
 	if _, err := tree.Read("a"); !errors.Is(err, os.ErrNotExist) {

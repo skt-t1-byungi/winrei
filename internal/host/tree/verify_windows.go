@@ -44,14 +44,12 @@ func (t *Tree) Pin(files []File, sizes map[string]int64) (release func(), err er
 			return nil, err
 		}
 		held = append(held, f)
-		info, err := f.Stat()
-		size, ok := sizes[name]
-		if err != nil || !ok || info.Size() != size {
-			return nil, errIncomplete
-		}
-		got, err := hash(f)
+		got, n, err := hash(f)
 		if err != nil || got != desired[name] {
 			return nil, errStale
+		}
+		if size, ok := sizes[name]; !ok || n != size {
+			return nil, errIncomplete
 		}
 	}
 	return closeAll, nil

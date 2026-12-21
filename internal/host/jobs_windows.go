@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -37,8 +38,11 @@ type Host struct {
 // Input is a local harness convenience. Use the client's existing manifest
 // calculation to exercise input checks without defining a transport.
 type Input struct {
-	Files    []workspace.File
-	Payload  map[string][]byte
+	Files   []workspace.File
+	Payload map[string][]byte
+	// Streams are caller-owned, EOF-delimited alternatives to Payload. Omit
+	// unchanged files from both maps. An empty reader supplies an empty file.
+	Streams  map[string]io.Reader
 	Reviewed []tree.Conflict
 }
 
@@ -86,39 +90,36 @@ func (h *Host) check(who access.Principal, k contract.Key, fn func() error) erro
 	return h.Policy.Admit(who, fn)
 }
 
-func (in Input) prepare(t *tree.Tree, id string, existing bool, pin *func()) error {
+// plan checks the manifest and inline bytes without consuming any streams.
+func (in Input) plan(id string) ([]tree.File, map[string]int64, error) {
 	sizes := make(map[string]int64)
 	if workspace.InputID(in.Files) != id {
-		return errors.New("manifest differs from requested input")
+		return nil, nil, errors.New("manifest differs from requested input")
 	}
 	files := make([]tree.File, 0, len(in.Files))
 	sent := 0
 	for _, f := range in.Files {
 		digest, err := hex.DecodeString(f.SHA256)
-		if err != nil || len(digest) != 32 || f.Size < 0 {
-			return errors.New("invalid file identity")
+		if err != nil || len(digest) != 32 || hex.EncodeToString(digest) != f.SHA256 || f.Size < 0 {
+			return nil, nil, errors.New("invalid file identity")
 		}
 		data, ok := in.Payload[f.Path]
 		if ok {
 			sent++
 			if data == nil || int64(len(data)) != f.Size {
-				return errors.New("incomplete file")
+				return nil, nil, errors.New("incomplete file")
 			}
 		}
 		sizes[f.Path] = f.Size
 		files = append(files, tree.File{Name: f.Path, Digest: [32]byte(digest), Data: data})
 	}
 	if sent != len(in.Payload) {
-		return errors.New("unexpected payload")
+		return nil, nil, errors.New("unexpected payload")
 	}
-	if !existing {
-		if err := t.Resolve(files, in.Reviewed...); err != nil {
-			return err
-		}
+	if err := tree.CheckManifest(files); err != nil {
+		return nil, nil, err
 	}
-	var err error
-	*pin, err = t.Pin(files, sizes)
-	return err
+	return files, sizes, nil
 }
 
 // Start holds a cross-process workspace lease from transfer through Wait.
@@ -168,23 +169,44 @@ func (h *Host) Start(who access.Principal, req contract.Request, in Input, opts 
 			release()
 		}
 	}()
-	var dir string
+	manifest := filepath.Join(base, "accepted.dat")
+	var t *tree.Tree
 	err = h.check(who, req.Key, func() error {
 		res.State, res.Reason = contract.TransferFailed, "Verify workspace input and resolve conflicts."
-		t, err := tree.Open(base)
-		if err != nil {
-			return err
-		}
-		manifest := filepath.Join(base, "accepted.dat")
 		if opts.Existing {
-			if in.Payload != nil || in.Files != nil || in.Reviewed != nil {
+			if in.Payload != nil || in.Streams != nil || in.Files != nil || in.Reviewed != nil {
 				return errors.New("existing input cannot include edits")
 			}
 			if err = local.Read(manifest, &in.Files); err != nil {
 				return err
 			}
 		}
-		if err = in.prepare(t, req.InputID, opts.Existing, &release); err != nil {
+		t, err = tree.Open(base)
+		return err
+	})
+	if err != nil {
+		return nil, res, err
+	}
+	// A stalled source must not block pause, revocation or another workspace.
+	files, sizes, err := in.plan(req.InputID)
+	if err != nil {
+		return nil, res, err
+	}
+	transfer, err := t.Stage(files, sizes, in.Streams)
+	if err != nil {
+		return nil, res, err
+	}
+	var dir string
+	res.State, res.Reason = contract.Denied, "Access denied."
+	err = h.check(who, req.Key, func() error {
+		res.State, res.Reason = contract.TransferFailed, "Verify workspace input and resolve conflicts."
+		if !opts.Existing {
+			if err = transfer.Resolve(in.Reviewed...); err != nil {
+				return err
+			}
+		}
+		release, err = t.Pin(files, sizes)
+		if err != nil {
 			return err
 		}
 		if !opts.Existing {
@@ -195,6 +217,9 @@ func (h *Host) Start(who access.Principal, req contract.Request, in Input, opts 
 		dir, err = t.Dir(req.Dir)
 		return err
 	})
+	if cleanup := transfer.Close(); cleanup != nil {
+		return nil, res, errors.Join(err, cleanup)
+	}
 	if err != nil {
 		return nil, res, err
 	}
@@ -223,6 +248,9 @@ func (h *Host) Start(who access.Principal, req contract.Request, in Input, opts 
 		job = &Job{child: child, key: req.Key, id: id, who: who, gui: opts.GUI, done: make(chan struct{})}
 		h.active.Store(base, job)
 		res.RunID = id
+		// Persist the live identity before acknowledging it. Even if this
+		// write fails, keep supervising the child and report the error at Wait.
+		job.err = local.Write(path, res)
 		go h.finish(job, base, lease, res, opts.NoRetain)
 		return nil
 	})
@@ -243,7 +271,7 @@ func (h *Host) finish(j *Job, base string, lease *os.File, r contract.Result, no
 	defer lease.Close()
 	defer h.active.Delete(base)
 	p, err := j.child.Wait()
-	j.err = err
+	j.err = errors.Join(j.err, err)
 	defer func() { j.result = r }()
 	if p.State == nil {
 		j.child.WaitFamily()

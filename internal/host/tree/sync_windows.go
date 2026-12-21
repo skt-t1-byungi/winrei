@@ -57,23 +57,23 @@ func (c *Conflict) Error() string {
 	return "Windows source changed; review or recover the Windows version"
 }
 
-func hash(f *os.File) (digest, error) {
+func hash(f *os.File) (digest, int64, error) {
 	h := sha256.New()
-	_, err := io.Copy(h, f)
-	return digest(h.Sum(nil)), err
+	n, err := io.Copy(h, f)
+	return digest(h.Sum(nil)), n, err
 }
 
-func inspect(root *os.File, name string) (version, error) {
+func inspect(root *os.File, name string) (version, int64, error) {
 	f, err := at(root, workPath(name), read, false)
 	if errors.Is(err, fs.ErrNotExist) {
-		return version{}, nil
+		return version{}, 0, nil
 	}
 	if err != nil {
-		return version{}, err
+		return version{}, 0, err
 	}
 	defer f.Close()
-	d, err := hash(f)
-	return version{d, true}, err
+	d, n, err := hash(f)
+	return version{d, true}, n, err
 }
 
 // Include previously owned names to catch case-only renames and transitions
@@ -110,6 +110,13 @@ func manifest(files []File, owned inventory) (inventory, map[string][]byte, []st
 	return desired, payload, slices.Sorted(maps.Keys(names)), nil
 }
 
+// CheckManifest validates Windows names, collisions and supplied bytes before
+// any side effects. Reused files still require a workspace check at admission.
+func CheckManifest(files []File) error {
+	_, _, _, err := manifest(files, inventory{})
+	return err
+}
+
 // Sync accepts no input until the final contents have been read back.
 // The caller keeps the lease through process launch and completion.
 func (t *Tree) Sync(files []File) error { return t.Resolve(files) }
@@ -117,6 +124,15 @@ func (t *Tree) Sync(files []File) error { return t.Resolve(files) }
 // Resolve rechecks each explicitly reviewed conflict and refuses stale choices.
 // As with Sync, files is the complete selected source set for this workspace.
 func (t *Tree) Resolve(files []File, approved ...Conflict) error {
+	return (&Transfer{tree: t, files: files}).Resolve(approved...)
+}
+
+// Resolve rechecks ownership and applies only complete, reviewed changes.
+func (tr *Transfer) Resolve(approved ...Conflict) error {
+	t := tr.tree
+	if t == nil {
+		return errIncomplete
+	}
 	root, err := t.root()
 	if err != nil {
 		return err
@@ -132,14 +148,14 @@ func (t *Tree) Resolve(files []File, approved ...Conflict) error {
 		}
 		s.Pending = nil
 	}
-	desired, payload, paths, err := manifest(files, s.Owned)
+	desired, payload, paths, err := manifest(tr.files, s.Owned)
 	if err != nil {
 		return err
 	}
 	changes := []change{}
 	consumed := 0
 	for _, name := range paths {
-		current, err := inspect(root, name)
+		current, size, err := inspect(root, name)
 		if err != nil {
 			return err
 		}
@@ -151,8 +167,12 @@ func (t *Tree) Resolve(files []File, approved ...Conflict) error {
 			}
 			consumed++
 		}
+		// A false size on a reused file must fail before any sibling is moved.
+		if current == want && want.Present && tr.sizes != nil && size != tr.sizes[name] {
+			return errIncomplete
+		}
 		if current != want {
-			if want.Present && payload[name] == nil {
+			if want.Present && payload[name] == nil && tr.staged[name].Token == "" {
 				return errIncomplete
 			}
 			changes = append(changes, change{Name: name, Before: current, After: want})
@@ -164,7 +184,7 @@ func (t *Tree) Resolve(files []File, approved ...Conflict) error {
 	if len(changes) == 0 && maps.Equal(s.Owned, desired) {
 		return nil
 	}
-	if err = t.prepare(changes, payload); err != nil {
+	if err = t.prepare(changes, payload, tr.staged); err != nil {
 		return err
 	}
 	s.Pending = changes
@@ -175,7 +195,7 @@ func (t *Tree) Resolve(files []File, approved ...Conflict) error {
 	if err = apply(root, changes); err == nil {
 		for _, name := range paths {
 			var v version
-			v, err = inspect(root, name)
+			v, _, err = inspect(root, name)
 			if err != nil {
 				break
 			}
