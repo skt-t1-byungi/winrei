@@ -556,7 +556,16 @@ func (a *app) footer() {
 			m := d.words
 			if d.Repairable {
 				a.button(m.Quit, false, a.quit)
-				a.button(m.Repair, true, func() { guardNext(); a.apply(m.RepairFailed, a.backend.(repairBackend).Repair) }).Disabled(disabled)
+				a.button(m.Repair, true, func() {
+					guardNext()
+					a.perform(m.RepairFailed, a.backend.(repairBackend).Repair, func(after screen) {
+						if after.Installed {
+							a.openSettings()
+						} else {
+							a.failure.Set(m.RepairFailed)
+						}
+					})
+				}).Disabled(disabled)
 			} else if !d.Installed {
 				a.button(m.Cancel, false, a.quit)
 				a.button(m.Install, true, func() {

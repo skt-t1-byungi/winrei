@@ -17,7 +17,7 @@ type pairTest struct {
 }
 
 func (p *pairTest) StartPairing() error {
-	p.Pair = &access.PairView{Code: "000000", Ticket: "waiting"}
+	p.Pair = &access.PairView{Code: "000000", Ticket: "waiting", Expires: time.Now().Add(2 * time.Minute)}
 	return nil
 }
 func (p *pairTest) DecidePairing(ticket string, allow bool) error {
@@ -33,6 +33,11 @@ func TestLocalConsent(t *testing.T) {
 		click(t, tt, "Pair a Mac")
 		if !tt.HasText("000000") || tt.HasText("Allow access") {
 			t.Fatal(tt.Texts())
+		}
+		time.Sleep(time.Second)
+		tt.Advance(time.Second)
+		if !tt.HasText("1:59") {
+			t.Fatal("missing timer", tt.Texts())
 		}
 		data, err := json.Marshal(f.State)
 		if err != nil || strings.Contains(string(data), "000000") || strings.Contains(string(data), "waiting") {

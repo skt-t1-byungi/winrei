@@ -103,6 +103,9 @@ func (c *controls) SetLanguage(lang string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if ok, _, err := c.setup.Status(); err != nil {
+		if _, repair := c.setup.Repairable(c.exe); repair {
+			return c.setup.Language(lang)
+		}
 		return err
 	} else if ok {
 		return c.setup.Language(lang)
@@ -115,7 +118,9 @@ func (c *controls) SetPaused(paused bool) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if ok, _, e := c.setup.Status(); e != nil || !ok {
-		return setup.ErrConflict
+		if _, repair := c.setup.Repairable(c.exe); !paused || !repair {
+			return setup.ErrConflict
+		}
 	}
 	return c.setup.Policy().Pause(paused)
 }
