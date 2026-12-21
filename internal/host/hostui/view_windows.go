@@ -98,12 +98,14 @@ func (a *app) view() {
 			ui.Text(func() string { return a.data.Get().words.Working }).Style(small)
 		})
 	})
+	reviewed := ui.NewSignal("")
 	ui.Dynamic(func() {
 		d := a.data.Get()
 		complete := d.Installed && a.complete.Get()
-		ui.ScrollView().Style(s.Height(0), s.Grow(1), s.Width(s.Fill)).Children(func() {
+		body := ui.ScrollView().Style(s.Height(0), s.Grow(1), s.Width(s.Fill))
+		body.Children(func() {
 			if d.pending() && !complete {
-				pairing(d)
+				pairing(d, body, reviewed)
 				return
 			}
 			ui.Column().Style(s.Width(s.Fill), s.Padding(24, 32, 0), s.When(compactSetup(d), s.PaddingTop(12))).Children(func() { header(d, complete) })
@@ -142,7 +144,8 @@ func (a *app) view() {
 			})
 		})
 	})
-	ui.Show(func() bool { return !a.data.Get().failed }, func() { a.footer() })
+	guard := a.footerGuard()
+	ui.Show(func() bool { return !a.data.Get().failed }, func() { a.footer(reviewed, guard) })
 }
 
 // The six-pixel red tip is the only red accent outside the app mark.
@@ -223,8 +226,8 @@ func cells(tint s.Color) func(*ui.Painter, ui.Rect) {
 	}
 }
 
-func section(number, title string) {
-	ui.Row().Style(row, bottom, s.MarginTop(20), s.PaddingBottom(10)).Children(func() {
+func section(number, title string) ui.Element {
+	return ui.Row().Style(row, bottom, s.MarginTop(20), s.PaddingBottom(10)).Children(func() {
 		if number != "" {
 			ui.Text(number).Style(s.Font(face), s.FontSize(12), s.TextColor(faint))
 		}
@@ -554,14 +557,34 @@ func (a *app) language() {
 	})
 }
 
-func (a *app) footer() {
-	// After a primary action changes, a second click at the same coordinates
-	// must not dismiss completion or change access (including without a tray).
-	guard := ui.NewSignal(false)
-	guardNext := func() {
-		guard.Set(true)
-		ui.Current().After(500*time.Millisecond, func() { guard.Set(false) })
+func (a *app) footerGuard() *ui.Signal[bool] {
+	// Start the guard when the replacement actions appear, even after slow
+	// writes or spontaneous updates. A new transition cancels the old timer.
+	type actions struct {
+		setup, repair, complete, paused, failed bool
+		ticket                                  string
 	}
+	guard := ui.NewSignal(false)
+	first := true
+	ui.Watch(func() actions {
+		d := a.data.Get()
+		state := actions{setup: !d.Installed, repair: d.Repairable, complete: a.complete.Get(), paused: d.Paused, failed: d.failed}
+		if d.pending() {
+			state.ticket = d.Pair.Ticket
+		}
+		return state
+	}, func(_, _ actions) {
+		if first {
+			first = false
+			return
+		}
+		guard.Set(true)
+		ui.OnCleanup(ui.Current().After(500*time.Millisecond, func() { guard.Set(false) }))
+	})
+	return guard
+}
+
+func (a *app) footer(reviewed *ui.Signal[string], guard *ui.Signal[bool]) {
 	disabled := func() bool { return a.busy.Get() || guard.Get() }
 	ui.Show(func() bool { return a.failure.Get() != "" }, func() {
 		ui.Text(a.failure).Style(small, s.Padding(8, 32))
@@ -574,11 +597,10 @@ func (a *app) footer() {
 			d := a.data.Get()
 			m := d.words
 			if d.pending() && !a.complete.Get() {
-				a.pairActions(d, guardNext)
+				a.pairActions(d, reviewed, guard)
 			} else if d.Repairable {
-				a.button(m.Quit, false, a.quit)
+				a.button(m.Quit, false, a.quit).Disabled(disabled)
 				a.button(m.Repair, true, func() {
-					guardNext()
 					a.perform(m.RepairFailed, a.backend.(repairBackend).Repair, func(after screen) {
 						if after.Installed {
 							a.openSettings()
@@ -588,26 +610,15 @@ func (a *app) footer() {
 					})
 				}).Disabled(disabled)
 			} else if !d.Installed {
-				a.button(m.Cancel, false, a.quit)
-				a.button(m.Install, true, func() {
-					guardNext()
-					a.install()
-				}).Disabled(disabled)
+				a.button(m.Cancel, false, a.quit).Disabled(disabled)
+				a.button(m.Install, true, a.install).Disabled(disabled)
 			} else if a.complete.Get() {
-				settings := a.button(m.Settings, a.hide == nil, func() {
-					if a.hide == nil {
-						guardNext()
-					}
-					a.openSettings()
-				})
+				a.button(m.Settings, a.hide == nil, a.openSettings).Disabled(disabled)
 				if a.hide != nil {
 					a.button(m.Done, true, a.hide).Disabled(disabled)
-				} else {
-					settings.Disabled(disabled)
 				}
 			} else {
 				a.button(d.toggle(), true, func() {
-					guardNext()
 					a.pause(!d.Paused)
 				}).Disabled(disabled)
 			}

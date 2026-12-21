@@ -115,6 +115,9 @@ func main() {
 				name := "Studio Mac"
 				if os.Args[1] == "long-approval" {
 					name = strings.Repeat("워크스테이션", 10)
+					if s.Language == "en" {
+						name = strings.Repeat("W", 256)
+					}
 				}
 				return name, "lab-01", "SHA256:ExampleOnly0123456789abcdefghijklmnopqrstuv", nil
 			})

@@ -165,6 +165,10 @@ func TestErrors(t *testing.T) {
 		f.writeErr = f.readErr
 		f.readErr = nil
 		click(t, tt, "Try again")
+		if button, ok := tt.AccessByRole(ui.RoleButton, "Pause access"); !ok || !button.Disabled {
+			t.Fatal("unguarded action after recovery")
+		}
+		tt.Advance(550 * time.Millisecond)
 		click(t, tt, "Pause access")
 		if !tt.HasText("Couldn’t pause access") || tt.HasText("private") || a.data.Peek().Paused {
 			t.Fatal(tt.Texts())

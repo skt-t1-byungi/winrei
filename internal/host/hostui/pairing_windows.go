@@ -13,9 +13,18 @@ func (d screen) pending() bool { return d.Pair != nil && d.Pair.Ticket != "" }
 
 // Keep the code or verified peer as the focal point, separate from the
 // settings header. Never shorten a fingerprint to fit the window.
-func pairing(d screen) {
+func pairing(d screen, body ui.Element, reviewed *ui.Signal[string]) {
 	p, m := *d.Pair, d.words
-	ui.Column().Style(s.Width(s.Fill), s.Padding(28, 32, 24)).Children(func() {
+	size := ui.Current().Size()
+	compact := func() bool { return size.Get().Height < 520 && p.Fingerprint != "" }
+	scroll := ui.NewScrollState()
+	body.TrackScroll(scroll)
+	page := func(dir float32) func() {
+		return func() { scroll.ScrollTo(0, scroll.Y()+dir*body.Bounds().H*.75) }
+	}
+	ui.Shortcut(0, ui.KeyPageDown, page(1))
+	ui.Shortcut(0, ui.KeyPageUp, page(-1))
+	ui.Column().Style(s.Width(s.Fill), s.Padding(28, 32, 24), s.When(compact, s.Padding(12, 32))).Children(func() {
 		_, title, _ := d.status()
 		ui.Text(title).Style(s.Font(face), s.FontWeight(s.Black), s.FontSize(24), s.ScaleX(.90), s.Origin(0, .5))
 		if p.Fingerprint == "" {
@@ -32,36 +41,58 @@ func pairing(d screen) {
 			}
 			return
 		}
-		ui.Row().Style(row, s.MarginTop(12), s.MarginBottom(20)).Children(func() {
+		ui.Row().Style(row, s.MarginTop(12), s.MarginBottom(20), s.When(compact, s.MarginTop(4), s.MarginBottom(8))).Children(func() {
 			icon("mac")
-			ui.Text(p.Name).Style(grow, s.FontWeight(s.Semibold))
+			ui.Text(p.Name).Style(grow, s.FontWeight(s.Semibold), s.SingleLine(true), s.Ellipsis("…")).Tooltip(p.Name)
 		})
 		seam()
-		ui.Text(m.Compare).Style(s.MarginTop(16), s.MarginBottom(10))
-		ui.Column().Style(s.Width(s.Fill), s.Background(panel), s.Padding(16, 12), s.Align(s.Center)).Children(func() {
-			ui.Text(p.Fingerprint).Style(s.Font("monospace"), s.FontSize(13), s.FontWeight(s.Semibold))
+		ui.Text(m.Compare).Style(s.MarginTop(16), s.MarginBottom(10), s.When(compact, s.MarginTop(8), s.MarginBottom(6)))
+
+		// Never offer approval until the complete fingerprint and each
+		// permission have come into view, including for unusual text lengths.
+		remaining := 0
+		ui.OnCleanup(func() { reviewed.Set("") })
+		require := func(el ui.Element) {
+			remaining++
+			seen := false
+			visible := el.InView(ui.InViewOptions{Amount: 1})
+			ui.Watch(visible.Get, func(shown, _ bool) {
+				if shown && !seen {
+					seen = true
+					remaining--
+					if remaining == 0 {
+						reviewed.Set(p.Ticket)
+					}
+				}
+			})
+		}
+		ui.Column().Style(s.Width(s.Fill), s.Background(panel), s.Padding(16, 12), s.Align(s.Center), s.When(compact, s.PaddingY(10))).Children(func() {
+			require(ui.Text(p.Fingerprint).Style(s.Width(s.Fill), s.TextAlign(s.Center), s.Font("monospace"), s.FontSize(13), s.FontWeight(s.Semibold)))
 		})
-		section("01", m.MacRights)
+		section("01", m.MacRights).Style(s.When(compact, s.MarginTop(12), s.PaddingBottom(6)))
 		for _, permission := range []struct{ picture, name, scope string }{
 			{"terminal", m.RunCommand, m.Authority},
 			{"transfer", m.Transfer, m.FileScope},
 			{"window", m.Capture, m.WindowScope},
 		} {
-			ui.Row().Style(row, bottom, s.MinHeight(48), s.PaddingY(12)).Children(func() {
+			require(ui.Row().Style(row, bottom, s.MinHeight(48), s.PaddingY(12), s.When(compact, s.MinHeight(32), s.PaddingY(6))).Children(func() {
 				icon(permission.picture)
 				ui.Text(permission.name).Style(s.MinWidth(108))
 				ui.Text(permission.scope).Style(small, grow, s.TextAlign(s.End))
-			})
+			}))
 		}
 	})
 }
 
-// Denial is the safe initial keyboard target. Guard both the incoming
-// approval and the settings action that will replace the decision buttons.
-func (a *app) pairActions(d screen, guardNext func()) {
+// Denial is the safe initial keyboard target. Delay approval while the
+// user may still be acting on the preceding code screen.
+func (a *app) pairActions(d screen, reviewed *ui.Signal[string], transition *ui.Signal[bool]) {
 	p, m := *d.Pair, d.words
 	decide := func(allow bool) {
-		guardNext()
+		// Keep keyboard focus on Decline even during ticket replacement.
+		if transition.Peek() {
+			return
+		}
 		a.apply(m.PairFailure, func() error { return a.backend.(pairingBackend).DecidePairing(p.Ticket, allow) })
 	}
 	if p.Fingerprint == "" {
@@ -70,7 +101,7 @@ func (a *app) pairActions(d screen, guardNext func()) {
 	}
 	guard := ui.NewSignal(true)
 	ui.OnCleanup(ui.Current().After(600*time.Millisecond, func() { guard.Set(false) }))
-	a.button(m.Approve, true, func() { decide(true) }).Disabled(func() bool { return guard.Get() || a.busy.Get() })
+	a.button(m.Approve, true, func() { decide(true) }).Disabled(func() bool { return guard.Get() || a.busy.Get() || reviewed.Get() != p.Ticket })
 	// Decline occupies the previous Cancel target even after the guard ends.
 	a.button(m.Decline, false, func() { decide(false) }).AutoFocus()
 }
