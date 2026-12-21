@@ -109,6 +109,10 @@ func (b *Bridge) invalidate() {
 	}
 }
 
+// Context ends when the helper exits or the selected session changes.
+// Local consent must be discarded even if no new UI request arrives.
+func (b *Binding) Context() context.Context { return b.lifetime }
+
 // Close invalidates only this binding. Call on channel loss or helper exit.
 func (b *Binding) Close() { b.cancel() }
 

@@ -88,6 +88,15 @@ func (p *HelperPipe) Close() error {
 	return nil
 }
 
+// AcceptAccount also verifies that launch metadata still selects the SID
+// for which the service originally allocated the private endpoint.
+func (p *HelperPipe) AcceptAccount(ctx context.Context, peer Peer, session uint32, sid *windows.SID) (io.ReadWriteCloser, error) {
+	if p == nil || p.account == nil || sid == nil || !sid.IsValid() || !p.account.Equals(sid) {
+		return nil, ErrHelper
+	}
+	return p.Accept(ctx, peer, session)
+}
+
 // Accept consumes the listener. Require the exact selected non-elevated
 // helper process and user session before passing any bytes to the service.
 // The caller must bind that process in Bridge for visual operations.
