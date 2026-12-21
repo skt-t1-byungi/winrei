@@ -323,13 +323,34 @@ func saveLogs(base, id string, logs Logs) error {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
+	path := filepath.Join(dir, id+".log")
+	if fi, err := os.Lstat(dir); err != nil || !fi.IsDir() || fi.Mode()&os.ModeSymlink != 0 {
+		return os.ErrPermission
+	}
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		return os.ErrExist
+	}
+	if err := pruneLogs(dir); err != nil {
+		return err
+	}
+	return local.Create(path, logs)
+}
+
+// Serialize eviction against readers. The workspace lease serializes writers.
+// A suffix or a run-shaped filename alone never proves ownership.
+func pruneLogs(dir string) error {
+	lock, err := local.Lock(filepath.Join(dir, "records.lock"), true)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
 	files, err := os.ReadDir(dir)
 	if err != nil {
 		return err
 	}
 	var old []os.FileInfo
 	for _, f := range files {
-		if filepath.Ext(f.Name()) != ".log" {
+		if !f.Type().IsRegular() || filepath.Ext(f.Name()) != ".log" {
 			continue
 		}
 		info, err := f.Info()
@@ -338,13 +359,28 @@ func saveLogs(base, id string, logs Logs) error {
 		}
 		old = append(old, info)
 	}
+	if len(old) < 8 {
+		return nil
+	}
 	slices.SortFunc(old, func(a, b os.FileInfo) int { return b.ModTime().Compare(a.ModTime()) })
-	for _, f := range old[min(7, len(old)):] {
-		if err = os.Remove(filepath.Join(dir, f.Name())); err != nil {
+	kept := 0
+	for _, info := range old {
+		file, err := local.PinRemoval(filepath.Join(dir, info.Name()))
+		if err != nil {
+			continue
+		}
+		if local.Protected(file) {
+			if kept < 7 {
+				kept++
+			} else {
+				err = local.DeletePinned(file)
+			}
+		}
+		if err = errors.Join(err, file.Close()); err != nil {
 			return err
 		}
 	}
-	return local.Write(filepath.Join(dir, id+".log"), logs)
+	return nil
 }
 
 // Lookup returns only confirmed results or explicit uncertainty. A live

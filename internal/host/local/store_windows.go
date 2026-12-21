@@ -5,6 +5,7 @@ package local
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"unsafe"
@@ -71,7 +72,31 @@ func Read(path string, v any) error {
 	return json.Unmarshal(plain, v)
 }
 
+// Protected checks ownership of an open, pinned record. DPAPI binds the
+// contents to the exact path, including its containing workspace.
+func Protected(f *os.File) bool {
+	info, err := f.Stat()
+	if err != nil || info.Size() > 32<<20 {
+		return false
+	}
+	b := make([]byte, info.Size())
+	if _, err := io.ReadFull(f, b); err != nil {
+		return false
+	}
+	_, err = protect(f.Name(), b, false)
+	return err == nil
+}
+
+// Create publishes a new record without replacing an existing entry.
+func Create(path string, v any) error {
+	return write(path, v, windows.MOVEFILE_WRITE_THROUGH)
+}
+
 func Write(path string, v any) error {
+	return write(path, v, windows.MOVEFILE_REPLACE_EXISTING|windows.MOVEFILE_WRITE_THROUGH)
+}
+
+func write(path string, v any, flags uint32) error {
 	plain, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -105,5 +130,5 @@ func Write(path string, v any) error {
 		return err
 	}
 	defer l.Close()
-	return windows.MoveFileEx(from, to, windows.MOVEFILE_REPLACE_EXISTING|windows.MOVEFILE_WRITE_THROUGH)
+	return windows.MoveFileEx(from, to, flags)
 }

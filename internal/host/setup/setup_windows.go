@@ -281,22 +281,11 @@ func copyNew(src, dst string, want [32]byte) error {
 // Pin the verified image through deletion. A path-based Remove could delete a
 // different file after verification or silently clear a read-only attribute.
 func (s Setup) removableImage(want [32]byte) (*os.File, error) {
-	path, err := windows.UTF16PtrFromString(s.exe())
-	if err != nil {
-		return nil, err
-	}
-	h, err := windows.CreateFile(path, windows.GENERIC_READ|windows.DELETE, windows.FILE_SHARE_READ, nil, windows.OPEN_EXISTING, windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
-	if errors.Is(err, windows.ERROR_FILE_NOT_FOUND) {
+	f, err := local.PinRemoval(s.exe())
+	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, err
-	}
-	f := os.NewFile(uintptr(h), s.exe())
-	var info windows.ByHandleFileInformation
-	if windows.GetFileInformationByHandle(h, &info) != nil || info.NumberOfLinks != 1 ||
-		info.FileAttributes&(windows.FILE_ATTRIBUTE_REPARSE_POINT|windows.FILE_ATTRIBUTE_READONLY) != 0 {
-		f.Close()
 		return nil, ErrConflict
 	}
 	if hash, e := fileDigest(f); e != nil || hash != want {
@@ -348,8 +337,7 @@ func (s Setup) Uninstall() error {
 			}
 		}
 		if image != nil {
-			remove := byte(1)
-			if err = windows.SetFileInformationByHandle(windows.Handle(image.Fd()), windows.FileDispositionInfo, &remove, 1); err != nil {
+			if err = local.DeletePinned(image); err != nil {
 				return err
 			}
 		}

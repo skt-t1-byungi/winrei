@@ -286,3 +286,32 @@ func TestRepairRequiresReceiptAndOriginalBuild(t *testing.T) {
 		t.Fatal("settings lost")
 	}
 }
+
+func TestRemovalPreservesImageStream(t *testing.T) {
+	s, key, src := isolatedInstall(t)
+	if err := s.Install(src, "ko"); err != nil {
+		t.Fatal(err)
+	}
+	stream := s.exe() + ":review"
+	if err := os.WriteFile(stream, []byte("private note"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Uninstall(); err != ErrConflict {
+		t.Errorf("uninstall with additional stream returned %v", err)
+	}
+	if got, err := os.ReadFile(stream); err != nil || string(got) != "private note" {
+		t.Fatal("lost user's alternate data stream", err)
+	}
+	if ok, err := s.registration(key); !ok || err != nil {
+		t.Fatal("lost registration", err)
+	}
+	if state, err := s.Policy().Snapshot(); err != nil || state.Paused {
+		t.Fatal("changed policy")
+	}
+	if err := os.Remove(stream); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Uninstall(); err != nil {
+		t.Fatal("uninstall after cleanup", err)
+	}
+}

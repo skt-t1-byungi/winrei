@@ -13,6 +13,7 @@ import (
 	"unicode/utf16"
 	"unsafe"
 
+	"github.com/skt-t1-byungi/winrei/internal/host/local"
 	"golang.org/x/sys/windows"
 )
 
@@ -117,24 +118,12 @@ func at(root *os.File, name string, kind mode, create bool) (*os.File, error) {
 	if err = windows.GetFileInformationByHandle(h, &info); err != nil ||
 		info.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 ||
 		kind != directory && info.NumberOfLinks != 1 ||
-		kind == move && (info.FileAttributes&windows.FILE_ATTRIBUTE_READONLY != 0 || !singleStream(h)) ||
+		kind == move && (info.FileAttributes&windows.FILE_ATTRIBUTE_READONLY != 0 || !local.SingleStream(h)) ||
 		!exactName(h, name) {
 		f.Close()
 		return nil, errPath
 	}
 	return f, nil
-}
-
-// Content verification covers only the default data stream. Never discard
-// Windows-only metadata in another NTFS stream while retiring a source.
-func singleStream(h windows.Handle) bool {
-	var info struct {
-		Next, NameBytes  uint32
-		Size, Allocation int64
-		Name             [32]uint16
-	}
-	err := windows.GetFileInformationByHandleEx(h, windows.FileStreamInfo, (*byte)(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info)))
-	return err == nil && info.Next == 0 && windows.UTF16ToString(info.Name[:]) == "::$DATA"
 }
 
 // Opening a path successfully does not rule out 8.3 aliases or case drift.
