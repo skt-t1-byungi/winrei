@@ -29,9 +29,9 @@ type state struct {
 }
 
 type change struct {
-	Name, Token   string
-	Before, After version
-	StagedID      uint64
+	Name, Token        string
+	Before, After      version
+	StagedID, BeforeID uint64
 }
 
 func (c change) incoming() string { return c.Token + ".new" }
@@ -189,11 +189,29 @@ func (t *Tree) receive(c *change, r io.Reader, size int64) error {
 func (t *Tree) prepare(changes []change, payload map[string][]byte, staged map[string]change) (err error) {
 	defer func() {
 		if err != nil {
-			t.cleanup(changes)
+			err = errors.Join(err, t.cleanupStaged(changes))
 		}
 	}()
+	root, err := t.root()
+	if err != nil {
+		return err
+	}
+	defer root.Close()
 	for i := range changes {
 		c := &changes[i]
+		if c.Before.Present {
+			// Record the original file identity before journaling. Recheck
+			// both ID and digest on each move, including recovery.
+			f, e := at(root, workPath(c.Name), read, false)
+			if e != nil {
+				return e
+			}
+			c.BeforeID, e = fileID(f)
+			f.Close()
+			if e != nil || c.BeforeID == 0 {
+				return errStale
+			}
+		}
 		if !c.After.Present {
 			c.Token = rand.Text()
 			continue
@@ -212,20 +230,43 @@ func (t *Tree) prepare(changes []change, payload map[string][]byte, staged map[s
 	return nil
 }
 
-func (t *Tree) cleanup(changes []change) {
+// Only a completed commit owns the retired originals. A failed transaction
+// can remove its incoming files only after restoring all originals.
+func (t *Tree) cleanupRetired(changes []change) (err error) {
 	for _, c := range changes {
-		if c.Token != "" {
-			os.Remove(filepath.Join(t.base, c.incoming()))
-			os.Remove(filepath.Join(t.base, c.backup()))
+		if c.Token != "" && c.Before.Present {
+			err = errors.Join(err, t.removeVerified(c.backup(), c.Before.Digest, c.BeforeID))
 		}
 	}
+	return err
+}
+
+func (t *Tree) cleanupStaged(changes []change) (err error) {
+	for _, c := range changes {
+		if c.Token != "" && c.After.Present {
+			err = errors.Join(err, t.removeVerified(c.incoming(), c.After.Digest, c.StagedID))
+		}
+	}
+	return err
+}
+
+func (t *Tree) removeVerified(name string, want digest, id uint64) error {
+	f, err := local.PinRemoval(filepath.Join(t.base, name))
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if err = verifySource(f, want, id); err != nil {
+		return err
+	}
+	return local.DeletePinned(f)
 }
 
 func apply(root *os.File, changes []change) error {
 	for _, c := range changes {
 		name := workPath(c.Name)
 		if c.Before.Present {
-			if err := relocate(root, name, c.backup(), c.Before.Digest, 0); err != nil {
+			if err := relocate(root, name, c.backup(), c.Before.Digest, c.BeforeID); err != nil {
 				return err
 			}
 		}
@@ -239,6 +280,13 @@ func apply(root *os.File, changes []change) error {
 }
 
 func (t *Tree) rollback(root *os.File, s state) error {
+	// A legacy or partial journal cannot prove ownership. Refuse before
+	// moving any live inputs or removing any recovery material.
+	for _, c := range s.Pending {
+		if c.Before.Present && c.BeforeID == 0 || c.After.Present && c.StagedID == 0 {
+			return errStale
+		}
+	}
 	for _, c := range s.Pending {
 		name := workPath(c.Name)
 		if c.After.Present {
@@ -254,7 +302,7 @@ func (t *Tree) rollback(root *os.File, s state) error {
 		if c.Before.Present {
 			_, err := os.Lstat(filepath.Join(t.base, c.backup()))
 			if err == nil {
-				if err := relocate(root, c.backup(), name, c.Before.Digest, 0); err != nil {
+				if err := relocate(root, c.backup(), name, c.Before.Digest, c.BeforeID); err != nil {
 					return err
 				}
 			} else if !errors.Is(err, fs.ErrNotExist) {
@@ -265,16 +313,12 @@ func (t *Tree) rollback(root *os.File, s state) error {
 	if err := t.save(state{Owned: s.Owned}); err != nil {
 		return err
 	}
-	t.cleanup(s.Pending)
-	return nil
+	return t.cleanupStaged(s.Pending)
 }
 
 func verifySource(f *os.File, want digest, id uint64) error {
-	if id != 0 {
-		got, err := fileID(f)
-		if err != nil || got != id {
-			return errStale
-		}
+	if actual, err := fileID(f); err != nil || id == 0 || actual != id {
+		return errStale
 	}
 	got, _, err := hash(f)
 	if err != nil {

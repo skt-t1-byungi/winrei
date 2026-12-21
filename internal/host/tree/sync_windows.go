@@ -266,8 +266,7 @@ func (tr *Transfer) resolve(check bool, approved ...Conflict) error {
 	}
 	s.Pending = changes
 	if err = t.save(s); err != nil {
-		t.cleanup(changes)
-		return err
+		return errors.Join(err, t.cleanupStaged(changes))
 	}
 	if err = apply(root, changes); err == nil {
 		for _, name := range paths {
@@ -288,6 +287,5 @@ func (tr *Transfer) resolve(check bool, approved ...Conflict) error {
 	if err != nil {
 		return errors.Join(err, t.rollback(root, s))
 	}
-	t.cleanup(changes)
-	return nil
+	return t.cleanupRetired(changes)
 }
