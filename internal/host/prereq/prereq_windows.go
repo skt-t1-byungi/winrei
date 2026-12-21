@@ -1,0 +1,220 @@
+// Package prereq reports local observations only. No credentials, target
+// addresses, account names or paths leave the probes. A running service or a
+// local setting proves neither authentication nor end-to-end readiness.
+package prereq
+
+import (
+	"debug/pe"
+	"errors"
+	"os"
+	"path/filepath"
+
+	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
+)
+
+type Report struct {
+	Arch                       string
+	SSH, SFTP, PowerShell, Git bool // local executable files only
+	SSHService                 string
+	RDPKnown, RDPEnabled       bool   // local configuration only
+	Identity                   string // process token classification, never an SSH authorization
+	Plan                       []Action
+}
+
+type Action struct {
+	ID, Guidance string
+}
+
+func Inspect() Report {
+	r := Report{
+		Arch: "unknown", SSH: Binary("sshd"), SFTP: Binary("sftp-server"),
+		PowerShell: Binary("powershell") || Binary("pwsh"), Git: Binary("git"),
+		SSHService: sshService(), Identity: identity(),
+	}
+	var process, native uint16
+	if windows.IsWow64Process2(windows.CurrentProcess(), &process, &native) == nil {
+		switch native {
+		case pe.IMAGE_FILE_MACHINE_AMD64:
+			r.Arch = "x64"
+		case pe.IMAGE_FILE_MACHINE_ARM64:
+			r.Arch = "arm64"
+		}
+	}
+	r.RDPKnown, r.RDPEnabled = rdp()
+	r.Plan = plan(r)
+	return r
+}
+
+// Binary inspects known system locations and absolute, local PATH entries.
+// Never invoke a candidate or search the implicit current directory.
+func Binary(name string) bool {
+	sys, _ := windows.GetSystemDirectory()
+	var dirs []string
+	switch name {
+	case "sshd", "sftp-server":
+		dirs = append(dirs, filepath.Join(sys, "OpenSSH"))
+	case "powershell":
+		dirs = append(dirs, filepath.Join(sys, "WindowsPowerShell", "v1.0"))
+	case "pwsh", "git":
+	default:
+		return false
+	}
+	for _, dir := range append(dirs, filepath.SplitList(os.Getenv("PATH"))...) {
+		volume := filepath.VolumeName(dir)
+		if len(volume) != 2 || !filepath.IsAbs(dir) {
+			continue
+		}
+		root, err := windows.UTF16PtrFromString(volume + "\\")
+		if err != nil || windows.GetDriveType(root) != windows.DRIVE_FIXED {
+			continue
+		}
+		if f, err := os.Lstat(filepath.Join(dir, name+".exe")); err == nil && f.Mode().IsRegular() {
+			return true
+		}
+	}
+	return false
+}
+
+func sshService() string {
+	scm, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
+	if err != nil {
+		return "unknown"
+	}
+	defer windows.CloseServiceHandle(scm)
+	name, _ := windows.UTF16PtrFromString("sshd")
+	service, err := windows.OpenService(scm, name, windows.SERVICE_QUERY_STATUS)
+	if err != nil {
+		return serviceState(0, err)
+	}
+	defer windows.CloseServiceHandle(service)
+	var status windows.SERVICE_STATUS
+	err = windows.QueryServiceStatus(service, &status)
+	return serviceState(status.CurrentState, err)
+}
+
+func serviceState(state uint32, err error) string {
+	if errors.Is(err, windows.ERROR_SERVICE_DOES_NOT_EXIST) {
+		return "missing"
+	}
+	if err != nil {
+		return "unknown"
+	}
+	switch state {
+	case windows.SERVICE_RUNNING:
+		return "running"
+	case windows.SERVICE_STOPPED:
+		return "stopped"
+	case windows.SERVICE_PAUSED:
+		return "paused"
+	case windows.SERVICE_START_PENDING, windows.SERVICE_STOP_PENDING, windows.SERVICE_CONTINUE_PENDING, windows.SERVICE_PAUSE_PENDING:
+		return "pending"
+	default:
+		return "unknown"
+	}
+}
+
+func rdp() (known, enabled bool) {
+	for _, path := range []string{
+		"SOFTWARE\\Policies\\Microsoft\\Windows NT\\Terminal Services",
+		"SYSTEM\\CurrentControlSet\\Control\\Terminal Server",
+	} {
+		k, err := registry.OpenKey(registry.LOCAL_MACHINE, path, registry.QUERY_VALUE|registry.WOW64_64KEY)
+		if errors.Is(err, registry.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return false, false
+		}
+		v, typ, err := k.GetIntegerValue("fDenyTSConnections")
+		k.Close()
+		if errors.Is(err, registry.ErrNotExist) {
+			continue
+		}
+		return rdpSetting(v, typ, err)
+	}
+	return false, false
+}
+
+func rdpSetting(v uint64, typ uint32, err error) (known, enabled bool) {
+	known = err == nil && typ == registry.DWORD && v <= 1
+	return known, known && v == 0
+}
+
+func identity() string {
+	token := windows.GetCurrentProcessToken()
+	user, err := token.GetTokenUser()
+	if err != nil {
+		return "unknown"
+	}
+	sid := user.User.Sid
+	if sid.IsWellKnown(windows.WinLocalSystemSid) || sid.IsWellKnown(windows.WinLocalServiceSid) || sid.IsWellKnown(windows.WinNetworkServiceSid) {
+		return "system"
+	}
+	groups, err := token.GetTokenGroups()
+	if err != nil {
+		return "unknown"
+	}
+	return classify(groups.AllGroups())
+}
+
+func classify(groups []windows.SIDAndAttributes) string {
+	interactive := false
+	for _, g := range groups {
+		// A filtered UAC token can still map to administrator-wide SSH keys.
+		// Count even a deny-only Administrators SID as an administrator.
+		if g.Sid.IsWellKnown(windows.WinBuiltinAdministratorsSid) || g.Sid.IsWellKnown(windows.WinLocalAccountAndAdministratorSid) {
+			return "administrator"
+		}
+		if g.Sid.IsWellKnown(windows.WinInteractiveSid) && g.Attributes&windows.SE_GROUP_ENABLED != 0 {
+			interactive = true
+		}
+	}
+	if !interactive {
+		return "unknown"
+	}
+	return "standard"
+}
+
+func plan(r Report) []Action {
+	var actions []Action
+	add := func(id, guidance string) { actions = append(actions, Action{id, guidance}) }
+	if r.Arch == "unknown" {
+		add("architecture-unknown", "Check the native CPU type in Windows Settings before choosing a build.")
+	}
+	switch r.Identity {
+	case "standard":
+		add("identity-unverified", "Verify the SSH account and per-user key scope before enrollment. A local sign-in alone cannot authorize access.")
+	case "administrator":
+		add("administrator-account", "Use an eligible standard account. Do not register a key in an administrator-wide file.")
+	default:
+		add("identity-unknown", "Stop enrollment and check the intended interactive Windows sign-in.")
+	}
+	switch r.SSHService {
+	case "running":
+	case "missing":
+		add("sshd-missing", "Check existing SSH installations before requesting OpenSSH Server setup. A download may be required.")
+	case "stopped", "paused":
+		add("sshd-"+r.SSHService, "Ask the administrator to review the existing service and network scope before approving startup.")
+	case "pending":
+		add("sshd-pending", "Recheck after the SSH service finishes changing state.")
+	default:
+		add("sshd-unknown", "Ask the administrator to check the SSH service status and query permissions.")
+	}
+	if !r.SSH && r.SSHService != "missing" {
+		add("sshd-not-detected", "Check the service executable location before requesting any installation.")
+	}
+	if !r.SFTP {
+		add("sftp-not-detected", "Check the configured SFTP subsystem. An internal subsystem may work without sftp-server.exe.")
+	}
+	if !r.PowerShell {
+		add("powershell-not-detected", "Check the local PowerShell installation and PATH before running scripts.")
+	}
+	if !r.Git {
+		add("git-not-detected", "Check Git and PATH if the project requires Git.")
+	}
+	if !r.RDPKnown {
+		add("rdp-unknown", "For optional Remote Desktop, check Windows edition and policy in Settings.")
+	}
+	return actions
+}

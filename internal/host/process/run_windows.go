@@ -9,7 +9,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
+	"syscall"
 	"time"
+
+	"golang.org/x/sys/windows"
 )
 
 const (
@@ -20,9 +24,11 @@ const (
 // Output is a raw prefix, potentially sensitive and not necessarily UTF-8.
 // Err means capture failed, even if the process returned an exit code.
 type Output struct {
-	Bytes     []byte
-	Truncated bool
-	Err       error
+	Bytes        []byte
+	Truncated    bool
+	Err          error
+	Log          []byte // Optional longer prefix. Always consult LogTruncated and Err.
+	LogTruncated bool
 }
 
 // Result is local to the Host. Only a non-nil State proves an exit code.
@@ -37,6 +43,64 @@ type Result struct {
 // no launch. After launch, wait and capture errors accompany the available
 // evidence. A nonzero exit alone is a completed command, not a Run error.
 func Run(dir, program string, args ...string) (*Result, error) {
+	child, err := startChild(dir, program, false, false, nil, args...)
+	if err != nil {
+		return nil, err
+	}
+	return child.Wait()
+}
+
+// Child owns the original process handle until Wait. Operations on Process
+// must use WithHandle or Kill to avoid targeting a recycled PID.
+type Child struct {
+	mu             sync.Mutex
+	family         family
+	cmd            *exec.Cmd
+	program        string
+	image, cwd     os.FileInfo
+	start          time.Time
+	out, errOut    *os.File
+	stdout, stderr <-chan Output
+}
+
+func (c *Child) Process() *os.Process { return c.cmd.Process }
+
+// File.Stat records the Windows file ID immediately. os.Stat can defer that
+// lookup until SameFile, by which point the path may refer to another file.
+func fileIdentity(path string) os.FileInfo {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	info, _ := f.Stat()
+	return info
+}
+
+// MatchesLaunch checks the requested command and its current resolution.
+// Arguments may change. A missing launch identity disables replacement only.
+func (c *Child) MatchesLaunch(dir, program string) bool {
+	if program != c.program || dir != c.cmd.Dir || c.image == nil || c.cwd == nil {
+		return false
+	}
+	path, err := executable(dir, program)
+	return err == nil && path == c.cmd.Path && os.SameFile(c.image, fileIdentity(path)) && os.SameFile(c.cwd, fileIdentity(dir))
+}
+
+// Start is the asynchronous form of Run. Its caller must arrange exactly
+// one Wait followed by WaitFamily even when the initiating client disconnects.
+func Start(dir, program string, retain bool, args ...string) (*Child, error) {
+	return StartPinned(dir, program, retain, nil, args...)
+}
+
+// StartPinned drops the caller's verification handles after CreateProcess and
+// job assignment, immediately before the suspended child can edit its inputs.
+// The caller must also release the handles if setup fails before that point.
+func StartPinned(dir, program string, retain bool, release func(), args ...string) (*Child, error) {
+	return startChild(dir, program, retain, true, release, args...)
+}
+
+func startChild(dir, program string, retain, managed bool, release func(), args ...string) (*Child, error) {
 	if !filepath.IsAbs(dir) {
 		return nil, errors.New("working directory must be absolute")
 	}
@@ -46,19 +110,30 @@ func Run(dir, program string, args ...string) (*Result, error) {
 	}
 	cmd := exec.Command(path, args...)
 	cmd.Dir = dir
+	if managed {
+		cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_SUSPENDED}
+	}
 
 	// Own the pipes so a nonzero exit cannot mask a capture failure in Cmd.Wait.
 	out, outW, err := os.Pipe()
 	if err != nil {
 		return nil, fmt.Errorf("create stdout pipe: %w", err)
 	}
-	defer out.Close()
+	defer func() {
+		if err != nil {
+			out.Close()
+		}
+	}()
 	errOut, errW, err := os.Pipe()
 	if err != nil {
 		outW.Close()
 		return nil, fmt.Errorf("create stderr pipe: %w", err)
 	}
-	defer errOut.Close()
+	defer func() {
+		if err != nil {
+			errOut.Close()
+		}
+	}()
 	cmd.Stdout, cmd.Stderr = outW, errW
 	start := time.Now()
 	err = cmd.Start()
@@ -68,7 +143,28 @@ func Run(dir, program string, args ...string) (*Result, error) {
 		return nil, fmt.Errorf("start process: %w", err)
 	}
 
-	stdout, stderr := capture(out), capture(errOut)
+	var group family
+	var image, cwd os.FileInfo
+	if managed {
+		// Record the targets while the new process is still suspended.
+		image, cwd = fileIdentity(path), fileIdentity(dir)
+		group, err = track(cmd.Process, release)
+		if err != nil {
+			cmd.Process.Kill()
+			cmd.Wait()
+			return nil, err
+		}
+	}
+	return &Child{family: group, cmd: cmd, program: program, image: image, cwd: cwd,
+		start: start, out: out, errOut: errOut, stdout: capture(out, retain), stderr: capture(errOut, retain)}, nil
+}
+
+func (c *Child) Wait() (*Result, error) {
+	cmd, start, out, errOut := c.cmd, c.start, c.out, c.errOut
+	defer out.Close()
+	defer errOut.Close()
+	stdout, stderr := c.stdout, c.stderr
+	var err error
 	err = cmd.Wait()
 	result := &Result{State: cmd.ProcessState, Elapsed: time.Since(start)}
 	if _, exited := err.(*exec.ExitError); exited {
@@ -112,19 +208,27 @@ func executable(dir, name string) (string, error) {
 	return path, nil
 }
 
-func capture(pipe *os.File) <-chan Output {
+func capture(pipe *os.File, retain bool) <-chan Output {
 	done := make(chan Output, 1)
 	go func() {
-		data, err := io.ReadAll(io.LimitReader(pipe, excerptLimit+1))
-		truncated := len(data) > excerptLimit
+		limit := excerptLimit
+		if retain {
+			limit = 4 << 20
+		}
+		data, err := io.ReadAll(io.LimitReader(pipe, int64(limit+1)))
+		truncated := len(data) > limit
 		if truncated {
-			data = data[:excerptLimit]
+			data = data[:limit]
 			// Continue consuming so even a very noisy child can exit.
 			if err == nil {
 				_, err = io.Copy(io.Discard, pipe)
 			}
 		}
-		done <- Output{Bytes: data, Truncated: truncated, Err: err}
+		o := Output{Bytes: data[:min(len(data), excerptLimit)], Truncated: len(data) > excerptLimit || truncated, Err: err}
+		if retain {
+			o.Log, o.LogTruncated = data, truncated
+		}
+		done <- o
 	}()
 	return done
 }
