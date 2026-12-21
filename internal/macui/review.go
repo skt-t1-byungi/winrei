@@ -186,6 +186,8 @@ func (r *reviewPane) failure(err error) string {
 	switch {
 	case errors.Is(err, client.ErrReviewIncomplete):
 		return t("PC에서 바뀐 다른 파일이 있습니다. 변경된 파일을 모두 검토해 함께 선택하거나 PC에서 먼저 정리하세요.", "Review and select all changed files together, or resolve the remaining edits on the PC first.")
+	case errors.Is(err, devices.ErrCheckRequired):
+		return t("기기 설정에서 연결을 다시 확인하세요.", "Check the connection in Devices first.")
 	case errors.Is(err, client.ErrReceipt):
 		return t("PC 반영 여부를 기록하지 못했습니다. 다시 적용하기 전에 PC 파일을 확인하세요.", "Couldn’t record the outcome. Check the PC files before applying again.")
 	case errors.Is(err, client.ErrConflictChanged):
@@ -281,7 +283,7 @@ func (r *reviewPane) file(i int, pending []int) {
 				button(label, on, func() {
 					r.note.Set("")
 					r.choose(i, !on)
-				}).Disabled(func() bool { return r.working() || v == nil || !on && (reason != "" || f.Mac == nil || f.Owned == nil) })
+				}).Style(s.Width(144)).Disabled(func() bool { return r.working() || v == nil || !on && (reason != "" || f.Mac == nil || f.Owned == nil) })
 			})
 			button(t("나중에", "Later"), false, func() {
 				r.choose(i, false)
@@ -365,7 +367,9 @@ func (r *reviewPane) footer() {
 						return func() {
 							r.checking.Set(true)
 							r.confirming.Set(false)
-							r.choices.Set(nil)
+							if !errors.Is(err, client.ErrReviewIncomplete) {
+								r.choices.Set(nil)
+							}
 							if err != nil {
 								r.note.Set(r.failure(err))
 								return

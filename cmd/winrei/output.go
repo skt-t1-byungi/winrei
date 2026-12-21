@@ -62,6 +62,10 @@ func (c console) fail(code string, e error) int {
 		code = "no-device"
 	case errors.Is(e, devices.ErrProtocol), errors.Is(e, client.ErrUnavailable):
 		code = "host-unavailable"
+	case errors.Is(e, devices.ErrProbeUnknown):
+		code = "probe-unknown"
+	case errors.Is(e, devices.ErrCheckRequired):
+		code = "check-required"
 	case errors.Is(e, devices.ErrPaused):
 		code = "paused"
 	case errors.Is(e, devices.ErrIdentity):

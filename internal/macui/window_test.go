@@ -343,3 +343,45 @@ func TestBusyTrayCannotRetargetCheck(t *testing.T) {
 		t.Fatal("link did not recover after completion")
 	}
 }
+
+type recheckStore struct {
+	service
+	result devices.Device
+	err    error
+}
+
+func (s *recheckStore) Check(context.Context, string) (devices.Device, error) { return s.result, s.err }
+
+func TestCheckFailureDoesNotReuseCachedReady(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		pc := devices.Device{ID: "pc", Enrollment: "first", Alias: "Lab", State: "ready", Desktop: "locked", RDP: "ready"}
+		d := snapshot{pcs: []devices.Device{pc}, defaultID: pc.ID}
+		a := newApp(false, d)
+		store := &recheckStore{err: devices.ErrProtocol}
+		a.store = store
+		a.load = func() (snapshot, error) { return d, nil }
+		a.screen.Set(ready)
+		tt := render(t, a.window)
+		click(t, tt, "Check again")
+		synctest.Wait()
+		tt.Frame()
+		a.refresh(d)
+		tt.Frame()
+		if b, ok := tt.AccessByRole(ui.RoleButton, "Done"); !ok || !b.Disabled || tt.HasText("Ready to develop") || a.data.Peek().find("pc").Desktop != "unknown" {
+			t.Fatal(tt.Texts())
+		}
+		if d.pcs[0] != pc {
+			t.Fatal("mutated cached observation")
+		}
+		store.result, store.err = pc, nil
+		click(t, tt, "Check again")
+		synctest.Wait()
+		tt.Frame()
+		if b, ok := tt.AccessByRole(ui.RoleButton, "Done"); !ok || b.Disabled || !tt.HasText("Ready to develop") {
+			t.Fatal(tt.Texts())
+		}
+		if _, label := a.glyph(snapshot{}); label != "No paired PCs" {
+			t.Fatal(label)
+		}
+	})
+}

@@ -92,6 +92,9 @@ func (a *app) glyph(d snapshot) (string, string) {
 		pc = d.pcs[0]
 	}
 	if pc.ID == "" {
+		if len(d.pcs) == 0 && !a.canPair() {
+			return "normal", t("연결된 PC 없음", "No paired PCs")
+		}
 		return "attention", t("PC 선택", "Choose a PC")
 	}
 	switch pc.State {
@@ -197,7 +200,7 @@ func (a *app) launch() error {
 					w.Update(func() {
 						if a.busy.Peek() == "" {
 							if err == nil {
-								a.data.Set(data)
+								a.refresh(data)
 							} else {
 								a.note.Set(a.message(err))
 							}

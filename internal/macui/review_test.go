@@ -320,3 +320,28 @@ func BenchmarkOpenConflictList(b *testing.B) {
 		})
 	}
 }
+
+func TestReviewActionDoesNotMoveUnderPointer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := &reviewStub{}
+		a, tt := reviewScreen(t, f)
+		a.savePath = func(string) (string, error) { t.Error("choice moved under pointer"); return "", nil }
+		before, ok := tt.Find("Use Mac version")
+		if !ok {
+			t.Fatal(tt.Texts())
+		}
+		point := before.Center()
+		point.X = before.X + 6
+		tt.ClickAt(point)
+		settle(tt)
+		after, ok := tt.Find("Deselect")
+		if !ok || before != after {
+			t.Fatalf("action moved: %+v -> %+v", before, after)
+		}
+		tt.ClickAt(point)
+		settle(tt)
+		if tt.HasText("Deselect") || len(f.saved) > 0 || len(f.applied) > 0 {
+			t.Fatal(tt.Texts())
+		}
+	})
+}
