@@ -64,7 +64,11 @@ func (g *Gateway) serveControl(ctx context.Context, who access.Principal, rw, da
 	c.store = objects.New(g.host.Policy.Dir, c.authorize, idle.progress)
 	c.store.Verifying = idle.begin
 	var workers sync.WaitGroup
-	workers.Go(func() { c.store.Serve(data) })
+	workers.Go(func() {
+		if c.store.Serve(data) != nil {
+			rw.Close()
+		}
+	})
 	defer func() {
 		rw.Close()
 		data.Close()

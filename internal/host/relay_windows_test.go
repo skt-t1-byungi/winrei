@@ -188,3 +188,34 @@ func TestV1SeparateWorker(t *testing.T) {
 	p.call("close", lease)
 	p.call("revoke", &v1.Empty{})
 }
+
+func TestRefusePartialPipeSet(t *testing.T) {
+	for failed := range 3 {
+		var peers []net.Conn
+		p, err := connectTriplet(t.Context(), func(i int) (io.ReadWriteCloser, error) {
+			a, b := net.Pipe()
+			peers = append(peers, a)
+			if i == failed {
+				return b, io.ErrUnexpectedEOF
+			}
+			return b, nil
+		})
+		if p.valid() || !errors.Is(err, io.ErrUnexpectedEOF) {
+			t.Fatal("accepted partial IPC")
+		}
+		for _, peer := range peers {
+			peer.SetReadDeadline(time.Now().Add(time.Second))
+			_, err := peer.Read(make([]byte, 1))
+			peer.Close()
+			if err != io.EOF {
+				t.Fatal("local handle leaked", err)
+			}
+		}
+	}
+	if _, err := AttachWorker(nil, nil, 0, nil); err == nil {
+		t.Fatal("missing trusted selection")
+	}
+	if _, err := ConnectService(t.Context(), PipeNames{"a", "b", "a"}, nil); err == nil {
+		t.Fatal("reused pipe")
+	}
+}
