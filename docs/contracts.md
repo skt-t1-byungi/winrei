@@ -5,7 +5,8 @@
 The contract is the smallest set of outcomes that both sides must interpret
 the same way. Start with examples before implementing both ends. The English
 specs define behavior. This guide establishes how to agree on the interface.
-The wire encoding, type names and protocol version scheme remain open.
+[Version 1](wire-v1.md) defines the control encoding and adapter boundaries.
+Use the reviewed Git revision and shared examples together.
 
 ## What to agree on
 
@@ -20,7 +21,7 @@ For each boundary specify the direction, required and optional values, valid
 states, units, error meanings and safe retry behavior. Cover unsupported peers
 and permission failures. Keep paths, secrets and live account data out of shared
 fixtures. Record the agreed revision as a Git commit or reviewed PR head.
-A revision identifies test inputs and semantics without imposing a wire format.
+Phase 0 identifies example semantics only. Phase 1 also fixes control bytes.
 
 ## First shared examples
 
@@ -84,20 +85,14 @@ execution, real transfers, reconnection and desktop checks remain separate.
 
 ## Phase 1 interoperability proposal
 
-Review with [Windows #5](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7907459682)
-before implementing either production adapter. These are proposed operation
-boundaries. The Mac stream test uses a local pipe and a fixed sample executable.
-It has no remote endpoint. The authenticated envelope, framing, size limits,
-error vocabulary and capability negotiation still need joint review.
-
-| Step | Proposed request and observation | Refusal or recovery |
-|---|---|---|
-| Discover and enroll | Mac treats name, route and port as hints only. An approved enrollment binds a Mac credential to the verified PC identity and pinned Host key. | Denial, expiry, replay or new identity grants no access. Never fall back to personal SSH. |
-| Negotiate | Mac requests a revision and named capabilities over the authenticated channel. Host confirms device, access and supported operations. | Stop before file content or launch on a scope or revision mismatch. Recheck pause and revocation even over reused channels. |
-| Acquire and inspect | Host derives the principal from the connection. Lease one workspace under that enrollment. Mac sends ordered relative names, byte sizes and SHA-256. Host returns owned and current fingerprints. | A second Mac using identical IDs must see no files, receipts or leases from the first. Reject aliases and stale ownership. |
-| Stage and verify | Stage changed bytes privately. Distinguish no payload from a zero-byte file. Compare the prior inventory, commit, verify the entire input and return its ID. Read back selected bytes. | A short stream, changed source or mismatch prevents launch. Discard staging on close. Reconcile interrupted commits before reuse. |
-| Start and look up | Supply the full request key, verified input, relative directory and exact argv. Check authorization, lease and input together at admission. Keep conflicting writers out while a process survives. | A lost reply permits lookup under the same principal and key. Retain any confirmed run ID. An inconclusive lookup stays unknown. Never submit again automatically. |
-| Inspect a window | Bind an opaque reference to an authorized live run and interactive session. | A stale reference or locked session blocks the visual check independently of command exit. |
+The [v1 protocol](wire-v1.md) supersedes the preliminary operation table.
+See [Windows review](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7916949257)
+and [Mac decisions](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7917064300).
+Run `go test -mod=readonly -count=1 -v ./internal/contract/...` on both
+platforms at the same Git revision. [Transcript](../testdata/phase1/cases.go)
+returns fresh synthetic frames for adapter tests. Pair them with the original
+Phase 0 file bytes. The [golden JSON lines](../testdata/phase1/control.jsonl)
+are a review artifact. Do not regenerate them to hide an incompatible change.
 
 **Byte example.** For the complete files from `phase0.Cases()["interrupted"]`,
 use `first.bin` with bytes `61 00 fe`, then `둘.txt` with `74 77 6f`.
@@ -106,10 +101,10 @@ produced by Go format `%q %d %s\n` with relative path, byte count and lowercase
 hex digest. The expected ID is
 `8f86eb2161c9b83f388937b7f29596fc0bf46d3a31a4e51a39a99a5e53921c3c`.
 A second payload of just `74 77` yields no verified ID. The Phase 0 placeholder
-`edit-2` remains unchanged. Agree on cross-filesystem normalization separately.
+`edit-2` remains unchanged. Keep path bytes unchanged and check aliases as specified in v1.
 
 **Live jobs.** Preserve foreground validation. With a separately negotiated
-capability, propose `running`, `cancelled` and `interrupted` observations carrying
+capability, v1 permits `running`, `cancelled` and `interrupted` observations carrying
 the original key, verified input and stable run ID, with no exit data. A cancel
 request alone cannot prove cancellation. Never revive a terminal observation.
 Cancel and GUI replacement require the exact live owned instance. Revalidate

@@ -1,0 +1,219 @@
+# WinRei control protocol v1
+
+**Mac integration baseline for [#5](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7916949257).**
+Pin the reviewed Git SHA alongside version 1. Both owners must confirm that
+SHA before enabling dependent adapters. The codec and examples are executable.
+No listener, enrollment implementation or paired acceptance is included.
+
+The first pair requires **workspace + foreground**. Request optional features
+only when needed. [Phase 0](contracts.md#phase-0-go-draft) remains the authority
+for foreground evidence. The revision fixes the following adapter boundaries.
+
+## Route and enrollment
+
+CON-01–06, PKG-02, UI-01, AT-03–07. Windows owns installation, the listener,
+machine identity, grant store, service, scoped firewall entries and rollback.
+Mac owns route selection, client credentials and the approved PC pin.
+
+1. Browse `_winrei._tcp.local.` with instance display name, SRV target and
+   TCP port 49731, TXT `v=1`, `os=Windows 11`, `arch=x64` or `arch=arm64`.
+   The same port applies to a manually entered hostname or IP. Never publish
+   account names, codes or credentials. Records are hints only. On a port
+   conflict report setup failure. Do not displace an existing service.
+2. Only an explicit Windows action opens one enrollment window. Use six
+   random decimal digits including leading zeros, 120 seconds from creation
+   on the Host monotonic clock, at most five serialized attempts across all
+   connections. Charge an attempt before verification. Never send or log the
+   code. An explicit retry needs a new exchange. A verified attempt consumes
+   the code. Refusal, expiry, pause, cancellation, restart or a replaced
+   prompt invalidates outstanding work, including late approvals.
+3. Use [RFC 9382 SPAKE2](https://www.rfc-editor.org/rfc/rfc9382), fixed
+   SPAKE2-P256-SHA256-HKDF-HMAC with mutual confirmation. Mac is A, Host is B.
+   Both use a single reviewed provider for the password profile and exchange.
+   Bind A to the Mac's per-PC public key and displayed name, B to the stable
+   DeviceID, service address port, account and full SSH host public key.
+   Bind version and protocol purpose to the exchange. Compare the Mac key
+   fingerprint locally on Windows and approve the exact pending identity once.
+   A new approval creates a fresh generation. Never use a code as an SSH
+   password, trust a bare approval reply, or implement primitives in an adapter.
+   Provider selection, the provider's password parameters and bootstrap byte
+   vectors require independent security review before enabling enrollment.
+   Until then return unsupported. Neither side may invent a fallback.
+4. Windows provisions an isolated SSH endpoint on TCP 49732 for an eligible
+   existing standard Windows account with explicit consent. Use the account
+   chosen during setup only. No new login, global administrator key file,
+   personal SSH configuration, general shell, forwarding, agent or password
+   fallback. Reuse compatible OpenSSH facilities only with equivalent isolation.
+   The endpoint admits only the [SSH subsystems](https://www.rfc-editor.org/rfc/rfc4254#section-6.5)
+   `winrei-v1` and restricted `sftp` on the same authenticated connection.
+   SFTP is a Host-controlled object namespace, never unrestricted account SFTP.
+   Refuse setup if the boundary cannot be enforced. Restrict inbound access
+   to approved local or VPN routes. No public port mapping.
+5. Use separate Ed25519 SSH key pairs for the installation and each Mac-PC
+   approval. Use SSH public key blobs and OpenSSH SHA-256 fingerprints.
+   Keep private keys in the Mac Keychain and Windows service-protected storage.
+   Mac pins the complete approved Host key **before** client authentication
+   on every connection. A change requires explicit re-enrollment. Preserve
+   pending revocation until Windows confirms removal. A missed approval
+   response permits only a pinned authentication check, never code replay.
+6. A dedicated least-privilege Windows service identity (service SID
+   `NT SERVICE\WinReiHost`) owns the machine key and authoritative grant
+   ledger, ACL-restricted to the service and system. The interactive helper
+   approves through authenticated local IPC for the selected user. Never
+   assume another account can decrypt [user DPAPI state](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata).
+   Existing preview grants are not imported implicitly. Execute only under
+   the approved user token. If policy or a token is unavailable before login,
+   report unavailable. Do not execute as the service, save passwords or log in
+   automatically. Closing the UI leaves the service policy in force.
+
+## Control channel
+
+The [Go records and operation table](../internal/contract/v1/frame.go) and
+[exact examples](../testdata/phase1/control.jsonl) define the bytes. Send
+one request at a time. Prefix **each** compact UTF-8 JSON object with its
+byte length as four unsigned big-endian bytes (1 through 16 MiB). No newline
+on the wire. The fixture uses LF between objects in place of the prefix.
+Use the shared encoder with fields in declaration order, including zero
+values, empty arrays, padded standard base64 for bytes and null for absent
+pointers. Elapsed is an integer number of nanoseconds. Reject unknown,
+duplicate, omitted, malformed, noncanonical or trailing data. Close on bad
+framing, truncation, wrong version, out-of-order or unmatched response.
+Never use a truncated response as evidence of failure before submission.
+
+- Mac sends Version 1, Seq 1, Op hello, Reply false, Fault empty. Increment
+  Seq once per request, never wrap. Host echoes Version, Seq, Op, sets Reply
+  true and returns exactly the requested DeviceID and ordered capabilities
+  or a fault. No implicit downgrade. Old peers stop before content or launch.
+  A newly connected channel negotiates again. Use [Accept, CheckRequest,
+  Match and CheckResult](../internal/contract/v1/check.go) with the original
+  validated request. For restart lookup supply receipt Key and InputID,
+  Dir dot, Program redacted and no Args to CheckResult. Do not persist the
+  command to perform validation. Decoding only checks shape. Each adapter must also
+  validate arguments, current policy, resources, operation state and replies.
+- Status and revoke need only hello. Foreground lookup can use foreground
+  alone. Start needs workspace and foreground. Live requires foreground,
+  desktop requires live, replace requires desktop and workspace. Pull needs
+  workspace and pull. Logs needs logs. Unknown or duplicate features fail.
+- Derive the principal from the authenticated key and grant generation.
+  Authorize every request, object open, read, write, commit and launch,
+  including on reused channels. Pause persists, invalidates pending transfers
+  and blocks new work. Existing jobs continue. Allow status and self-revocation
+  while paused. Revoke invalidates this generation's channels and objects.
+  A successful revoke confirms durable invalidation before disconnect.
+- Fault is empty on success. A protocol fault has an empty object body.
+  Unsupported feature → unsupported. Access → denied or paused. Contention →
+  busy. Changed input or ownership → conflict. Bad argument or quota →
+  invalid or limit. Incomplete object → transfer-failed. Missing, expired or
+  inaccessible resource → not-found, stale or unavailable. Uncertain outcome
+  → unknown. These are lowercase tokens as listed in the codec. Never send
+  arbitrary error text. Use bounded discovery or reconnect (three total
+  attempts, delays 250 ms then 1 s). Retry content only from a newly inspected
+  snapshot. Never retry approval, start, cancel, replacement or revocation
+  automatically. A fault after possible submission requires lookup.
+- Status Access is allowed, paused, denied or unknown. Desktop and RDP are
+  independent (ready, locked, disconnected, unavailable, unsupported, disabled,
+  unknown). Use unknown without evidence. Development readiness requires a
+  real successful command and a disposable file write, exact readback and
+  cleanup under the same grant. Reserve a fresh random probe workspace.
+  Retire its file with an empty manifest, verify deletion and close. A failed
+  cleanup is a failed check. A locked desktop cannot reverse an exit.
+
+## Workspace transaction
+
+WS-01–06, AT-09–12. Mac owns local selection, exceptions and source rechecks.
+The Host owns the private execution copy. All IDs are opaque, case-sensitive
+and nonempty unless stated. Mint random, unguessable tokens. Scope all
+records by device, authenticated Mac credential and enrollment generation
+before indexing workspace or request. Never accept a caller-supplied principal.
+
+| Request | Required effect before success |
+|---|---|
+| acquire | Bind one exclusive lease to the control channel and workspace. Reject a second writer. A non-null Replace is a reservation for the exact incumbent described below. |
+| inspect | Validate every proposed file. Save the ordered list and return a fresh immutable snapshot of all owned paths and actual fingerprints for owned and proposed destinations. Missing files are absent. Invalidate previous snapshots and unused slots. |
+| stage | Issue one write-only SFTP slot for the exact changed file in that snapshot. Verify its closed private bytes by size and SHA-256 before commit. Reject duplicate, extra or missing uploads. |
+| commit | Match the snapshot and entire InputID. Reinspect before applying the delta. Journal, commit, verify bytes and ownership, then return the verified InputID. No launch. |
+| inspect / read | Inspect again including retired paths, then check the complete current and owned inventories. Read issues a read-only slot for the exact current fingerprint. Mac rechecks source, permissions and InputID before start. |
+| current | For exec, verify the accepted inventory under a fresh lease without writing or transferring. Refuse an absent or stale input. |
+| start | Recheck the lease, grant, full input and working directory atomically at admission. Transfer that same lock to the supervisor without a release/reacquire gap. |
+| close | Invalidate remaining lease objects and discard private stages. After handoff release only the observer. Job ownership survives until the last descendant exits. |
+
+- Preserve original UTF-8 slash-relative paths and manifest order. Hash
+  [the ordered lines](contracts.md#phase-1-interoperability-proposal) exactly.
+  Directory enumeration order can differ from flat sorted transfer order.
+  Identify each payload by its path. Reject invalid Windows names, aliases
+  under uppercase(NFC) at every prefix, duplicates, file/directory overlap,
+  links, reparse points, alternate streams and ambiguous native identity.
+  Check against previously owned names too. Never silently rename or normalize.
+- Limit a manifest to 50,000 files, each path to 4,096 UTF-8 bytes and 128
+  components, each file to 8 GiB and total input to 64 GiB. Frame limit also
+  applies to inventories. Before any mutation or incumbent close, run
+  `Inspect.Preflight` on the proposed manifest and previously owned records.
+  The union (desired wins on exact overlap) and both encoded verification
+  frames must fit. Snapshot IDs are 22 ASCII base64url characters. Return
+  limit on overflow. No paging in v1. These are interoperability limits, not performance targets.
+- A slot names exactly one SFTP v3 object at `/objects/<Token>` using
+  unpadded base64url random tokens (128 bits of randomness). Bind
+  direction, connection, grant, operation, digest and size. Host pre-creates
+  the object. One OPEN with only WRITE for upload or READ for download.
+  Sequential offsets from zero, no gaps, read to EOF, require successful
+  CLOSE even for an empty object. No listing, link, path traversal or metadata operations.
+  Consume downloads before the next control request. No stage means reuse
+  only after verification. A zero-byte change requires an explicit empty slot.
+  Issue a fresh slot on a new transaction. Expire idle pre-admission leases
+  and slots after 120 seconds without control or object progress. Disconnect
+  discards uncommitted stages. Reconcile a partial journal under lock before
+  reuse. An uncertain handoff remains fenced until positively reconciled.
+- Derive sends and deletions from the inspected manifest and the recorded
+  snapshot. Delete only retired owned paths. Preserve unrelated Windows files
+  even if contents match. UseMac lists unique exact conflicts approved against
+  that snapshot's owned, desired and current versions, including absence.
+  Reject stale approvals and never adopt an unowned path. Reinspect after
+  recovery. Pull issues a read slot for a selected safe artifact under lease.
+
+## Jobs and evidence
+
+RUN-01–05, UI-01–03, AT-13–17, AT-20. The sole command entry is start.
+Public RunID is 1–128 ASCII letters, digits, dots, underscores or hyphens,
+never starting with a hyphen. Never interpret an ID as a path.
+Preserve literal argv (including empty arguments), relative Dir or dot,
+Program and optional Architecture (empty, x64, arm64). Reject embedded NULs,
+unsafe paths, incompatible architecture and unsupported modes before dispatch.
+Foreground waits for direct exit. Background requires live. GUI also requires
+desktop and the approved interactive session. Wire modes are lowercase
+`foreground`, `background`, `gui`.
+
+1. Durably reserve the full Key with InputID before creating a process.
+   Keep private recovery identity separate from observed RunID. A duplicate
+   cannot start another process. A proven launch failure has no public RunID.
+   Recover even if interrupted between saving failure and removing the fence.
+2. Start and lookup carry the [foreground outcome rules](contracts.md#phase-0-go-draft).
+   Use the original key, verified input and any already observed RunID on
+   lookup. No record cannot prove non-execution. After dispatch, revoked or
+   paused access suppresses output. Use unknown with the original IDs and
+   Reason denied or paused when an observation can be returned. Otherwise
+   retain the same uncertainty locally. Never convert that to pre-launch denial.
+3. Live adds running, cancelled and interrupted with the confirmed RunID,
+   verified input and no exit. Running needs positive direct-process evidence.
+   A request to cancel is not proof. Cancel requests graceful termination of
+   the exact instance only. No forced termination in v1. Never reverse a
+   terminal outcome. A direct exit can coexist with a busy descendant lease.
+4. Preserve unsigned 32-bit exit, 64 KiB per raw stream excerpt and separate
+   incomplete/truncated flags. Optional logs are bounded to 4 MiB per stream
+   and the last eight owned pairs per workspace. NoRetain omits logs and
+   LogRef. Receipts retain no raw output. Missing logs return not-found.
+5. Before GUI replacement, reserve only the verified incumbent in the same
+   workspace. Supply the intended program and directory on acquire.
+   Bind them to the reservation and require a matching GUI start with a new
+   request ID. Stage privately, revalidate program, directory, ownership and
+   input before requesting graceful close at commit. Keep competing writers
+   excluded through the transfer. On refusal leave the live tree alone.
+   Reverify after close. A later failure can leave the old app closed.
+6. Windows returns stable opaque window IDs across non-destructive lists
+   and new connections. Scope by grant generation, full Key, confirmed live
+   run, desktop generation and native window lifetime. Invalidate on helper
+   restart, lost continuity, closure or session change. Revalidate on every
+   place and capture. Never substitute a window by PID, handle, title or
+   geometry. Rectangles use physical desktop pixels, signed origin and
+   positive dimensions. A capture returns the exact selection and a verified
+   PNG read slot. On locked, minimized or unavailable targets report a blocker
+   independently of the command result. Never fall back to a display capture.
