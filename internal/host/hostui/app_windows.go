@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/skt-t1-byungi/winrei/internal/host/access"
 	"github.com/skt-t1-byungi/winrei/internal/host/locale"
 )
 
@@ -22,7 +23,16 @@ type Backend interface {
 	SetLanguage(lang string) error
 }
 
+// Only a backend with an enrollment exchange may offer this surface.
+// A non-nil Pair snapshot advertises availability. Neither codes nor
+// approval tickets belong in diagnostics, saved preferences or tray text.
+type pairingBackend interface {
+	StartPairing() error
+	DecidePairing(ticket string, approve bool) error
+}
+
 type State struct {
+	Pair                           *access.PairView `json:"-"`
 	Installed, Paused, StartHidden bool
 	SSH, SFTP, PowerShell, Git     bool // local binaries only
 	Desktop, RDPEnabled, RDP       bool // configuration and verified RDP are distinct
@@ -72,6 +82,9 @@ func (a *app) read(previous string) screen {
 	if err != nil {
 		// Show only recovery controls, in the last readable language.
 		d = State{Language: previous}
+	}
+	if _, ok := a.backend.(pairingBackend); !ok || d.Paused || !d.Installed {
+		d.Pair = nil
 	}
 	if !locale.Valid(d.Language) {
 		d.Language = ""
@@ -196,6 +209,11 @@ func (d screen) status() (glyph, title, detail string) {
 		return "needs-you", m.ReadFailure, m.ReadHint
 	case !d.Installed:
 		return "attention", m.SetupTitle, m.SetupDetail
+	case d.Pair != nil && d.Pair.Ticket != "":
+		if d.Pair.Fingerprint != "" {
+			return "needs-you", m.ConfirmMac, ""
+		}
+		return "attention", m.PairMac, ""
 	case d.Paused:
 		return "paused", m.PausedTitle, m.PausedDetail
 	default:
@@ -319,14 +337,19 @@ func Run(b Backend, title string) error {
 			}
 		})
 		go func() {
-			tick := time.NewTicker(15 * time.Second)
+			tick := time.NewTicker(time.Second)
 			defer tick.Stop()
 			for {
 				select {
 				case <-stop:
 					return
-				case <-tick.C:
-					w.Update(a.poll)
+				case now := <-tick.C:
+					w.Update(func() {
+						p := a.data.Peek().Pair
+						if now.Unix()%15 == 0 || (p != nil && p.Ticket != "") {
+							a.poll()
+						}
+					})
 				}
 			}
 		}()

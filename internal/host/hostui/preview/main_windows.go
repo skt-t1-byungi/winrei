@@ -1,6 +1,6 @@
 //go:build e2e
 
-// Host preview runs only against synthetic, in-memory state.
+// Host preview runs only against synthetic state and a disposable policy.
 package main
 
 import (
@@ -11,11 +11,13 @@ import (
 	"sync"
 
 	_ "github.com/egoist/mygo/plugins/automation"
+	"github.com/skt-t1-byungi/winrei/internal/host/access"
 	"github.com/skt-t1-byungi/winrei/internal/host/hostui"
 )
 
 type fixture struct {
 	mu    sync.Mutex
+	pair  *access.Pairing
 	state hostui.State
 	err   error
 }
@@ -23,6 +25,10 @@ type fixture struct {
 func (f *fixture) Snapshot() (hostui.State, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.pair != nil {
+		p := f.pair.View()
+		f.state.Pair = &p
+	}
 	return f.state, f.err
 }
 
@@ -43,6 +49,11 @@ func (f *fixture) SetLanguage(lang string) error {
 func (f *fixture) SetPaused(p bool) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.pair != nil {
+		if err := f.pair.Policy.Pause(p); err != nil {
+			return err
+		}
+	}
 	f.state.Paused = p
 	return nil
 }
@@ -50,8 +61,25 @@ func (f *fixture) SetPaused(p bool) error {
 func (f *fixture) Revoke(id string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.pair != nil {
+		if err := f.pair.Policy.Revoke(id); err != nil {
+			return err
+		}
+	}
 	f.state.Macs = slices.DeleteFunc(slices.Clone(f.state.Macs), func(m hostui.Mac) bool { return m.ID == id })
 	return nil
+}
+
+func (f *fixture) StartPairing() error { return f.pair.Start("000000") }
+func (f *fixture) DecidePairing(ticket string, approve bool) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	v := f.pair.View()
+	who, err := f.pair.Decide(ticket, approve)
+	if err == nil && approve {
+		f.state.Macs = append(slices.Clone(f.state.Macs), hostui.Mac{ID: who.Mac, Name: v.Name})
+	}
+	return err
 }
 
 func main() {
@@ -61,6 +89,32 @@ func main() {
 	s := hostui.State{Arch: "x64", Language: os.Args[2], PowerShell: true, Git: true, SSH: true, SFTP: true, Desktop: true}
 	f := &fixture{}
 	switch os.Args[1] {
+	case "pair", "approval", "long-approval":
+		s.Installed = true
+		dir, err := os.MkdirTemp("", "winrei-view-")
+		if err != nil {
+			panic("preview unavailable")
+		}
+		defer os.RemoveAll(dir)
+		f.pair = &access.Pairing{Policy: access.Policy{Dir: dir}}
+		if f.pair.Policy.Initialize() != nil {
+			panic("policy unavailable")
+		}
+		if os.Args[1] != "pair" {
+			if f.StartPairing() != nil {
+				panic("pairing unavailable")
+			}
+			err = f.pair.Attempt(f.pair.View().Ticket, func() (string, string, string, error) {
+				name := "Studio Mac"
+				if os.Args[1] == "long-approval" {
+					name = strings.Repeat("워크스테이션", 10)
+				}
+				return name, "lab-01", "SHA256:ExampleOnly0123456789abcdefghijklmnopqrstuv", nil
+			})
+			if err != nil {
+				panic("sample unavailable")
+			}
+		}
 	case "settings", "paused", "long":
 		s.Installed = true
 		s.Paused = os.Args[1] == "paused"
@@ -79,6 +133,6 @@ func main() {
 	}
 	f.state = s
 	if hostui.Run(f, "WinRei Host QA") != nil {
-		os.Exit(1)
+		panic("preview failed")
 	}
 }

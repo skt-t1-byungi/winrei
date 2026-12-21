@@ -5,6 +5,7 @@ package locale
 import "strings"
 
 type Text struct {
+	PairMac, ConfirmMac, NewMac, Expired, EnterCode, Approve, Decline, Compare, Authority, PairFailure string
 	SignIn, Off, Running, Stopped                                                                      string
 	Tag, Name, Language, System                                                                        string
 	ThisPC, SetupTitle, SetupDetail, SettingsTitle, Preview, PausedTitle, PausedDetail                 string
@@ -54,6 +55,8 @@ func For(tag string) *Text {
 }
 
 var english = Text{
+	PairMac: "Pair a Mac", ConfirmMac: "Review Mac access", NewMac: "Another Mac", Expired: "Code expired", EnterCode: "Enter this code in WinRei on your Mac within two minutes.",
+	Approve: "Allow access", Decline: "Decline", Compare: "Check that this fingerprint matches the one on your Mac.", Authority: "This Mac will be able to run commands and transfer files as this Windows user.", PairFailure: "Pairing didn’t finish. Check the request and try again.",
 	Tag: "en", Name: "English", Language: "Display language", System: "System",
 	ThisPC: "This PC", SetupTitle: "Install WinRei Host", SetupDetail: "This preview is unsigned. Windows may warn or block installation.",
 	SettingsTitle: "Host settings", Preview: "Mac connections are unavailable in this preview.",
@@ -82,6 +85,8 @@ var english = Text{
 }
 
 var korean = Text{
+	PairMac: "Mac 연결", ConfirmMac: "Mac 접근 요청", NewMac: "다른 Mac", Expired: "코드가 만료되었습니다.", EnterCode: "2분 안에 Mac의 WinRei에 이 코드를 입력하세요.",
+	Approve: "접근 허용", Decline: "거절", Compare: "Mac에 표시된 지문과 일치하는지 확인하세요.", Authority: "이 Mac은 현재 Windows 계정으로 명령을 실행하고 파일을 전송할 수 있습니다.", PairFailure: "연결을 완료하지 못했습니다. 요청을 확인하고 다시 시도하세요.",
 	Tag: "ko", Name: "한국어", Language: "표시 언어", System: "시스템",
 	ThisPC: "이 PC", SetupTitle: "WinRei Host 설치", SetupDetail: "서명되지 않아 Windows에서 설치를 차단할 수 있습니다.",
 	SettingsTitle: "호스트 설정", Preview: "이 버전은 Mac 연결을 지원하지 않습니다.",

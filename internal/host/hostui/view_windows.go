@@ -127,6 +127,8 @@ func (a *app) view() {
 							ui.Text(d.words.TrayHint).Style(grow)
 						})
 					}
+				case d.Pair != nil && d.Pair.Ticket != "":
+					a.pairing(d)
 				default:
 					readiness(d)
 					a.macs(d)
@@ -381,6 +383,9 @@ func (d screen) rdpStatus() string {
 func readiness(d screen) {
 	m := d.words
 	command := m.Unsupported
+	if d.Pair != nil {
+		command = m.Unverified
+	}
 	if d.Paused {
 		command = m.PausedTitle
 	}
@@ -446,7 +451,18 @@ func changes(d screen) {
 func (a *app) macs(d screen) {
 	m := d.words
 	section("01", m.Macs)
-	if len(d.Macs) == 0 {
+	if d.Pair != nil {
+		label := m.NoMacs
+		if len(d.Macs) > 0 {
+			label = m.NewMac
+		}
+		if d.Pair.Expired {
+			label = m.Expired
+		}
+		item("mac", label, func() {
+			a.button(m.PairMac, false, func() { a.apply(m.PairFailure, a.backend.(pairingBackend).StartPairing) })
+		})
+	} else if len(d.Macs) == 0 {
 		item("mac", m.NoMacs, func() {})
 	}
 	for _, mac := range d.Macs {
@@ -555,7 +571,7 @@ func (a *app) footer() {
 					settings.Disabled(disabled)
 				}
 			} else {
-				a.button(d.toggle(), true, func() {
+				a.button(d.toggle(), d.Pair == nil || d.Pair.Ticket == "", func() {
 					guardNext()
 					a.pause(!d.Paused)
 				}).Disabled(disabled)

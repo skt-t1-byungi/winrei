@@ -49,7 +49,7 @@ func (f *fake) Revoke(id string) error {
 	return nil
 }
 
-func render(t *testing.T, f *fake, w, h float32) (*app, *ui.Tester) {
+func render(t *testing.T, f Backend, w, h float32) (*app, *ui.Tester) {
 	t.Helper()
 	a := newApp(f, "en")
 	a.quit = func() { t.Error("unexpected quit") }
