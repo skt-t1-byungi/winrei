@@ -30,13 +30,14 @@ type PrivateRule struct {
 
 const hostService = "WinReiHost"
 
+func privateAddress(a netip.Addr) bool {
+	return a.Zone() == "" && !a.Is4In6() && (a.IsPrivate() || netip.MustParsePrefix("100.64.0.0/10").Contains(a))
+}
+
 func FirewallPlan(link discovery.Link, peer netip.Addr) ([2]PrivateRule, error) {
 	var rules [2]PrivateRule
-	private := func(a netip.Addr) bool {
-		return a.Zone() == "" && !a.Is4In6() && (a.IsPrivate() || netip.MustParsePrefix("100.64.0.0/10").Contains(a))
-	}
 	if link.Index == 0 || link.LUID == 0 || link.Network == (windows.GUID{}) ||
-		!private(link.Address) || !private(peer) || peer == link.Address || peer.Is4() != link.Address.Is4() {
+		!privateAddress(link.Address) || !privateAddress(peer) || peer == link.Address || peer.Is4() != link.Address.Is4() {
 		return rules, discovery.ErrRouteDenied
 	}
 	for i, port := range [...]uint16{49731, 49732} {
