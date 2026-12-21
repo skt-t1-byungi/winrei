@@ -19,6 +19,8 @@ type testStore struct {
 	pair func(context.Context, string, string) (devices.Device, error)
 }
 
+func (testStore) PairingAvailable() bool { return true }
+
 func (s testStore) Pair(c context.Context, addr, pin string) (devices.Device, error) {
 	return s.pair(c, addr, pin)
 }
@@ -266,5 +268,78 @@ func TestMenuScrollClearance(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+type unavailableStore struct{ service }
+
+func (unavailableStore) PairingAvailable() bool { return false }
+
+func TestUnavailableEnrollmentAndEmptyMenu(t *testing.T) {
+	for _, ko := range []bool{true, false} {
+		a := newApp(ko, snapshot{})
+		a.store = unavailableStore{}
+		a.pin.Set("000000")
+		a.address.Set("pc.local")
+		a.pair()
+		a.navigate(pick)
+		a.navigate(code)
+		if a.pin.Peek() != "" || a.screen.Peek() != tools {
+			t.Fatal("code entry available before enrollment support")
+		}
+		tt := render(t, a.window)
+		blocked := a.t("새 PC를 연결할 수 없습니다.", "Pairing new PCs is unavailable")
+		if !tt.HasText(blocked) || tt.HasText(a.t("코드 입력", "Enter code")) || tt.HasText(a.t("계속", "Continue")) {
+			t.Fatalf("unexpected setup %v", tt.Texts())
+		}
+		menu := ui.NewTester(a.menu, menuWidth, float32(a.flyoutHeight()))
+		defer menu.Close()
+		if !menu.HasText(blocked) || menu.HasText(a.t("PC 추가…", "Add PC…")) {
+			t.Fatalf("menu offers unavailable action %v", menu.Texts())
+		}
+		empty, ok := menu.Find(a.t("작업 기록이 없습니다.", "No recent jobs."))
+		if !ok {
+			t.Fatal("missing empty activity")
+		}
+		for _, n := range menu.AccessAll() {
+			if n.Role == ui.RoleScroll {
+				t.Logf("empty menu height %d, row clearance %.1fpt", a.flyoutHeight(), n.Bounds.Y+n.Bounds.H-empty.Y-empty.H)
+				if n.Bounds.Y+n.Bounds.H < empty.Y+empty.H+6 {
+					t.Fatal("empty activity clipped")
+				}
+			}
+		}
+	}
+}
+
+func TestBusyTrayCannotRetargetCheck(t *testing.T) {
+	d := snapshot{defaultID: "live", pcs: []devices.Device{
+		{ID: "live", Alias: "lab", State: "ready", Desktop: "locked"},
+		{ID: "other", Alias: "test", State: "offline", Arch: "x64"},
+	}, jobs: []activity.Entry{{DeviceID: "live", RequestID: "latest", State: "running"}}}
+	a := newApp(false, d)
+	a.job.Set("prior")
+	a.busy.Set("Checking")
+	tt := ui.NewTester(a.menu, menuWidth, menuHeight)
+	defer tt.Close()
+	for _, label := range []string{"test x64 Offline", "latest lab Running", "All activity"} {
+		info, ok := tt.AccessNamed(label)
+		if !ok || !info.Disabled {
+			t.Fatalf("busy link %q %+v", label, info)
+		}
+		tt.ClickAt(info.Bounds.Center())
+	}
+	if a.selected.Peek() != "live" || a.job.Peek() != "prior" {
+		t.Fatal("tray retargeted operation")
+	}
+	a.busy.Set("")
+	tt.Frame()
+	info, ok := tt.AccessNamed("test x64 Offline")
+	if !ok || info.Disabled {
+		t.Fatal("link still disabled")
+	}
+	tt.ClickAt(info.Bounds.Center())
+	if a.selected.Peek() != "other" {
+		t.Fatal("link did not recover after completion")
 	}
 }

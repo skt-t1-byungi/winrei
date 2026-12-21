@@ -164,7 +164,7 @@ func (a *app) launch() error {
 				panel.Close()
 				return
 			}
-			panel = mygo.NewFlyout(mygo.FlyoutOptions{Tray: tray, Placement: mygo.PlacementBottom, Gap: 4, Width: menuWidth, Height: menuHeight, Focusable: true, Shadow: true, Popover: true, Content: ui.View(a.menu)})
+			panel = mygo.NewFlyout(mygo.FlyoutOptions{Tray: tray, Placement: mygo.PlacementBottom, Gap: 4, Width: menuWidth, Height: a.flyoutHeight(), Focusable: true, Shadow: true, Popover: true, Content: ui.View(a.menu)})
 			panel.OnClosed(func() { panel = nil })
 		})
 		stop := make(chan struct{})

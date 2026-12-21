@@ -90,11 +90,21 @@ func (a *app) t(ko, en string) string {
 
 func (a *app) working() bool { return a.busy.Get() != "" }
 
+// Discovery and code entry must be opt-in. Never ask for a secret when
+// the configured store cannot complete enrollment.
+func (a *app) canPair() bool {
+	s, ok := a.store.(interface{ PairingAvailable() bool })
+	return ok && s.PairingAvailable()
+}
+
 func (a *app) navigate(p page) {
 	if a.busy.Peek() != "" {
 		return
 	}
 	a.pin.Set("")
+	if (p == pick || p == code) && !a.canPair() {
+		p = tools
+	}
 	a.note.Set("")
 	a.screen.Set(p)
 	if p == pick {
@@ -210,6 +220,10 @@ func (a *app) search() {
 }
 
 func (a *app) pair() {
+	if !a.canPair() {
+		a.pin.Set("")
+		return
+	}
 	pin, address := a.pin.Peek(), strings.TrimSpace(a.address.Peek())
 	if len(pin) != 6 || address == "" || a.busy.Peek() != "" {
 		return

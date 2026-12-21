@@ -39,12 +39,12 @@ func (d snapshot) record(id string) activity.Entry {
 // replaces the receipt invalidates the view and any pending comparison.
 type reviewPane struct {
 	*app
-	service        reviewer
-	entry          activity.Entry
-	pc             string
-	current, retry *ui.Signal[int]
-	choices        *ui.Signal[[]int]
-	confirming     *ui.Signal[bool]
+	service              reviewer
+	entry                activity.Entry
+	pc                   string
+	current, retry       *ui.Signal[int]
+	choices              *ui.Signal[[]int]
+	confirming, checking *ui.Signal[bool]
 }
 
 func (a *app) reviewWindow() {
@@ -80,9 +80,13 @@ func (a *app) reviewReceipt(entry activity.Entry, pc string) {
 	if a.reviewFor != nil {
 		r.service = a.reviewFor(entry)
 	}
-	var pending []int
+	resolved := make(map[string]bool, len(entry.Resolved))
+	for _, path := range entry.Resolved {
+		resolved[path] = true
+	}
+	pending := make([]int, 0, len(entry.Conflicts))
 	for i, f := range entry.Conflicts {
-		if !slices.Contains(entry.Resolved, f.Path) {
+		if !resolved[f.Path] {
 			pending = append(pending, i)
 		}
 	}
@@ -102,6 +106,7 @@ func (a *app) reviewReceipt(entry activity.Entry, pc string) {
 	}
 	r.current = ui.NewSignal(pending[0])
 	r.retry = ui.NewSignal(0)
+	r.checking = ui.NewSignal(true)
 	title := fmt.Sprintf(t("파일 %d개 충돌", "%d file conflicts"), len(pending))
 	if len(pending) == 1 {
 		title = t("파일 1개 충돌", "1 file conflict")
@@ -111,23 +116,34 @@ func (a *app) reviewReceipt(entry activity.Entry, pc string) {
 			ui.Box().DragWindow().Style(s.Width(s.Fill), s.Height(44))
 			a.backToActivity()
 			ui.Text(t("충돌 검토", "Review conflicts")).Style(small, s.Margin(22, 8, 9))
-			ui.ScrollView().Style(listScroll).Children(func() {
-				for _, i := range pending {
-					file := entry.Conflicts[i]
-					status := func() string {
-						if slices.Contains(r.choices.Get(), i) {
-							return t("Mac 버전 선택", "Mac version selected")
-						}
-						return a.changeLabel(file)
+			list := ui.List(pending, func(i int) int { return i }, func(i int, row ui.ListRow) {
+				file := entry.Conflicts[i]
+				status := func() string {
+					if slices.Contains(r.choices.Get(), i) {
+						return t("Mac 버전 선택", "Mac version selected")
 					}
-					ui.ButtonBase().Label(file.Path).Selected(func() bool { return r.current.Get() == i }).Description(status).Style(selectable, s.PaddingY(12), s.Checked(chosen, s.TextColor(ink))).Disabled(func() bool { return a.working() || r.confirming.Get() }).OnClick(func() { a.note.Set(""); r.current.Set(i) }).Children(func() {
-						icon("log", 16)
-						ui.Column().Style(grow, s.Gap(5)).Children(func() {
-							ui.Text(file.Path).Style(s.FontSize(12))
-							ui.Text(status).Style(small)
-						})
-					})
+					return a.changeLabel(file)
 				}
+				row.Element().Description(status).Tooltip(file.Path)
+				ui.Row().Style(selectable, s.PaddingY(12), s.When(row.Selected, chosen)).Children(func() {
+					icon("log", 16)
+					ui.Column().Style(grow, s.Gap(5)).Children(func() {
+						ui.Text(file.Path).Style(s.FontSize(12), s.MaxLines(2), s.Ellipsis("…"))
+						ui.Text(status).Style(small)
+					})
+				})
+			}).Select(r.current).Label(t("충돌 파일", "Conflicting files")).RowLabel(func(i int) string { return entry.Conflicts[i].Path }).
+				SelectionColor(selected).SelectionTextColor(ink).EstimatedRowHeight(60).Style(listScroll)
+			list.Disabled(func() bool { return a.working() || r.confirming.Get() })
+			initial := true
+			ui.Watch(r.current.Get, func(i, prev int) {
+				if initial {
+					initial = false // Keep the outcome when an updated receipt reopens.
+					return
+				}
+				r.note.Set("")
+				r.checking.Set(true)
+				list.ScrollTo(slices.Index(pending, i), 0)
 			})
 		})
 		ui.Column().Style(grow, s.Height(s.Fill), s.PaddingBottom(24)).Children(func() {
@@ -196,6 +212,10 @@ func (r *reviewPane) file(i int, pending []int) {
 	sectionHeader(slices.Index(pending, i)+1, f.Path, 20)
 	result := ui.NewSignal[*comparisonResult](nil)
 	c := ui.Current()
+	size := c.Size()
+	previewHeight := s.Height(func() float32 { return min(420, max(112, size.Get().Height-472)) })
+	slow := ui.NewSignal(false)
+	ui.OnCleanup(c.After(160*time.Millisecond, func() { slow.Set(true) }))
 	ctx, cancel := context.WithCancel(context.Background())
 	ui.OnCleanup(cancel)
 	go func() {
@@ -204,19 +224,20 @@ func (r *reviewPane) file(i int, pending []int) {
 		data, err := r.service.Review(deadline, r.entry.RequestID, i)
 		c.Post(func() {
 			if ctx.Err() == nil {
+				if (err != nil || data.Binary || data.TooLarge) && slices.Contains(r.choices.Peek(), i) {
+					r.choose(i, false)
+				}
 				result.Set(&comparisonResult{data, err})
+				r.checking.Set(false)
 			}
 		})
 	}()
 	ui.Dynamic(func() {
 		v := result.Get()
-		if v == nil {
-			ui.Box().Style(s.Height(20))
-			mutedText(t("파일 비교 중…", "Comparing files…"))
-			return
-		}
 		var reason string
 		switch {
+		case v == nil:
+			// Keep the comparison and action rows in place even on a slow Host.
 		case v.err != nil:
 			reason = r.failure(v.err)
 		case v.TooLarge:
@@ -230,21 +251,26 @@ func (r *reviewPane) file(i int, pending []int) {
 					ui.Text(name).Style(grow, s.Padding(8, 12), s.SingleLine(true), s.Ellipsis("…"))
 				}
 			})
+			if v == nil {
+				ui.Column().Style(previewHeight, s.Padding(16), s.Justify(s.Center)).Children(func() {
+					ui.Show(slow, func() { mutedText(t("파일 비교 중…", "Comparing files…")) })
+				})
+				return
+			}
 			if reason != "" {
-				ui.Column().Style(s.Padding(16), s.Gap(12)).Children(func() {
+				ui.Column().Style(previewHeight, s.Padding(16), s.Gap(12), s.Justify(s.Center)).Children(func() {
 					ui.Text(reason)
 					if v.err != nil {
-						button(t("다시 확인", "Retry"), false, func() { r.note.Set(""); r.retry.Set(r.retry.Peek() + 1) }).Disabled(r.working)
+						button(t("다시 확인", "Retry"), false, func() { r.note.Set(""); r.checking.Set(true); r.retry.Set(r.retry.Peek() + 1) }).Disabled(r.working)
 					}
 				})
 				return
 			}
 			diff := &editor.DiffState{Old: editor.NewBuffer(v.Mac), New: editor.NewBuffer(v.Windows), Wrap: true, Font: editor.Font{Family: "monospace", Size: 12}, LineHeight: 2.1, Theme: &editor.Theme{Text: ink, Added: s.Hex("#447697"), Deleted: s.Hex("#647489"), Background: paper}}
-			size := c.Size()
-			editor.DiffView(diff).Label(t("Mac과 PC 파일 비교", "Compare Mac and PC files")).Style(s.Width(s.Fill), s.Height(func() float32 { return min(420, max(112, size.Get().Height-472)) }))
+			editor.DiffView(diff).Label(t("Mac과 PC 파일 비교", "Compare Mac and PC files")).Style(s.Width(s.Fill), previewHeight)
 		})
 		ui.Row().Style(row, s.MarginTop(24), s.Gap(8)).Children(func() {
-			button(t("PC 버전을 사본으로 저장…", "Save PC copy…"), false, func() { r.save(i) }).Style(grow).Disabled(func() bool { return r.working() || f.Windows == nil })
+			button(t("PC 버전을 사본으로 저장…", "Save PC copy…"), false, func() { r.save(i) }).Style(grow).Disabled(func() bool { return r.working() || v == nil || f.Windows == nil })
 			ui.Dynamic(func() {
 				selected := r.choices.Get()
 				on := slices.Contains(selected, i)
@@ -255,7 +281,7 @@ func (r *reviewPane) file(i int, pending []int) {
 				button(label, on, func() {
 					r.note.Set("")
 					r.choose(i, !on)
-				}).Disabled(func() bool { return r.working() || !on && (reason != "" || f.Mac == nil || f.Owned == nil) })
+				}).Disabled(func() bool { return r.working() || v == nil || !on && (reason != "" || f.Mac == nil || f.Owned == nil) })
 			})
 			button(t("나중에", "Later"), false, func() {
 				r.choose(i, false)
@@ -337,6 +363,7 @@ func (r *reviewPane) footer() {
 					r.run(t("파일 적용 중…", "Applying changes…"), func(ctx context.Context) (func(), error) {
 						err := r.service.ApplyMac(ctx, r.entry.RequestID, ids)
 						return func() {
+							r.checking.Set(true)
 							r.confirming.Set(false)
 							r.choices.Set(nil)
 							if err != nil {
@@ -348,7 +375,7 @@ func (r *reviewPane) footer() {
 					})
 				}).Disabled(r.working)
 				ui.Spacer()
-				button(t("취소", "Cancel"), false, func() { r.confirming.Set(false) }).Disabled(r.working)
+				button(t("취소", "Cancel"), false, func() { r.checking.Set(true); r.confirming.Set(false) }).Disabled(r.working)
 				return
 			}
 			button(t("닫기", "Close"), false, r.hide).Disabled(r.working)
@@ -356,7 +383,7 @@ func (r *reviewPane) footer() {
 			if len(ids) > 0 {
 				apply = fmt.Sprintf(t("%d개 적용…", "Apply (%d)…"), len(ids))
 			}
-			button(apply, len(ids) > 0, func() { r.note.Set(""); r.confirming.Set(true) }).Disabled(func() bool { return len(ids) == 0 || r.working() })
+			button(apply, len(ids) > 0, func() { r.note.Set(""); r.confirming.Set(true) }).Disabled(func() bool { return len(ids) == 0 || r.working() || r.checking.Get() })
 		})
 	})
 }
