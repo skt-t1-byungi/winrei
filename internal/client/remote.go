@@ -131,19 +131,31 @@ func (h *remote) CurrentInput(ctx context.Context, k contract.Key) (string, erro
 	return l.input, nil
 }
 
-func (h *remote) Start(ctx context.Context, cmd Launch) (contract.Result, error) {
-	var out contract.Result
-	l := h.lease
-	if h.launch == nil || l == nil || l.conn == nil || l.input == "" || l.input != cmd.InputID || h.launch.Key != cmd.Key {
-		return out, ErrScope
-	}
+func (cmd Launch) startRequest(id string) v1.Start {
 	mode := "foreground"
 	if cmd.GUI {
 		mode = "gui"
 	} else if cmd.Background {
 		mode = "background"
 	}
-	q := v1.Start{LeaseID: l.ref.LeaseID, Request: cmd.Request, Mode: mode, Architecture: cmd.RequestedArch, NoRetain: cmd.NoRetain}
+	return v1.Start{LeaseID: id, Request: cmd.Request, Mode: mode, Architecture: cmd.RequestedArch, NoRetain: cmd.NoRetain}
+}
+
+func (h *remote) preflight(input, arch string) error {
+	cmd := *h.launch
+	cmd.InputID, cmd.RequestedArch = input, arch
+	q := cmd.startRequest(h.lease.ref.LeaseID)
+	_, err := v1.Encode(v1.Frame{Version: v1.Version, Seq: ^uint32(0), Op: "start", Body: &q})
+	return err
+}
+
+func (h *remote) Start(ctx context.Context, cmd Launch) (contract.Result, error) {
+	var out contract.Result
+	l := h.lease
+	if h.launch == nil || l == nil || l.conn == nil || l.input == "" || l.input != cmd.InputID || h.launch.Key != cmd.Key {
+		return out, ErrScope
+	}
+	q := cmd.startRequest(l.ref.LeaseID)
 	l.input = "" // Even a lost acknowledgement consumes this launch.
 	err := l.conn.Call(ctx, "start", &q, &out)
 	if err != nil {
@@ -283,22 +295,10 @@ func (h *remote) Lookup(ctx context.Context, k contract.Key) (contract.Result, e
 	return r, err
 }
 
-func (h *remote) Cancel(ctx context.Context, k contract.Key, id string) error {
-	e, err := find(k, k.RequestID)
-	if err != nil || keyFor(e) != k || e.RunID != id || e.State != "running" {
-		return ErrScope
-	}
+func (h *remote) Cancel(ctx context.Context, k contract.Key, id string) (contract.Result, error) {
 	var r contract.Result
-	if err = h.call(ctx, k, []string{"foreground", "live"}, "cancel", &v1.Target{Key: k, RunID: id}, &r); err != nil {
-		return err
-	}
-	if !valid(r, e) || r.RunID != id {
-		return ErrScope
-	}
-	if r.State == contract.Unknown {
-		return ErrUnknown
-	}
-	return nil
+	err := h.call(ctx, k, []string{"foreground", "live"}, "cancel", &v1.Target{Key: k, RunID: id}, &r)
+	return r, err
 }
 
 func (h *remote) Logs(ctx context.Context, k contract.Key, id string, w io.Writer) error {

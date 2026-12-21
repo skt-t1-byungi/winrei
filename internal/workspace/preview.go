@@ -27,6 +27,8 @@ type Options struct {
 	Grants                []Grant
 	UseMac                []Conflict
 	CheckAccess           func() error
+	CheckInput            func(Manifest) error
+	Replacing             bool
 }
 
 type Grant struct{ WorkspaceID, Path string }

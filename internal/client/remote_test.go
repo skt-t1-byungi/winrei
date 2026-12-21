@@ -24,6 +24,8 @@ import (
 // Exercise the production orchestration above the independently tested SSH
 // codec. Each connection gets a new sequence, lease and set of capabilities.
 type scriptedPC struct {
+	exitOnCancel                   bool
+	lastDir                        string
 	t                              *testing.T
 	input                          []workspace.File
 	result                         contract.Result
@@ -118,6 +120,7 @@ func (s *scriptedChannel) Call(_ context.Context, op string, req, res any) error
 	case "start":
 		s.starts++
 		start := req.(*v1.Start)
+		s.lastDir = start.Request.Dir
 		if !s.held || start.LeaseID != "lease" || start.Request.InputID != workspace.InputID(s.input) {
 			s.t.Fatal("launch without verified lease")
 		}
@@ -153,6 +156,10 @@ func (s *scriptedChannel) Call(_ context.Context, op string, req, res any) error
 	case "windows":
 		*res.(*v1.List) = v1.List{Target: *req.(*v1.Target), Windows: []v1.Window{{ID: "stable", Bounds: v1.Rect{Width: 100, Height: 123}}}}
 	case "cancel":
+		if s.exitOnCancel {
+			s.result.State = contract.Exited
+			s.result.Exit = &contract.Exit{Code: 5}
+		}
 		*res.(*contract.Result) = s.result
 	case "place":
 		if req.(*v1.Placement).Selection.WindowID != "stable" {
@@ -243,7 +250,7 @@ func TestRemoteLaunchBoundaries(t *testing.T) {
 				if err != nil || next.Sent != 0 || pc.replacement == nil || pc.replacement.Incumbent.Key != o.Key || pc.replacement.Incumbent.RunID != o.RunID {
 					t.Fatal(err, pc.replacement)
 				}
-				if err = c.Cancel(ctx, next.RunID); err != nil {
+				if observed, err := c.Cancel(ctx, next.RunID); err != nil || observed.State != Running {
 					t.Fatal(err)
 				}
 			}
@@ -256,5 +263,41 @@ func TestRemotePartialReviewDoesNotUpload(t *testing.T) {
 	changes := workspace.ChangeSet{UseMac: []string{"a"}, Before: workspace.Inventory{Owned: map[string]workspace.File{"a": {Path: "a"}, "b": {Path: "b"}}, Current: map[string]workspace.File{"a": {Path: "a", Size: 1}, "b": {Path: "b", Size: 2}}}}
 	if err := l.PrepareReview(t.Context(), changes); !errors.Is(err, ErrReviewIncomplete) {
 		t.Fatal(err)
+	}
+}
+
+func TestPreflightBeforeRemoteMutation(t *testing.T) {
+	for input, want := range map[string]string{"./src": "src", "src/": "src", "src\\unit": "src/unit", "../a": "", "/x": "", "NUL.txt": "", "x:stream": ""} {
+		c, pc := scripted(t)
+		_, err := c.Run(t.Context(), Options{Program: "app", Dir: input})
+		if want == "" {
+			if err == nil || pc.opens != 0 {
+				t.Fatal(input, err)
+			}
+		} else if err != nil || pc.lastDir != want || pc.starts != 1 {
+			t.Fatal(input, err, pc.lastDir)
+		}
+	}
+	c, pc := scripted(t)
+	writeSource(t, c.Root, "winrei.yaml", "architecture: arm64\n")
+	if _, err := c.Run(t.Context(), Options{Program: "app", Dir: "."}); err == nil || pc.starts != 0 || len(pc.uploads) != 0 || len(pc.input) != 0 {
+		t.Fatal("incompatible input reached Host", err)
+	}
+}
+
+func TestCancelPreservesRacingExit(t *testing.T) {
+	c, pc := scripted(t)
+	pc.exitOnCancel = true
+	o, err := c.Run(t.Context(), Options{Program: "app", Dir: ".", Background: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, err := c.Cancel(t.Context(), o.RunID)
+	if err != nil || after.Exit == nil || after.Exit.Code != 5 {
+		t.Fatal(after, err)
+	}
+	e, err := find(o.Key, o.RequestID)
+	if err != nil || e.State != "exited" || e.ExitCode == nil || *e.ExitCode != 5 {
+		t.Fatal(e, err)
 	}
 }

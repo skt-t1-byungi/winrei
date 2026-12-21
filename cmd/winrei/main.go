@@ -240,7 +240,18 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 		r, e := cli.Status(ctx, id)
 		return c.receipt(client.Outcome{Result: r}, e)
 	case "cancel":
-		return c.value("graceful cancellation requested", cli.Cancel(ctx, id))
+		r, err := cli.Cancel(ctx, id)
+		if err != nil {
+			return c.fail("cancel", err)
+		}
+		info := map[string]any{"state": r.State, "request": r.RequestID, "run": r.RunID}
+		if r.Exit != nil {
+			info["exitCode"] = r.Exit.Code
+		}
+		if r.State == client.Running {
+			info["message"] = "still running; check status before taking further action"
+		}
+		return c.value(info, nil)
 	case "logs":
 		if c.raw {
 			if e := cli.Logs(ctx, id, out); e != nil {

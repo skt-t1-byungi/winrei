@@ -8,9 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/skt-t1-byungi/winrei/internal/activity"
 	"github.com/skt-t1-byungi/winrei/internal/contract"
@@ -38,7 +40,7 @@ type Host interface {
 	CurrentInput(context.Context, contract.Key) (string, error)
 	Start(context.Context, Launch) (contract.Result, error)
 	Lookup(context.Context, contract.Key) (contract.Result, error)
-	Cancel(context.Context, contract.Key, string) error
+	Cancel(context.Context, contract.Key, string) (contract.Result, error)
 	Logs(context.Context, contract.Key, string, io.Writer) error
 	Pull(context.Context, contract.Key, string, io.Writer) (string, error)
 	Windows(context.Context, contract.Key, string) ([]Window, error)
@@ -263,6 +265,18 @@ func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 		opt.Exec && (len(opt.Resolve) > 0 || len(opt.Allow)+len(opt.Exclude) > 0) {
 		return out, errors.New("invalid launch options")
 	}
+	dir := strings.ReplaceAll(opt.Dir, "\\", "/")
+	if strings.HasPrefix(dir, "/") || slices.Contains(strings.Split(dir, "/"), "..") {
+		return out, errors.New("invalid working directory")
+	}
+	opt.Dir = path.Clean(dir)
+	if len(opt.Dir) > 4096 || strings.Count(opt.Dir, "/") >= 128 || opt.Dir != "." && workspace.CheckFilePaths([]workspace.File{{Path: opt.Dir}}) != nil {
+		return out, errors.New("invalid working directory")
+	}
+	invalid := func(s string) bool { return !utf8.ValidString(s) || strings.IndexByte(s, 0) >= 0 }
+	if invalid(opt.Program) || slices.ContainsFunc(opt.Args, invalid) {
+		return out, errors.New("invalid command or argument")
+	}
 	w, k, e := c.scope()
 	if e != nil {
 		return out, e
@@ -309,6 +323,13 @@ func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 	}
 	if transaction != nil {
 		transaction.launch = &cmd
+		w.Replacing = opt.Replace
+		w.CheckInput = func(m workspace.Manifest) error {
+			if m.Architecture != "" && m.Architecture != d.Arch {
+				return fmt.Errorf("requested %s requires a matching PC (selected %s)", m.Architecture, d.Arch)
+			}
+			return transaction.preflight(m.InputID, m.Architecture)
+		}
 	}
 	submitted := false
 	launch := func(v workspace.Verified) error {
@@ -367,6 +388,11 @@ func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 		id, err := c.Host.CurrentInput(ctx, k)
 		if err != nil {
 			return out, err
+		}
+		if transaction != nil {
+			if err := transaction.preflight(id, ""); err != nil {
+				return out, err
+			}
 		}
 		e = launch(workspace.Verified{InputID: id, WorkspaceID: k.WorkspaceID})
 	} else {
@@ -481,15 +507,28 @@ func (c Client) Status(ctx context.Context, id string) (contract.Result, error) 
 	return record(r, result, nil)
 }
 
-func (c Client) Cancel(ctx context.Context, id string) error {
+func (c Client) Cancel(ctx context.Context, id string) (contract.Result, error) {
 	r, e := c.Status(ctx, id)
 	if e != nil {
-		return e
+		return r, e
 	}
 	if r.State != Running {
-		return fmt.Errorf("cannot cancel a %s job", r.State)
+		return r, fmt.Errorf("cannot cancel a %s job", r.State)
 	}
-	return c.Host.Cancel(ctx, r.Key, r.RunID)
+	entry, e := find(r.Key, r.RequestID)
+	if e != nil || entry.State != "running" || entry.RunID != r.RunID {
+		return contract.Result{}, ErrScope
+	}
+	after, e := c.Host.Cancel(ctx, r.Key, r.RunID)
+	if e != nil || !valid(after, entry) || after.State == contract.Unknown {
+		// Cancel is never replayed. A new observation can confirm an exit,
+		// but a still-running instance is not proof of cancellation.
+		if _, err := c.ready(ctx, r.Key, false); err != nil {
+			return uncertain(entry), ErrUnknown
+		}
+		after, e = c.lookup(ctx, entry)
+	}
+	return record(entry, after, e)
 }
 
 func (c Client) Logs(ctx context.Context, id string, w io.Writer) error {

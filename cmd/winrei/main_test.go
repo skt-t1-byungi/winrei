@@ -80,9 +80,9 @@ func (f *fake) Logs(_ context.Context, _ contract.Key, id string, w io.Writer) e
 	_, e := io.WriteString(w, id+"\npassword"+"=synthetic\n")
 	return e
 }
-func (f *fake) Cancel(_ context.Context, k contract.Key, id string) error {
+func (f *fake) Cancel(_ context.Context, k contract.Key, id string) (contract.Result, error) {
 	f.cancelled = f.cases[k.RequestID].RunID == id
-	return nil
+	return f.cases[k.RequestID], nil
 }
 func (f *fake) Pull(_ context.Context, _ contract.Key, path string, w io.Writer) (string, error) {
 	b := []byte("artifact")
