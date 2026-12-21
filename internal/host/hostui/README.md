@@ -40,8 +40,10 @@ $env:MYGO_AUTOMATION_SESSION = "host-qa"
 ```
 
 The QA window uses synthetic state and a separate single-instance lock.
-Choose `setup`, `settings`, `paused`, `long` or `error` with `en`, `ko` or
-`system`. An initial read error has no saved language and uses the system
+Choose `setup`, `repair`, `settings`, `paused`, `long`, `error`, `pair`,
+`approval` or `long-approval` with `en`, `ko` or `system`. Pairing previews
+use disposable policy data, a sample code and a synthetic exchange. The
+packaged backend has no enrollment exchange and cannot offer these controls. An initial read error has no saved language and uses the system
 default.
 Use the pinned `automation` guide to inspect this window from another
 shell. Give the helper the same session and socket. The release executable
