@@ -15,7 +15,7 @@ package devices
 typedef struct {
     uint32_t iface;
     int present;
-    char name[256], host[kDNSServiceMaxDomainName], os[64], arch[64];
+    char name[256], host[kDNSServiceMaxDomainName], os[64], arch[64], ip4[16];
 } candidate;
 
 typedef struct {
@@ -46,6 +46,7 @@ static void resolved(DNSServiceRef ref, DNSServiceFlags flags, uint32_t iface, D
     textField(c->os, sizeof(c->os), txt, len, "os");
     textField(c->arch, sizeof(c->arch), txt, len, "arch");
     if (strcmp(c->os, "Windows 11") || (strcmp(c->arch, "x64") && strcmp(c->arch, "arm64"))) return;
+    textField(c->ip4, sizeof(c->ip4), txt, len, "ip4");
     strlcpy(c->host, host, sizeof(c->host));
 }
 
@@ -128,7 +129,7 @@ func browse(ctx context.Context) ([]Candidate, error) {
 		if c.present != 0 && c.host[0] != 0 {
 			result = append(result, Candidate{
 				Name:    C.GoString(&c.name[0]),
-				Address: C.GoString(&c.host[0]),
+				Address: announced(C.GoString(&c.host[0]), C.GoString(&c.ip4[0])),
 				OS:      C.GoString(&c.os[0]),
 				Arch:    C.GoString(&c.arch[0]),
 			})

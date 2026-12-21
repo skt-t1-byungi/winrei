@@ -18,6 +18,10 @@ Mac owns route selection, client credentials and the approved PC pin.
 
 1. Browse `_winrei._tcp.local.` with instance display name, SRV target and
    TCP port 49731, TXT `v=1`, `os=Windows 11`, `arch=x64` or `arch=arm64`.
+   Add `ip4=` with the IPv4 address of the opened route in dotted form.
+   Register it again when the route changes. Windows answers address queries
+   only for its own computer name, so keep a neutral SRV target instead.
+   A client prefers a valid unicast `ip4` over the target. It proves nothing.
    The same port applies to a manually entered hostname or IP. Never publish
    account names, codes or credentials. Records are hints only. On a port
    conflict report setup failure. Do not displace an existing service.

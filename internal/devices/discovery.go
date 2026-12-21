@@ -27,6 +27,15 @@ type Candidate struct {
 	Arch    string `json:"arch"`
 }
 
+// announced prefers the TXT address. Windows answers address queries only for
+// its own computer name, which WinRei does not disclose. Both are only hints.
+func announced(host, ip4 string) string {
+	if ip, err := netip.ParseAddr(ip4); err == nil && ip.Is4() && ip.IsGlobalUnicast() {
+		return ip.String()
+	}
+	return host
+}
+
 func Browse(ctx context.Context) ([]Candidate, error) {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
