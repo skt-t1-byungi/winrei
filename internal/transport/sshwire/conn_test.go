@@ -67,8 +67,11 @@ func loopback(t testing.TB, none bool, serve func(string, ssh.Channel)) Config {
 				return
 			}
 			req, ok := <-reqs
+			if !ok {
+				return // the connection was cut
+			}
 			var s struct{ Name string }
-			if !ok || req.Type != "subsystem" || ssh.Unmarshal(req.Payload, &s) != nil {
+			if req.Type != "subsystem" || ssh.Unmarshal(req.Payload, &s) != nil {
 				t.Error("unexpected subsystem")
 				return
 			}

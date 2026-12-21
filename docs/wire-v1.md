@@ -60,8 +60,9 @@ Mac owns route selection, client credentials and the approved PC pin.
    A public-key authentication failure from the pinned Host means that it
    holds no grant for this key and account. If the ledger cannot be read,
    the Host closes the connection without that failure. During an explicit
-   revoke only, Mac accepts the failure as confirmed removal. Paused Hosts
-   still admit status and revoke.
+   revoke only, Mac accepts a received failure as confirmed removal. A
+   lost, altered or interrupted reply never counts. Paused Hosts still
+   admit status and revoke.
 6. A dedicated least-privilege Windows service identity (service SID
    `NT SERVICE\WinReiHost`) owns the machine key and authoritative grant
    ledger, ACL-restricted to the service and system. The interactive helper
@@ -87,8 +88,8 @@ are evidence of interoperability only. No external audit is claimed.
    with the request and PA. The Host charges one serialized attempt once
    both are well formed, before any work that uses the code. The peer has
    ten seconds to reach that charge and ten more to confirm, apart from
-   the consent wait. The Host also caps waiting connections. The original
-   two-minute deadline covers it all. These public records carry only non-personal labels,
+   the consent wait. The Host also caps waiting connections and keeps the
+   original two-minute deadline over all of it. These public records carry only non-personal labels,
    identifiers and full SSH public blobs. User is an opaque account binding
    of 26 uppercase RFC 4648 base32 characters. The actual account stays local.
    Changing accounts invalidates that binding and its grants. The Mac
@@ -124,8 +125,9 @@ implementation and the RFC vectors. Keep the provider and its dependencies
 at their exact pins and keep the [reference peer](../internal/transport/enroll/reference_test.go)
 passing on both platforms. Before activation Windows still needs uniform
 random codes, grants bound to the account, one owner for the ledger, listener
-and panel, connection caps and native evidence. A reinstalled PC has no
-recovery on Mac yet.
+and panel, connection caps and native evidence. It must also verify the
+helper image before giving it the consent panel, and the owner of the launch
+pipe. A reinstalled PC has no recovery on Mac yet.
 
 The [hex fixture](../internal/transport/enroll/testdata/identity.hex) holds
 a synthetic offer, request and completion. The [tests](../internal/transport/enroll/exchange_test.go)

@@ -132,6 +132,8 @@ func TestBegin(t *testing.T) {
 	pa := k.PublicKey().Bytes()
 	other := request{bind("A"), m}
 	other.Binding.Purpose = "other"
+	personal := request{bind("A"), m}
+	personal.Mac.Name = "My Mac"
 	for _, tc := range []struct {
 		name   string
 		send   []any
@@ -142,6 +144,7 @@ func TestBegin(t *testing.T) {
 		{"no point", []any{request{bind("A"), m}}, false, 0},
 		{"bad point", []any{request{bind("A"), m}, pointA{make([]byte, 65)}}, false, 0},
 		{"wrong purpose", []any{other, pointA{pa}}, false, 0},
+		{"personal name", []any{personal, pointA{pa}}, false, 0},
 		{"refused", []any{request{bind("A"), m}, pointA{pa}}, true, 1},
 		{"charged", []any{request{bind("A"), m}, pointA{pa}}, false, 1},
 	} {
@@ -183,6 +186,7 @@ func TestBegin(t *testing.T) {
 
 // A peer that goes silent must free the Host well before the code expires.
 func TestSilentPeer(t *testing.T) {
+	const limit = 10 * time.Second // wire v1
 	for _, charged := range []bool{false, true} {
 		synctest.Test(t, func(t *testing.T) {
 			m, p := fixture(t)
@@ -194,7 +198,7 @@ func TestSilentPeer(t *testing.T) {
 			go func() {
 				_, err := Host(t.Context(), b, "012345", p, func() error {
 					begun = true
-					time.Sleep(step) // waiting for another attempt is not the peer's silence
+					time.Sleep(limit) // waiting for another attempt is not the peer's silence
 					return nil
 				})
 				done <- err
@@ -202,15 +206,15 @@ func TestSilentPeer(t *testing.T) {
 			if err := read(a, &offer{}); err != nil {
 				t.Fatal(err)
 			}
-			limit := step
+			until := limit
 			if charged {
 				k, err := ecdh.P256().GenerateKey(rand.Reader)
 				if err != nil || write(a, request{bind("A"), m}) != nil || write(a, pointA{k.PublicKey().Bytes()}) != nil || read(a, &pointB{}) != nil {
 					t.Fatal("no reply", err)
 				}
-				limit = 2 * step
+				until = 2 * limit
 			}
-			if err := <-done; err != ErrExchange || begun != charged || time.Since(start) != limit {
+			if err := <-done; err != ErrExchange || begun != charged || time.Since(start) != until {
 				t.Fatal(err, begun, time.Since(start))
 			}
 		})

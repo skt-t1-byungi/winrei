@@ -119,6 +119,12 @@ func (k *credential) Sign(random io.Reader, data []byte) (*ssh.Signature, error)
 	return sig, err
 }
 
+// x/crypto adds "publickey" to TriedMethods even when the connection dies in
+// the middle of it. Only its final error tells a received rejection from a
+// lost or altered reply, and it has no type. If a new version changes the
+// text, a refusal becomes a plain ErrDenied or ErrConnection, never the reverse.
+const rejected = "ssh: handshake failed: ssh: unable to authenticate, attempted methods [none publickey], no supported methods remain"
+
 func (c *Conn) connect(cfg Config, pin ssh.PublicKey) error {
 	key := &credential{Signer: cfg.Signer}
 	client, channels, reqs, err := ssh.NewClientConn(c.raw, cfg.Address, &ssh.ClientConfig{
@@ -132,7 +138,7 @@ func (c *Conn) connect(cfg Config, pin ssh.PublicKey) error {
 		},
 		AuthCallback: func(a *ssh.ClientAuthContext) (ssh.AuthMethod, error) {
 			if slices.Contains(a.TriedMethods, "publickey") && len(a.PartialSuccessMethods) == 0 {
-				return nil, ErrRefused
+				return nil, nil // ends the handshake with its own error
 			}
 			if !slices.Contains(a.AllowedMethods, "publickey") || len(a.PartialSuccessMethods) > 0 {
 				return nil, ErrDenied
@@ -143,7 +149,7 @@ func (c *Conn) connect(cfg Config, pin ssh.PublicKey) error {
 	if errors.Is(err, ErrIdentity) {
 		return ErrIdentity
 	}
-	if errors.Is(err, ErrRefused) {
+	if err != nil && err.Error() == rejected {
 		return ErrRefused
 	}
 	if errors.Is(err, ErrDenied) || (err == nil && !key.signed) {

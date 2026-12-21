@@ -389,7 +389,7 @@ func TestCheckFailureDoesNotReuseCachedReady(t *testing.T) {
 
 func TestRequestKeyWhileWaiting(t *testing.T) {
 	const fingerprint = "SHA256:ExampleOnly0123456789abcdefghijklmnopqrstuv"
-	for _, end := range []string{"approved", "failed", "canceled"} {
+	for _, end := range []string{"approved", "failed", "other device", "canceled"} {
 		t.Run(end, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				a := newApp(false, snapshot{})
@@ -408,6 +408,9 @@ func TestRequestKeyWhileWaiting(t *testing.T) {
 						return devices.Device{}, err
 					}
 					<-release
+					if end == "other device" {
+						return devices.Device{}, errors.Join(devices.ErrIdentity, devices.ErrUntracked)
+					}
 					if end != "approved" {
 						return devices.Device{}, errors.Join(devices.ErrDenied, devices.ErrUntracked)
 					}
@@ -430,8 +433,8 @@ func TestRequestKeyWhileWaiting(t *testing.T) {
 				if tt.HasText(fingerprint) || a.request.Peek() != (request{}) {
 					t.Fatal("stale key")
 				}
-				want := map[string]page{"approved": ready, "failed": code, "canceled": pick}[end]
-				if a.screen.Peek() != want || (end == "failed") != tt.HasText("remove it there") {
+				want := map[string]page{"approved": ready, "failed": code, "other device": code, "canceled": pick}[end]
+				if a.screen.Peek() != want || (end == "approved") == tt.HasText("remove it there") || (end == "other device") != tt.HasText("different device") {
 					t.Fatalf("wrong recovery on %s: %v", a.screen.Peek(), tt.Texts())
 				}
 			})

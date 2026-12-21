@@ -5,6 +5,7 @@ package devices
 import (
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"errors"
 	"net"
 	"testing"
@@ -44,9 +45,11 @@ func TestExchangeFailures(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			served := make(chan struct{})
 			s.exchange = func(ctx context.Context, _, code, macID string, key []byte, known func(verifiedPC) error) (verifiedPC, error) {
 				a, b := net.Pipe()
 				go func() {
+					defer close(served)
 					defer b.Close()
 					_, err := bootstrap.Host(t.Context(), b, "012345", bootstrap.PC{DeviceID: h.ID, Name: "lab-pc", Arch: "x64", User: identity.user, HostKey: identity.hostKey}, func() error { return nil })
 					if err == nil && tc.decide != nil {
@@ -65,6 +68,11 @@ func TestExchangeFailures(t *testing.T) {
 				t.Error("authenticated after a failed exchange")
 				return nil
 			})
+			select {
+			case <-served:
+			case <-time.After(5 * time.Second):
+				t.Fatal("left the Windows prompt open")
+			}
 			list, listErr := s.List()
 			if !errors.Is(err, tc.want) || errors.Is(err, ErrUntracked) != tc.untracked || listErr != nil || len(list) != paired || len(vault) != 0 {
 				t.Fatal("unexpected failure state", err)
@@ -74,12 +82,48 @@ func TestExchangeFailures(t *testing.T) {
 }
 
 func TestExchangeRoute(t *testing.T) {
-	if name := macName(rand.Text()); len(name) != len("Mac ABCD") {
+	if name := macName("WXYZ" + rand.Text()); name != "Mac WXYZ" {
 		t.Fatal(name)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	if _, err := exchangePC(ctx, "127.0.0.1", "012345", "M1", nil, nil); err != context.Canceled {
 		t.Fatal(err)
+	}
+}
+
+func TestAlreadyPaired(t *testing.T) {
+	s, _, _, pc := enrollmentFixture(t)
+	key := base64.StdEncoding.EncodeToString(pc.hostKey)
+	for _, tc := range []struct {
+		id, key, state string
+		want           error
+	}{
+		{"other", "other", "", nil},
+		{pc.id, "other", "", ErrIdentity},
+		{"other", key, "", ErrIdentity},
+		{"other", key, "revocation-pending", ErrPending},
+	} {
+		if err := s.update(func(c *settings) error {
+			c.Paired = []pairing{{Scope: "old", Device: Device{ID: tc.id, Alias: "lab-pc", Address: "old.local", OS: "Windows 11", Arch: "x64", State: tc.state}, HostKey: tc.key, Credential: "old"}}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.unpaired(pc); err != tc.want {
+			t.Fatal(tc, err)
+		}
+	}
+}
+
+// Only a rejection received from the pinned Host may count as removal.
+func TestRefusalMapping(t *testing.T) {
+	for _, tc := range []struct {
+		err     error
+		refused bool
+	}{{sshwire.ErrRefused, true}, {sshwire.ErrDenied, false}, {sshwire.Fault("denied"), false}, {sshwire.ErrConnection, false}, {sshwire.ErrIdentity, false}} {
+		if errors.Is(wireError(tc.err), errRefused) != tc.refused {
+			t.Fatal(tc.err)
+		}
 	}
 }

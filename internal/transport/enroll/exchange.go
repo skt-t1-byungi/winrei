@@ -218,9 +218,11 @@ func exchange[T any](ctx context.Context, c net.Conn, code string, run func(cont
 
 // Host calls begin once, after a well-formed request and point arrive and
 // before any work that depends on the code. begin must check the ticket,
-// serialize and charge the attempt. Its error closes the connection. The
+// serialize and charge the attempt. Its error closes the connection. If it
+// waits, it must stop with the ticket and check the ticket again after. The
 // peer has one step before begin and one after it. Limit the number of
-// connections outside this package. Use the returned key only for the matching local approval ticket.
+// connections outside this package. Use the returned key only for the
+// matching local approval ticket.
 func Host(ctx context.Context, c net.Conn, code string, pc PC, begin func() error) (Mac, error) {
 	return exchange(ctx, c, code, func(ctx context.Context) (Mac, error) {
 		if !pc.valid() || begin == nil {
