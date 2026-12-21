@@ -1,0 +1,160 @@
+package main
+
+import (
+	"debug/pe"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/skt-t1-byungi/winrei/internal/host/hostui"
+	"github.com/skt-t1-byungi/winrei/internal/host/setup"
+	"github.com/skt-t1-byungi/winrei/internal/platform/windows/desktop"
+	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
+)
+
+type controls struct {
+	mu            sync.Mutex
+	setup         setup.Setup
+	exe, language string
+	hidden        bool
+}
+
+func backend(args []string) (hostui.Backend, error) {
+	s, err := setup.Current()
+	if err != nil {
+		return nil, errors.New("profile-unavailable")
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return nil, errors.New("executable-unavailable")
+	}
+	c := &controls{setup: s, exe: exe}
+	if len(args) == 0 {
+		return c, nil
+	}
+	if len(args) != 1 {
+		return nil, errors.New("invalid-options")
+	}
+	switch args[0] {
+	case "--tray":
+		if !s.IsInstalledCopy(exe) {
+			return nil, errors.New("not-installed")
+		}
+		c.hidden = true
+		return c, nil
+	case "--inspect":
+		state, err := c.Snapshot()
+		if err != nil {
+			return nil, errors.New("status-unavailable")
+		}
+		state.Macs = nil // no identities in diagnostics
+		return nil, json.NewEncoder(os.Stdout).Encode(state)
+	case "--install":
+		err = c.Install()
+	case "--uninstall":
+		if s.IsInstalledCopy(exe) {
+			return nil, errors.New("use-external-installer")
+		}
+		err = s.Uninstall()
+	case "--help":
+		fmt.Println("WinRei Host [--inspect | --install | --uninstall]\nPer-user preview. Install includes startup at sign-in. Quit the Host before removal. Settings and workspaces are preserved.")
+	default:
+		return nil, errors.New("invalid-options")
+	}
+	if err != nil {
+		return nil, errors.New("setup-failed: check file ownership, permissions and running instances")
+	}
+	return nil, nil
+}
+
+func (c *controls) Install() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.setup.Install(c.exe, c.language)
+}
+func (c *controls) SetLanguage(lang string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if ok, _, err := c.setup.Status(); err != nil {
+		return err
+	} else if ok {
+		return c.setup.Language(lang)
+	}
+	c.language = lang
+	return nil
+}
+func (c *controls) SetPaused(paused bool) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if ok, _, e := c.setup.Status(); e != nil || !ok {
+		return setup.ErrConflict
+	}
+	return c.setup.Policy().Pause(paused)
+}
+func (c *controls) Revoke(id string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if ok, _, e := c.setup.Status(); e != nil || !ok {
+		return setup.ErrConflict
+	}
+	return c.setup.Policy().Revoke(id)
+}
+
+func binary(name string) bool {
+	file, err := exec.LookPath(name + ".exe")
+	if err == nil && filepath.IsAbs(file) {
+		return true
+	}
+	sys, err := windows.GetSystemDirectory()
+	if err != nil {
+		return false
+	}
+	f, err := os.Stat(filepath.Join(sys, "OpenSSH", name+".exe"))
+	return err == nil && f.Mode().IsRegular()
+}
+
+func (c *controls) Snapshot() (hostui.State, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	ok, lang, err := c.setup.Status()
+	if err != nil {
+		return hostui.State{}, err
+	}
+	d := hostui.State{Installed: ok, StartHidden: c.hidden, Language: lang, Arch: "unknown",
+		PowerShell: binary("powershell") || binary("pwsh"), Git: binary("git"), SSH: binary("sshd"), SFTP: binary("sftp-server"), Desktop: desktop.Ready() == nil}
+	var process, native uint16
+	if windows.IsWow64Process2(windows.CurrentProcess(), &process, &native) == nil {
+		switch native {
+		case pe.IMAGE_FILE_MACHINE_AMD64:
+			d.Arch = "x64"
+		case pe.IMAGE_FILE_MACHINE_ARM64:
+			d.Arch = "arm64"
+		}
+	}
+	if k, err := registry.OpenKey(registry.LOCAL_MACHINE, "SYSTEM\\CurrentControlSet\\Control\\Terminal Server", registry.QUERY_VALUE); err == nil {
+		v, _, err := k.GetIntegerValue("fDenyTSConnections")
+		k.Close()
+		d.RDPEnabled = err == nil && v == 0
+	}
+	if !ok {
+		d.Language = c.language
+		return d, nil
+	}
+	state, err := c.setup.Policy().Snapshot()
+	if err != nil {
+		return hostui.State{}, err
+	}
+	d.Paused = state.Paused
+	for id, g := range state.Macs {
+		d.Macs = append(d.Macs, hostui.Mac{ID: id, Name: g.Name})
+	}
+	slices.SortFunc(d.Macs, func(a, b hostui.Mac) int { return strings.Compare(a.ID, b.ID) })
+	return d, nil
+}
