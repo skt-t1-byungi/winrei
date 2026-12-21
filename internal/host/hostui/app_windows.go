@@ -20,7 +20,7 @@ type Backend interface {
 	Snapshot() (State, error)
 	Install() error
 	SetPaused(bool) error
-	Revoke(id string) error
+	Revoke(Mac) error
 	SetLanguage(lang string) error
 }
 
@@ -47,7 +47,10 @@ type State struct {
 	Macs                           []Mac
 }
 
-type Mac struct{ ID, Name string }
+type Mac struct {
+	ID, Name   string
+	Enrollment access.Principal `json:"-"`
+}
 
 type screen struct {
 	State

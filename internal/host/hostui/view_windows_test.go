@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/skt-t1-byungi/winrei/internal/host/access"
 )
 
 type fake struct {
@@ -17,6 +18,7 @@ type fake struct {
 	readErr, writeErr error
 	installs          int
 	revoked           string
+	enrollment        access.Principal
 }
 
 func (f *fake) Snapshot() (State, error) { return f.State, f.readErr }
@@ -43,8 +45,10 @@ func (f *fake) SetLanguage(lang string) error {
 	return f.writeErr
 }
 
-func (f *fake) Revoke(id string) error {
+func (f *fake) Revoke(mac Mac) error {
+	id := mac.ID
 	f.revoked = id
+	f.enrollment = mac.Enrollment
 	f.Macs = slices.DeleteFunc(slices.Clone(f.Macs), func(m Mac) bool { return m.ID == id })
 	return nil
 }
@@ -121,7 +125,7 @@ func TestInstallationAndPause(t *testing.T) {
 
 func TestRevokeByIdentity(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		f := &fake{State: State{Installed: true, Macs: []Mac{{ID: "one", Name: "first"}, {ID: "two", Name: "second"}}}}
+		f := &fake{State: State{Installed: true, Macs: []Mac{{ID: "one", Name: "first"}, {ID: "two", Name: "second", Enrollment: access.Principal{Mac: "two", Generation: "displayed"}}}}}
 		_, tt := render(t, f, width, height)
 		r, ok := tt.Find("Revoke… · second · two")
 		if !ok {
@@ -149,7 +153,7 @@ func TestRevokeByIdentity(t *testing.T) {
 		}
 		click(t, tt, "Revoke… · second · two")
 		click(t, tt, "Revoke · second · two")
-		if f.revoked != "two" || !tt.HasText("first") || tt.HasText("second") {
+		if f.revoked != "two" || f.enrollment.Generation != "displayed" || !tt.HasText("first") || tt.HasText("second") {
 			t.Fatal(tt.Texts())
 		}
 	})

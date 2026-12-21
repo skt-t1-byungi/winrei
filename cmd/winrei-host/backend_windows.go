@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/skt-t1-byungi/winrei/internal/host/access"
 	"github.com/skt-t1-byungi/winrei/internal/host/hostui"
 	"github.com/skt-t1-byungi/winrei/internal/host/locale"
 	"github.com/skt-t1-byungi/winrei/internal/host/prereq"
@@ -125,13 +126,16 @@ func (c *controls) SetPaused(paused bool) error {
 	return c.setup.Policy().Pause(paused)
 }
 
-func (c *controls) Revoke(id string) error {
+func (c *controls) Revoke(mac hostui.Mac) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if ok, _, e := c.setup.Status(); e != nil || !ok {
 		return setup.ErrConflict
 	}
-	return c.setup.Policy().Revoke(id)
+	if mac.ID != mac.Enrollment.Mac {
+		return access.ErrDenied
+	}
+	return c.setup.Policy().RevokeEnrollment(mac.Enrollment)
 }
 
 func (c *controls) Snapshot() (hostui.State, error) {
@@ -175,7 +179,7 @@ func (c *controls) snapshot(inspect bool) (hostui.State, error) {
 	}
 	d.Paused = state.Paused
 	for id, g := range state.Macs {
-		d.Macs = append(d.Macs, hostui.Mac{ID: id, Name: g.Name})
+		d.Macs = append(d.Macs, hostui.Mac{ID: id, Name: g.Name, Enrollment: access.Principal{Device: state.Device, Mac: id, Fingerprint: g.Fingerprint, Generation: g.Generation}})
 	}
 	slices.SortFunc(d.Macs, func(a, b hostui.Mac) int { return strings.Compare(a.ID, b.ID) })
 	return d, nil
