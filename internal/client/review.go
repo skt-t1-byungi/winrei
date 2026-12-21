@@ -89,21 +89,30 @@ func (c Client) ApplyMac(ctx context.Context, requestID string, indices []int) e
 		if err != nil || k.WorkspaceID != selected[0].WorkspaceID {
 			return ErrReceipt
 		}
-		r, err := find(k, requestID)
-		if err != nil || r.State != "conflict" {
-			return ErrReceipt
-		}
-		for _, f := range selected {
-			r.Resolved = append(r.Resolved, f.Path)
-		}
-		if len(r.Resolved) == len(r.Conflicts) {
-			r.State = "resolved"
-		}
-		if activity.Update(r) != nil {
-			return ErrReceipt
-		}
-		return nil
+		return markResolved(k, requestID, selected)
 	})
+}
+
+// Both review surfaces consume the original choices under the workspace
+// lease, after verification and before an optional launch.
+func markResolved(k contract.Key, id string, selected []workspace.Conflict) error {
+	r, err := find(k, id)
+	if err != nil || r.State != "conflict" || r.RequestID != id {
+		return ErrReceipt
+	}
+	for _, f := range selected {
+		if slices.Contains(r.Resolved, f.Path) {
+			return ErrConflictChanged
+		}
+		r.Resolved = append(r.Resolved, f.Path)
+	}
+	if len(r.Resolved) == max(1, len(r.Conflicts)) {
+		r.State = "resolved"
+	}
+	if activity.Update(r) != nil {
+		return ErrReceipt
+	}
+	return nil
 }
 
 // A choice identifies one reviewed version, never every file in a receipt.
@@ -136,8 +145,11 @@ func (c Client) ConflictList(id string) ([]ConflictChoice, error) {
 		return nil, err
 	}
 	e, err := find(k, id)
-	if err != nil || e.RequestID != id || e.State != "conflict" || e.Conflict == nil {
+	if err != nil || e.RequestID != id || e.Conflict == nil || (e.State != "conflict" && e.State != "resolved") {
 		return nil, ErrScope
+	}
+	if e.State == "resolved" {
+		return []ConflictChoice{}, nil
 	}
 	if len(e.Conflicts) == 0 {
 		return []ConflictChoice{{id, e.Conflict.Path}}, nil

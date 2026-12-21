@@ -136,6 +136,9 @@ func plan(m Manifest, inv Inventory, approved []Conflict) (ChangeSet, error) {
 	if len(conflicts) > 0 {
 		return ChangeSet{}, conflicts
 	}
+	if len(changes.UseMac) != len(approved) {
+		return ChangeSet{}, ErrConflictChanged
+	}
 	return changes, nil
 }
 

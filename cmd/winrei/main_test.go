@@ -681,6 +681,17 @@ func TestReviewMultipleConflictsByExactChoice(t *testing.T) {
 		}
 	}
 	r.call(7, "run", "--resolve", id+":1", "--resolve", id+":2", "--", "probe")
+	pending, _ := r.call(0, "conflict", "--json", "--list", id)
+	if strings.TrimSpace(pending) != "[]" {
+		t.Fatal("resolved entries still pending", pending)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "two.txt"), []byte("PC two.txt"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	r.call(1, "run", "--resolve", id+":2", "--", "probe")
+	if got, err := os.ReadFile(filepath.Join(dir, "two.txt")); err != nil || string(got) != "PC two.txt" {
+		t.Fatal("reused stale approval")
+	}
 	if len(r.f.starts) != 2 {
 		t.Fatal("wrong launch count")
 	}
