@@ -8,9 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/skt-t1-byungi/winrei/internal/activity"
 	"github.com/skt-t1-byungi/winrei/internal/contract"
@@ -38,7 +40,7 @@ type Host interface {
 	CurrentInput(context.Context, contract.Key) (string, error)
 	Start(context.Context, Launch) (contract.Result, error)
 	Lookup(context.Context, contract.Key) (contract.Result, error)
-	Cancel(context.Context, contract.Key, string) error
+	Cancel(context.Context, contract.Key, string) (contract.Result, error)
 	Logs(context.Context, contract.Key, string, io.Writer) error
 	Pull(context.Context, contract.Key, string, io.Writer) (string, error)
 	Windows(context.Context, contract.Key, string) ([]Window, error)
@@ -68,7 +70,7 @@ type Outcome struct {
 const Running contract.State = "running"
 
 var (
-	ErrUnavailable = errors.New("Host adapter pending; no command submitted")
+	ErrUnavailable = errors.New("Host connection unavailable; no command submitted")
 	ErrScope       = errors.New("select a unique receipt from this device and workspace")
 	ErrUnknown     = errors.New("outcome unknown; use status with the original request ID, do not resubmit")
 	ErrDesktop     = errors.New("desktop not ready; unlock or reconnect and retry only the visual check")
@@ -99,7 +101,13 @@ func (c Client) deviceScope(d devices.Device) (workspace.Options, contract.Key, 
 }
 
 func (c Client) ready(ctx context.Context, key contract.Key, desktop bool) (devices.Device, error) {
-	d, err := c.Registry.Check(ctx, key.DeviceID)
+	check := c.Registry.Check
+	if live, ok := c.Registry.(interface {
+		Live(context.Context, string) (devices.Device, error)
+	}); ok {
+		check = live.Live
+	}
+	d, err := check(ctx, key.DeviceID)
 	if err != nil {
 		return d, err
 	}
@@ -148,18 +156,18 @@ func (c Client) Conflict(id, dest string, ctx context.Context) (*workspace.Confl
 	if e != nil {
 		return nil, e
 	}
-	r, e := find(k, id)
-	if e != nil || r.Conflict == nil {
-		return nil, ErrScope
+	conflict, e := conflictAt(k, id)
+	if e != nil {
+		return nil, e
 	}
 	if dest != "" {
 		if _, e = c.ready(ctx, k, false); e != nil {
 			return nil, e
 		}
 		opts.CheckAccess = func() error { return c.checkScope(ctx, k) }
-		e = workspace.Recover(ctx, opts, c.Host, *r.Conflict, dest)
+		e = workspace.Recover(ctx, opts, c.Host, *conflict, dest)
 	}
-	return r.Conflict, e
+	return conflict, e
 }
 
 // Permission changes are local and require the explicit stable device ID.
@@ -223,6 +231,10 @@ func (c Client) checkScope(ctx context.Context, k contract.Key) error {
 	if c.Host == nil {
 		return ErrUnavailable
 	}
+	if h, ok := c.Host.(*remote); ok && h.lease != nil && h.lease.conn != nil {
+		_, err := h.lease.authorize(ctx, false)
+		return err
+	}
 	if live, ok := c.Registry.(interface {
 		Authorize(context.Context, devices.Device) error
 	}); ok {
@@ -253,6 +265,18 @@ func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 		opt.Exec && (len(opt.Resolve) > 0 || len(opt.Allow)+len(opt.Exclude) > 0) {
 		return out, errors.New("invalid launch options")
 	}
+	dir := strings.ReplaceAll(opt.Dir, "\\", "/")
+	if strings.HasPrefix(dir, "/") || slices.Contains(strings.Split(dir, "/"), "..") {
+		return out, errors.New("invalid working directory")
+	}
+	opt.Dir = path.Clean(dir)
+	if len(opt.Dir) > 4096 || strings.Count(opt.Dir, "/") >= 128 || opt.Dir != "." && workspace.CheckFilePaths([]workspace.File{{Path: opt.Dir}}) != nil {
+		return out, errors.New("invalid working directory")
+	}
+	invalid := func(s string) bool { return !utf8.ValidString(s) || strings.IndexByte(s, 0) >= 0 }
+	if invalid(opt.Program) || slices.ContainsFunc(opt.Args, invalid) {
+		return out, errors.New("invalid command or argument")
+	}
 	w, k, e := c.scope()
 	if e != nil {
 		return out, e
@@ -264,6 +288,16 @@ func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 		return out, e
 	}
 	out.Arch = d.Arch
+	var transaction *remote
+	if base, ok := c.Host.(*remote); ok {
+		transaction = &remote{open: base.open}
+		c.Host = transaction
+		defer func() {
+			if transaction.lease != nil {
+				transaction.lease.Close()
+			}
+		}()
+	}
 	w.Exclude = opt.Exclude
 	if !opt.Exec {
 		if err := c.prepare(ctx, &w, k); err != nil {
@@ -273,18 +307,53 @@ func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 	for _, path := range opt.Allow {
 		w.Grants = append(w.Grants, workspace.Grant{WorkspaceID: k.WorkspaceID, Path: path})
 	}
+	approved := map[string]bool{}
 	for _, id := range opt.Resolve {
-		r, e := find(k, id)
-		if e != nil || r.Conflict == nil || r.Conflict.Owned == nil || slices.Contains(r.Resolved, r.Conflict.Path) {
+		f, e := conflictAt(k, id)
+		if e != nil || f.Owned == nil || slices.ContainsFunc(w.UseMac, func(previous workspace.Conflict) bool { return previous.Path == f.Path }) {
 			return out, ErrScope
 		}
-		w.UseMac = append(w.UseMac, *r.Conflict)
+		w.UseMac = append(w.UseMac, *f)
+		original, _, _ := strings.Cut(id, ":")
+		approved[original] = true
+	}
+	if len(approved) > 0 {
+		check := w.CheckAccess
+		consumed := false
+		w.OnResolved = func() error {
+			consumed = true
+			return markResolved(k, approved, w.UseMac)
+		}
+		w.CheckAccess = func() error {
+			if err := check(); err != nil {
+				return err
+			}
+			if consumed {
+				return nil
+			}
+			for _, choice := range opt.Resolve {
+				if _, err := conflictAt(k, choice); err != nil {
+					return ErrConflictChanged
+				}
+			}
+			return nil
+		}
 	}
 	cmd := Launch{Request: contract.Request{Key: k, Dir: opt.Dir, Program: opt.Program, Args: opt.Args}, GUI: opt.GUI, Background: opt.Background || opt.GUI, NoRetain: opt.NoRetain}
 	if opt.Replace {
 		cmd.ReplaceRun, e = c.replacement(ctx, k, opt.Dir, opt.Program)
 		if e != nil {
 			return out, e
+		}
+	}
+	if transaction != nil {
+		transaction.launch = &cmd
+		w.Replacing = opt.Replace
+		w.CheckInput = func(m workspace.Manifest) error {
+			if m.Architecture != "" && m.Architecture != d.Arch {
+				return fmt.Errorf("requested %s requires a matching PC (selected %s)", m.Architecture, d.Arch)
+			}
+			return transaction.preflight(m.InputID, m.Architecture)
 		}
 	}
 	submitted := false
@@ -296,13 +365,22 @@ func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 		cmd.RequestedArch = v.Architecture
 		out.RequestedArch = v.Architecture
 		out.Sent, out.Deleted = v.Sent, v.Deleted
-		if _, err := c.ready(ctx, k, opt.GUI); err != nil {
+		if transaction != nil && transaction.lease != nil {
+			if err := c.checkScope(ctx, k); err != nil {
+				return err
+			}
+			if opt.GUI {
+				if _, err := transaction.lease.authorize(ctx, true); err != nil {
+					return err
+				}
+			}
+		} else if _, err := c.ready(ctx, k, opt.GUI); err != nil {
 			return err
 		}
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		entry := activity.Entry{DeviceID: k.DeviceID, WorkspaceID: k.WorkspaceID, RequestID: k.RequestID, InputID: v.InputID, State: "submitting", GUI: opt.GUI}
+		entry := activity.Entry{DeviceID: k.DeviceID, WorkspaceID: k.WorkspaceID, RequestID: k.RequestID, InputID: v.InputID, State: "submitting", GUI: opt.GUI, Background: opt.Background}
 		if opt.GUI {
 			entry.ProgramHash = programHash(opt.Dir, opt.Program)
 		}
@@ -335,6 +413,11 @@ func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 		id, err := c.Host.CurrentInput(ctx, k)
 		if err != nil {
 			return out, err
+		}
+		if transaction != nil {
+			if err := transaction.preflight(id, ""); err != nil {
+				return out, err
+			}
 		}
 		e = launch(workspace.Verified{InputID: id, WorkspaceID: k.WorkspaceID})
 	} else {
@@ -449,15 +532,28 @@ func (c Client) Status(ctx context.Context, id string) (contract.Result, error) 
 	return record(r, result, nil)
 }
 
-func (c Client) Cancel(ctx context.Context, id string) error {
+func (c Client) Cancel(ctx context.Context, id string) (contract.Result, error) {
 	r, e := c.Status(ctx, id)
 	if e != nil {
-		return e
+		return r, e
 	}
 	if r.State != Running {
-		return fmt.Errorf("cannot cancel a %s job", r.State)
+		return r, fmt.Errorf("cannot cancel a %s job", r.State)
 	}
-	return c.Host.Cancel(ctx, r.Key, r.RunID)
+	entry, e := find(r.Key, r.RequestID)
+	if e != nil || entry.State != "running" || entry.RunID != r.RunID {
+		return contract.Result{}, ErrScope
+	}
+	after, e := c.Host.Cancel(ctx, r.Key, r.RunID)
+	if e != nil || !valid(after, entry) || after.State == contract.Unknown {
+		// Cancel is never replayed. A new observation can confirm an exit,
+		// but a still-running instance is not proof of cancellation.
+		if _, err := c.ready(ctx, r.Key, false); err != nil {
+			return uncertain(entry), ErrUnknown
+		}
+		after, e = c.lookup(ctx, entry)
+	}
+	return record(entry, after, e)
 }
 
 func (c Client) Logs(ctx context.Context, id string, w io.Writer) error {

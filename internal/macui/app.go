@@ -59,7 +59,7 @@ func Run() error {
 		return mygo.Shell.RevealItem(filepath.Join(home, strings.TrimPrefix(path, "~/")))
 	}
 	a.reviewFor = func(entry activity.Entry) reviewer {
-		return client.Client{Root: entry.ProjectRoot, Target: entry.DeviceID, Registry: store}
+		return client.New(store, entry.ProjectRoot, entry.DeviceID)
 	}
 	a.browse = devices.Browse
 	a.desktop = devices.OpenDesktop
@@ -92,6 +92,9 @@ func (a *app) glyph(d snapshot) (string, string) {
 		pc = d.pcs[0]
 	}
 	if pc.ID == "" {
+		if len(d.pcs) == 0 && !a.canPair() {
+			return "normal", t("연결된 PC 없음", "No paired PCs")
+		}
 		return "attention", t("PC 선택", "Choose a PC")
 	}
 	switch pc.State {
@@ -164,7 +167,7 @@ func (a *app) launch() error {
 				panel.Close()
 				return
 			}
-			panel = mygo.NewFlyout(mygo.FlyoutOptions{Tray: tray, Placement: mygo.PlacementBottom, Gap: 4, Width: menuWidth, Height: menuHeight, Focusable: true, Shadow: true, Popover: true, Content: ui.View(a.menu)})
+			panel = mygo.NewFlyout(mygo.FlyoutOptions{Tray: tray, Placement: mygo.PlacementBottom, Gap: 4, Width: menuWidth, Height: a.flyoutHeight(), Focusable: true, Shadow: true, Popover: true, Content: ui.View(a.menu)})
 			panel.OnClosed(func() { panel = nil })
 		})
 		stop := make(chan struct{})
@@ -197,7 +200,7 @@ func (a *app) launch() error {
 					w.Update(func() {
 						if a.busy.Peek() == "" {
 							if err == nil {
-								a.data.Set(data)
+								a.refresh(data)
 							} else {
 								a.note.Set(a.message(err))
 							}

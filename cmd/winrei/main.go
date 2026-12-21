@@ -23,14 +23,14 @@ const help = `winrei · Mac development preview
   preview [--project DIR] [--target ID]       Include saved grants only with target
   list | discover | jobs | setup              Devices, nearby hosts, receipts, setup
   unlink [--cli] [--codex] [--claude]         Remove selected managed links only
-  pair --code-stdin ADDRESS                  Pair via WinRei.app or --code-stdin
+  pair --code-stdin ADDRESS                  Reserved for reviewed enrollment
   default ID | map ID | revoke ID             Select or revoke a paired PC
   (allow | forget) --target ID PATH            Remember or remove one exact input
   inspect | desktop                           Check PC or open Windows App
   run [--background | --gui [--replace]] -- PROGRAM [ARG...]
   exec [--background] -- PROGRAM [ARG...]     Use the existing workspace
   status ID | logs ID | cancel ID             Use a request ID or run ID
-  conflict ID | diff --out FILE ID            Review hashes or save a private patch
+  conflict [--list] ID | diff --out FILE ID            Review hashes or save a private patch
   recover --out FILE ID                       Save the Windows copy
   pull --out FILE PATH                        Retrieve a single artifact
   windows ID | screenshot --window W --out FILE ID
@@ -39,9 +39,10 @@ const help = `winrei · Mac development preview
 Options precede positional arguments. Use --target ID, --project DIR and --json.
 Pairing codes are accepted only via "pair --code-stdin ADDRESS" from a pipe.
 Run supports --allow-once PATH, --exclude GLOB and --resolve CONFLICT_ID.
+Use conflict --list REQUEST to get one ID per file. Repeat --resolve per choice.
 Use --dir DIR for the remote working directory. --raw requests sensitive bytes.
 --no-retain disables retained Host logs. Never retry an unknown run.
-This preview has no Windows transport. Commands needing a Host stop safely.
+New PC enrollment is disabled in this preview. An approved Host is required.
 `
 
 func main() {
@@ -75,7 +76,7 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 	var dest, window string
 	var rect client.Rect
 	var codeIn bool
-	var unlinkCLI, unlinkCodex, unlinkClaude bool
+	var unlinkCLI, unlinkCodex, unlinkClaude, listConflicts bool
 	var argv []string
 	count := 0
 	if cmd != "list" && cmd != "discover" && cmd != "jobs" && cmd != "setup" && cmd != "unlink" && cmd != "pair" && cmd != "default" && cmd != "revoke" {
@@ -125,7 +126,10 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 			fs.IntVar(&rect.Width, "width", 0, "width")
 			fs.IntVar(&rect.Height, "height", 0, "height")
 		}
-	case "status", "logs", "cancel", "windows", "default", "map", "revoke", "conflict", "allow", "forget":
+	case "conflict":
+		count = 1
+		fs.BoolVar(&listConflicts, "list", false, "list pending conflict IDs and paths")
+	case "status", "logs", "cancel", "windows", "default", "map", "revoke", "allow", "forget":
 		count = 1
 	case "preview", "jobs", "setup", "discover", "list", "inspect", "desktop":
 	default:
@@ -197,7 +201,7 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 		return c.fail("settings", e)
 	}
 	if cli.Registry == nil {
-		cli.Registry = store
+		cli = client.New(store, cli.Root, cli.Target)
 	}
 	switch cmd {
 	case "list":
@@ -211,11 +215,19 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 				return c.fail("usage", errors.New("use a pipe for the code"))
 			}
 		}
-		code, e := io.ReadAll(io.LimitReader(in, 9))
+		code, e := readCode(ctx, in)
+		defer clear(code)
+		if ctx.Err() != nil {
+			return c.fail("pairing", ctx.Err())
+		}
 		if e != nil || len(code) > 8 {
 			return c.fail("pairing", devices.ErrCode)
 		}
-		return c.value(store.Pair(ctx, id, strings.TrimSuffix(strings.TrimSuffix(string(code), "\n"), "\r")))
+		digits := strings.TrimSuffix(strings.TrimSuffix(string(code), "\n"), "\r")
+		return c.value(store.PairWithFingerprint(ctx, id, digits, func(fingerprint string) error {
+			_, err := fmt.Fprintln(stderr, "Compare this Mac key on Windows before approval:", fingerprint)
+			return err
+		}))
 	case "allow", "forget":
 		return c.value("local input permission updated", cli.Permission(ctx, id, cmd == "allow"))
 	case "default":
@@ -240,7 +252,18 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 		r, e := cli.Status(ctx, id)
 		return c.receipt(client.Outcome{Result: r}, e)
 	case "cancel":
-		return c.value("graceful cancellation requested", cli.Cancel(ctx, id))
+		r, err := cli.Cancel(ctx, id)
+		if err != nil {
+			return c.fail("cancel", err)
+		}
+		info := map[string]any{"state": r.State, "request": r.RequestID, "run": r.RunID}
+		if r.Exit != nil {
+			info["exitCode"] = r.Exit.Code
+		}
+		if r.State == client.Running {
+			info["message"] = "still running; check status before taking further action"
+		}
+		return c.value(info, nil)
 	case "logs":
 		if c.raw {
 			if e := cli.Logs(ctx, id, out); e != nil {
@@ -259,6 +282,9 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 	case "diff":
 		return c.value(dest, cli.Diff(ctx, id, dest))
 	case "conflict", "recover":
+		if listConflicts {
+			return c.value(cli.ConflictList(id))
+		}
 		return c.value(cli.Conflict(id, dest, ctx))
 	case "pull":
 		return c.value(dest, cli.Pull(ctx, id, dest))
@@ -275,4 +301,28 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 func validDir(dir string) bool {
 	dir = strings.ReplaceAll(dir, `\`, "/")
 	return filepath.IsLocal(dir) && !strings.Contains(dir, ":") && !slices.Contains(strings.Split(dir, "/"), "..")
+}
+
+// A producer can keep stdin open indefinitely. The CLI process must still
+// exit on interrupt without submitting any digits or logging the input.
+func readCode(ctx context.Context, in io.Reader) ([]byte, error) {
+	type input struct {
+		code []byte
+		err  error
+	}
+	done := make(chan input)
+	go func() {
+		code, err := io.ReadAll(io.LimitReader(in, 9))
+		select {
+		case done <- input{code, err}:
+		case <-ctx.Done():
+			clear(code)
+		}
+	}()
+	select {
+	case v := <-done:
+		return v.code, v.err
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }

@@ -89,7 +89,15 @@ func (a *app) window() {
 		ui.Row().Style(s.Size(s.Fill, s.Fill)).Children(func() {
 			ui.Column().Style(s.Width(202), s.Height(s.Fill), s.Padding(0, 16, 24), s.Background(rail), s.BorderWidth(0, 1, 0, 0), s.BorderColor(line)).Children(func() {
 				ui.Row().DragWindow().Style(row, s.Padding(57, 6, 36)).Children(brand)
-				if setup {
+				if setup && !a.canPair() {
+					ui.Text(a.t("이 Mac", "This Mac")).Style(small, s.Margin(0, 8, 8))
+					link("terminal", a.t("도구 설치", "Install tools"), "", func() { a.navigate(tools) }).Style(chosen)
+					link("log", a.t("작업 기록", "Activity"), "", func() { a.job.Set(""); a.navigate(jobs) }).Disabled(a.working)
+					if len(data.pcs) > 0 {
+						link("display", a.t("기기 설정", "Devices"), "", func() { a.navigate(settings) }).Disabled(a.working)
+					}
+					ui.Spacer()
+				} else if setup {
 					a.progress(step, pc)
 				} else if screen == jobs {
 					a.historyRail(data)
@@ -167,7 +175,7 @@ func (a *app) footer(p page, pc devices.Device, d snapshot) {
 			})
 			button(t("승인 요청", "Request approval"), true, a.pair).Disabled(func() bool { return a.working() || len(a.pin.Get()) != 6 })
 		case ready:
-			button(t("완료", "Done"), true, a.hide).Disabled(pc.State != "ready")
+			button(t("완료", "Done"), true, a.hide).Disabled(func() bool { return a.working() || pc.State != "ready" })
 		case settings:
 			if pc.ID != "" && pc.State != "revocation-pending" {
 				button(t("연결 다시 확인", "Check connection"), false, func() { a.check(pc.ID) }).Disabled(a.working)
@@ -185,9 +193,14 @@ func (a *app) setup(data snapshot) func() {
 	t, d := a.t, data.setup
 	sub := t("이 Mac에 설치할 항목을 선택하세요.", "Choose what to install on this Mac.")
 	if d.CLIState == setup.Installed && d.CodexState == setup.Installed && d.ClaudeState == setup.Installed {
-		sub = t("설치를 마쳤습니다. 이제 연결할 PC를 선택하세요.", "Installation complete. Continue to choose a PC.")
+		sub = t("설치를 마쳤습니다.", "Installation complete.")
 	}
-	a.step(0, t("터미널과 에이전트", "Terminal and agents"), sub)
+	title := t("터미널과 에이전트", "Terminal and agents")
+	if a.canPair() {
+		a.step(0, title, sub)
+	} else {
+		plate(t("도구 설치", "Install tools"), title, sub, "Mac", "")
+	}
 	var cli, codex, claude *ui.Signal[bool]
 	option := func(ic, name, path, state string, found bool) *ui.Signal[bool] {
 		description := path
@@ -236,19 +249,32 @@ func (a *app) setup(data snapshot) func() {
 		ui.Box().Style(s.Height(16))
 		if d.ClaudeState == setup.Repair && d.CodexState == setup.Repair {
 			mutedText(t("두 에이전트가 함께 사용하는 스킬입니다. 다시 설치하면 두 곳에서 사용할 수 있습니다.", "The agents share this skill. Reinstalling it restores access for both."))
-		} else {
+		} else if a.canPair() {
 			mutedText(t("PC를 연결하면 에이전트에 Windows 빌드와 테스트를 맡길 수 있습니다.", "After pairing, ask your agent to build and test on Windows."))
+		}
+		if !a.canPair() {
+			ui.Row().Style(row, s.Background(panel), s.Padding(14)).Children(func() {
+				icon("display", 16)
+				ui.Text(t("이 버전에서는 새 PC를 연결할 수 없습니다. 이 Mac에 도구를 설치해 둘 수 있습니다.", "Pairing new PCs is unavailable in this version. You can still install the tools on this Mac.")).Style(grow, small)
+			})
 		}
 	})
 	return func() {
 		ui.Row().Style(row, s.Justify(s.End), s.PaddingTop(20)).Children(func() {
 			ui.Dynamic(func() {
-				if !(cli.Get() || codex.Get() || claude.Get()) {
+				selected := cli.Get() || codex.Get() || claude.Get()
+				if !a.canPair() {
+					button(t("닫기", "Close"), !selected, a.hide).Disabled(a.working)
+					if !selected {
+						return
+					}
+				} else if !selected {
 					button(t("나중에", "Later"), false, a.hide).Disabled(a.working)
 					button(t("계속", "Continue"), true, func() { a.navigate(pick) }).Disabled(a.working)
 					return
+				} else {
+					button(t("건너뛰기", "Skip"), false, func() { a.navigate(pick) }).Disabled(a.working)
 				}
-				button(t("건너뛰기", "Skip"), false, func() { a.navigate(pick) }).Disabled(a.working)
 				label := t("선택 항목 설치", "Install selected")
 				if cli.Get() && d.CLIState != setup.Missing || codex.Get() && d.CodexState != setup.Missing || claude.Get() && d.ClaudeState != setup.Missing {
 					label = t("선택 항목 적용", "Apply changes")

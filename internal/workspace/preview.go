@@ -13,6 +13,7 @@ import (
 	"path"
 	"runtime"
 	"slices"
+	"strconv"
 	"sync"
 	"sync/atomic"
 )
@@ -21,11 +22,16 @@ import (
 // architecture can come from project configuration. A grant may be transient
 // or saved by the caller in local user settings.
 type Options struct {
+	// OnResolved consumes approvals once the Host confirms the change, even
+	// if a later verification or launch is interrupted.
+	OnResolved            func() error
 	Root, MacID, DeviceID string
 	Exclude               []string
 	Grants                []Grant
 	UseMac                []Conflict
 	CheckAccess           func() error
+	CheckInput            func(Manifest) error
+	Replacing             bool
 }
 
 type Grant struct{ WorkspaceID, Path string }
@@ -144,7 +150,7 @@ func scan(ctx context.Context, root *os.Root, opts Options) (Manifest, error) {
 				if item.reason != "" {
 					continue
 				}
-				check = detector{tail: check.tail[:0]}
+				check = detector{tail: check.tail[:0], folded: check.folded[:0]}
 				item.file, item.err = fingerprintBuffer(ctx, root, item.file.Path, &check, buf)
 				if item.err != nil {
 					return
@@ -179,8 +185,12 @@ func scan(ctx context.Context, root *os.Root, opts Options) (Manifest, error) {
 // InputID identifies ordered manifest contents independently of mtimes.
 func InputID(files []File) string {
 	h := sha256.New()
+	var line []byte
 	for _, file := range files {
-		fmt.Fprintf(h, "%q %d %s\n", file.Path, file.Size, file.SHA256)
+		line = strconv.AppendQuote(line[:0], file.Path)
+		line = strconv.AppendInt(append(line, ' '), file.Size, 10)
+		line = append(append(line, ' '), file.SHA256...)
+		h.Write(append(line, '\n'))
 	}
 	return fmt.Sprintf("%x", h.Sum(nil))
 }

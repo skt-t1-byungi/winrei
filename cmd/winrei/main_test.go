@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/skt-t1-byungi/winrei/internal/activity"
 	"github.com/skt-t1-byungi/winrei/internal/client"
@@ -80,9 +81,9 @@ func (f *fake) Logs(_ context.Context, _ contract.Key, id string, w io.Writer) e
 	_, e := io.WriteString(w, id+"\npassword"+"=synthetic\n")
 	return e
 }
-func (f *fake) Cancel(_ context.Context, k contract.Key, id string) error {
+func (f *fake) Cancel(_ context.Context, k contract.Key, id string) (contract.Result, error) {
 	f.cancelled = f.cases[k.RequestID].RunID == id
-	return nil
+	return f.cases[k.RequestID], nil
 }
 func (f *fake) Pull(_ context.Context, _ contract.Key, path string, w io.Writer) (string, error) {
 	b := []byte("artifact")
@@ -639,5 +640,90 @@ func TestInterruptedLookupPreservesIdentityOnly(t *testing.T) {
 	r.call(7, "status", "job-1")
 	if len(r.f.starts) != 1 {
 		t.Fatal("started twice")
+	}
+}
+
+func TestReviewMultipleConflictsByExactChoice(t *testing.T) {
+	r := newRig(t)
+	if err := os.WriteFile(filepath.Join(r.root, "two.txt"), []byte("second"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	r.call(7, "run", "--", "probe")
+	dir := r.f.Dir(r.f.starts[0].WorkspaceID)
+	for _, name := range []string{"source.txt", "two.txt"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("PC "+name), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.call(1, "run", "--", "probe")
+	entries, err := activity.Recent()
+	if err != nil || len(entries) != 2 {
+		t.Fatal(err)
+	}
+	id := entries[0].RequestID
+	out, _ := r.call(0, "conflict", "--list", "--json", id)
+	var list []client.ConflictChoice
+	if json.Unmarshal([]byte(out), &list) != nil || len(list) != 2 || list[1].ID != id+":2" || list[1].Path != "two.txt" {
+		t.Fatal(out)
+	}
+	dest := filepath.Join(t.TempDir(), "saved")
+	r.call(0, "recover", "--out", dest, id+":2")
+	if got, err := os.ReadFile(dest); err != nil || string(got) != "PC two.txt" {
+		t.Fatal(string(got), err)
+	}
+	for _, suffix := range []string{":0", ":02", ":3", ":-1", ":1:2"} {
+		r.call(1, "conflict", id+suffix)
+	}
+	r.call(1, "run", "--resolve", id, "--resolve", id+":1", "--", "probe")
+	r.call(1, "run", "--resolve", id, "--", "probe")
+	other, err := activity.Recent()
+	if err != nil || other[0].RequestID == id {
+		t.Fatal("expected a second receipt", err)
+	}
+	for _, name := range []string{"source.txt", "two.txt"} {
+		if got, err := os.ReadFile(filepath.Join(dir, name)); err != nil || string(got) != "PC "+name {
+			t.Fatal("partial approval changed file", name)
+		}
+	}
+	r.call(7, "run", "--resolve", id+":1", "--resolve", id+":2", "--", "probe")
+	duplicate, _ := r.call(0, "conflict", "--json", "--list", other[0].RequestID)
+	if strings.TrimSpace(duplicate) != "[]" {
+		t.Fatal("identical conflict left open", duplicate)
+	}
+	pending, _ := r.call(0, "conflict", "--json", "--list", id)
+	if strings.TrimSpace(pending) != "[]" {
+		t.Fatal("resolved entries still pending", pending)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "two.txt"), []byte("PC two.txt"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	r.call(1, "run", "--resolve", id+":2", "--", "probe")
+	if got, err := os.ReadFile(filepath.Join(dir, "two.txt")); err != nil || string(got) != "PC two.txt" {
+		t.Fatal("reused stale approval")
+	}
+	if len(r.f.starts) != 2 {
+		t.Fatal("wrong launch count")
+	}
+}
+
+func TestCancelPairInput(t *testing.T) {
+	in, writer := io.Pipe()
+	defer in.Close()
+	defer writer.Close()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { _, err := readCode(ctx, in); done <- err }()
+	if _, err := writer.Write([]byte("00")); err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatal(err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("blocked on producer")
 	}
 }

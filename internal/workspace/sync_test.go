@@ -266,3 +266,74 @@ func TestRemoteLink(t *testing.T) {
 	blocked(t, opts, h)
 	check(t, outside, "data", "untouched")
 }
+
+func TestReviewCannotOutliveSourceWhileStaging(t *testing.T) {
+	for _, remove := range []bool{false, true} {
+		opts, h, dir := pair(t)
+		put(t, opts.Root, "a", "base")
+		syncOK(t, opts, h, 1, 0)
+		put(t, dir, "a", "PC edit")
+		if remove {
+			if err := os.Remove(filepath.Join(opts.Root, "a")); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			put(t, opts.Root, "a", "approved")
+		}
+		opts.UseMac = []workspace.Conflict{conflict(t, opts, h)}
+		put(t, opts.Root, "z", "another change")
+		mutated := false
+		during := inject{h, func(l workspace.Lease) workspace.Lease {
+			return fault{Lease: l, stage: func(f workspace.File, r io.Reader) io.Reader {
+				if f.Path == "z" {
+					put(t, opts.Root, "a", "changed")
+					mutated = true
+				}
+				return r
+			}}
+		}}
+		blocked(t, opts, during)
+		if !mutated {
+			t.Fatal("fixture did not reach mutation")
+		}
+		check(t, dir, "a", "PC edit")
+	}
+}
+
+func TestRecoverForeignAfterOneUseGrant(t *testing.T) {
+	opts, h, dir := pair(t)
+	id, err := workspace.ID(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(t, dir, ".env", "PC version")
+	put(t, opts.Root, ".env", "local version")
+	opts.Grants = []workspace.Grant{{WorkspaceID: id, Path: ".env"}}
+	c := conflict(t, opts, h)
+	opts.Grants = nil
+	dst := t.TempDir()
+	if err := workspace.Recover(t.Context(), opts, h, c, filepath.Join(dst, "copy")); err != nil {
+		t.Fatal(err)
+	}
+	check(t, dst, "copy", "PC version")
+	check(t, dir, ".env", "PC version")
+	check(t, opts.Root, ".env", "local version")
+}
+
+func TestConsumeApprovalEvenIfCancelledAfterCommit(t *testing.T) {
+	opts, h, dir := pair(t)
+	put(t, opts.Root, "x", "mac")
+	syncOK(t, opts, h, 1, 0)
+	put(t, dir, "x", "windows")
+	opts.UseMac = []workspace.Conflict{conflict(t, opts, h)}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	recorded := 0
+	opts.OnResolved = func() error { recorded++; return nil }
+	peer := inject{h, func(l workspace.Lease) workspace.Lease { return fault{Lease: l, commit: cancel} }}
+	err := workspace.Sync(ctx, opts, peer, func(workspace.Verified) error { t.Fatal("unexpected launch"); return nil })
+	if err == nil || recorded != 1 {
+		t.Fatal(err, recorded)
+	}
+	check(t, dir, "x", "mac")
+}

@@ -92,7 +92,9 @@ func (a *app) deviceRail(d snapshot, current devices.Device) {
 		}
 	})
 	hairline()
-	link("plus", t("PC 추가", "Add PC"), "", func() { a.navigate(pick) })
+	if a.canPair() {
+		link("plus", t("PC 추가", "Add PC"), "", func() { a.navigate(pick) })
+	}
 	link("terminal", t("도구 설치", "Install tools"), "", func() { a.navigate(tools) })
 	link("log", t("작업 기록", "Activity"), "", func() { a.job.Set(""); a.navigate(jobs) })
 }
@@ -147,8 +149,16 @@ func (a *app) common(pc devices.Device, d snapshot) {
 			a.run(t("저장 중…", "Saving…"), func(context.Context) (func(), error) { return nil, a.store.SetDefault(id) })
 		}).Disabled(func() bool { return a.working() || (!on && pc.State != "ready") })
 	})
-	item("window", "Windows App", t("이 Mac에서 PC 화면을 열 수 있습니다.", "Optional · View the PC from this Mac."), func() {
-		if pc.RDP == "ready" && pc.State != "identity-changed" {
+	canOpen := pc.RDP == "ready" && pc.State != "identity-changed"
+	help := t("PC 화면을 보려면 원격 데스크톱 설정을 확인하세요.", "To view the PC, check its Remote Desktop settings.")
+	if pc.RDP == "unsupported" {
+		help = t("이 PC는 원격 데스크톱을 지원하지 않습니다.", "Remote Desktop is unsupported on this PC.")
+	}
+	if canOpen {
+		help = t("이 Mac에서 PC 화면을 엽니다.", "View the PC from this Mac.")
+	}
+	item("window", "Windows App", help, func() {
+		if canOpen {
 			button(t("열기", "Open"), false, func() {
 				a.run(t("Windows App 여는 중…", "Opening Windows App…"), func(ctx context.Context) (func(), error) { return nil, a.desktop(ctx, pc) })
 			}).Disabled(a.working)
@@ -169,7 +179,11 @@ func (a *app) ready(pc devices.Device, d snapshot) {
 		section(1, t("확인 결과", "Access checks"))
 		a.checks(pc, true)
 		ui.Row().Style(row, s.MarginTop(10)).Children(func() {
-			ui.Spacer()
+			if pc.State == "ready" && pc.Desktop == "locked" {
+				ui.Text(t("PC가 잠겨 있어도 명령 실행과 파일 전송이 가능합니다.", "Commands and transfers work while the PC is locked.")).Style(small, grow)
+			} else {
+				ui.Spacer()
+			}
 			button(t("다시 확인", "Check again"), false, func() { a.check(pc.ID) }).Disabled(a.working)
 		})
 		section(2, t("설정", "Settings"))
@@ -180,8 +194,14 @@ func (a *app) ready(pc devices.Device, d snapshot) {
 func (a *app) settings(pc devices.Device, d snapshot) {
 	t := a.t
 	if pc.ID == "" {
-		plate(t("기기 설정", "Devices"), t("PC 선택", "Choose a PC"), t("목록에서 기기를 선택하거나 새 PC를 추가하세요.", "Select a device or pair a new PC."), "", "")
-		inset(func() { link("plus", t("PC 추가…", "Add PC…"), "", func() { a.navigate(pick) }) })
+		if !a.canPair() && len(d.pcs) == 0 {
+			plate(t("기기 설정", "Devices"), t("연결된 PC 없음", "No paired PCs"), t("이 버전에서는 새 PC를 연결할 수 없습니다.", "Pairing new PCs is unavailable in this version."), "", "")
+			return
+		}
+		plate(t("기기 설정", "Devices"), t("PC 선택", "Choose a PC"), t("왼쪽 목록에서 PC를 선택하세요.", "Select a PC in the sidebar."), "", "")
+		if a.canPair() {
+			inset(func() { link("plus", t("PC 추가…", "Add PC…"), "", func() { a.navigate(pick) }) })
+		}
 		return
 	}
 	label := t("페어링된 PC", "Paired PC")

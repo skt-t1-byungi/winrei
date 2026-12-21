@@ -7,7 +7,8 @@ Claude Code, Codex, 터미널 사용자가 같은 CLI를 사용합니다.
 
 > **Mac 비공개 미리보기**에서 `go run ./cmd/winrei preview`로 전송 대상과 제외 사유를 확인할 수 있습니다.
 > [Mac 앱과 DMG 빌드 방법](docs/development.md#mac-preview)도 제공합니다.
-> 아래 흐름에서 실제 페어링과 원격 작업은 Windows Host 연결 구현과 실기기 검증이 남아 있습니다.
+> 승인된 기기용 [연결 규격 v1](docs/wire-v1.md)을 구현했습니다. 인증 보안 검토가 끝날 때까지 새 PC 등록은 비활성 상태입니다.
+> 아래 개발 흐름은 실제 Mac과 Windows PC에서 함께 검증해야 합니다.
 
 ## 한 번 연결한 뒤의 개발 흐름
 

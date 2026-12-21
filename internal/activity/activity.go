@@ -15,6 +15,7 @@ import (
 )
 
 type Entry struct {
+	Background                                                    bool `json:",omitempty"`
 	GUI                                                           bool
 	ProgramHash                                                   string
 	DeviceID, WorkspaceID, RequestID, RunID, State, Problem, Path string

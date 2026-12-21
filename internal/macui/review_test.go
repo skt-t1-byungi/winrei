@@ -2,6 +2,7 @@ package macui
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"testing"
 	"testing/synctest"
@@ -211,6 +212,136 @@ func TestBackReturnsToSameReceiptWithoutApplying(t *testing.T) {
 		click(t, tt, "Back to activity")
 		if a.screen.Peek() != jobs || len(f.applied) != 0 || len(f.saved) != 0 {
 			t.Fatal("return unexpectedly changed files")
+		}
+	})
+}
+
+func TestSlowReviewIsStableAndCannotApplyStaleChoice(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var revisit bool
+		release := make(chan struct{})
+		f := &reviewStub{review: func(ctx context.Context, i int) (client.Comparison, error) {
+			if i == 0 && revisit {
+				select {
+				case <-release:
+				case <-ctx.Done():
+				}
+				return client.Comparison{}, client.ErrConflictChanged
+			}
+			return client.Comparison{Mac: "before", Windows: "after"}, nil
+		}}
+		_, tt := reviewScreen(t, f)
+		if tt.HasText("Comparing files") {
+			t.Fatal("flashed progress after immediate response")
+		}
+		click(t, tt, "Use Mac version")
+		click(t, tt, "src/last.cs")
+		settle(tt)
+		before, ok := tt.Find("Save PC copy…")
+		if !ok {
+			t.Fatal("missing action row")
+		}
+		revisit = true
+		click(t, tt, "first.txt")
+		for frame := 0; frame < 20; frame++ {
+			tt.Frame()
+			if pos, ok := tt.Find("Save PC copy…"); !ok || pos.Y != before.Y {
+				t.Fatalf("action shifted on frame %d from %v to %v", frame, before, pos)
+			}
+			if frame < 5 && tt.HasText("Comparing files") {
+				t.Fatalf("progress flashed at frame %d", frame)
+			}
+			if a, ok := tt.AccessByRole(ui.RoleButton, "Apply (1)…"); !ok || !a.Disabled {
+				t.Fatalf("unreviewed choice became applicable on frame %d", frame)
+			}
+		}
+		if !tt.HasText("Comparing files") {
+			t.Fatal("missing slow host feedback")
+		}
+		close(release)
+		settle(tt)
+		after, ok := tt.Find("Save PC copy…")
+		t.Logf("20 frames, save action y before %.2f after %.2f", before.Y, after.Y)
+		if !ok || after.Y != before.Y || tt.HasText("Apply (1)…") || !tt.HasText("The files changed") {
+			t.Fatalf("failed review retained decision or moved controls %v", tt.Texts())
+		}
+	})
+}
+
+func conflictList(n int) *app {
+	e := activity.Entry{RequestID: "req", DeviceID: "pc", ProjectRoot: "/demo", State: "conflict"}
+	for i := range n {
+		file := &workspace.File{Path: fmt.Sprintf("src/subfolder/file_%05d.cs", i)}
+		e.Conflicts = append(e.Conflicts, workspace.Conflict{Path: file.Path, Owned: file, Mac: file, Windows: file})
+	}
+	stub := &reviewStub{review: func(ctx context.Context, _ int) (client.Comparison, error) {
+		<-ctx.Done()
+		return client.Comparison{}, ctx.Err()
+	}}
+	a := newApp(false, snapshot{jobs: []activity.Entry{e}})
+	a.reviewFor = func(activity.Entry) reviewer { return stub }
+	a.screen.Set(conflict)
+	return a
+}
+
+func TestConflictListKeyboardAndBoundedRendering(t *testing.T) {
+	a := conflictList(1000)
+	tt := render(t, a.window)
+	if tt.HasText("file_00999") || len(tt.Texts()) > 100 {
+		t.Fatal("offscreen rows were mounted")
+	}
+	click(t, tt, "src/subfolder/file_00000.cs")
+	tt.Key(0, ui.KeyDown)
+	if info, ok := tt.AccessByRole(ui.RoleListItem, "src/subfolder/file_00001.cs"); !ok || !info.Selected {
+		t.Fatalf("arrow did not select next file %+v", info)
+	}
+	tt.Key(0, ui.KeyEnd)
+	tt.Frame()
+	if info, ok := tt.AccessByRole(ui.RoleListItem, "src/subfolder/file_00999.cs"); !ok || !info.Selected {
+		t.Fatalf("End did not reach last conflict %+v", info)
+	}
+	tt.Key(0, ui.KeyHome)
+	tt.Frame()
+	if info, ok := tt.AccessByRole(ui.RoleListItem, "src/subfolder/file_00000.cs"); !ok || !info.Selected {
+		t.Fatalf("Home did not return to first conflict %+v", info)
+	}
+}
+
+func BenchmarkOpenConflictList(b *testing.B) {
+	for _, n := range []int{50, 1000} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			a := conflictList(n)
+			b.ReportAllocs()
+			for b.Loop() {
+				tt := ui.NewTester(a.window, width, height)
+				tt.Frame()
+				tt.Close()
+			}
+		})
+	}
+}
+
+func TestReviewActionDoesNotMoveUnderPointer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := &reviewStub{}
+		a, tt := reviewScreen(t, f)
+		a.savePath = func(string) (string, error) { t.Error("choice moved under pointer"); return "", nil }
+		before, ok := tt.Find("Use Mac version")
+		if !ok {
+			t.Fatal(tt.Texts())
+		}
+		point := before.Center()
+		point.X = before.X + 6
+		tt.ClickAt(point)
+		settle(tt)
+		after, ok := tt.Find("Deselect")
+		if !ok || before != after {
+			t.Fatalf("action moved: %+v -> %+v", before, after)
+		}
+		tt.ClickAt(point)
+		settle(tt)
+		if tt.HasText("Deselect") || len(f.saved) > 0 || len(f.applied) > 0 {
+			t.Fatal(tt.Texts())
 		}
 	})
 }

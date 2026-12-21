@@ -191,14 +191,14 @@ func (c Client) Diff(ctx context.Context, id, dest string) error {
 		if err != nil {
 			return err
 		}
-		r, err := find(k, id)
-		if err != nil || r.Conflict == nil {
-			return ErrScope
+		conflict, err := conflictAt(k, id)
+		if err != nil {
+			return err
 		}
 		if _, err = c.ready(ctx, k, false); err != nil {
 			return err
 		}
 		opts.CheckAccess = func() error { return c.checkScope(ctx, k) }
-		return workspace.Diff(ctx, opts, c.Host, *r.Conflict, w)
+		return workspace.Diff(ctx, opts, c.Host, *conflict, w)
 	})
 }

@@ -59,6 +59,7 @@ type app struct {
 	job                      *ui.Signal[string]
 	cancel                   context.CancelFunc
 	generation               uint64
+	failedChecks             map[string]string
 	hide, quit               func()
 	open                     func(page)
 }
@@ -90,11 +91,21 @@ func (a *app) t(ko, en string) string {
 
 func (a *app) working() bool { return a.busy.Get() != "" }
 
+// Discovery and code entry must be opt-in. Never ask for a secret when
+// the configured store cannot complete enrollment.
+func (a *app) canPair() bool {
+	s, ok := a.store.(interface{ PairingAvailable() bool })
+	return ok && s.PairingAvailable()
+}
+
 func (a *app) navigate(p page) {
 	if a.busy.Peek() != "" {
 		return
 	}
 	a.pin.Set("")
+	if (p == pick || p == code) && !a.canPair() {
+		p = tools
+	}
 	a.note.Set("")
 	a.screen.Set(p)
 	if p == pick {
@@ -121,6 +132,10 @@ func (a *app) message(err error) string {
 		return a.t("이 미리보기에서는 아직 Windows PC에 연결할 수 없습니다.", "This preview can’t connect to a Windows PC yet.")
 	case errors.Is(err, devices.ErrCleanup):
 		return a.t("임시 파일 삭제 실패 · PC의 임시 폴더와 권한을 확인하세요.", "Probe cleanup failed. Check the PC’s temporary directory and permissions.")
+	case errors.Is(err, devices.ErrProbeUnknown):
+		return a.t("PC에서 확인 명령이 끝났는지 알 수 없습니다. 연결 상태를 확인하세요.", "Couldn’t confirm whether the test command finished. Check the connection.")
+	case errors.Is(err, devices.ErrCheckRequired):
+		return a.t("이 PC의 연결을 다시 확인하세요.", "Check this PC’s connection again.")
 	case errors.Is(err, devices.ErrCommand):
 		return a.t("명령 실행 실패 · Windows 계정의 실행 권한을 확인하세요.", "Command check failed. Check execution permissions on Windows.")
 	case errors.Is(err, devices.ErrTransfer):
@@ -176,7 +191,7 @@ func (a *app) run(label string, work func(context.Context) (func(), error)) {
 			a.cancel = nil
 			a.busy.Set("")
 			if loadErr == nil {
-				a.data.Set(data)
+				a.refresh(data)
 			}
 			if done != nil {
 				done()
@@ -210,6 +225,10 @@ func (a *app) search() {
 }
 
 func (a *app) pair() {
+	if !a.canPair() {
+		a.pin.Set("")
+		return
+	}
 	pin, address := a.pin.Peek(), strings.TrimSpace(a.address.Peek())
 	if len(pin) != 6 || address == "" || a.busy.Peek() != "" {
 		return
@@ -224,6 +243,47 @@ func (a *app) pair() {
 	})
 }
 
+// A failed check can leave the last stored observation unchanged (for
+// example when persisting the result failed). Never re-enable Done on
+// the next periodic reload without evidence for this enrollment.
+func (a *app) refresh(d snapshot) {
+	if len(a.failedChecks) > 0 {
+		d.pcs = slices.Clone(d.pcs)
+		for i, pc := range d.pcs {
+			if generation, failed := a.failedChecks[pc.ID]; failed && pc.Enrollment == generation && pc.State == "ready" {
+				d.pcs[i].State = "unknown"
+				d.pcs[i].Desktop = "unknown"
+				d.pcs[i].RDP = "unknown"
+			}
+		}
+	}
+	a.data.Set(d)
+}
+
 func (a *app) check(id string) {
-	a.run(a.t("연결 확인 중…", "Checking connection…"), func(ctx context.Context) (func(), error) { _, err := a.store.Check(ctx, id); return nil, err })
+	generation := a.data.Peek().find(id).Enrollment
+	a.run(a.t("연결 확인 중…", "Checking connection…"), func(ctx context.Context) (func(), error) {
+		checked, err := a.store.Check(ctx, id)
+		return func() {
+			d := a.data.Peek()
+			if d.find(id).Enrollment != generation {
+				return
+			}
+			if err != nil || checked.ID != id || checked.State != "ready" || checked.Enrollment != generation {
+				if a.failedChecks == nil {
+					a.failedChecks = map[string]string{}
+				}
+				a.failedChecks[id] = generation
+			} else {
+				delete(a.failedChecks, id)
+				d.pcs = slices.Clone(d.pcs)
+				for i, pc := range d.pcs {
+					if pc.ID == id && pc.State == "unknown" {
+						d.pcs[i] = checked
+					}
+				}
+			}
+			a.refresh(d)
+		}, err
+	})
 }

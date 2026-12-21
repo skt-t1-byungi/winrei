@@ -44,6 +44,7 @@ type ChangeSet struct {
 	Before      Inventory
 	Files, Send []File
 	Delete      []string
+	UseMac      []string // Only exact, current, individually approved conflicts.
 }
 type Verified struct {
 	WorkspaceID, InputID, Architecture string
@@ -58,7 +59,7 @@ type Conflict struct {
 }
 
 // Conflicts retains deterministic path order for one review. The CLI still
-// handles only the first path with --resolve REQUEST_ID.
+// uses REQUEST_ID for the first path and REQUEST_ID:N for an explicit choice.
 type Conflicts []Conflict
 
 func (cs Conflicts) Error() string { return cs[0].Error() }
@@ -124,6 +125,7 @@ func plan(m Manifest, inv Inventory, approved []Conflict) (ChangeSet, error) {
 				conflicts = append(conflicts, conflict)
 				continue
 			}
+			changes.UseMac = append(changes.UseMac, name)
 		}
 		if mac == nil {
 			changes.Delete = append(changes.Delete, name)
@@ -133,6 +135,9 @@ func plan(m Manifest, inv Inventory, approved []Conflict) (ChangeSet, error) {
 	}
 	if len(conflicts) > 0 {
 		return ChangeSet{}, conflicts
+	}
+	if len(changes.UseMac) != len(approved) {
+		return ChangeSet{}, ErrConflictChanged
 	}
 	return changes, nil
 }
@@ -211,6 +216,11 @@ func withLease(ctx context.Context, opts Options, peer Peer, work func(*os.Root,
 // return can include a callback or lease release error; never retry blindly.
 func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error) error {
 	return withLease(ctx, opts, peer, func(root *os.Root, lease Lease, m Manifest) error {
+		if opts.CheckInput != nil {
+			if err := opts.CheckInput(m); err != nil {
+				return err
+			}
+		}
 		if len(opts.Grants) > 0 {
 			selected := index(m.Files)
 			for _, g := range opts.Grants {
@@ -244,8 +254,35 @@ func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error
 				return err
 			}
 		}
+		verifySource := func() error {
+			latest, err := Preview(ctx, opts)
+			if err != nil {
+				return err
+			}
+			if latest.WorkspaceID != m.WorkspaceID || latest.InputID != m.InputID || latest.Architecture != m.Architecture {
+				return errChanged
+			}
+			return ctx.Err()
+		}
+		// Recheck the reviewed Mac version (including absence) after all
+		// staging, before a PC edit could be replaced or retired.
+		if len(changes.UseMac) > 0 || opts.Replacing {
+			if err := verifySource(); err != nil {
+				return err
+			}
+			if opts.CheckAccess != nil {
+				if err := opts.CheckAccess(); err != nil {
+					return err
+				}
+			}
+		}
 		if err = lease.Commit(ctx, changes); err != nil {
 			return err
+		}
+		if len(changes.UseMac) > 0 && opts.OnResolved != nil {
+			if err := opts.OnResolved(); err != nil {
+				return err
+			}
 		}
 		// Check retired paths too, even after they leave the ownership ledger.
 		verify := slices.Clone(m.Files)
@@ -260,14 +297,7 @@ func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error
 		if !maps.Equal(actual.Current, expected) || !maps.Equal(actual.Owned, expected) {
 			return errors.New("workspace failed input verification")
 		}
-		latest, err := Preview(ctx, opts)
-		if err != nil {
-			return err
-		}
-		if latest.WorkspaceID != m.WorkspaceID || latest.InputID != m.InputID || latest.Architecture != m.Architecture {
-			return errChanged
-		}
-		if err = ctx.Err(); err != nil {
+		if err := verifySource(); err != nil {
 			return err
 		}
 		if opts.CheckAccess != nil {
@@ -289,7 +319,7 @@ func Recover(ctx context.Context, opts Options, peer Peer, c Conflict, dest stri
 		if c.WorkspaceID != m.WorkspaceID || c.Windows == nil || c.Windows.Path != c.Path {
 			return errors.New("no Windows version in this workspace")
 		}
-		inv, err := lease.Inspect(ctx, m.Files)
+		inv, err := lease.Inspect(ctx, []File{*c.Windows})
 		if err != nil {
 			return err
 		}

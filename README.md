@@ -11,8 +11,9 @@ processes.
 
 > **Private Mac preview.** Try `go run ./cmd/winrei preview` to review local
 > source selection. Build the [Mac app and DMG](docs/development.md#mac-preview)
-> for local setup. Pairing and remote operations still require the Windows
-> adapter and joint testing. The loop below describes the alpha goal.
+> for local setup. The Mac client implements [v1](docs/wire-v1.md) for an
+> approved identity. New enrollment is disabled pending security review.
+> The loop below is the alpha goal and still needs a real Mac and Windows PC.
 
 ## One development loop
 
