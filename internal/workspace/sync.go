@@ -57,6 +57,13 @@ type Conflict struct {
 	Owned, Mac, Windows *File
 }
 
+// Conflicts retains deterministic path order for one review. The CLI still
+// handles only the first path with --resolve REQUEST_ID.
+type Conflicts []Conflict
+
+func (cs Conflicts) Error() string { return cs[0].Error() }
+func (cs Conflicts) Unwrap() error { return &cs[0] }
+
 func (c *Conflict) Error() string {
 	if c.Owned == nil {
 		return fmt.Sprintf("Windows-only file %q is in the way; recover or move it first", c.Path)
@@ -85,28 +92,37 @@ func index(files []File) map[string]File {
 	return set
 }
 
-func plan(m Manifest, inv Inventory, approved []Conflict) (ChangeSet, error) {
-	desired := index(m.Files)
-	paths := maps.Clone(desired)
-	maps.Copy(paths, inv.Owned)
+func validateInventory(desired map[string]File, inv Inventory) error {
 	seen := names{}
 	for _, set := range []map[string]File{desired, inv.Owned, inv.Current} {
 		for name, f := range set {
 			if f.Path != name || f.Size < 0 || len(f.SHA256) != 64 {
-				return ChangeSet{}, errors.New("inconsistent workspace inventory")
+				return errors.New("inconsistent workspace inventory")
 			}
 			if err := seen.add(name); err != nil {
-				return ChangeSet{}, err
+				return err
 			}
 		}
 	}
+	return nil
+}
+
+func plan(m Manifest, inv Inventory, approved []Conflict) (ChangeSet, error) {
+	desired := index(m.Files)
+	paths := maps.Clone(desired)
+	maps.Copy(paths, inv.Owned)
+	if err := validateInventory(desired, inv); err != nil {
+		return ChangeSet{}, err
+	}
+	var conflicts Conflicts
 	changes := ChangeSet{Before: inv, Files: m.Files}
 	for _, name := range slices.Sorted(maps.Keys(paths)) {
 		mac, owned, windows := optional(desired, name), optional(inv.Owned, name), optional(inv.Current, name)
 		if !same(owned, windows) && !(mac == nil && windows == nil) {
 			conflict := Conflict{m.WorkspaceID, name, owned, mac, windows}
 			if owned == nil || !slices.ContainsFunc(approved, conflict.matches) {
-				return ChangeSet{}, &conflict
+				conflicts = append(conflicts, conflict)
+				continue
 			}
 		}
 		if mac == nil {
@@ -114,6 +130,9 @@ func plan(m Manifest, inv Inventory, approved []Conflict) (ChangeSet, error) {
 		} else if !same(mac, windows) {
 			changes.Send = append(changes.Send, *mac)
 		}
+	}
+	if len(conflicts) > 0 {
+		return ChangeSet{}, conflicts
 	}
 	return changes, nil
 }
@@ -179,6 +198,11 @@ func withLease(ctx context.Context, opts Options, peer Peer, work func(*os.Root,
 	if m.WorkspaceID != id {
 		return errors.New("project identity changed")
 	}
+	if opts.CheckAccess != nil {
+		if err = opts.CheckAccess(); err != nil {
+			return err
+		}
+	}
 	return work(root, lease, m)
 }
 
@@ -187,11 +211,6 @@ func withLease(ctx context.Context, opts Options, peer Peer, work func(*os.Root,
 // return can include a callback or lease release error; never retry blindly.
 func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error) error {
 	return withLease(ctx, opts, peer, func(root *os.Root, lease Lease, m Manifest) error {
-		if opts.CheckAccess != nil {
-			if err := opts.CheckAccess(); err != nil {
-				return err
-			}
-		}
 		if len(opts.Grants) > 0 {
 			selected := index(m.Files)
 			for _, g := range opts.Grants {
@@ -279,7 +298,7 @@ func Recover(ctx context.Context, opts Options, peer Peer, c Conflict, dest stri
 		// a new transfer grant. Only replacement depends on both current copies.
 		current := Conflict{m.WorkspaceID, c.Path, optional(inv.Owned, c.Path), c.Mac, optional(inv.Current, c.Path)}
 		if !c.matches(current) {
-			return errors.New("conflict changed; compare the latest versions")
+			return ErrConflictChanged
 		}
 		f, err := os.CreateTemp(filepath.Dir(dest), ".winrei-recovery-*")
 		if err != nil {
@@ -297,6 +316,14 @@ func Recover(ctx context.Context, opts Options, peer Peer, c Conflict, dest stri
 		}
 		if fmt.Sprintf("%x", h.Sum(nil)) != c.Windows.SHA256 {
 			return errors.New("recovered file failed verification")
+		}
+		if opts.CheckAccess != nil {
+			if err = opts.CheckAccess(); err != nil {
+				return err
+			}
+		}
+		if err = ctx.Err(); err != nil {
+			return err
 		}
 		return os.Link(f.Name(), dest)
 	})

@@ -21,6 +21,17 @@ type Entry struct {
 	InputID                                                       string
 	Conflict                                                      *workspace.Conflict
 	ExitCode                                                      *uint32
+	// Review details stay in local receipts, outside model-facing jobs output.
+	ProjectRoot string               `json:"-"`
+	Conflicts   []workspace.Conflict `json:"-"`
+	Resolved    []string             `json:"-"`
+}
+
+type diskEntry struct {
+	Entry
+	ProjectRoot string               `json:",omitempty"`
+	Conflicts   []workspace.Conflict `json:",omitempty"`
+	Resolved    []string             `json:",omitempty"`
 }
 
 func directory() (string, error) {
@@ -67,11 +78,12 @@ func Recent() ([]Entry, error) {
 		if e != nil {
 			return nil, e
 		}
-		var entry Entry
+		var entry diskEntry
 		if json.Unmarshal(b, &entry) != nil || entry.RequestID != f.Name() {
 			return nil, errors.New("invalid activity record")
 		}
-		list = append(list, entry)
+		entry.Entry.ProjectRoot, entry.Entry.Conflicts, entry.Entry.Resolved = entry.ProjectRoot, entry.Conflicts, entry.Resolved
+		list = append(list, entry.Entry)
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].Updated.After(list[j].Updated) })
 	return list, nil
@@ -94,7 +106,7 @@ func Save(entry Entry) error {
 	}
 	defer os.Remove(f.Name())
 	entry.Updated = time.Now().UTC()
-	e = json.NewEncoder(f).Encode(entry)
+	e = json.NewEncoder(f).Encode(diskEntry{entry, entry.ProjectRoot, entry.Conflicts, entry.Resolved})
 	if closeErr := f.Close(); e == nil {
 		e = closeErr
 	}

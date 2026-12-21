@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/skt-t1-byungi/winrei/internal/activity"
@@ -187,6 +189,32 @@ func (c Client) Preview(ctx context.Context, exclude []string) (workspace.Manife
 	return workspace.Preview(ctx, w)
 }
 
+func (c Client) checkScope(k contract.Key) error {
+	_, current, err := c.scope()
+	if err != nil {
+		return err
+	}
+	if current.DeviceID != k.DeviceID || current.WorkspaceID != k.WorkspaceID {
+		return devices.ErrIdentity
+	}
+	return nil
+}
+
+func (c Client) prepare(ctx context.Context, w *workspace.Options, k contract.Key) error {
+	stored, err := workspace.Remembered(ctx, *w)
+	if err != nil {
+		return err
+	}
+	w.Grants = stored
+	w.CheckAccess = func() error {
+		if err := c.checkScope(k); err != nil {
+			return err
+		}
+		return workspace.CheckGrants(*w, k.WorkspaceID, stored)
+	}
+	return nil
+}
+
 func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 	var out Outcome
 	if opt.Program == "" || opt.Dir == "" || opt.Replace && (!opt.GUI || opt.Exec) ||
@@ -206,20 +234,8 @@ func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 	out.Arch = d.Arch
 	w.Exclude = opt.Exclude
 	if !opt.Exec {
-		stored, err := workspace.Remembered(ctx, w)
-		if err != nil {
+		if err := c.prepare(ctx, &w, k); err != nil {
 			return out, err
-		}
-		w.Grants = stored
-		w.CheckAccess = func() error {
-			_, current, err := c.scope()
-			if err != nil {
-				return err
-			}
-			if current.DeviceID != k.DeviceID || current.WorkspaceID != k.WorkspaceID {
-				return devices.ErrIdentity
-			}
-			return workspace.CheckGrants(w, k.WorkspaceID, stored)
 		}
 	}
 	for _, path := range opt.Allow {
@@ -227,7 +243,7 @@ func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 	}
 	for _, id := range opt.Resolve {
 		r, e := find(k, id)
-		if e != nil || r.Conflict == nil || r.Conflict.Owned == nil {
+		if e != nil || r.Conflict == nil || r.Conflict.Owned == nil || slices.Contains(r.Resolved, r.Conflict.Path) {
 			return out, ErrScope
 		}
 		w.UseMac = append(w.UseMac, *r.Conflict)
@@ -288,9 +304,14 @@ func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 		e = workspace.Sync(ctx, w, c.Host, launch)
 	}
 	if e != nil && !submitted {
-		var conflict *workspace.Conflict
-		if errors.As(e, &conflict) {
-			entry := activity.Entry{DeviceID: k.DeviceID, WorkspaceID: k.WorkspaceID, RequestID: k.RequestID, State: "conflict", Path: conflict.Path, Conflict: conflict}
+		var conflicts workspace.Conflicts
+		if errors.As(e, &conflicts) && len(conflicts) > 0 {
+			root, err := filepath.Abs(w.Root)
+			if err != nil {
+				return out, ErrReceipt
+			}
+			conflict := &conflicts[0]
+			entry := activity.Entry{DeviceID: k.DeviceID, WorkspaceID: k.WorkspaceID, RequestID: k.RequestID, State: "conflict", Path: conflict.Path, Conflict: conflict, ProjectRoot: root, Conflicts: conflicts}
 			if activity.Save(entry) != nil {
 				return out, ErrReceipt
 			}
