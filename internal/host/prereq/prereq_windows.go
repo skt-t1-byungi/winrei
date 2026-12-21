@@ -17,6 +17,7 @@ type Report struct {
 	Arch                       string
 	SSH, SFTP, PowerShell, Git bool // local executable files only
 	SSHService                 string
+	OpenSSH                    SSHReview
 	RDPKnown, RDPEnabled       bool   // local configuration only
 	Identity                   string // process token classification, never an SSH authorization
 	Plan                       []Action
@@ -30,8 +31,9 @@ func Inspect() Report {
 	r := Report{
 		Arch: "unknown", SSH: Binary("sshd"), SFTP: Binary("sftp-server"),
 		PowerShell: Binary("powershell") || Binary("pwsh"), Git: Binary("git"),
-		SSHService: sshService(), Identity: identity(),
+		Identity: identity(),
 	}
+	r.SSHService, r.OpenSSH = inspectSSH()
 	var process, native uint16
 	if windows.IsWow64Process2(windows.CurrentProcess(), &process, &native) == nil {
 		switch native {
@@ -74,23 +76,6 @@ func Binary(name string) bool {
 		}
 	}
 	return false
-}
-
-func sshService() string {
-	scm, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
-	if err != nil {
-		return "unknown"
-	}
-	defer windows.CloseServiceHandle(scm)
-	name, _ := windows.UTF16PtrFromString("sshd")
-	service, err := windows.OpenService(scm, name, windows.SERVICE_QUERY_STATUS)
-	if err != nil {
-		return serviceState(0, err)
-	}
-	defer windows.CloseServiceHandle(service)
-	var status windows.SERVICE_STATUS
-	err = windows.QueryServiceStatus(service, &status)
-	return serviceState(status.CurrentState, err)
 }
 
 func serviceState(state uint32, err error) string {
@@ -201,8 +186,24 @@ func plan(r Report) []Action {
 	default:
 		add("sshd-unknown", "Ask the administrator to check the SSH service status and query permissions.")
 	}
+	if r.SSHService != "missing" && r.SSHService != "unknown" {
+		switch r.OpenSSH.Image {
+		case "unknown", "custom":
+			add("sshd-config-review", "Preserve the existing SSH service. Ask its administrator to verify the configured program, account and key scope.")
+		case "system-path":
+			if r.OpenSSH.Account != "local-system" || !r.OpenSSH.SystemSSHD {
+				add("sshd-config-review", "Check the service account and the configured Windows OpenSSH binary. Do not substitute another executable from PATH.")
+			}
+		}
+		if r.OpenSSH.Startup == "disabled" {
+			add("sshd-disabled", "The SSH service is disabled. Review the reason with its administrator before requesting a change.")
+		}
+	}
 	if !r.SSH && r.SSHService != "missing" {
 		add("sshd-not-detected", "Check the service executable location before requesting any installation.")
+	}
+	if r.SFTP && !r.OpenSSH.SystemSFTP && r.OpenSSH.Image == "system-path" {
+		add("sftp-path-only", "Verify the actual SFTP subsystem. A file on PATH does not establish which subsystem the SSH service uses.")
 	}
 	if !r.SFTP {
 		add("sftp-not-detected", "Check the configured SFTP subsystem. An internal subsystem may work without sftp-server.exe.")

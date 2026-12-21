@@ -102,12 +102,29 @@ func (p Policy) Revoke(mac string) error {
 	})
 }
 
+// RevokeEnrollment is for actions against a specific approved relationship.
+// A delayed request must never remove a replacement with the same Mac ID.
+// Pausing blocks new remote work but still permits local revocation.
+func (p Policy) RevokeEnrollment(who Principal) error {
+	return p.with(true, func(s *State) error {
+		if !s.matches(who) {
+			return ErrDenied
+		}
+		delete(s.Macs, who.Mac)
+		return nil
+	})
+}
+
+func (s *State) matches(who Principal) bool {
+	g, ok := s.Macs[who.Mac]
+	return ok && who.Device == s.Device && who.Generation != "" && who.Generation == g.Generation && who.Fingerprint != "" && who.Fingerprint == g.Fingerprint
+}
+
 // Admit serializes a new operation with pause and revocation. Never hold the
 // policy lock while waiting for a process or remote client.
 func (p Policy) Admit(who Principal, op func() error) error {
 	return p.with(false, func(s *State) error {
-		g, ok := s.Macs[who.Mac]
-		if s.Paused || s.Device != who.Device || !ok || who.Generation == "" || who.Generation != g.Generation || who.Fingerprint != g.Fingerprint {
+		if s.Paused || !s.matches(who) {
 			return ErrDenied
 		}
 		return op()

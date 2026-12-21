@@ -95,3 +95,60 @@ func TestBoundedExchange(t *testing.T) {
 		t.Fatal("expired")
 	}
 }
+
+func TestRevokeExactEnrollment(t *testing.T) {
+	p := Policy{Dir: t.TempDir()}
+	if err := p.Initialize(); err != nil {
+		t.Fatal(err)
+	}
+	enroll := func(id string) Principal {
+		t.Helper()
+		e, err := p.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = e.Attempt(func() (string, string, error) { return id, "key-" + id, nil }); err != nil {
+			t.Fatal(err)
+		}
+		who, err := e.Decide(id, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return who
+	}
+	a, b := enroll("mac-a"), enroll("mac-b")
+	reopened := Policy{Dir: p.Dir}
+	for _, bad := range []Principal{
+		{},
+		{"other", a.Mac, a.Fingerprint, a.Generation},
+		{a.Device, b.Mac, a.Fingerprint, a.Generation},
+		{a.Device, a.Mac, b.Fingerprint, a.Generation},
+		{a.Device, a.Mac, a.Fingerprint, b.Generation},
+	} {
+		if err := reopened.RevokeEnrollment(bad); err != ErrDenied {
+			t.Fatal("revoked unrelated grant")
+		}
+	}
+	if p.Pause(true) != nil || reopened.RevokeEnrollment(a) != nil || p.Pause(false) != nil {
+		t.Fatal("could not revoke while paused")
+	}
+	fresh := enroll("mac-a")
+	if fresh.Generation == a.Generation {
+		t.Fatal("generation reused")
+	}
+	if err := reopened.RevokeEnrollment(a); err != ErrDenied {
+		t.Fatal("stale grant revoked new enrollment")
+	}
+	ok := func() error { return nil }
+	if p.Admit(a, ok) != ErrDenied || p.Admit(fresh, ok) != nil || p.Admit(b, ok) != nil {
+		t.Fatal("wrong grant survived")
+	}
+	results := make(chan error, 2)
+	for range 2 {
+		go func() { results <- reopened.RevokeEnrollment(fresh) }()
+	}
+	one, two := <-results, <-results
+	if !(one == nil && two == ErrDenied || one == ErrDenied && two == nil) || p.Admit(fresh, ok) != ErrDenied || p.Admit(b, ok) != nil {
+		t.Fatal("revocation race")
+	}
+}
