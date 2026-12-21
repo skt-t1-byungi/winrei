@@ -60,7 +60,18 @@ func init() {
 func icon(id string) { ui.Image(icons[id]).Style(s.Size(16), s.NoShrink(true)) }
 
 func (a *app) button(label string, primary bool, action func()) ui.Element {
-	el := ui.ButtonBase().Label(label).OnClick(action).Disabled(a.busy).Style(secondary, s.Disabled(s.Opacity(.62)))
+	return a.guardedButton(label, primary, nil, action)
+}
+
+// Bind Disabled once. A second binding could overwrite a still-active guard
+// when a settings write ends. Recheck the same predicate on activation.
+func (a *app) guardedButton(label string, primary bool, blocked func() bool, action func()) ui.Element {
+	disabled := func() bool { return a.busy.Get() || blocked != nil && blocked() }
+	el := ui.ButtonBase().Label(label).OnClick(func() {
+		if !disabled() {
+			action()
+		}
+	}).Disabled(disabled).Style(secondary, s.Disabled(s.Opacity(.62)))
 	fg := ink
 	if primary {
 		fg = paper
@@ -585,7 +596,7 @@ func (a *app) footerGuard() *ui.Signal[bool] {
 }
 
 func (a *app) footer(reviewed *ui.Signal[string], guard *ui.Signal[bool]) {
-	disabled := func() bool { return a.busy.Get() || guard.Get() }
+	button := func(label string, primary bool, action func()) { a.guardedButton(label, primary, guard.Get, action) }
 	ui.Show(func() bool { return a.failure.Get() != "" }, func() {
 		ui.Text(a.failure).Style(small, s.Padding(8, 32))
 	})
@@ -599,8 +610,8 @@ func (a *app) footer(reviewed *ui.Signal[string], guard *ui.Signal[bool]) {
 			if d.pending() && !a.complete.Get() {
 				a.pairActions(d, reviewed, guard)
 			} else if d.Repairable {
-				a.button(m.Quit, false, a.quit).Disabled(disabled)
-				a.button(m.Repair, true, func() {
+				button(m.Quit, false, a.quit)
+				button(m.Repair, true, func() {
 					a.perform(m.RepairFailed, a.backend.(repairBackend).Repair, func(after screen) {
 						if after.Installed {
 							a.openSettings()
@@ -608,19 +619,19 @@ func (a *app) footer(reviewed *ui.Signal[string], guard *ui.Signal[bool]) {
 							a.failure.Set(m.RepairFailed)
 						}
 					})
-				}).Disabled(disabled)
+				})
 			} else if !d.Installed {
-				a.button(m.Cancel, false, a.quit).Disabled(disabled)
-				a.button(m.Install, true, a.install).Disabled(disabled)
+				button(m.Cancel, false, a.quit)
+				button(m.Install, true, a.install)
 			} else if a.complete.Get() {
-				a.button(m.Settings, a.hide == nil, a.openSettings).Disabled(disabled)
+				button(m.Settings, a.hide == nil, a.openSettings)
 				if a.hide != nil {
-					a.button(m.Done, true, a.hide).Disabled(disabled)
+					button(m.Done, true, a.hide)
 				}
 			} else {
-				a.button(d.toggle(), true, func() {
+				button(d.toggle(), true, func() {
 					a.pause(!d.Paused)
-				}).Disabled(disabled)
+				})
 			}
 		})
 	})

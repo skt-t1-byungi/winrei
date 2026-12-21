@@ -90,7 +90,11 @@ func (a *app) pairActions(d screen, reviewed *ui.Signal[string], transition *ui.
 	p, m := *d.Pair, d.words
 	decide := func(allow bool) {
 		// Keep keyboard focus on Decline even during ticket replacement.
-		if transition.Peek() {
+		current := a.data.Peek()
+		if a.busy.Peek() || transition.Peek() || !current.pending() || *current.Pair != p || a.complete.Peek() || (!p.Expires.IsZero() && !time.Now().Before(p.Expires)) {
+			return
+		}
+		if allow && (p.Fingerprint == "" || reviewed.Peek() != p.Ticket) {
 			return
 		}
 		a.apply(m.PairFailure, func() error { return a.backend.(pairingBackend).DecidePairing(p.Ticket, allow) })
@@ -101,7 +105,7 @@ func (a *app) pairActions(d screen, reviewed *ui.Signal[string], transition *ui.
 	}
 	guard := ui.NewSignal(true)
 	ui.OnCleanup(ui.Current().After(600*time.Millisecond, func() { guard.Set(false) }))
-	a.button(m.Approve, true, func() { decide(true) }).Disabled(func() bool { return guard.Get() || a.busy.Get() || reviewed.Get() != p.Ticket })
+	a.guardedButton(m.Approve, true, func() bool { return guard.Get() || transition.Get() || reviewed.Get() != p.Ticket }, func() { decide(true) })
 	// Decline occupies the previous Cancel target even after the guard ends.
 	a.button(m.Decline, false, func() { decide(false) }).AutoFocus()
 }
