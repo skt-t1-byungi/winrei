@@ -151,9 +151,13 @@ func DialService(ctx context.Context, name string, service Peer) (io.ReadWriteCl
 	return dial(ctx, name, service, sid, 0)
 }
 
-func dial(ctx context.Context, name string, service Peer, sid *windows.SID, session uint32) (io.ReadWriteCloser, error) {
+func validPipeName(name string) bool {
 	id, ok := strings.CutPrefix(name, pipePrefix)
-	if !ok || len(id) < 26 || len(id) > 64 || strings.Trim(id, "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567") != "" || ctx.Err() != nil || !matchesProcess(service, 0, session, sid) {
+	return ok && len(id) >= 26 && len(id) <= 64 && strings.Trim(id, "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567") == ""
+}
+
+func dial(ctx context.Context, name string, service Peer, sid *windows.SID, session uint32) (io.ReadWriteCloser, error) {
+	if !validPipeName(name) || ctx.Err() != nil || !matchesProcess(service, 0, session, sid) {
 		return nil, ErrHelper
 	}
 	path, _ := windows.UTF16PtrFromString(name)
