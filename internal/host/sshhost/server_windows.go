@@ -16,8 +16,9 @@ import (
 )
 
 type Server struct {
-	HostKey ssh.Signer
-	Account string
+	Handshake time.Duration
+	HostKey   ssh.Signer
+	Account   string
 	// Authorize looks up an approved key in trusted local storage. Recheck
 	// the same generation on every operation in the subsystem handlers.
 	Authorize func(ssh.PublicKey) (access.Principal, error)
@@ -41,7 +42,10 @@ func (s Server) ServeConn(parent context.Context, c net.Conn, serve func(context
 	}
 
 	// The deadline covers both authentication and opening the control subsystem.
-	if err := c.SetDeadline(time.Now().Add(10 * time.Second)); err != nil {
+	if s.Handshake <= 0 {
+		s.Handshake = 10 * time.Second
+	}
+	if err := c.SetDeadline(time.Now().Add(s.Handshake)); err != nil {
 		return err
 	}
 	var who access.Principal

@@ -10,6 +10,8 @@ import (
 
 	"github.com/skt-t1-byungi/winrei/internal/contract"
 	"github.com/skt-t1-byungi/winrei/internal/host/access"
+	"github.com/skt-t1-byungi/winrei/internal/host/sshhost"
+	"golang.org/x/crypto/ssh"
 )
 
 // Budget is local worker capacity, not a negotiated protocol revision.
@@ -47,7 +49,28 @@ type Exchange func(context.Context, net.Conn) (access.Principal, func(*Channel) 
 // Serve takes ownership of l. Shutdown drains connections, never cancels
 // an admitted process, and never tries to replay a request.
 func (g *Gateway) Serve(ctx context.Context, l net.Listener, open Exchange) error {
-	if l == nil || open == nil {
+	if open == nil {
+		if l != nil {
+			l.Close()
+		}
+		return access.ErrDenied
+	}
+	return g.listen(ctx, l, func(ctx context.Context, c net.Conn) { g.handle(ctx, c, open) })
+}
+
+// serveSSH is for a verified user worker only. There is no address, default
+// account, enrollment or service-token fallback. The caller owns route policy.
+func (g *Gateway) serveSSH(ctx context.Context, l net.Listener, key ssh.Signer, account string) error {
+	srv := sshhost.Server{HostKey: key, Account: account, Authorize: g.host.Policy.SSHPrincipal, Handshake: g.budget.Handshake}
+	return g.listen(ctx, l, func(parent context.Context, c net.Conn) {
+		ctx, cancel := context.WithTimeout(parent, g.budget.Lifetime)
+		defer cancel()
+		srv.ServeConn(ctx, c, g.serveControl)
+	})
+}
+
+func (g *Gateway) listen(ctx context.Context, l net.Listener, handle func(context.Context, net.Conn)) error {
+	if l == nil {
 		return access.ErrDenied
 	}
 	ctx, cancel := context.WithCancel(ctx)
@@ -61,24 +84,24 @@ func (g *Gateway) Serve(ctx context.Context, l net.Listener, open Exchange) erro
 		wg.Wait()
 	}()
 	for {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case g.connections <- struct{}{}:
-		}
 		c, err := l.Accept()
 		if err != nil {
-			<-g.connections
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
 			return err
 		}
+		select {
+		case g.connections <- struct{}{}:
+		default:
+			c.Close()
+			continue
+		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			defer func() { <-g.connections }()
-			g.handle(ctx, c, open)
+			handle(ctx, c)
 		}()
 	}
 }

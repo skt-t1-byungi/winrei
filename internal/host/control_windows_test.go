@@ -1,0 +1,303 @@
+package host
+
+import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"errors"
+	"net"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/skt-t1-byungi/winrei/internal/contract"
+	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
+	"github.com/skt-t1-byungi/winrei/internal/host/access"
+	"github.com/skt-t1-byungi/winrei/internal/host/objects/objtest"
+	"github.com/skt-t1-byungi/winrei/internal/workspace"
+	"github.com/skt-t1-byungi/winrei/testdata/phase1"
+	"golang.org/x/crypto/ssh"
+)
+
+type loopback struct {
+	t    *testing.T
+	h    *Host
+	who  access.Principal
+	req  contract.Request
+	in   Input
+	addr string
+	cfg  ssh.ClientConfig
+}
+
+func loopKey(t *testing.T) ssh.Signer {
+	_, k, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := ssh.NewSignerFromKey(k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func newLoopback(t *testing.T, mode string) *loopback {
+	h, _, req, in := fixture(t, mode)
+	server, mac := loopKey(t), loopKey(t)
+	e, err := h.Policy.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub := mac.PublicKey()
+	if err = e.Attempt(func() (string, string, error) { return "peer", ssh.FingerprintSHA256(pub), nil }); err != nil {
+		t.Fatal(err)
+	}
+	who, err := e.Decide("Synthetic Mac", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = h.Policy.StoreCredential(who, pub.Marshal()); err != nil {
+		t.Fatal(err)
+	}
+	g, err := NewGateway(h, Budget{Connections: 6, Jobs: 2, Files: 20, InputBytes: 1 << 20, Handshake: 3 * time.Second, Lifetime: 30 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- g.serveSSH(ctx, l, server, "test-user") }()
+	t.Cleanup(func() {
+		cancel()
+		select {
+		case err := <-done:
+			if !errors.Is(err, context.Canceled) {
+				t.Error(err)
+			}
+		case <-time.After(4 * time.Second):
+			t.Error("leaked SSH connection")
+		}
+		if u, _ := filepath.Glob(filepath.Join(h.Policy.Dir, ".upload-*")); len(u) != 0 {
+			t.Error("private upload was not discarded")
+		}
+	})
+	return &loopback{t, h, who, req, in, l.Addr().String(), ssh.ClientConfig{User: "test-user", Auth: []ssh.AuthMethod{ssh.PublicKeys(mac)}, HostKeyCallback: ssh.FixedHostKey(server.PublicKey()), Timeout: 3 * time.Second}}
+}
+
+type peer struct {
+	*loopback
+	conn  *ssh.Client
+	ch    ssh.Channel
+	data  *objtest.Client
+	seq   uint32
+	hello v1.Hello
+}
+
+func (p *peer) open(name string) ssh.Channel {
+	ch, reqs, err := p.conn.OpenChannel("session", nil)
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	go ssh.DiscardRequests(reqs)
+	if ok, err := ch.SendRequest("subsystem", true, ssh.Marshal(struct{ Name string }{name})); err != nil || !ok {
+		p.t.Fatal("subsystem", name, err)
+	}
+	return ch
+}
+func (l *loopback) connect(caps ...string) *peer {
+	l.t.Helper()
+	conn, err := ssh.Dial("tcp4", l.addr, &l.cfg)
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	l.t.Cleanup(func() { conn.Close() })
+	p := &peer{loopback: l, conn: conn, hello: v1.Hello{DeviceID: l.who.Device, Capabilities: caps}}
+	p.ch = p.open("winrei-v1")
+	p.call("hello", &p.hello)
+	return p
+}
+func (p *peer) objects() *objtest.Client {
+	if p.data == nil {
+		p.data = objtest.New(p.t, p.open("sftp"))
+	}
+	return p.data
+}
+func (p *peer) send(op string, q any) v1.Frame {
+	p.t.Helper()
+	p.seq++
+	f := v1.Frame{Version: 1, Op: op, Seq: p.seq, Body: q}
+	b, err := v1.Encode(f)
+	if err != nil {
+		p.t.Fatal(op, err)
+	}
+	if _, err = p.ch.Write(b); err != nil {
+		p.t.Fatal(op, err)
+	}
+	return f
+}
+func (p *peer) receive(f v1.Frame, want string) any {
+	p.t.Helper()
+	r, err := v1.Read(p.ch)
+	if err != nil || !f.Match(r) || r.Fault != want {
+		p.t.Fatalf("%s wanted fault %q, got %q (%v)", f.Op, want, r.Fault, err)
+	}
+	return r.Body
+}
+func (p *peer) call(op string, q any) any { p.t.Helper(); return p.receive(p.send(op, q), "") }
+func (p *peer) acquire() *v1.Lease {
+	p.t.Helper()
+	return p.call("acquire", &v1.Acquire{DeviceID: p.who.Device, WorkspaceID: p.req.WorkspaceID}).(*v1.Lease)
+}
+func (p *peer) syncInput() *v1.Lease {
+	p.t.Helper()
+	l := p.acquire()
+	inspect := &v1.Inspect{LeaseID: l.LeaseID, Files: p.in.Files}
+	v := p.call("inspect", inspect).(*v1.Inventory)
+	for _, file := range p.in.Files {
+		if slices.Contains(v.Current, file) {
+			continue
+		}
+		slot := p.call("stage", &v1.Transfer{LeaseID: l.LeaseID, SnapshotID: v.SnapshotID, File: file}).(*v1.Slot)
+		p.objects().Upload(slot.Token, p.in.Payload[file.Path])
+	}
+	p.call("commit", &v1.Commit{LeaseID: l.LeaseID, SnapshotID: v.SnapshotID, InputID: p.req.InputID})
+	verified := p.call("inspect", inspect).(*v1.Inventory)
+	if verified.SnapshotID == v.SnapshotID || !slices.Equal(verified.Owned, p.in.Files) || len(verified.Current) != len(p.in.Files) {
+		p.t.Fatal("inventory mismatch")
+	}
+	for _, file := range p.in.Files {
+		slot := p.call("read", &v1.Transfer{LeaseID: l.LeaseID, SnapshotID: verified.SnapshotID, File: file}).(*v1.Slot)
+		b := p.objects().Download(slot.Token)
+		if !bytes.Equal(b, p.in.Payload[file.Path]) || slot.Verify(bytes.NewReader(b)) != nil {
+			p.t.Fatal("readback mismatch")
+		}
+	}
+	return l
+}
+
+func TestV1Loopback(t *testing.T) {
+	l := newLoopback(t, "exit-7")
+	p := l.connect("workspace", "foreground")
+	lease := p.syncInput()
+	started := p.call("start", &v1.Start{LeaseID: lease.LeaseID, Request: p.req, Mode: "foreground"}).(*contract.Result)
+	if p.hello.CheckResult(p.req, nil, *started) != nil || started.Exit == nil || started.Exit.Code != 7 || string(started.Exit.Stderr.Bytes) != "실패" {
+		t.Fatal("lost exit or stderr", started.State)
+	}
+	p.call("close", lease)
+	if int(p.seq)*2 != len(phase1.Transcript()) {
+		t.Fatal("unexpected control sequence")
+	}
+	p.conn.Close()
+	q := l.connect("workspace", "foreground", "pull", "logs")
+	lookup := &v1.Lookup{Key: q.req.Key, InputID: q.req.InputID, RunID: started.RunID}
+	result := q.call("lookup", lookup).(*contract.Result)
+	if q.hello.CheckResult(q.req, started, *result) != nil || len(result.Exit.Stderr.Bytes) != 0 {
+		t.Fatal("receipt mismatch")
+	}
+	log := q.call("logs", &v1.Log{Target: v1.Target{Key: q.req.Key, RunID: started.RunID}, LogRef: started.Exit.LogRef}).(*v1.Logs)
+	if !bytes.Equal(log.Stderr.Bytes, started.Exit.Stderr.Bytes) {
+		t.Fatal("logs mismatch")
+	}
+	lease = q.acquire()
+	if q.call("current", lease).(*v1.Verified).InputID != q.req.InputID {
+		t.Fatal("wrong accepted input")
+	}
+	slot := q.call("pull", &v1.Pull{LeaseID: lease.LeaseID, Path: q.req.Dir + "/launches"}).(*v1.Slot)
+	if string(q.objects().Download(slot.Token)) != "once\n" {
+		t.Fatal("duplicate execution")
+	}
+	q.receive(q.send("start", &v1.Start{LeaseID: lease.LeaseID, Request: q.req, Mode: "foreground"}), "unknown")
+	q.call("close", lease)
+	// Retire the two owned files. The unowned probe artifact must survive.
+	lease = q.acquire()
+	v := q.call("inspect", &v1.Inspect{LeaseID: lease.LeaseID}).(*v1.Inventory)
+	q.call("commit", &v1.Commit{LeaseID: lease.LeaseID, SnapshotID: v.SnapshotID, InputID: workspace.InputID(nil)})
+	after := q.call("inspect", &v1.Inspect{LeaseID: lease.LeaseID, Files: q.in.Files}).(*v1.Inventory)
+	if len(after.Owned)+len(after.Current) != 0 {
+		t.Fatal("retirement failed")
+	}
+	q.call("close", lease)
+}
+
+func TestV1ObjectsLeaseAndRevocation(t *testing.T) {
+	l := newLoopback(t, "exit-7")
+	p := l.connect("workspace")
+	lease := p.acquire()
+	other := l.connect("workspace")
+	other.receive(other.send("acquire", &v1.Acquire{DeviceID: l.who.Device, WorkspaceID: l.req.WorkspaceID}), "busy")
+	inspect := &v1.Inspect{LeaseID: lease.LeaseID, Files: p.in.Files}
+	other.receive(other.send("inspect", inspect), "stale")
+	v := p.call("inspect", inspect).(*v1.Inventory)
+	file := p.in.Files[0]
+	transfer := &v1.Transfer{File: file, LeaseID: lease.LeaseID, SnapshotID: v.SnapshotID}
+	slot := p.call("stage", transfer).(*v1.Slot)
+	p.receive(p.send("stage", transfer), "transfer-failed")
+	p.objects().Upload(slot.Token, p.in.Payload[file.Path])
+	p.receive(p.send("commit", &v1.Commit{LeaseID: lease.LeaseID, SnapshotID: v.SnapshotID, InputID: p.req.InputID}), "transfer-failed")
+	p.receive(p.send("stage", transfer), "stale")
+	v = p.call("inspect", inspect).(*v1.Inventory)
+	transfer.SnapshotID = v.SnapshotID
+	p.call("stage", transfer)
+	if l.h.Policy.Pause(true) != nil || l.h.Policy.Pause(false) != nil {
+		t.Fatal("pause failed")
+	}
+	p.receive(p.send("inspect", inspect), "stale")
+	if l.h.Policy.Pause(true) != nil {
+		t.Fatal("pause failed")
+	}
+	p = l.connect("workspace")
+	if p.call("status", &v1.Empty{}).(*v1.Status).Access != "paused" {
+		t.Fatal("wrong paused status")
+	}
+	p.receive(p.send("acquire", &v1.Acquire{DeviceID: l.who.Device, WorkspaceID: l.req.WorkspaceID}), "paused")
+	p.call("revoke", &v1.Empty{})
+	if _, _, err := l.h.Policy.Access(l.who); err == nil {
+		t.Fatal("revocation missed")
+	}
+	if conn, err := ssh.Dial("tcp4", l.addr, &l.cfg); err == nil {
+		conn.Close()
+		t.Fatal("revoked key accepted")
+	}
+}
+
+func TestV1ObservationAfterPause(t *testing.T) {
+	l := newLoopback(t, "crash-worker")
+	p := l.connect("workspace", "foreground", "live")
+	lease := p.syncInput()
+	f := p.send("start", &v1.Start{LeaseID: lease.LeaseID, Request: p.req, Mode: "foreground"})
+	release := filepath.Join(l.h.base(l.who, l.req.Key), "work", l.req.Dir, "release")
+	var job *Job
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		_, job, _ = l.h.Lookup(l.who, l.req.Key)
+		if job != nil {
+			break
+		}
+	}
+	if job == nil {
+		t.Fatal("no job")
+	}
+	defer job.Wait()
+	if l.h.Policy.Pause(true) != nil || os.WriteFile(release, nil, 0600) != nil {
+		t.Fatal("cannot finish test worker")
+	}
+	r := p.receive(f, "").(*contract.Result)
+	if r.State != contract.Unknown || r.RunID != job.ID() || r.VerifiedInputID != l.req.InputID || r.Reason != "paused" || r.Exit != nil {
+		t.Fatal("incorrect post-admission result", r.State)
+	}
+}
+
+func TestV1ReplayClosesConnection(t *testing.T) {
+	l := newLoopback(t, "exit-7")
+	p := l.connect()
+	p.seq = 0
+	p.send("hello", &p.hello)
+	if _, err := v1.Read(p.ch); err == nil {
+		t.Fatal("replay accepted")
+	}
+}

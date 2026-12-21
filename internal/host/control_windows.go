@@ -1,0 +1,331 @@
+package host
+
+import (
+	"context"
+	"errors"
+	"io"
+	"os"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/skt-t1-byungi/winrei/internal/contract"
+	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
+	"github.com/skt-t1-byungi/winrei/internal/host/access"
+	"github.com/skt-t1-byungi/winrei/internal/host/objects"
+	"github.com/skt-t1-byungi/winrei/internal/platform/windows/desktop"
+	"github.com/skt-t1-byungi/winrei/internal/workspace"
+)
+
+const idleLimit = 120 * time.Second
+
+// Only the control loop owns the lease and snapshot. SFTP can read the
+// epoch concurrently but never accesses the lease or the execution tree.
+type control struct {
+	gate     *Gateway
+	who      access.Principal
+	hello    v1.Hello
+	store    *objects.Store
+	epoch    atomic.Pointer[string]
+	lease    *Lease
+	snapshot string
+	changed  map[string]workspace.File
+}
+
+func (c *control) authorize() error {
+	generation := c.epoch.Load()
+	if generation == nil {
+		return access.ErrDenied
+	}
+	return c.gate.host.Policy.AdmitGeneration(c.who, *generation, func() error { return nil })
+}
+
+func (c *control) reset() error {
+	c.snapshot = ""
+	c.changed = nil
+	return c.store.Reset()
+}
+
+func (c *control) release() error {
+	c.epoch.Store(nil)
+	err := c.reset()
+	if c.lease != nil {
+		err = errors.Join(err, c.lease.Close())
+		c.lease = nil
+	}
+	return err
+}
+
+func (g *Gateway) serveControl(ctx context.Context, who access.Principal, rw, data io.ReadWriteCloser) error {
+	c := &control{gate: g, who: who}
+	// Bound partial frames, slow readers and abandoned leases. An admitted
+	// foreground wait has its own lifetime and never times out the job.
+	timer := time.AfterFunc(idleLimit, func() { rw.Close() })
+	progress := func() { timer.Reset(idleLimit) }
+	c.store = objects.New(g.host.Policy.Dir, c.authorize, progress)
+	var workers sync.WaitGroup
+	workers.Go(func() { c.store.Serve(data) })
+	defer func() {
+		rw.Close()
+		data.Close()
+		workers.Wait()
+		timer.Stop()
+		c.release()
+	}()
+	for next := uint32(1); next != 0; next++ {
+		f, err := v1.Read(rw)
+		if err != nil {
+			return err
+		}
+		if f.Reply || f.Seq != next || ctx.Err() != nil {
+			return v1.ErrFrame
+		}
+		progress()
+		// No network input is awaited during dispatch.
+		if f.Op == "start" {
+			timer.Stop()
+		}
+		reply := c.answer(ctx, f)
+		progress()
+		if !f.Match(reply) {
+			return v1.ErrFrame
+		}
+		b, err := v1.Encode(reply)
+		if err != nil {
+			return err
+		}
+		if n, err := rw.Write(b); err != nil || n != len(b) {
+			return io.ErrShortWrite
+		}
+		if next == 1 && reply.Fault != "" || f.Op == "revoke" && reply.Fault == "" || reply.Fault == "denied" {
+			return nil
+		}
+	}
+	return v1.ErrFrame
+}
+
+func fault(err error) string {
+	switch {
+	case err == nil:
+		return ""
+	case errors.Is(err, access.ErrDenied):
+		return "denied"
+	case errors.Is(err, ErrCapacity):
+		return "limit"
+	case errors.Is(err, ErrBusy):
+		return "busy"
+	case errors.Is(err, ErrConflict):
+		return "conflict"
+	case errors.Is(err, v1.ErrFrame):
+		return "invalid"
+	case errors.Is(err, ErrTransfer), errors.Is(err, objects.ErrTransfer):
+		return "transfer-failed"
+	case errors.Is(err, ErrInstance), errors.Is(err, ErrStale):
+		return "stale"
+	case errors.Is(err, os.ErrNotExist):
+		return "not-found"
+	case errors.Is(err, ErrLookup):
+		return "unknown"
+	}
+	return "unavailable"
+}
+
+func (c *control) answer(ctx context.Context, f v1.Frame) v1.Frame {
+	rep := v1.Frame{Version: v1.Version, Seq: f.Seq, Reply: true, Op: f.Op, Body: &v1.Empty{}}
+	fail := func(reason string) v1.Frame { rep.Body = &v1.Empty{}; rep.Fault = reason; return rep }
+	p := c.gate.host.Policy
+	paused, epoch, err := p.Access(c.who)
+	if err != nil {
+		return fail("denied")
+	}
+	if f.Op == "hello" {
+		hello := *f.Body.(*v1.Hello)
+		if hello.DeviceID != c.who.Device {
+			return fail("denied")
+		}
+		if hello.Accept(hello) != nil {
+			return fail("unsupported")
+		}
+		c.hello = hello
+		rep.Body = &hello
+		return rep
+	}
+	if c.hello.CheckRequest(f, f.Seq) != nil {
+		return fail("invalid")
+	}
+	if f.Op == "revoke" {
+		if err := p.RevokeEnrollment(c.who); err != nil {
+			return fail(fault(err))
+		}
+		return rep
+	}
+	if prev := c.epoch.Load(); prev != nil && (*prev != epoch || paused) {
+		if err := c.release(); err != nil {
+			return fail("unavailable")
+		}
+	}
+	if err := c.store.Next(); err != nil {
+		return fail(fault(err))
+	}
+	if f.Op == "status" {
+		s := v1.Status{Access: "allowed", Desktop: "unavailable", RDP: "unknown"}
+		if paused {
+			s.Access = "paused"
+			s.Desktop = "unknown"
+		} else {
+			switch desktop.Status() {
+			case "available":
+				s.Desktop = "ready"
+			case "locked-or-secure":
+				s.Desktop = "locked"
+			}
+		}
+		rep.Body = &s
+		return rep
+	}
+	if paused {
+		return fail("paused")
+	}
+	c.epoch.Store(&epoch)
+	rep.Body, err = c.dispatch(ctx, f)
+	// An operation can outlive access. Never convert an admitted submission
+	// to a pre-launch fault or send a stale output after pause+resume.
+	paused, after, authErr := p.Access(c.who)
+	if authErr != nil || paused || epoch != after {
+		reason := "denied"
+		if authErr == nil {
+			reason = "paused"
+		}
+		c.release()
+		if r, ok := rep.Body.(*contract.Result); ok && r != nil && r.VerifiedInputID != "" && (r.RunID != "" || r.State == contract.Unknown) {
+			r.State, r.Exit, r.Reason = contract.Unknown, nil, reason
+			return rep
+		}
+		return fail(reason)
+	}
+	if err != nil {
+		return fail(fault(err))
+	}
+	return rep
+}
+
+func (c *control) dispatch(ctx context.Context, f v1.Frame) (any, error) {
+	switch q := f.Body.(type) {
+	case *v1.Acquire:
+		if c.lease != nil {
+			return nil, ErrBusy
+		}
+		l, err := c.gate.host.Acquire(c.who, *q)
+		if err != nil {
+			return nil, err
+		}
+		c.lease = l
+		return &v1.Lease{LeaseID: l.ID}, nil
+	case *v1.Lookup:
+		return c.lookup(q.Key, q.InputID, q.RunID)
+	case *v1.Log, *v1.Selection, *v1.Placement, *v1.Target:
+		return c.evidence(f)
+	}
+	l := c.lease
+	if l == nil {
+		return nil, ErrStale
+	}
+	var id string
+	switch q := f.Body.(type) {
+	case *v1.Inspect:
+		id = q.LeaseID
+	case *v1.Transfer:
+		id = q.LeaseID
+	case *v1.Commit:
+		id = q.LeaseID
+	case *v1.Lease:
+		id = q.LeaseID
+	case *v1.Start:
+		id = q.LeaseID
+	case *v1.Pull:
+		id = q.LeaseID
+	}
+	if id != l.ID {
+		return nil, ErrStale
+	}
+	switch q := f.Body.(type) {
+	case *v1.Inspect:
+		if err := c.reset(); err != nil {
+			return nil, err
+		}
+		if len(q.Files) > c.gate.budget.Files {
+			return nil, ErrCapacity
+		}
+		left := c.gate.budget.InputBytes
+		for _, file := range q.Files {
+			if file.Size > left {
+				return nil, ErrCapacity
+			}
+			left -= file.Size
+		}
+		r, err := l.Inspect(*q)
+		if err != nil {
+			return nil, err
+		}
+		c.snapshot = r.SnapshotID
+		c.changed = make(map[string]workspace.File, len(q.Files))
+		for _, file := range q.Files {
+			c.changed[file.Path] = file
+		}
+		for _, file := range r.Current {
+			if c.changed[file.Path] == file {
+				delete(c.changed, file.Path)
+			}
+		}
+		return &r, nil
+	case *v1.Transfer:
+		if q.SnapshotID != c.snapshot {
+			return nil, ErrStale
+		}
+		if f.Op == "stage" {
+			if c.changed[q.File.Path] != q.File {
+				return nil, ErrTransfer
+			}
+			slot, err := c.store.Upload(q.File)
+			return &slot, err
+		}
+		r, err := l.Read(*q)
+		if err != nil {
+			return nil, err
+		}
+		slot, err := c.store.Download(q.File, r)
+		return &slot, err
+	case *v1.Commit:
+		if q.SnapshotID != c.snapshot {
+			return nil, ErrStale
+		}
+		uploads, err := c.store.TakeUploads()
+		if err != nil {
+			return nil, errors.Join(err, c.reset())
+		}
+		r, err := l.Commit(ctx, *q, uploads)
+		return &r, errors.Join(err, c.reset())
+	case *v1.Lease:
+		if f.Op == "close" {
+			return &v1.Empty{}, c.release()
+		}
+		if err := c.reset(); err != nil {
+			return nil, err
+		}
+		r, err := l.Current()
+		return &r, err
+	case *v1.Pull:
+		r, file, err := l.Pull(q.Path)
+		if err != nil {
+			return nil, err
+		}
+		slot, err := c.store.Download(file, r)
+		return &slot, err
+	case *v1.Start:
+		if err := c.reset(); err != nil {
+			return nil, err
+		}
+		return c.start(ctx, *q)
+	}
+	return nil, v1.ErrFrame
+}
