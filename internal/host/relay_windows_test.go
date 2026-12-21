@@ -219,3 +219,52 @@ func TestRefusePartialPipeSet(t *testing.T) {
 		t.Fatal("reused pipe")
 	}
 }
+
+func TestV1DisconnectReleasesWorkerSlot(t *testing.T) {
+	done := make(chan struct{}, 2)
+	l := loopbackWith(t, "crash-worker", func(g *Gateway) Attach {
+		g.connections = make(chan struct{}, 1)
+		return func(context.Context) (WorkerPipes, error) {
+			ca, cb := net.Pipe()
+			oa, ob := net.Pipe()
+			ga, gb := net.Pipe()
+			// Independent contexts mirror the service and the user process.
+			go func() { defer func() { done <- struct{}{} }(); g.runPipes(t.Context(), WorkerPipes{cb, ob, gb}) }()
+			return WorkerPipes{ca, oa, ga}, nil
+		}
+	})
+	p := l.connect("workspace", "foreground")
+	lease := p.syncInput()
+	p.send("start", &v1.Start{LeaseID: lease.LeaseID, Request: l.req, Mode: "foreground"})
+	var job *Job
+	for deadline := time.Now().Add(4 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		_, job, _ = l.h.Lookup(l.who, l.req.Key)
+		if job != nil {
+			break
+		}
+	}
+	if job == nil {
+		t.Fatal("worker was never admitted")
+	}
+	defer func() {
+		os.WriteFile(filepath.Join(l.h.base(l.who, l.req.Key), "work", l.req.Dir, "release"), nil, 0600)
+		job.Wait()
+	}()
+	p.conn.Close()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("foreground observer kept the only worker slot after disconnect")
+	}
+	q := l.connect("foreground", "live")
+	r := q.call("lookup", &v1.Lookup{Key: l.req.Key, InputID: l.req.InputID, RunID: job.ID()}).(*contract.Result)
+	if r.State != "running" || r.RunID != job.ID() {
+		t.Fatal("reconnect lost original process")
+	}
+	q.conn.Close()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("lookup observer leaked")
+	}
+}

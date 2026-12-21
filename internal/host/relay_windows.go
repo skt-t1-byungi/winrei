@@ -72,7 +72,7 @@ func (g *Gateway) runPipes(parent context.Context, pipes WorkerPipes) error {
 	default:
 		return ErrCapacity
 	}
-	authority := &delegated{ctx: ctx, client: jsonrpc.NewClient(pipes.Grants)}
+	authority := &delegated{ctx: ctx, client: jsonrpc.NewClient(grantWatch{pipes.Grants, cancel})}
 	defer authority.client.Close()
 	var view GrantView
 	if err := authority.call("Inspect", struct{}{}, &view); err != nil {
@@ -89,4 +89,20 @@ func (g *Gateway) runPipes(parent context.Context, pipes WorkerPipes) error {
 		return nil
 	}
 	return err
+}
+
+// The worker does not inherit the service context across a process boundary.
+// The RPC reader is active even while foreground waits for direct exit. Loss
+// of its pipe ends observation immediately, never the admitted job.
+type grantWatch struct {
+	io.ReadWriteCloser
+	cancel context.CancelFunc
+}
+
+func (w grantWatch) Read(b []byte) (int, error) {
+	n, err := w.ReadWriteCloser.Read(b)
+	if err != nil {
+		w.cancel()
+	}
+	return n, err
 }
