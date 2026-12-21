@@ -441,3 +441,48 @@ func TestRequestKeyWhileWaiting(t *testing.T) {
 		})
 	}
 }
+
+func TestStalePairingResult(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		err    error
+		screen page
+		warn   bool
+	}{
+		{"approved before cancel", errors.Join(context.Canceled, devices.ErrUntracked), pick, true},
+		{"canceled before approval", context.Canceled, pick, false},
+		{"paired since", errors.Join(context.Canceled, devices.ErrUntracked), ready, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				a := newApp(false, snapshot{})
+				a.screen.Set(code)
+				a.address.Set("pc.local")
+				a.pin.Set("012345")
+				a.browse = func(context.Context) ([]devices.Candidate, error) { return nil, nil }
+				a.load = func() (snapshot, error) { return snapshot{}, nil }
+				release := make(chan struct{})
+				a.store = testStore{pair: func(_ context.Context, _, _ string, show func(string, string) error) (devices.Device, error) {
+					<-release
+					if show("Mac ABCD", "SHA256:late") == nil {
+						t.Error("accepted a canceled request")
+					}
+					return devices.Device{}, tc.err
+				}}
+				tt := render(t, a.window)
+				click(t, tt, "Request approval")
+				synctest.Wait()
+				click(t, tt, "Cancel")
+				synctest.Wait()
+				tt.Frame()
+				a.screen.Set(tc.screen)
+				close(release)
+				synctest.Wait()
+				tt.Frame()
+				if a.request.Peek() != (request{}) || (a.note.Peek() != "") != tc.warn {
+					t.Fatalf("request=%v note=%q", a.request.Peek(), a.note.Peek())
+				}
+			})
+		})
+	}
+}

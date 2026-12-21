@@ -137,7 +137,7 @@ func (c *Conn) connect(cfg Config, pin ssh.PublicKey) error {
 			return nil
 		},
 		AuthCallback: func(a *ssh.ClientAuthContext) (ssh.AuthMethod, error) {
-			if slices.Contains(a.TriedMethods, "publickey") && len(a.PartialSuccessMethods) == 0 {
+			if slices.Contains(a.TriedMethods, "publickey") {
 				return nil, nil // ends the handshake with its own error
 			}
 			if !slices.Contains(a.AllowedMethods, "publickey") || len(a.PartialSuccessMethods) > 0 {

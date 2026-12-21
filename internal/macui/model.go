@@ -199,7 +199,8 @@ func (a *app) runFor(limit time.Duration, label string, work func(context.Contex
 		c.Post(func() {
 			if a.generation != current {
 				// Windows may have approved just before the user canceled.
-				if errors.Is(err, devices.ErrUntracked) {
+				// After a later success the advice would name the good approval.
+				if s := a.screen.Peek(); errors.Is(err, devices.ErrUntracked) && (s == pick || s == code) {
 					a.note.Set(a.message(devices.ErrUntracked))
 				}
 				return
