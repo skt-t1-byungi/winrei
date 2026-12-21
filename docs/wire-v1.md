@@ -50,7 +50,7 @@ Mac owns route selection, client credentials and the approved PC pin.
    `winrei-v1` and restricted `sftp` on the same authenticated connection.
    SFTP is a Host-controlled object namespace, never unrestricted account SFTP.
    Refuse setup if the boundary cannot be enforced. Restrict inbound access
-   to approved local or VPN routes. No public port mapping.
+   to [approved local or VPN routes](#approved-network). No public port mapping.
 5. Use separate Ed25519 SSH key pairs for the installation and each Mac-PC
    approval. Use SSH public key blobs and OpenSSH SHA-256 fingerprints.
    Keep private keys in the Mac Keychain and Windows service-protected storage.
@@ -95,6 +95,20 @@ WinRei service and its ledger. Pause and revoke then stop an honest Mac but
 cannot contain a hostile one. For an administrator, state this in the setup
 approval and on each Mac approval, without a separate opt-in step. No wire
 field changes, so Mac shows the general warning.
+
+## Approved network
+
+CON-01 · [D-003](changes.md#subsequent-decisions). Setup approves the exact
+network in use, shown by name, whether Windows labels it Private or Public.
+Never change that label or require the user to. For a Public label, say so in
+the setup approval. The approval covers that network only. On any other
+network, including another Public one, close both listeners and stop
+advertising, even where the firewall rule would still match.
+
+Scope each firewall rule to the WinRei service, its port, the approved
+interface and private addresses in that network. Never add an any-address
+rule, change a default policy or turn off "block all incoming connections".
+Discovery may fail on a Public network. A manual address still works.
 
 ## Enrollment review
 

@@ -41,8 +41,8 @@ Run the read-only check from the intended interactive session.
 
 Read `Ready` and `Blockers` even on exit 0. The [baseline probe](../cmd/winrei-host/preflight_windows.go)
 always reports unsupported enrollment. The last run found a desktop but
-no standard login (since [no longer required](wire-v1.md#account-selection)), Private route or installed service. Recheck
-locally. A Private profile alone grants no access. Confirm the intended
+no standard login (since [no longer required](wire-v1.md#account-selection)), approved route or installed service. Recheck
+locally. A network needs [setup approval](wire-v1.md#approved-network), not a Private label. Confirm the intended
 account and trusted route with the owner. The signed-in
 account is the [default](wire-v1.md#account-selection), including an administrator. Obtain local approval
 before installation or firewall changes. Never reclassify a public network

@@ -10,6 +10,8 @@
 
 **후속 결정 [D-002](changes.md#subsequent-decisions)** — 사용성을 위해 Windows에서 [현재 로그인한 계정](wire-v1.md#account-selection)을 기본으로 사용합니다. 관리자 계정도 별도 동의 없이 허용하되 설치와 승인 화면에서 위험을 알립니다. 관리자 계정에서는 승인한 Mac이 PC 전체를 제어할 수 있습니다.
 
+**후속 결정 [D-003](changes.md#subsequent-decisions)** — Windows 네트워크 설정을 "개인"으로 바꾸게 하지 않습니다. 설치할 때 [승인한 네트워크](wire-v1.md#approved-network)에서만 연결을 받습니다.
+
 ## 1. 제품의 목적과 원칙
 
 | 번호 | 결정 | 관련 사양 |
