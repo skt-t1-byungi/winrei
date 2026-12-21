@@ -38,6 +38,47 @@ payload or assert a passing implementation.
 The Mac agent uses the examples to test a simulated peer. The Windows agent
 uses them to drive a local harness. Only the paired run proves interoperability.
 
+## Phase 0 Go draft
+
+Run `go test ./internal/contract` from the repository root with Go 1.27.3 or
+later. Both harnesses can import
+[`testdata/phase0`](../testdata/phase0/cases.go) in their Go tests and call
+`phase0.Cases()`. Each call returns fresh synthetic values. The reviewed Git
+commit will identify the contract revision. Windows review is pending.
+
+The [Go types](../internal/contract/run.go) cover a synchronized foreground
+run (RUN-01, RUN-05, WS-04) and uncertain submission (RUN-03). They leave
+transport, persistence and CLI output open.
+
+- **Mac to Host.** Supply the paired device, workspace, request and intended
+  input IDs, a workspace-relative directory and a program. Pass zero or more
+  arguments unchanged, without a shell. The Host resolves the directory in
+  the approved workspace. Substitute a disposable native probe for the fixture
+  program. The `exit-7` probe echoes the argument slice with Go's `%q` on
+  stdout and writes `실패` on stderr.
+- **Transfer.** The fixture lists synthetic file names and exact source and
+  received bytes in order. Verify the entire input before submission. A partial
+  second file yields `transfer-failed` without a verified input ID. Reconcile
+  and verify again before any launch. File selection and byte verification
+  belong to the eventual transfer implementation.
+- **Host evidence and client observation.** Match the full request key.
+  `exited` requires the verified input ID, a run ID and an observed unsigned
+  Windows exit code. Report nonnegative process time as a Go duration and
+  separate raw stdout and stderr excerpts. Truncation marks omitted bytes.
+  Incomplete capture marks a read failure even if the exit is known.
+  An empty log reference means no log is available. Protect raw excerpts.
+  The locked example keeps the visual blocker separate from exit 0.
+- **Failure and recovery.** Supply a safe reason for each non-exit state.
+  `unsupported`, `denied`, `transport-failed` (known pre-submission),
+  `transfer-failed` and `launch-failed` have no run or exit. Launch failure
+  follows verified input. If submission may have occurred, use `unknown`,
+  preserve the verified input ID and any known run ID, then look up the
+  original key. Never automatically resubmit.
+
+`Result.Validate` checks consistency with the request. Passing these examples
+only checks the draft semantics for parts of AT-12, AT-13 and AT-14. Native
+execution, real transfers, reconnection and desktop checks remain separate.
+
 ## Change procedure
 
 1. Either agent reports the missing behavior, affected requirement and AT IDs,

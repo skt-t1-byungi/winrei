@@ -9,9 +9,10 @@ local edits to Windows, run the project's own commands and retrieve evidence.
 The project decides how to build. WinRei handles the connection, files and
 processes.
 
-> **Design baseline · pre-alpha.** This repository contains the agreed product
-> specification. There is no installable release yet. Commands below illustrate
-> the intended experience.
+> **Private Mac preview.** Try `go run ./cmd/winrei preview` to review local
+> source selection. Build the [Mac app and DMG](docs/development.md#mac-preview)
+> for local setup. Pairing and remote operations still require the Windows
+> adapter and joint testing. The loop below describes the alpha goal.
 
 ## One development loop
 

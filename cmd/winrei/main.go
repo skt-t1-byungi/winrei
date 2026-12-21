@@ -1,0 +1,266 @@
+// WinRei keeps project commands as argv from the Mac shell to the selected Host.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/skt-t1-byungi/winrei/internal/activity"
+	"github.com/skt-t1-byungi/winrei/internal/client"
+	"github.com/skt-t1-byungi/winrei/internal/devices"
+	"github.com/skt-t1-byungi/winrei/internal/setup"
+)
+
+const help = `winrei · Mac development preview
+  preview [--project DIR] [--target ID]       Include saved grants only with target
+  list | discover | jobs | setup              Devices, nearby hosts, receipts, setup
+  pair --code-stdin ADDRESS                  Pair via WinRei.app or --code-stdin
+  default ID | map ID | revoke ID             Select or revoke a paired PC
+  (allow | forget) --target ID PATH            Remember or remove one exact input
+  inspect | desktop                           Check PC or open Windows App
+  run [--background | --gui [--replace]] -- PROGRAM [ARG...]
+  exec [--background] -- PROGRAM [ARG...]     Use the existing workspace
+  status ID | logs ID | cancel ID             Use a request ID or run ID
+  conflict ID | diff --out FILE ID            Review hashes or save a private patch
+  recover --out FILE ID                       Save the Windows copy
+  pull --out FILE PATH                        Retrieve a single artifact
+  windows ID | screenshot --window W --out FILE ID
+  place --window W --x X --y Y --width W --height H ID
+
+Options precede positional arguments. Use --target ID, --project DIR and --json.
+Pairing codes are accepted only via "pair --code-stdin ADDRESS" from a pipe.
+Run supports --allow-once PATH, --exclude GLOB and --resolve CONFLICT_ID.
+Use --dir DIR for the remote working directory. --raw requests sensitive bytes.
+--no-retain disables retained Host logs. Never retry an unknown run.
+This preview has no Windows transport. Commands needing a Host stop safely.
+`
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	code := execute(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr, nil)
+	stop()
+	os.Exit(code)
+}
+
+type console struct {
+	out, err  io.Writer
+	json, raw bool
+}
+
+func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Writer, injected *client.Client) int {
+	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
+		fmt.Fprint(out, help)
+		return 0
+	}
+	cmd := args[0]
+	args = args[1:]
+	c := console{out: out, err: stderr}
+	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	fs.BoolVar(&c.json, "json", false, "structured output")
+	cli := client.Client{Root: "."}
+	if injected != nil {
+		cli = *injected
+	}
+	var opt client.Options
+	var dest, window string
+	var rect client.Rect
+	var codeIn bool
+	var argv []string
+	count := 0
+	if cmd != "list" && cmd != "discover" && cmd != "jobs" && cmd != "setup" && cmd != "pair" && cmd != "default" && cmd != "revoke" {
+		fs.StringVar(&cli.Root, "project", cli.Root, "Mac source directory")
+		if cmd != "map" {
+			fs.StringVar(&cli.Target, "target", cli.Target, "paired PC")
+		}
+	}
+	if cmd == "run" || cmd == "preview" {
+		fs.Func("exclude", "exclude a path pattern", func(s string) error { opt.Exclude = append(opt.Exclude, s); return nil })
+	}
+	if cmd == "run" || cmd == "exec" || cmd == "logs" {
+		fs.BoolVar(&c.raw, "raw", false, "return unfiltered data")
+	}
+	switch cmd {
+	case "run", "exec":
+		opt.Exec = cmd == "exec"
+		if i := slices.Index(args, "--"); i >= 0 {
+			args, argv = args[:i], args[i+1:]
+		}
+		fs.StringVar(&opt.Dir, "dir", ".", "workspace-relative working directory")
+		fs.BoolVar(&opt.Background, "background", false, "return a managed run")
+		fs.BoolVar(&opt.NoRetain, "no-retain", false, "do not retain logs")
+		if cmd == "run" {
+			fs.BoolVar(&opt.GUI, "gui", false, "launch in the interactive session")
+			fs.BoolVar(&opt.Replace, "replace", false, "replace an identified managed instance")
+			fs.Func("resolve", "use the reviewed Mac copy (repeat per conflict)", func(s string) error { opt.Resolve = append(opt.Resolve, s); return nil })
+			fs.Func("allow-once", "allow one specific sensitive file", func(s string) error { opt.Allow = append(opt.Allow, s); return nil })
+		}
+	case "pair":
+		count = 1
+		fs.BoolVar(&codeIn, "code-stdin", false, "read code from pipe")
+	case "place", "screenshot", "recover", "diff", "pull":
+		count = 1
+		if cmd == "screenshot" || cmd == "place" {
+			fs.StringVar(&window, "window", "", "window ID")
+		}
+		if cmd != "place" {
+			fs.StringVar(&dest, "out", "", "new local file")
+		} else {
+			fs.IntVar(&rect.X, "x", 0, "left")
+			fs.IntVar(&rect.Y, "y", 0, "top")
+			fs.IntVar(&rect.Width, "width", 0, "width")
+			fs.IntVar(&rect.Height, "height", 0, "height")
+		}
+	case "status", "logs", "cancel", "windows", "default", "map", "revoke", "conflict", "allow", "forget":
+		count = 1
+	case "preview", "jobs", "setup", "discover", "list", "inspect", "desktop":
+	default:
+		return c.fail("usage", errors.New("unknown command; use winrei help"))
+	}
+	c.json = slices.Contains(args, "--json")
+	err := fs.Parse(args)
+	if errors.Is(err, flag.ErrHelp) {
+		fmt.Fprint(out, help)
+		return 0
+	}
+	id := fs.Arg(0)
+	if err != nil || fs.NArg() != count || count == 1 && id == "" || c.raw && c.json {
+		return c.fail("usage", errors.New("invalid arguments; use winrei help"))
+	}
+	if cmd == "run" || cmd == "exec" {
+		if len(argv) == 0 || argv[0] == "" || opt.Replace && !opt.GUI || opt.GUI && opt.Background || !validDir(opt.Dir) {
+			return c.fail("usage", errors.New("use run [--gui [--replace]] -- PROGRAM [ARG...] with a relative directory"))
+		}
+		opt.Program, opt.Args = argv[0], argv[1:]
+	}
+	if (cmd == "pull" || cmd == "recover" || cmd == "diff" || cmd == "screenshot") && dest == "" {
+		return c.fail("usage", errors.New("supply --out with a new file name"))
+	}
+	if cmd == "place" && (window == "" || rect.Width <= 0 || rect.Height <= 0) {
+		return c.fail("usage", errors.New("supply --window and positive --width and --height"))
+	}
+	if cmd == "preview" {
+		if cli.Target != "" && cli.Registry == nil {
+			store, e := devices.Open("")
+			if e != nil {
+				return c.fail("settings", e)
+			}
+			cli.Registry = store
+		}
+		m, e := cli.Preview(ctx, opt.Exclude)
+		if e != nil {
+			return c.fail("selection", e)
+		}
+		if c.json {
+			return c.value(m, nil)
+		}
+		if cli.Target == "" {
+			fmt.Fprintln(out, "Base policy only · use preview --target ID to include saved grants")
+		}
+		fmt.Fprintf(out, "%d selected · %d excluded · input %.12s\n", len(m.Files), len(m.Excluded), m.InputID)
+		for _, file := range m.Excluded {
+			fmt.Fprintf(out, "  %q · %s\n", file.Path, file.Reason)
+		}
+		return 0
+	}
+	if cmd == "setup" {
+		return c.value(setup.Inspect())
+	}
+	if cmd == "jobs" {
+		return c.value(activity.Recent())
+	}
+	if cmd == "discover" {
+		return c.value(devices.Browse(ctx))
+	}
+	store, e := devices.Open("")
+	if e != nil {
+		return c.fail("settings", e)
+	}
+	if cli.Registry == nil {
+		cli.Registry = store
+	}
+	switch cmd {
+	case "list":
+		return c.value(store.List())
+	case "pair":
+		if !codeIn {
+			return c.fail("usage", errors.New("use the WinRei app or pipe the code with --code-stdin"))
+		}
+		if file, ok := in.(*os.File); ok {
+			if fi, e := file.Stat(); e != nil || fi.Mode()&os.ModeNamedPipe == 0 {
+				return c.fail("usage", errors.New("use a pipe for the code"))
+			}
+		}
+		code, e := io.ReadAll(io.LimitReader(in, 9))
+		if e != nil || len(code) > 8 {
+			return c.fail("pairing", devices.ErrCode)
+		}
+		return c.value(store.Pair(ctx, id, strings.TrimSuffix(strings.TrimSuffix(string(code), "\n"), "\r")))
+	case "allow", "forget":
+		return c.value("local input permission updated", cli.Permission(ctx, id, cmd == "allow"))
+	case "default":
+		return c.value("default updated", store.SetDefault(id))
+	case "map":
+		return c.value("project mapping updated", store.Map(cli.Root, id))
+	case "revoke":
+		return c.value("revoked", store.Revoke(ctx, id))
+	case "desktop", "inspect":
+		d, e := cli.Registry.Resolve(cli.Target, cli.Root)
+		if e != nil {
+			return c.fail("device", e)
+		}
+		if cmd == "desktop" {
+			return c.value("Windows App handoff requested", devices.OpenDesktop(ctx, d))
+		}
+		return c.value(cli.Registry.Check(ctx, d.ID))
+	case "run", "exec":
+		result, e := cli.Run(ctx, opt)
+		return c.receipt(result, e)
+	case "status":
+		r, e := cli.Status(ctx, id)
+		return c.receipt(client.Outcome{Result: r}, e)
+	case "cancel":
+		return c.value("graceful cancellation requested", cli.Cancel(ctx, id))
+	case "logs":
+		if c.raw {
+			if e := cli.Logs(ctx, id, out); e != nil {
+				return c.fail("logs", e)
+			}
+			return 0
+		}
+		var b prefix
+		if e := cli.Logs(ctx, id, &b); e != nil {
+			return c.fail("logs", e)
+		}
+		return c.value(struct {
+			Excerpt   string
+			Truncated bool
+		}{clean(b.data), b.truncated}, nil)
+	case "diff":
+		return c.value(dest, cli.Diff(ctx, id, dest))
+	case "conflict", "recover":
+		return c.value(cli.Conflict(id, dest, ctx))
+	case "pull":
+		return c.value(dest, cli.Pull(ctx, id, dest))
+	case "windows":
+		return c.value(cli.Windows(ctx, id))
+	case "place":
+		return c.value("placement requested", cli.WindowAction(ctx, id, window, "", &rect))
+	case "screenshot":
+		return c.value(dest, cli.WindowAction(ctx, id, window, dest, nil))
+	}
+	return 1
+}
+
+func validDir(dir string) bool {
+	dir = strings.ReplaceAll(dir, `\`, "/")
+	return filepath.IsLocal(dir) && !strings.Contains(dir, ":") && !slices.Contains(strings.Split(dir, "/"), "..")
+}

@@ -26,3 +26,4 @@ approved. Use a unique key such as D-001 and preserve the earlier rationale.
 | Decision | Date | Affected IDs | Supersedes | Rationale and effect | Approval / PR |
 |---|---|---|---|---|---|
 | Baseline 0 | Initial design | Q1–Q105 | Interview drafts | Consolidated user decisions | Initial specification |
+| [D-001](architecture.md#mygo-native-ui) | 2026-12-21 | PRD-02, PKG-01, PKG-02, PKG-04 | Resolves the GUI toolkit choice under Round 6 | Use MyGo Native UI for both WinRei apps to share Go UI practices and support the Mac menu bar and Windows tray. Keep the CLI and Host services independent of the GUI. | Owner decision, 2026-12-21 |

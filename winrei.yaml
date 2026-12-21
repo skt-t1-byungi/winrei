@@ -1,0 +1,3 @@
+# The development skill is already present in .claude. Do not follow its link.
+exclude:
+  - .agents/skills

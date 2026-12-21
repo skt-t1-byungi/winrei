@@ -1,0 +1,231 @@
+//go:build unix
+
+package workspace
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func write(t *testing.T, root, name, contents string) {
+	t.Helper()
+	file := filepath.Join(root, name)
+	if err := os.MkdirAll(filepath.Dir(file), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte(contents), 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func preview(t *testing.T, opts Options) Manifest {
+	t.Helper()
+	m, err := Preview(t.Context(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func checkFiles(t *testing.T, m Manifest, want ...string) {
+	t.Helper()
+	got := slices.Sorted(maps.Keys(index(m.Files)))
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q want %q; excluded %v", got, want, m.Excluded)
+	}
+}
+
+func TestGit(t *testing.T) {
+	dir := t.TempDir()
+	git := func(args ...string) []byte {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+		return out
+	}
+	git("init", "--quiet")
+	write(t, dir, "pkg/tracked.txt", "index bytes")
+	write(t, dir, "pkg/.env", "test")
+	write(t, dir, "pkg/config", "API_KEY"+"=synthetic")
+	git("add", ".")
+	write(t, dir, ".gitignore", "*.txt\n")
+	write(t, dir, "pkg/tracked.txt", "working tree")
+	write(t, dir, "pkg/ignored.txt", "ignore")
+	write(t, dir, "pkg/new file", "new")
+	write(t, dir, "outside", "outside")
+	before, err := os.ReadFile(filepath.Join(dir, ".git", "index"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts := Options{Root: filepath.Join(dir, "pkg")}
+	t.Setenv("GIT_DIR", filepath.Join(dir, "bogus"))
+	m := preview(t, opts)
+	checkFiles(t, m, "tracked.txt", "new file")
+	if index(m.Files)["tracked.txt"].Size != int64(len("working tree")) {
+		t.Fatal("read the wrong bytes")
+	}
+	if len(m.Excluded) != 3 {
+		t.Errorf("wrong exclusion count %v", m.Excluded)
+	}
+	after, err := os.ReadFile(filepath.Join(dir, ".git", "index"))
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatal("modified index")
+	}
+}
+
+func TestPolicy(t *testing.T) {
+	opts := Options{Root: t.TempDir(), MacID: "mac", DeviceID: "a", Exclude: []string{"local"}}
+	write(t, opts.Root, "winrei.yaml", "architecture: x64\nexclude: [tmp/, '*.log']\n")
+	for _, name := range []string{"local", "build/readme", "bin/src", "tmp/file", "a.log", "node_modules/react", "디렉터리/one two", ".ssh/config", ".env.local", "id_rsa", "dev.key", "key.bin", "password.cfg", ".DS_Store"} {
+		data := "bytes"
+		if name == "key.bin" {
+			data = strings.Repeat("x", 32766) + "-----BEGIN OPENSSH " + "PRIVATE KEY-----"
+		}
+		if name == "password.cfg" {
+			data = `{"password"` + `:"sample"}`
+		}
+		write(t, opts.Root, name, data)
+	}
+	m := preview(t, opts)
+	if m.Architecture != "x64" {
+		t.Fatal("missing project hint")
+	}
+	if len(m.Files) != 4 {
+		t.Errorf("files %v exclusions %v", m.Files, m.Excluded)
+	}
+	for _, name := range []string{"bin/src", "build/readme", "winrei.yaml"} {
+		if _, ok := index(m.Files)[name]; !ok {
+			t.Errorf("missing %q", name)
+		}
+	}
+	for _, name := range []string{".env.local", "id_rsa", "dev.key", "key.bin", ".ssh/config", "tmp/file"} {
+		opts.Grants = append(opts.Grants, Grant{m.WorkspaceID, name})
+	}
+	permitted := preview(t, opts)
+	if len(permitted.Files) != 5 || index(permitted.Files)[".env.local"].Path == "" {
+		t.Errorf("grant leak or missing input %v", permitted.Files)
+	}
+	opts.DeviceID = "b"
+	if migrated := preview(t, opts); migrated.WorkspaceID == m.WorkspaceID || !reflect.DeepEqual(migrated.Files, m.Files) {
+		t.Fatal("grant carried to another device")
+	}
+	opts.DeviceID = "a"
+	opts.MacID = "other"
+	if len(preview(t, opts).Files) != 4 {
+		t.Fatal("grant carried to another Mac")
+	}
+}
+
+func TestConfigFailsClosed(t *testing.T) {
+	opts := Options{Root: t.TempDir()}
+	for _, body := range []string{"device: sensitive-value", "run: something", "architecture: arm64\n---\nrun: false", "exclude: [../secrets]", "exclude: [sensitive-value\n", "exclude: ['[']", "architecture: unknown"} {
+		write(t, opts.Root, "winrei.yaml", body)
+		if _, err := Preview(t.Context(), opts); err == nil || strings.Contains(err.Error(), "sensitive-value") {
+			t.Errorf("unsafe config response: %v", err)
+		}
+	}
+}
+
+func TestNames(t *testing.T) {
+	for _, p := range []string{"../src", "a/../b", "a\\b", "a:b", "a/NUL.txt", "conin$", "COM¹.doc", "PRN .cfg", "tail.", "tail ", "a\tb", strings.Repeat("🟡", 128)} {
+		if (names{}).add(p) == nil {
+			t.Errorf("allowed %q", p)
+		}
+	}
+	for _, pair := range [][2]string{{"Dir/a", "dir/b"}, {"a", "A"}, {"é", "e\u0301"}} {
+		n := names{}
+		if n.add(pair[0]) != nil || n.add(pair[1]) == nil {
+			t.Errorf("missed collision %q", pair)
+		}
+	}
+}
+
+func TestBoundaries(t *testing.T) {
+	for _, name := range []string{"", string(os.PathSeparator), filepath.Join(t.TempDir(), ".ssh")} {
+		if _, err := Preview(t.Context(), Options{Root: name}); err == nil {
+			t.Errorf("allowed broad or missing project %q", name)
+		}
+	}
+	for _, name := range []string{"src", "winrei.yaml"} {
+		dir := t.TempDir()
+		if err := os.Symlink(t.TempDir(), filepath.Join(dir, name)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Preview(t.Context(), Options{Root: dir}); err == nil {
+			t.Errorf("accepted link %q", name)
+		}
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := Preview(ctx, Options{Root: t.TempDir()}); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+}
+
+func TestCheckoutReplaced(t *testing.T) {
+	opts := Options{Root: filepath.Join(t.TempDir(), "work"), MacID: "a", DeviceID: "x"}
+	write(t, opts.Root, ".env", "first")
+	m := preview(t, opts)
+	opts.Grants = []Grant{{m.WorkspaceID, ".env"}}
+	checkFiles(t, preview(t, opts), ".env")
+	if err := os.Rename(opts.Root, opts.Root+"-old"); err != nil {
+		t.Fatal(err)
+	}
+	write(t, opts.Root, ".env", "second")
+	checkFiles(t, preview(t, opts))
+	write(t, opts.Root, "nested/.git/config", "repo")
+	if _, err := Preview(t.Context(), opts); err == nil {
+		t.Fatal("automatically included another repository")
+	}
+	opts.Exclude = []string{"nested"}
+	checkFiles(t, preview(t, opts))
+}
+
+func TestCaseAndCredentialBoundaries(t *testing.T) {
+	dir := t.TempDir()
+	root := filepath.Join(dir, "project")
+	write(t, root, "settings.txt", "DATABASE_URL=postgres://"+"demo:dummy"+"@example.invalid/sample")
+	write(t, root, "log.txt", "Authorization: "+"Bearer dummy")
+	write(t, root, "settings.yaml", "password"+":\n  synthetic\n")
+	write(t, root, "data.json", "{\"token\""+":\n  \"synthetic\"}")
+	write(t, root, "code.go", "token := readFromEnvironment()")
+	opts := Options{Root: root, MacID: "mac", DeviceID: "pc"}
+	m := preview(t, opts)
+	checkFiles(t, m, "code.go")
+	opts.Root = filepath.Join(dir, "PROJECT")
+	if _, e := os.Stat(opts.Root); e != nil {
+		t.Skip("case-sensitive filesystem")
+	}
+	if id, e := ID(opts); e != nil || id != m.WorkspaceID {
+		t.Fatal("case alias changed workspace", e)
+	}
+}
+
+func TestIndexCaseOnlyRename(t *testing.T) {
+	root := t.TempDir()
+	for _, args := range [][]string{{"init", "--quiet"}, {"add", "Entry.go"}} {
+		write(t, root, "Entry.go", "package example")
+		cmd := exec.Command("git", args...)
+		cmd.Dir = root
+		if err := cmd.Run(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if e := os.Rename(filepath.Join(root, "Entry.go"), filepath.Join(root, "entry.go")); e != nil {
+		t.Fatal(e)
+	}
+	checkFiles(t, preview(t, Options{Root: root}), "entry.go")
+}

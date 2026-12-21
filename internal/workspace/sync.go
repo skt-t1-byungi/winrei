@@ -1,0 +1,392 @@
+package workspace
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+)
+
+// Peer is a client-side dependency, not a wire format. Acquire must verify
+// the selected device and lease that specific workspace through Close. A
+// native Host must also block conflicting work with surviving processes.
+type Peer interface {
+	Acquire(ctx context.Context, deviceID, workspaceID string) (Lease, error)
+}
+
+// Inventory contains all previously managed files and the actual bytes
+// (as fingerprints) for those paths and proposed destinations. Missing
+// files are absent. Host adapters must reject aliases and unsafe transfers.
+type Inventory struct {
+	Owned, Current map[string]File
+}
+
+// Lease stages payloads outside the execution copy. Commit must check Before
+// again, verify all staged bytes, apply only the proposed writes and removals,
+// and record ownership. An interruption never authorizes a launch. Close
+// discards pending stages and releases the lock.
+type Lease interface {
+	Inspect(context.Context, []File) (Inventory, error)
+	Stage(context.Context, File, io.Reader) error
+	Commit(context.Context, ChangeSet) error
+	Read(context.Context, File, io.Writer) error
+	Close() error
+}
+
+type ChangeSet struct {
+	Before      Inventory
+	Files, Send []File
+	Delete      []string
+}
+type Verified struct {
+	WorkspaceID, InputID, Architecture string
+	Sent, Deleted                      int
+}
+
+// Conflict captures the exact versions shown to a user. A decision is stale
+// if either copy changes. No exception can take ownership of a foreign file.
+type Conflict struct {
+	WorkspaceID, Path   string
+	Owned, Mac, Windows *File
+}
+
+// Conflicts retains deterministic path order for one review. The CLI still
+// handles only the first path with --resolve REQUEST_ID.
+type Conflicts []Conflict
+
+func (cs Conflicts) Error() string { return cs[0].Error() }
+func (cs Conflicts) Unwrap() error { return &cs[0] }
+
+func (c *Conflict) Error() string {
+	if c.Owned == nil {
+		return fmt.Sprintf("Windows-only file %q is in the way; recover or move it first", c.Path)
+	}
+	return fmt.Sprintf("Windows changed %q; recover it or explicitly use the Mac version", c.Path)
+}
+
+func optional(files map[string]File, name string) *File {
+	if f, ok := files[name]; ok {
+		return &f
+	}
+	return nil
+}
+
+func same(a, b *File) bool { return a == b || (a != nil && b != nil && *a == *b) }
+
+func (c Conflict) matches(d Conflict) bool {
+	return c.WorkspaceID == d.WorkspaceID && c.Path == d.Path && same(c.Owned, d.Owned) && same(c.Mac, d.Mac) && same(c.Windows, d.Windows)
+}
+
+func index(files []File) map[string]File {
+	set := make(map[string]File, len(files))
+	for _, f := range files {
+		set[f.Path] = f
+	}
+	return set
+}
+
+func validateInventory(desired map[string]File, inv Inventory) error {
+	seen := names{}
+	for _, set := range []map[string]File{desired, inv.Owned, inv.Current} {
+		for name, f := range set {
+			if f.Path != name || f.Size < 0 || len(f.SHA256) != 64 {
+				return errors.New("inconsistent workspace inventory")
+			}
+			if err := seen.add(name); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func plan(m Manifest, inv Inventory, approved []Conflict) (ChangeSet, error) {
+	desired := index(m.Files)
+	paths := maps.Clone(desired)
+	maps.Copy(paths, inv.Owned)
+	if err := validateInventory(desired, inv); err != nil {
+		return ChangeSet{}, err
+	}
+	var conflicts Conflicts
+	changes := ChangeSet{Before: inv, Files: m.Files}
+	for _, name := range slices.Sorted(maps.Keys(paths)) {
+		mac, owned, windows := optional(desired, name), optional(inv.Owned, name), optional(inv.Current, name)
+		if !same(owned, windows) && !(mac == nil && windows == nil) {
+			conflict := Conflict{m.WorkspaceID, name, owned, mac, windows}
+			if owned == nil || !slices.ContainsFunc(approved, conflict.matches) {
+				conflicts = append(conflicts, conflict)
+				continue
+			}
+		}
+		if mac == nil {
+			changes.Delete = append(changes.Delete, name)
+		} else if !same(mac, windows) {
+			changes.Send = append(changes.Send, *mac)
+		}
+	}
+	if len(conflicts) > 0 {
+		return ChangeSet{}, conflicts
+	}
+	return changes, nil
+}
+
+// Use a private, unlinked snapshot for each changed file. Re-reading directly
+// into a network writer could transmit a new secret before noticing a change.
+func stage(ctx context.Context, root *os.Root, lease Lease, want File, check func() error) error {
+	tmp, err := os.CreateTemp("", "winrei-stage-*")
+	if err != nil {
+		return err
+	}
+	defer tmp.Close()
+	if err := os.Remove(tmp.Name()); err != nil {
+		return err
+	}
+	got, err := fingerprint(ctx, root, want.Path, tmp)
+	if err != nil {
+		return err
+	}
+	if got != want {
+		return errChanged
+	}
+	if _, err = tmp.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	if check != nil {
+		if err = check(); err != nil {
+			return err
+		}
+	}
+	return lease.Stage(ctx, want, cancellable{ctx, tmp})
+}
+
+var errChanged = errors.New("source changed during transfer; verify a fresh input before running")
+
+func withLease(ctx context.Context, opts Options, peer Peer, work func(*os.Root, Lease, Manifest) error) (err error) {
+	name, err := project(opts.Root)
+	if err != nil {
+		return err
+	}
+	id, err := identity(name, opts.MacID, opts.DeviceID)
+	if err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(name)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	lease, err := peer.Acquire(ctx, opts.DeviceID, id)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if e := lease.Close(); e != nil {
+			err = errors.Join(err, e)
+		}
+	}()
+	m, err := scan(ctx, root, opts)
+	if err != nil {
+		return err
+	}
+	if m.WorkspaceID != id {
+		return errors.New("project identity changed")
+	}
+	if opts.CheckAccess != nil {
+		if err = opts.CheckAccess(); err != nil {
+			return err
+		}
+	}
+	return work(root, lease, m)
+}
+
+// Sync calls run exactly once after full verification, while the workspace
+// is exclusively leased. A nil callback requests transfer only. A non-nil
+// return can include a callback or lease release error; never retry blindly.
+func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error) error {
+	return withLease(ctx, opts, peer, func(root *os.Root, lease Lease, m Manifest) error {
+		if len(opts.Grants) > 0 {
+			selected := index(m.Files)
+			for _, g := range opts.Grants {
+				if _, ok := selected[g.Path]; !ok || g.WorkspaceID != m.WorkspaceID {
+					return errors.New("permitted input missing or excluded; review preview and the exact path")
+				}
+			}
+		}
+		inv, err := lease.Inspect(ctx, m.Files)
+		if err != nil {
+			return err
+		}
+		changes, err := plan(m, inv, opts.UseMac)
+		if err != nil {
+			return err
+		}
+		for _, file := range changes.Send {
+			var check func() error
+			if slices.Contains(opts.Grants, Grant{m.WorkspaceID, file.Path}) {
+				check = opts.CheckAccess
+			}
+			if err := stage(ctx, root, lease, file, check); err != nil {
+				return err
+			}
+		}
+		if err = ctx.Err(); err != nil {
+			return err
+		}
+		if opts.CheckAccess != nil {
+			if err := opts.CheckAccess(); err != nil {
+				return err
+			}
+		}
+		if err = lease.Commit(ctx, changes); err != nil {
+			return err
+		}
+		// Check retired paths too, even after they leave the ownership ledger.
+		verify := slices.Clone(m.Files)
+		for _, name := range changes.Delete {
+			verify = append(verify, inv.Owned[name])
+		}
+		actual, err := lease.Inspect(ctx, verify)
+		if err != nil {
+			return err
+		}
+		expected := index(m.Files)
+		if !maps.Equal(actual.Current, expected) || !maps.Equal(actual.Owned, expected) {
+			return errors.New("workspace failed input verification")
+		}
+		latest, err := Preview(ctx, opts)
+		if err != nil {
+			return err
+		}
+		if latest.WorkspaceID != m.WorkspaceID || latest.InputID != m.InputID || latest.Architecture != m.Architecture {
+			return errChanged
+		}
+		if err = ctx.Err(); err != nil {
+			return err
+		}
+		if opts.CheckAccess != nil {
+			if err := opts.CheckAccess(); err != nil {
+				return err
+			}
+		}
+		if run == nil {
+			return nil
+		}
+		return run(Verified{WorkspaceID: m.WorkspaceID, InputID: m.InputID, Architecture: m.Architecture, Sent: len(changes.Send), Deleted: len(changes.Delete)})
+	})
+}
+
+// Recover saves a Windows version for local comparison, including edits to
+// a file since deleted on the Mac. It never replaces any existing file.
+func Recover(ctx context.Context, opts Options, peer Peer, c Conflict, dest string) error {
+	return withLease(ctx, opts, peer, func(_ *os.Root, lease Lease, m Manifest) error {
+		if c.WorkspaceID != m.WorkspaceID || c.Windows == nil || c.Windows.Path != c.Path {
+			return errors.New("no Windows version in this workspace")
+		}
+		inv, err := lease.Inspect(ctx, m.Files)
+		if err != nil {
+			return err
+		}
+		// Recovery reads the reviewed Windows copy into a new file. A local
+		// selection change (including an expired one-use grant) must not require
+		// a new transfer grant. Only replacement depends on both current copies.
+		current := Conflict{m.WorkspaceID, c.Path, optional(inv.Owned, c.Path), c.Mac, optional(inv.Current, c.Path)}
+		if !c.matches(current) {
+			return ErrConflictChanged
+		}
+		if opts.CheckAccess != nil {
+			if err = opts.CheckAccess(); err != nil {
+				return err
+			}
+		}
+		f, err := os.CreateTemp(filepath.Dir(dest), ".winrei-recovery-*")
+		if err != nil {
+			return err
+		}
+		defer os.Remove(f.Name())
+		h := sha256.New()
+		err = lease.Read(ctx, *c.Windows, io.MultiWriter(f, h))
+		closeErr := f.Close()
+		if err != nil {
+			return err
+		}
+		if closeErr != nil {
+			return closeErr
+		}
+		if fmt.Sprintf("%x", h.Sum(nil)) != c.Windows.SHA256 {
+			return errors.New("recovered file failed verification")
+		}
+		if opts.CheckAccess != nil {
+			if err = opts.CheckAccess(); err != nil {
+				return err
+			}
+		}
+		if err = ctx.Err(); err != nil {
+			return err
+		}
+		return os.Link(f.Name(), dest)
+	})
+}
+
+// Diff compares only the two versions identified by the conflict. Missing
+// or excluded inputs have no reviewable pair. Recovery remains available.
+func Diff(ctx context.Context, opts Options, peer Peer, c Conflict, out io.Writer) error {
+	if c.Mac == nil || c.Windows == nil || c.Mac.Path != c.Path {
+		return errors.New("comparison requires both files; review the conflict metadata")
+	}
+	dir, err := os.MkdirTemp("", "winrei-review-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	pc := filepath.Join(dir, "Windows")
+	if err = Recover(ctx, opts, peer, c, pc); err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(opts.Root)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	mac := filepath.Join(dir, "Mac")
+	f, err := os.OpenFile(mac, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	got, err := fingerprint(ctx, root, c.Path, f)
+	closeErr := f.Close()
+	if err != nil || got != *c.Mac {
+		return errChanged
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	cmd := exec.CommandContext(ctx, "/usr/bin/diff", "-u", "-L", "Mac", "-L", "Windows", mac, pc)
+	cmd.Env = []string{"LC_ALL=C"}
+	// A binary-files-differ notice is not a usable patch.
+	var header patchHeader
+	cmd.Stdout = io.MultiWriter(out, &header)
+	err = cmd.Run()
+	var status *exec.ExitError
+	if errors.As(err, &status) && status.ExitCode() == 1 {
+		if header.String() != "--- " {
+			return errors.New("no text patch available; recover the Windows copy for comparison")
+		}
+		return nil
+	}
+	return err
+}
+
+// Retain just the unified diff marker, even for large files.
+type patchHeader struct{ bytes.Buffer }
+
+func (h *patchHeader) Write(p []byte) (int, error) {
+	h.Buffer.Write(p[:min(len(p), 4-h.Len())])
+	return len(p), nil
+}

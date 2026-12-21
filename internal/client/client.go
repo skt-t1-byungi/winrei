@@ -1,0 +1,440 @@
+// Package client coordinates one selected Mac workspace and authenticated Host.
+// Interfaces here are client dependencies. The wire adapter needs joint review.
+package client
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"io"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/skt-t1-byungi/winrei/internal/activity"
+	"github.com/skt-t1-byungi/winrei/internal/contract"
+	"github.com/skt-t1-byungi/winrei/internal/devices"
+	"github.com/skt-t1-byungi/winrei/internal/workspace"
+)
+
+type Registry interface {
+	Resolve(explicit, project string) (devices.Device, error)
+	MacID() (string, error)
+	Check(context.Context, string) (devices.Device, error)
+}
+
+type Launch struct {
+	contract.Request
+	GUI, Background, NoRetain bool
+	ReplaceRun, RequestedArch string
+}
+
+// Every operation must authorize the exact key against live Host state.
+// Start must compare the input identity and atomically validate replacement
+// ownership. It must never kill by program name.
+type Host interface {
+	workspace.Peer
+	CurrentInput(context.Context, contract.Key) (string, error)
+	Start(context.Context, Launch) (contract.Result, error)
+	Lookup(context.Context, contract.Key) (contract.Result, error)
+	Cancel(context.Context, contract.Key, string) error
+	Logs(context.Context, contract.Key, string, io.Writer) error
+	Pull(context.Context, contract.Key, string, io.Writer) (string, error)
+	Windows(context.Context, contract.Key, string) ([]Window, error)
+	Place(context.Context, contract.Key, string, string, Rect) error
+	Capture(context.Context, contract.Key, string, string) (Image, error)
+}
+
+type Client struct {
+	Registry     Registry
+	Host         Host
+	Root, Target string
+}
+
+type Options struct {
+	Program, Dir                             string
+	Resolve                                  []string
+	Args, Allow, Exclude                     []string
+	Exec, GUI, Replace, Background, NoRetain bool
+}
+
+type Outcome struct {
+	contract.Result
+	Sent, Deleted       int
+	Arch, RequestedArch string
+}
+
+const Running contract.State = "running"
+
+var (
+	ErrUnavailable = errors.New("Host adapter pending; no command submitted")
+	ErrScope       = errors.New("select a unique receipt from this device and workspace")
+	ErrUnknown     = errors.New("outcome unknown; use status with the original request ID, do not resubmit")
+	ErrDesktop     = errors.New("desktop not ready; unlock or reconnect and retry only the visual check")
+	ErrReceipt     = errors.New("could not persist job receipt")
+	ErrReplace     = errors.New("replacement requires a unique live managed GUI instance in this workspace")
+)
+
+func (c Client) scope() (workspace.Options, contract.Key, error) {
+	d, e := c.Registry.Resolve(c.Target, c.Root)
+	if e != nil {
+		return workspace.Options{}, contract.Key{}, e
+	}
+	return c.deviceScope(d)
+}
+
+// A fresh approval cannot inherit a prior pairing's grants or run identities.
+func (c Client) deviceScope(d devices.Device) (workspace.Options, contract.Key, error) {
+	mac, e := c.Registry.MacID()
+	if e != nil {
+		return workspace.Options{}, contract.Key{}, e
+	}
+	if mac == "" || d.Enrollment == "" {
+		return workspace.Options{}, contract.Key{}, devices.ErrIdentity
+	}
+	opts := workspace.Options{Root: c.Root, MacID: mac + "." + d.Enrollment, DeviceID: d.ID}
+	id, e := workspace.ID(opts)
+	return opts, contract.Key{DeviceID: d.ID, WorkspaceID: id}, e
+}
+
+func (c Client) ready(ctx context.Context, key contract.Key, desktop bool) (devices.Device, error) {
+	d, err := c.Registry.Check(ctx, key.DeviceID)
+	if err != nil {
+		return d, err
+	}
+	_, current, err := c.deviceScope(d)
+	if err != nil {
+		return d, err
+	}
+	if d.ID != key.DeviceID || current.WorkspaceID != key.WorkspaceID {
+		return d, devices.ErrIdentity
+	}
+	if d.State != "ready" {
+		return d, devices.ErrDenied
+	}
+	if desktop && d.Desktop != "ready" {
+		return d, ErrDesktop
+	}
+	if c.Host == nil {
+		return d, ErrUnavailable
+	}
+	return d, nil
+}
+
+func find(key contract.Key, id string) (activity.Entry, error) {
+	entries, e := activity.Recent()
+	if e != nil {
+		return activity.Entry{}, e
+	}
+	var found activity.Entry
+	for _, entry := range entries {
+		if id == "" || entry.DeviceID != key.DeviceID || entry.WorkspaceID != key.WorkspaceID || (entry.RunID != id && entry.RequestID != id) {
+			continue
+		}
+		if found.RequestID != "" {
+			return activity.Entry{}, ErrScope
+		}
+		found = entry
+	}
+	if found.RequestID == "" {
+		return found, ErrScope
+	}
+	return found, nil
+}
+
+func (c Client) Conflict(id, dest string, ctx context.Context) (*workspace.Conflict, error) {
+	opts, k, e := c.scope()
+	if e != nil {
+		return nil, e
+	}
+	r, e := find(k, id)
+	if e != nil || r.Conflict == nil {
+		return nil, ErrScope
+	}
+	if dest != "" {
+		if _, e = c.ready(ctx, k, false); e != nil {
+			return nil, e
+		}
+		opts.CheckAccess = func() error { return c.checkScope(ctx, k) }
+		e = workspace.Recover(ctx, opts, c.Host, *r.Conflict, dest)
+	}
+	return r.Conflict, e
+}
+
+// Permission changes are local and require the explicit stable device ID.
+func (c Client) Permission(ctx context.Context, name string, allow bool) error {
+	w, k, err := c.scope()
+	if err != nil {
+		return err
+	}
+	if c.Target == "" || c.Target != k.DeviceID {
+		return errors.New("supply the exact paired device ID with --target")
+	}
+	return workspace.Remember(ctx, w, name, allow)
+}
+
+func (c Client) Preview(ctx context.Context, exclude []string) (workspace.Manifest, error) {
+	w := workspace.Options{Root: c.Root, Exclude: exclude}
+	if c.Target != "" {
+		scoped, _, err := c.scope()
+		if err != nil {
+			return workspace.Manifest{}, err
+		}
+		w.MacID, w.DeviceID = scoped.MacID, scoped.DeviceID
+		w.Grants, err = workspace.Remembered(ctx, w)
+		if err != nil {
+			return workspace.Manifest{}, err
+		}
+	}
+	return workspace.Preview(ctx, w)
+}
+
+// Re-resolve the selected pairing after lease waits, then check live access.
+// A cached ready state alone never authorizes a read or write.
+func (c Client) checkScope(ctx context.Context, k contract.Key) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	d, err := c.Registry.Resolve(c.Target, c.Root)
+	if err != nil {
+		return err
+	}
+	_, current, err := c.deviceScope(d)
+	if err != nil {
+		return err
+	}
+	if current.DeviceID != k.DeviceID || current.WorkspaceID != k.WorkspaceID {
+		return devices.ErrIdentity
+	}
+	switch d.State {
+	case "paused":
+		return devices.ErrPaused
+	case "identity-changed":
+		return devices.ErrIdentity
+	case "offline":
+		return devices.ErrOffline
+	case "revocation-pending":
+		return devices.ErrPending
+	case "ready":
+	default:
+		return devices.ErrDenied
+	}
+	if c.Host == nil {
+		return ErrUnavailable
+	}
+	if live, ok := c.Registry.(interface {
+		Authorize(context.Context, devices.Device) error
+	}); ok {
+		return live.Authorize(ctx, d)
+	}
+	_, err = c.ready(ctx, k, false)
+	return err
+}
+
+func (c Client) prepare(ctx context.Context, w *workspace.Options, k contract.Key) error {
+	stored, err := workspace.Remembered(ctx, *w)
+	if err != nil {
+		return err
+	}
+	w.Grants = stored
+	w.CheckAccess = func() error {
+		if err := c.checkScope(ctx, k); err != nil {
+			return err
+		}
+		return workspace.CheckGrants(*w, k.WorkspaceID, stored)
+	}
+	return nil
+}
+
+func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
+	var out Outcome
+	if opt.Program == "" || opt.Dir == "" || opt.Replace && (!opt.GUI || opt.Exec) ||
+		opt.Exec && (len(opt.Resolve) > 0 || len(opt.Allow)+len(opt.Exclude) > 0) {
+		return out, errors.New("invalid launch options")
+	}
+	w, k, e := c.scope()
+	if e != nil {
+		return out, e
+	}
+	k.RequestID = rand.Text()
+	out.Key = k
+	d, e := c.ready(ctx, k, opt.GUI)
+	if e != nil {
+		return out, e
+	}
+	out.Arch = d.Arch
+	w.Exclude = opt.Exclude
+	if !opt.Exec {
+		if err := c.prepare(ctx, &w, k); err != nil {
+			return out, err
+		}
+	}
+	for _, path := range opt.Allow {
+		w.Grants = append(w.Grants, workspace.Grant{WorkspaceID: k.WorkspaceID, Path: path})
+	}
+	for _, id := range opt.Resolve {
+		r, e := find(k, id)
+		if e != nil || r.Conflict == nil || r.Conflict.Owned == nil || slices.Contains(r.Resolved, r.Conflict.Path) {
+			return out, ErrScope
+		}
+		w.UseMac = append(w.UseMac, *r.Conflict)
+	}
+	cmd := Launch{Request: contract.Request{Key: k, Dir: opt.Dir, Program: opt.Program, Args: opt.Args}, GUI: opt.GUI, Background: opt.Background || opt.GUI, NoRetain: opt.NoRetain}
+	if opt.Replace {
+		cmd.ReplaceRun, e = c.replacement(ctx, k, opt.Dir, opt.Program)
+		if e != nil {
+			return out, e
+		}
+	}
+	submitted := false
+	launch := func(v workspace.Verified) error {
+		if v.WorkspaceID != k.WorkspaceID || v.InputID == "" {
+			return ErrScope
+		}
+		cmd.InputID = v.InputID
+		cmd.RequestedArch = v.Architecture
+		out.RequestedArch = v.Architecture
+		out.Sent, out.Deleted = v.Sent, v.Deleted
+		if _, err := c.ready(ctx, k, opt.GUI); err != nil {
+			return err
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		entry := activity.Entry{DeviceID: k.DeviceID, WorkspaceID: k.WorkspaceID, RequestID: k.RequestID, InputID: v.InputID, State: "submitting", GUI: opt.GUI}
+		if opt.GUI {
+			entry.ProgramHash = programHash(opt.Dir, opt.Program)
+		}
+		if activity.Save(entry) != nil {
+			return ErrReceipt
+		}
+		submitted = true
+		reply, err := c.Host.Start(ctx, cmd)
+		// The first call may have had side effects even on a transport error.
+		// Only a scoped lookup is safe. Preserve any observed run ID.
+		if err != nil || !valid(reply, entry) || reply.State == contract.Unknown {
+			if valid(reply, entry) {
+				entry.RunID = reply.RunID
+			}
+			if _, check := c.ready(ctx, k, false); check == nil && ctx.Err() == nil {
+				reply, err = c.Host.Lookup(ctx, k)
+			} else {
+				err = ErrUnknown
+			}
+		}
+		out.Result, err = record(entry, reply, err)
+		return err
+	}
+	if opt.Exec {
+		id, err := c.Host.CurrentInput(ctx, k)
+		if err != nil {
+			return out, err
+		}
+		e = launch(workspace.Verified{InputID: id, WorkspaceID: k.WorkspaceID})
+	} else {
+		e = workspace.Sync(ctx, w, c.Host, launch)
+	}
+	if e != nil && !submitted {
+		var conflicts workspace.Conflicts
+		if errors.As(e, &conflicts) && len(conflicts) > 0 {
+			root, err := filepath.Abs(w.Root)
+			if err != nil {
+				return out, ErrReceipt
+			}
+			conflict := &conflicts[0]
+			entry := activity.Entry{DeviceID: k.DeviceID, WorkspaceID: k.WorkspaceID, RequestID: k.RequestID, State: "conflict", Path: conflict.Path, Conflict: conflict, ProjectRoot: root, Conflicts: conflicts}
+			if activity.Save(entry) != nil {
+				return out, ErrReceipt
+			}
+		}
+		out.State = contract.TransferFailed
+	}
+	return out, e
+}
+
+func keyFor(r activity.Entry) contract.Key {
+	return contract.Key{DeviceID: r.DeviceID, WorkspaceID: r.WorkspaceID, RequestID: r.RequestID}
+}
+
+func valid(r contract.Result, entry activity.Entry) bool {
+	if r.Key != keyFor(entry) || entry.InputID == "" || entry.RunID != "" && r.RunID != entry.RunID {
+		return false
+	}
+	if len(r.RunID) > 128 || strings.Trim(r.RunID, "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_.") != "" || strings.HasPrefix(r.RunID, "-") {
+		return false
+	}
+	if r.State == Running || r.State == "cancelled" || r.State == "interrupted" {
+		return r.RunID != "" && r.Exit == nil && r.VerifiedInputID == entry.InputID
+	}
+	// The original command is deliberately absent from persisted receipts.
+	req := contract.Request{Key: r.Key, InputID: entry.InputID, Program: "redacted", Dir: "."}
+	return r.Validate(req) == nil
+}
+
+func record(entry activity.Entry, r contract.Result, cause error) (contract.Result, error) {
+	var e error
+	if cause == nil && valid(r, entry) && r.State == contract.Unknown {
+		entry.RunID = r.RunID
+	}
+	if cause != nil || !valid(r, entry) || r.State == contract.Unknown {
+		r = contract.Result{Key: keyFor(entry), VerifiedInputID: entry.InputID, State: contract.Unknown, RunID: entry.RunID, Reason: ErrUnknown.Error()}
+		e = ErrUnknown
+	}
+	entry.State, entry.RunID = string(r.State), r.RunID
+	if r.Exit != nil {
+		entry.ExitCode = &r.Exit.Code
+	}
+	if activity.Save(entry) != nil {
+		e = errors.Join(e, ErrReceipt)
+	}
+	return r, e
+}
+
+func (c Client) Status(ctx context.Context, id string) (contract.Result, error) {
+	_, k, e := c.scope()
+	if e != nil {
+		return contract.Result{}, e
+	}
+	r, e := find(k, id)
+	if e != nil || r.InputID == "" {
+		return contract.Result{}, ErrScope
+	}
+	if _, e = c.ready(ctx, k, false); e != nil {
+		return contract.Result{}, e
+	}
+	result, e := c.Host.Lookup(ctx, keyFor(r))
+	if e != nil {
+		return contract.Result{State: contract.Unknown, Key: keyFor(r), RunID: r.RunID}, ErrUnknown
+	}
+	if r.ExitCode != nil && (result.Exit == nil || *r.ExitCode != result.Exit.Code || !valid(result, r)) {
+		return contract.Result{}, ErrScope
+	}
+	return record(r, result, nil)
+}
+
+func (c Client) Cancel(ctx context.Context, id string) error {
+	r, e := c.Status(ctx, id)
+	if e != nil {
+		return e
+	}
+	if r.State != Running {
+		return fmt.Errorf("cannot cancel a %s job", r.State)
+	}
+	return c.Host.Cancel(ctx, r.Key, r.RunID)
+}
+
+func (c Client) Logs(ctx context.Context, id string, w io.Writer) error {
+	_, k, e := c.scope()
+	if e != nil {
+		return e
+	}
+	r, e := find(k, id)
+	if e != nil || r.RunID == "" {
+		return ErrScope
+	}
+	if _, e = c.ready(ctx, k, false); e != nil {
+		return e
+	}
+	return c.Host.Logs(ctx, keyFor(r), r.RunID, w)
+}

@@ -1,0 +1,212 @@
+package macui
+
+import (
+	"embed"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/i18n"
+	"github.com/egoist/mygo/ui"
+	"github.com/skt-t1-byungi/winrei/internal/activity"
+	"github.com/skt-t1-byungi/winrei/internal/client"
+	"github.com/skt-t1-byungi/winrei/internal/devices"
+	"github.com/skt-t1-byungi/winrei/internal/setup"
+)
+
+//go:embed ko.json
+var translations embed.FS
+
+func init() {
+	catalog, err := i18n.NewCatalog(translations, "ko")
+	if err != nil {
+		panic(err)
+	}
+	i18n.Register(catalog)
+}
+
+func Run() error {
+	mygo.App.SetName("WinRei")
+	mygo.App.SetLanguages("en", "ko")
+	mygo.App.SetActivationPolicy(mygo.ActivationPolicyAccessory)
+	if !mygo.App.RequestSingleInstanceLock() {
+		return nil
+	}
+	store, err := devices.Open("")
+	if err != nil {
+		return err
+	}
+	load := func() (snapshot, error) {
+		pcs, e1 := store.List()
+		id, e2 := store.Default()
+		tools, e3 := setup.Inspect()
+		jobs, e4 := activity.Recent()
+		return snapshot{pcs: pcs, defaultID: id, jobs: jobs, setup: tools}, errors.Join(e1, e2, e3, e4)
+	}
+	data, loadErr := load()
+	a := newApp(mygo.App.Locale() == "ko", data)
+	a.store = store
+	a.load = load
+	a.install = setup.Install
+	a.reveal = func(path string) error {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return err
+		}
+		return mygo.Shell.RevealItem(filepath.Join(home, strings.TrimPrefix(path, "~/")))
+	}
+	a.reviewFor = func(entry activity.Entry) reviewer {
+		return client.Client{Root: entry.ProjectRoot, Target: entry.DeviceID, Registry: store}
+	}
+	a.browse = devices.Browse
+	a.desktop = devices.OpenDesktop
+	a.note.Set(a.message(loadErr))
+	return a.launch()
+}
+
+func (a *app) glyph(d snapshot) (string, string) {
+	t := a.t
+	for _, pc := range d.pcs {
+		if pc.State == "identity-changed" {
+			return "needs-you", a.state(pc.State)
+		}
+	}
+	if len(d.jobs) > 0 && d.jobs[0].State == "conflict" {
+		return "needs-you", a.state("conflict")
+	}
+	for _, pc := range d.pcs {
+		if pc.State == "revocation-pending" {
+			return "unpair-pending", a.state(pc.State)
+		}
+	}
+	for _, j := range d.jobs {
+		if j.State == "running" {
+			return "running", a.state("running")
+		}
+	}
+	pc := d.find(d.defaultID)
+	if d.defaultID == "" && len(d.pcs) == 1 {
+		pc = d.pcs[0]
+	}
+	if pc.ID == "" {
+		return "attention", t("PC 선택", "Choose a PC")
+	}
+	switch pc.State {
+	case "ready":
+		return "normal", a.state(pc.State)
+	case "offline":
+		return "offline", a.state(pc.State)
+	case "paused":
+		return "paused", a.state(pc.State)
+	default:
+		return "attention", a.state(pc.State)
+	}
+}
+
+const (
+	width, height         = 800, 660
+	menuWidth, menuHeight = 342, 576
+)
+
+func (a *app) launch() error {
+	if err := ui.RegisterFont(asset("display.ttf"), face); err != nil {
+		return err
+	}
+	mygo.App.WhenReady(func() {
+		a.quit = mygo.App.Quit
+		var w *mygo.Window
+		var panel *mygo.Window
+		a.hide = func() {
+			a.pin.Set("")
+			if a.screen.Peek() == conflict {
+				a.navigate(jobs)
+			}
+			w.Hide()
+		}
+		if a.savePath == nil {
+			a.savePath = func(name string) (string, error) {
+				return mygo.Dialog.Save(mygo.SaveDialogOptions{Parent: w, Title: a.t("PC 사본 저장", "Save PC copy"), DefaultPath: name, CreateDirectories: true, Message: a.t("새 파일 이름을 선택하세요. 기존 파일은 덮어쓰지 않습니다.", "Choose a new name. Existing files will be preserved.")})
+			}
+		}
+		a.open = func(p page) {
+			if panel != nil {
+				panel.Close()
+			}
+			w.Show()
+			w.Focus()
+			w.Update(func() { a.navigate(p) })
+		}
+		w = mygo.NewWindow(mygo.WindowOptions{Title: "WinRei", Width: width, Height: height, MinWidth: 760, MinHeight: 540, TitleBarStyle: mygo.TitleBarHidden, TrafficLightPosition: &mygo.Point{X: 16, Y: 16}, Content: ui.View(a.window)})
+		w.OnClose(func(e *mygo.CloseEvent) {
+			if !e.Quitting {
+				e.PreventDefault()
+				a.hide()
+			}
+		})
+		mygo.App.OnActivate(func(visible bool) {
+			if !visible && panel == nil {
+				w.Show()
+				w.Focus()
+			}
+		})
+		mygo.App.OnSecondInstance(func([]string, string) { w.Show(); w.Focus() })
+		tray, err := mygo.NewTray(mygo.TrayOptions{ID: "winrei", Icon: asset("glyph-16-normal.png"), IconIsTemplate: true, ToolTip: "WinRei"})
+		if err != nil {
+			a.note.Set(a.t("메뉴 막대를 사용할 수 없습니다.", "Menu bar unavailable."))
+			a.hide = a.quit
+			return
+		}
+		tray.OnClick(func() {
+			if panel != nil {
+				panel.Close()
+				return
+			}
+			panel = mygo.NewFlyout(mygo.FlyoutOptions{Tray: tray, Placement: mygo.PlacementBottom, Gap: 4, Width: menuWidth, Height: menuHeight, Focusable: true, Shadow: true, Popover: true, Content: ui.View(a.menu)})
+			panel.OnClosed(func() { panel = nil })
+		})
+		stop := make(chan struct{})
+		mygo.App.OnWillQuit(func(*mygo.QuitEvent) {
+			close(stop)
+			if a.cancel != nil {
+				a.cancel()
+			}
+			tray.Destroy()
+		})
+		previous := ""
+		update := func() {
+			glyph, label := a.glyph(a.data.Peek())
+			if glyph != previous {
+				_ = tray.SetIconSize(asset("glyph-16-"+glyph+".png"), glyph != "needs-you", 16, 16)
+				previous = glyph
+			}
+			tray.SetToolTip("WinRei · " + label)
+		}
+		update()
+		go func() {
+			ticker := time.NewTicker(5 * time.Second)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-stop:
+					return
+				case <-ticker.C:
+					data, err := a.load()
+					w.Update(func() {
+						if a.busy.Peek() == "" {
+							if err == nil {
+								a.data.Set(data)
+							} else {
+								a.note.Set(a.message(err))
+							}
+							update()
+						}
+					})
+				}
+			}
+		}()
+	})
+	return mygo.App.Run()
+}
