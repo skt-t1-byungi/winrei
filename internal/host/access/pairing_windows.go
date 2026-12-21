@@ -12,8 +12,9 @@ import (
 // PairView is transient local UI state. The ticket identifies a specific
 // prompt so an old click cannot act on a newer prompt.
 type PairView struct {
-	Ticket, Code, Name, Fingerprint string `json:"-"`
-	Expired                         bool   `json:"-"`
+	Expires                         time.Time `json:"-"`
+	Ticket, Code, Name, Fingerprint string    `json:"-"`
+	Expired                         bool      `json:"-"`
 }
 
 // Pairing serializes local prompts for one policy. The authenticated adapter
@@ -67,7 +68,7 @@ func (p *Pairing) Start(code string) error {
 		return ErrDenied
 	}
 	p.active = e
-	p.view = PairView{Ticket: rand.Text(), Code: code}
+	p.view = PairView{Ticket: rand.Text(), Code: code, Expires: e.expires}
 	return nil
 }
 

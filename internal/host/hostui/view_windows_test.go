@@ -528,3 +528,40 @@ func TestInstallFailureAndPausedReinstall(t *testing.T) {
 		}
 	})
 }
+
+func TestTrayPauseDuringWrite(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := &fake{State: State{Installed: true}}
+		a, tt := render(t, f, width, height)
+		wait := make(chan struct{})
+		a.apply("write", func() error { <-wait; return nil })
+		toggle := a.menu(a.data.Peek()).Items()[2]
+		toggle.Click(toggle, nil)
+		close(wait)
+		for range 2 {
+			synctest.Wait()
+			tt.Frame()
+		}
+		if !f.Paused || !tt.HasText("Resume access") {
+			t.Fatal("tray pause dropped", tt.Texts())
+		}
+	})
+}
+
+type repairFake struct{ *fake }
+
+func (f repairFake) Repair() error { f.Repairable = false; f.Installed = true; return nil }
+
+func TestRepairOnly(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := repairFake{&fake{State: State{Repairable: true}}}
+		_, tt := render(t, f, width, setupHeight)
+		if !tt.HasText("Repair WinRei Host") || tt.HasText("Install WinRei Host") {
+			t.Fatal(tt.Texts())
+		}
+		click(t, tt, "Repair")
+		if !tt.HasText("Host settings") || f.installs != 0 {
+			t.Fatal(tt.Texts())
+		}
+	})
+}

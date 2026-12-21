@@ -185,6 +185,17 @@ func (tr *Transfer) resolve(check bool, approved ...Conflict) error {
 			return errIncomplete
 		}
 		if current != want {
+			if check && current.Present {
+				// Test the same NTFS permissions and stream constraints as relocation
+				// while the old job is still running. The later commit checks again.
+				f, err := at(root, workPath(name), move, false)
+				if err != nil {
+					return err
+				}
+				if err = f.Close(); err != nil {
+					return err
+				}
+			}
 			if want.Present && payload[name] == nil && tr.staged[name].Token == "" {
 				return errIncomplete
 			}

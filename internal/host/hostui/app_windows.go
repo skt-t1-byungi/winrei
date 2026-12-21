@@ -3,6 +3,7 @@
 package hostui
 
 import (
+	"errors"
 	"github.com/skt-t1-byungi/winrei/internal/host/prereq"
 	"reflect"
 	"time"
@@ -31,7 +32,10 @@ type pairingBackend interface {
 	DecidePairing(ticket string, approve bool) error
 }
 
+type repairBackend interface{ Repair() error }
+
 type State struct {
+	Repairable                     bool
 	Pair                           *access.PairView `json:"-"`
 	Installed, Paused, StartHidden bool
 	SSH, SFTP, PowerShell, Git     bool // local binaries only
@@ -62,6 +66,7 @@ type app struct {
 	quit, show, updateTray func()
 	defaultLanguage        string
 	title                  string
+	pausePending           bool
 	generation             uint64
 	polling                bool
 	restoreRefresh         bool
@@ -82,6 +87,12 @@ func (a *app) read(previous string) screen {
 	if err != nil {
 		// Show only recovery controls, in the last readable language.
 		d = State{Language: previous}
+	}
+	if d.Repairable {
+		if _, ok := a.backend.(repairBackend); !ok {
+			err = errors.New("repair unavailable")
+			d = State{Language: previous}
+		}
 	}
 	if _, ok := a.backend.(pairingBackend); !ok || d.Paused || !d.Installed {
 		d.Pair = nil
@@ -160,6 +171,12 @@ func (a *app) perform(failure string, action func() error, success func(screen))
 		a.post(func() {
 			a.publish(d)
 			a.busy.Set(false)
+			if a.pausePending {
+				a.pausePending = false
+				if !d.Paused {
+					defer a.pause(true)
+				}
+			}
 			if !d.failed && err != nil {
 				a.failure.Set(failure)
 			}
@@ -194,6 +211,10 @@ func (a *app) openSettings() {
 }
 
 func (a *app) pause(paused bool) {
+	if a.busy.Peek() && paused {
+		a.pausePending = true
+		return
+	}
 	m := a.data.Peek().words
 	failure := m.PauseFailure
 	if !paused {
@@ -207,6 +228,8 @@ func (d screen) status() (glyph, title, detail string) {
 	switch {
 	case d.failed:
 		return "needs-you", m.ReadFailure, m.ReadHint
+	case d.Repairable:
+		return "needs-you", m.RepairTitle, m.RepairDetail
 	case !d.Installed:
 		return "attention", m.SetupTitle, m.SetupDetail
 	case d.Pair != nil && d.Pair.Ticket != "":

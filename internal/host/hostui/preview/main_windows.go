@@ -32,6 +32,13 @@ func (f *fixture) Snapshot() (hostui.State, error) {
 	return f.state, f.err
 }
 
+func (f *fixture) Repair() error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.state.Repairable = false
+	f.state.Installed = true
+	return nil
+}
 func (f *fixture) Install() error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -123,6 +130,8 @@ func main() {
 			s.Macs[0].Name = strings.Repeat("가", 80)
 			s.Desktop = false
 		}
+	case "repair":
+		s.Repairable = true
 	case "setup":
 		s.SSH = false
 		s.SFTP = false

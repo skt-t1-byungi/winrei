@@ -1,6 +1,7 @@
 package hostui
 
 import (
+	"fmt"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -17,7 +18,12 @@ func (a *app) pairing(d screen) {
 	ui.Column().Style(s.Width(s.Fill), s.Gap(20), s.PaddingY(28)).Children(func() {
 		if p.Fingerprint == "" {
 			ui.Text(m.EnterCode)
-			ui.Text(p.Code).Style(s.Font("monospace"), s.FontSize(32), s.LetterSpacing(6), s.FontWeight(s.Bold))
+			ui.Row().Style(row, s.Gap(24)).Children(func() {
+				ui.Text(p.Code).Style(s.Font("monospace"), s.FontSize(32), s.LetterSpacing(6), s.FontWeight(s.Bold))
+				if !p.Expires.IsZero() {
+					countdown(p.Expires)
+				}
+			})
 			ui.Row().Style(row).Children(func() { a.button(m.Cancel, false, func() { decide(false) }) })
 			return
 		}
@@ -38,4 +44,25 @@ func (a *app) pairing(d screen) {
 			a.button(m.Approve, true, func() { decide(true) }).Disabled(func() bool { return guard.Get() || a.busy.Get() })
 		})
 	})
+}
+
+func countdown(expires time.Time) {
+	remaining := ui.NewSignal("")
+	view := ui.Current()
+	var stop func()
+	var tick func()
+	tick = func() {
+		seconds := max(0, int((time.Until(expires)+time.Second-1)/time.Second))
+		remaining.Set(fmt.Sprintf("%d:%02d", seconds/60, seconds%60))
+		if seconds > 0 {
+			stop = view.After(time.Second, tick)
+		}
+	}
+	tick()
+	ui.OnCleanup(func() {
+		if stop != nil {
+			stop()
+		}
+	})
+	ui.Text(remaining).Style(small, s.Font("monospace"))
 }

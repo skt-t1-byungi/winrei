@@ -179,3 +179,30 @@ func BenchmarkReceive(b *testing.B) {
 		}
 	}
 }
+
+func TestReplacementPreflightDoesNotRetireProtectedFiles(t *testing.T) {
+	for _, mode := range []string{"read-only", "extra-stream"} {
+		t.Run(mode, func(t *testing.T) {
+			tree, dir := workspace(t)
+			syncFiles(t, tree, file("source", "old"))
+			if mode == "read-only" {
+				path := filepath.Join(dir, "source")
+				if err := os.Chmod(path, 0400); err != nil {
+					t.Fatal(err)
+				}
+				defer os.Chmod(path, 0600)
+			} else {
+				put(t, dir, "source:note", []byte("keep"))
+			}
+			tr, err := tree.Stage([]File{file("source", "new")}, map[string]int64{"source": 3}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer tr.Close()
+			if tr.Check() == nil {
+				t.Fatal("unsafe replacement allowed")
+			}
+			check(t, tree, "source", "old")
+		})
+	}
+}

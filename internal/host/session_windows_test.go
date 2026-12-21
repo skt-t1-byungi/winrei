@@ -3,7 +3,10 @@ package host
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/skt-t1-byungi/winrei/internal/contract"
 	"github.com/skt-t1-byungi/winrei/internal/host/access"
@@ -82,5 +85,28 @@ func TestObserverDisconnectAndRevocation(t *testing.T) {
 	denied, err := s.observe(t.Context(), j, ack)
 	if !errors.Is(err, access.ErrDenied) || denied.State != contract.Denied || denied.Exit != nil {
 		t.Fatal(denied.State, err)
+	}
+}
+
+func TestForegroundReturnsWhileDescendantHoldsLease(t *testing.T) {
+	h, who, r, in := fixture(t, "spawn")
+	s, err := h.Bind(who)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	out, err := s.Foreground(ctx, r, in)
+	_, live, lookupErr := h.Lookup(who, r.Key)
+	if live != nil {
+		defer live.Wait()
+		defer os.WriteFile(filepath.Join(h.base(who, r.Key), "work", r.Dir, "release"), nil, 0600)
+	}
+	if err != nil || out.Exit == nil || out.Exit.Code != 0 || lookupErr != nil || live == nil {
+		t.Fatal(out.State, err, lookupErr)
+	}
+	r.RequestID = "next"
+	if _, err = s.Foreground(ctx, r, in); !errors.Is(err, ErrBusy) {
+		t.Fatal("descendant lease", err)
 	}
 }

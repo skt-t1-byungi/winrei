@@ -170,7 +170,46 @@ func (s Setup) Install(source, lang string) error {
 	if !locale.Valid(lang) {
 		return ErrConflict
 	}
+	return s.install(source, lang, false)
+}
+
+// Repairable requires both an existing receipt and the matching build. Never
+// offer to overwrite modified files or sign-in entries as a repair.
+func (s Setup) Repairable(source string) (string, bool) {
+	r, owned, err := s.inspect()
+	if err != nil || !owned {
+		return "", false
+	}
+	if hash, e := digest(source); e != nil || hash != r.Digest {
+		return "", false
+	}
+	hash, e := digest(s.exe())
+	missing := errors.Is(e, os.ErrNotExist)
+	if !missing && (e != nil || hash != r.Digest) {
+		return "", false
+	}
+	if _, e = s.Policy().Snapshot(); e != nil {
+		return "", false
+	}
+	k, e := registry.OpenKey(registry.CURRENT_USER, s.runKey, registry.QUERY_VALUE)
+	if errors.Is(e, registry.ErrNotExist) {
+		return r.Language, true
+	}
+	if e != nil {
+		return "", false
+	}
+	defer k.Close()
+	registered, e := s.registration(k)
+	return r.Language, e == nil && (missing || !registered)
+}
+
+func (s Setup) Repair(source string) error { return s.install(source, "", true) }
+
+func (s Setup) install(source, lang string, repair bool) error {
 	return s.change(func(r *record, owned bool) error {
+		if repair && !owned {
+			return ErrConflict
+		}
 		hash, err := digest(source)
 		if err != nil {
 			return err

@@ -5,6 +5,7 @@ package locale
 import "strings"
 
 type Text struct {
+	Repair, RepairTitle, RepairDetail, RepairFailed                                                    string
 	PairMac, ConfirmMac, NewMac, Expired, EnterCode, Approve, Decline, Compare, Authority, PairFailure string
 	SignIn, Off, Running, Stopped                                                                      string
 	Tag, Name, Language, System                                                                        string
@@ -55,8 +56,9 @@ func For(tag string) *Text {
 }
 
 var english = Text{
-	PairMac: "Pair a Mac", ConfirmMac: "Review Mac access", NewMac: "Another Mac", Expired: "Code expired", EnterCode: "Enter this code in WinRei on your Mac within two minutes.",
-	Approve: "Allow access", Decline: "Decline", Compare: "Check that this fingerprint matches the one on your Mac.", Authority: "This Mac will be able to run commands and transfer files as this Windows user.", PairFailure: "Pairing didn’t finish. Check the request and try again.",
+	Repair: "Repair", RepairTitle: "Repair WinRei Host", RepairDetail: "Restore missing app files or the sign-in entry. Your settings and workspaces stay in place.", RepairFailed: "Repair failed. Check file and sign-in permissions.",
+	PairMac: "Pair a Mac", ConfirmMac: "Review Mac access", NewMac: "Another Mac", Expired: "Code expired", EnterCode: "Enter this code in WinRei on your Mac.",
+	Approve: "Allow access", Decline: "Decline", Compare: "Check that this fingerprint matches the one on your Mac.", Authority: "This Mac can run commands and access files beyond the workspace as this Windows user. It can also capture windows it launches.", PairFailure: "Pairing didn’t finish. Check the request and try again.",
 	Tag: "en", Name: "English", Language: "Display language", System: "System",
 	ThisPC: "This PC", SetupTitle: "Install WinRei Host", SetupDetail: "This preview is unsigned. Windows may warn or block installation.",
 	SettingsTitle: "Host settings", Preview: "Mac connections are unavailable in this preview.",
@@ -85,8 +87,9 @@ var english = Text{
 }
 
 var korean = Text{
-	PairMac: "Mac 연결", ConfirmMac: "Mac 접근 요청", NewMac: "다른 Mac", Expired: "코드가 만료되었습니다.", EnterCode: "2분 안에 Mac의 WinRei에 이 코드를 입력하세요.",
-	Approve: "접근 허용", Decline: "거절", Compare: "Mac에 표시된 지문과 일치하는지 확인하세요.", Authority: "이 Mac은 현재 Windows 계정으로 명령을 실행하고 파일을 전송할 수 있습니다.", PairFailure: "연결을 완료하지 못했습니다. 요청을 확인하고 다시 시도하세요.",
+	Repair: "복구", RepairTitle: "WinRei Host 복구", RepairDetail: "누락된 앱 파일이나 자동 시작 등록을 복구합니다. 설정과 작업 폴더는 유지됩니다.", RepairFailed: "복구하지 못했습니다. 파일과 자동 시작 등록 권한을 확인하세요.",
+	PairMac: "Mac 연결", ConfirmMac: "Mac 접근 요청", NewMac: "다른 Mac", Expired: "코드가 만료되었습니다.", EnterCode: "Mac의 WinRei에 이 코드를 입력하세요.",
+	Approve: "접근 허용", Decline: "거절", Compare: "Mac에 표시된 지문과 일치하는지 확인하세요.", Authority: "이 Mac은 현재 Windows 계정으로 명령을 실행하고 작업 폴더 밖의 파일에도 접근할 수 있습니다. 직접 실행한 앱의 창도 캡처할 수 있습니다.", PairFailure: "연결을 완료하지 못했습니다. 요청을 확인하고 다시 시도하세요.",
 	Tag: "ko", Name: "한국어", Language: "표시 언어", System: "시스템",
 	ThisPC: "이 PC", SetupTitle: "WinRei Host 설치", SetupDetail: "서명되지 않아 Windows에서 설치를 차단할 수 있습니다.",
 	SettingsTitle: "호스트 설정", Preview: "이 버전은 Mac 연결을 지원하지 않습니다.",

@@ -245,3 +245,44 @@ func TestInspectDoesNotClaimDirectory(t *testing.T) {
 		t.Fatal("created setup files while probing")
 	}
 }
+
+func TestRepairRequiresReceiptAndOriginalBuild(t *testing.T) {
+	s, k, src := isolatedInstall(t)
+	if _, ok := s.Repairable(src); ok || s.Repair(src) == nil {
+		t.Fatal("repair installed fresh copy")
+	}
+	if s.Install(src, "ko") != nil || k.DeleteValue(value) != nil {
+		t.Fatal("setup")
+	}
+	if lang, ok := s.Repairable(src); !ok || lang != "ko" {
+		t.Fatal("missing registration not repairable")
+	}
+	if k.SetStringValue(value, "other") != nil {
+		t.Fatal("fixture")
+	}
+	if _, ok := s.Repairable(src); ok || s.Repair(src) == nil {
+		t.Fatal("unrelated registration")
+	}
+	if k.DeleteValue(value) != nil || s.Repair(src) != nil {
+		t.Fatal("registration repair")
+	}
+	if _, ok := s.Repairable(src); ok {
+		t.Fatal("offered redundant repair")
+	}
+	if err := os.Remove(s.exe()); err != nil {
+		t.Fatal(err)
+	}
+	wrong := filepath.Join(t.TempDir(), "other.exe")
+	if err := os.WriteFile(wrong, []byte("other"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := s.Repairable(wrong); ok || s.Repair(wrong) == nil {
+		t.Fatal("different build")
+	}
+	if _, ok := s.Repairable(src); !ok || s.Repair(src) != nil {
+		t.Fatal("binary repair")
+	}
+	if ok, lang, e := s.Status(); !ok || lang != "ko" || e != nil {
+		t.Fatal("settings lost")
+	}
+}

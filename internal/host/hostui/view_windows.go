@@ -114,6 +114,8 @@ func (a *app) view() {
 					return
 				}
 				switch {
+				case d.Repairable:
+					item("power", d.words.Login, func() { ui.Text(d.words.Startup) })
 				case !d.Installed:
 					changes(d)
 				case complete:
@@ -552,12 +554,15 @@ func (a *app) footer() {
 		ui.Dynamic(func() {
 			d := a.data.Get()
 			m := d.words
-			if !d.Installed {
+			if d.Repairable {
+				a.button(m.Quit, false, a.quit)
+				a.button(m.Repair, true, func() { guardNext(); a.apply(m.RepairFailed, a.backend.(repairBackend).Repair) }).Disabled(disabled)
+			} else if !d.Installed {
 				a.button(m.Cancel, false, a.quit)
 				a.button(m.Install, true, func() {
 					guardNext()
 					a.install()
-				})
+				}).Disabled(disabled)
 			} else if a.complete.Get() {
 				settings := a.button(m.Settings, a.hide == nil, func() {
 					if a.hide == nil {

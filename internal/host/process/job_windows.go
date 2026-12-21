@@ -69,7 +69,10 @@ func resumeChild(pid uint32) error {
 
 // WaitFamily follows Wait. It keeps the workspace leased while descendants
 // are still running, even when they did not inherit either output pipe.
-func (c *Child) WaitFamily() error {
+func (c *Child) WaitFamily() error { return c.WaitFamilyObserved(nil) }
+
+// WaitFamilyObserved calls live once if descendants survive the direct exit.
+func (c *Child) WaitFamilyObserved(live func()) error {
 	if c.family == 0 {
 		return nil
 	}
@@ -83,6 +86,10 @@ func (c *Child) WaitFamily() error {
 		err := windows.QueryInformationJobObject(job, windows.JobObjectBasicAccountingInformation, uintptr(unsafe.Pointer(&stats)), uint32(unsafe.Sizeof(stats)), nil)
 		if err != nil || stats.Active == 0 {
 			return err
+		}
+		if live != nil {
+			live()
+			live = nil
 		}
 		time.Sleep(100 * time.Millisecond)
 	}

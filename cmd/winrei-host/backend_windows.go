@@ -84,6 +84,12 @@ func backend(args []string) (hostui.Backend, error) {
 	return nil, nil
 }
 
+func (c *controls) Repair() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.setup.Repair(c.exe)
+}
+
 func (c *controls) Install() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -133,6 +139,11 @@ func (c *controls) snapshot(inspect bool) (hostui.State, error) {
 	defer c.mu.Unlock()
 	ok, lang, err := c.setup.Status()
 	if err != nil {
+		if !inspect {
+			if tag, ok := c.setup.Repairable(c.exe); ok {
+				return hostui.State{Repairable: true, Language: tag}, nil
+			}
+		}
 		return hostui.State{}, err
 	}
 	d := hostui.State{Installed: ok, StartHidden: c.hidden, Language: lang}

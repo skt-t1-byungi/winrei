@@ -54,14 +54,16 @@ type Options struct {
 }
 
 type Job struct {
-	child  *process.Child
-	key    contract.Key
-	id     string
-	who    access.Principal
-	gui    bool
-	done   chan struct{}
-	result contract.Result
-	err    error
+	child      *process.Child
+	key        contract.Key
+	id         string
+	who        access.Principal
+	gui        bool
+	done       chan struct{}
+	directDone chan struct{}
+	directErr  error
+	result     contract.Result
+	err        error
 }
 
 func (j *Job) ID() string { return j.id }
@@ -247,7 +249,7 @@ func (h *Host) Start(who access.Principal, req contract.Request, in Input, opts 
 			res.State, res.Reason = contract.LaunchFailed, "Could not start the executable."
 			return errors.Join(err, local.Write(path, res), os.Remove(fence))
 		}
-		job = &Job{child: child, key: req.Key, id: id, who: who, gui: opts.GUI, done: make(chan struct{})}
+		job = &Job{child: child, key: req.Key, id: id, who: who, gui: opts.GUI, done: make(chan struct{}), directDone: make(chan struct{})}
 		h.active.Store(base, job)
 		res.RunID = id
 		// Persist the live identity before acknowledging it. Even if this
@@ -269,14 +271,18 @@ func stream(o process.Output, log bool) contract.Stream {
 }
 
 func (h *Host) finish(j *Job, base string, lease *os.File, r contract.Result, noRetain bool) {
+	// Publish a direct exit as soon as we know a descendant is still
+	// keeping the workspace busy. In the common case release the lease first.
+	publish := sync.OnceFunc(func() { j.result = r; j.directErr = j.err; close(j.directDone) })
 	defer close(j.done)
+	defer publish()
 	defer lease.Close()
 	defer h.active.Delete(base)
 	p, err := j.child.Wait()
 	j.err = errors.Join(j.err, err)
-	defer func() { j.result = r }()
+
 	if p.State == nil {
-		j.child.WaitFamily()
+		j.child.WaitFamilyObserved(publish)
 		return
 	}
 	r.State, r.Reason = contract.Exited, ""
@@ -299,10 +305,10 @@ func (h *Host) finish(j *Job, base string, lease *os.File, r contract.Result, no
 	saved.Exit = &exit
 	if err = local.Write(receipt(base, j.key), saved); err != nil {
 		j.err = errors.Join(j.err, err)
-		j.child.WaitFamily()
+		j.child.WaitFamilyObserved(publish)
 		return
 	}
-	if err = j.child.WaitFamily(); err != nil {
+	if err = j.child.WaitFamilyObserved(publish); err != nil {
 		j.err = errors.Join(j.err, err)
 		return
 	}
