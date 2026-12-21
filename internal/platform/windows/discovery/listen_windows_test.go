@@ -268,3 +268,46 @@ func TestRecheckBeforeAdmission(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Independent review S2. One address cannot take a whole port, the two
+// ports do not share a budget, and a closed connection frees its place.
+func TestPeerConnectionLimits(t *testing.T) {
+	p, err := bindPair(t.Context(), loopback, [2]uint16{}, loopbackCheck, loopbackPeer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	for port, l := range []net.Listener{p.Enrollment, p.SSH} {
+		got := make(chan net.Conn, 32)
+		go func() {
+			for {
+				c, err := l.Accept()
+				if err != nil {
+					return
+				}
+				got <- c
+			}
+		}()
+		var held []net.Conn
+		for range portLimits[port].peer {
+			dialLoop(t, l)
+			held = append(held, <-got)
+		}
+		expectDisconnect(t, dialLoop(t, l))
+		if len(got) != 0 {
+			t.Fatal("limit exceeded", port)
+		}
+		held[0].Close()
+		dialLoop(t, l)
+		select {
+		case <-got:
+		case <-time.After(2 * time.Second):
+			t.Fatal("place not released", port)
+		}
+	}
+	for _, l := range portLimits {
+		if l.peer >= l.total {
+			t.Fatal("one address can fill a port")
+		}
+	}
+}

@@ -68,14 +68,23 @@ type Endpoints struct {
 	closeErr        error
 }
 
+// Bound sockets before any protocol work. One approved address can hold
+// only part of a port, so a stuck Mac cannot lock out its own retry or
+// another Mac. Excess connections are closed, never queued.
+type limits struct{ total, peer int }
+
+var portLimits = [2]limits{{8, 3}, {16, 6}} // enrollment, SSH
+
 type scopedListener struct {
 	raw  net.Listener
 	pair *Endpoints
+	port int
 }
 type admitted struct {
 	net.Conn
 	pair *Endpoints
 	ip   netip.Addr
+	port int
 }
 
 // ListenV1 requires explicit consent for both endpoints. allowed verifies
@@ -149,8 +158,8 @@ func bindPair(ctx context.Context, addr netip.Addr, ports [2]uint16, check func(
 	}
 	ctx, cancel := context.WithCancelCause(ctx)
 	p := &Endpoints{sockets: sockets, ctx: ctx, cancel: cancel, check: check, peer: peer, clients: make(map[*admitted]struct{})}
-	p.Enrollment = &scopedListener{sockets[0], p}
-	p.SSH = &scopedListener{sockets[1], p}
+	p.Enrollment = &scopedListener{sockets[0], p, 0}
+	p.SSH = &scopedListener{sockets[1], p, 1}
 	context.AfterFunc(ctx, func() { p.Close() })
 	go p.monitor()
 	return p, nil
@@ -205,10 +214,11 @@ func (l *scopedListener) Accept() (net.Conn, error) {
 			c.Close()
 			continue
 		}
-		a := &admitted{c, p, ip}
+		a := &admitted{c, p, ip, l.port}
 		p.mu.Lock()
 		err = context.Cause(p.ctx)
-		if err == nil {
+		full := err == nil && p.full(a)
+		if err == nil && !full {
 			p.clients[a] = struct{}{}
 		}
 		p.mu.Unlock()
@@ -216,9 +226,28 @@ func (l *scopedListener) Accept() (net.Conn, error) {
 			c.Close()
 			return nil, err
 		}
+		if full {
+			c.Close()
+			continue
+		}
 		return a, nil
 	}
 }
+
+// Call with mu held.
+func (p *Endpoints) full(a *admitted) bool {
+	total, same := 0, 0
+	for c := range p.clients {
+		if c.port == a.port {
+			total++
+			if c.ip == a.ip {
+				same++
+			}
+		}
+	}
+	return total >= portLimits[a.port].total || same >= portLimits[a.port].peer
+}
+
 func (c *admitted) Close() error {
 	c.pair.mu.Lock()
 	defer c.pair.mu.Unlock()

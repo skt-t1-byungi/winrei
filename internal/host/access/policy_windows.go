@@ -6,14 +6,21 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"time"
 
 	"github.com/skt-t1-byungi/winrei/internal/host/local"
+	"golang.org/x/sys/windows"
 )
 
 var ErrDenied = errors.New("WinRei access denied")
+
+// ErrLedger means the grants could not be read or are inconsistent. It still
+// refuses access, but is never evidence that a relationship was removed.
+// Compare with == where that difference matters.
+var ErrLedger = fmt.Errorf("%w: records unavailable", ErrDenied)
 
 type Policy struct{ Dir string }
 
@@ -24,6 +31,9 @@ type State struct {
 	// A pause invalidates pending approvals even across a quick resume.
 	// Existing policy files start with the empty generation.
 	PauseGeneration string
+	// Opaque selector for the one approved Windows account. Empty in the
+	// interactive preview. Grants never outlive the account they allow.
+	Account string `json:",omitempty"`
 }
 
 type Grant struct {
@@ -63,6 +73,9 @@ func (p Policy) Initialize() error {
 type policyRecord struct {
 	State
 	Credentials map[string][]byte `json:",omitempty"`
+	// The Windows account behind State.Account. Local evidence only, never
+	// part of a snapshot, a panel message or an enrollment record.
+	AccountSID string `json:",omitempty"`
 }
 
 func (p Policy) with(write bool, fn func(*State) error) error {
@@ -71,11 +84,11 @@ func (p Policy) with(write bool, fn func(*State) error) error {
 
 func (p Policy) record(write bool, fn func(*policyRecord) error) error {
 	if !filepath.IsAbs(p.Dir) {
-		return ErrDenied
+		return ErrLedger
 	}
 	lock, err := local.Lock(filepath.Join(p.Dir, "access.lock"), true)
 	if err != nil {
-		return ErrDenied
+		return ErrLedger
 	}
 	defer lock.Close()
 	var state policyRecord
@@ -85,7 +98,7 @@ func (p Policy) record(write bool, fn func(*policyRecord) error) error {
 		}
 	}()
 	if local.Read(p.path(), &state) != nil || state.Device == "" || state.Macs == nil {
-		return ErrDenied
+		return ErrLedger
 	}
 	if err = fn(&state); err != nil {
 		return err
@@ -112,6 +125,37 @@ func (p Policy) record(write bool, fn func(*policyRecord) error) error {
 func (p Policy) Snapshot() (s State, err error) {
 	err = p.with(false, func(state *State) error { s = *state; return nil })
 	return
+}
+
+// BindAccount ties the ledger to one local account and returns its opaque
+// selector. Selecting another account mints a new selector and removes every
+// grant and credential in the same replacement, so a key approved for one
+// login can never run as another. Pending approvals become invalid too.
+func (p Policy) BindAccount(sid *windows.SID) (string, error) {
+	if sid == nil || !sid.IsValid() {
+		return "", ErrDenied
+	}
+	id := sid.String()
+	var user string
+	err := p.record(false, func(r *policyRecord) error {
+		if r.AccountSID == id && r.Account != "" {
+			user = r.Account
+		}
+		return nil
+	})
+	if err != nil || user != "" {
+		return user, err
+	}
+	err = p.record(true, func(r *policyRecord) error {
+		user = rand.Text()
+		r.AccountSID, r.Account = id, user
+		clear(r.Macs)
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	return user, nil
 }
 
 func (p Policy) Pause(paused bool) error {
@@ -190,9 +234,11 @@ type Enrollment struct {
 	policy          Policy
 	device          string
 	pauseGeneration string
+	account         string
 	expires         time.Time
 	attempts        int
 	pending         *Principal
+	consumed        bool   // verified, but unusable
 	credential      []byte // only the verified service path, never a request field
 }
 
@@ -205,13 +251,13 @@ func (p Policy) Begin() (*Enrollment, error) {
 		return nil, ErrDenied
 	}
 	return &Enrollment{
-		policy: p, device: state.Device, pauseGeneration: state.PauseGeneration,
+		policy: p, device: state.Device, pauseGeneration: state.PauseGeneration, account: state.Account,
 		expires: time.Now().Add(EnrollmentLifetime), attempts: 5,
 	}, nil
 }
 
 func (e *Enrollment) validFor(s State) bool {
-	return !s.Paused && s.Device == e.device && s.PauseGeneration == e.pauseGeneration
+	return !s.Paused && s.Device == e.device && s.PauseGeneration == e.pauseGeneration && s.Account == e.account
 }
 
 // Call serially from the local enrollment controller. A failed exchange

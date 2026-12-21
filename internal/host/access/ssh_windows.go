@@ -22,6 +22,9 @@ func (p Policy) Access(who Principal) (paused bool, pauseGeneration string, err 
 
 // SSHPrincipal looks up the exact approved public key after SSH verifies
 // possession. Preview identities and fingerprints alone grant no access.
+// ErrDenied is a positive answer: this exact key has no grant. A Mac may
+// treat it as confirmed removal, so report any unreadable, incomplete or
+// ambiguous record as ErrLedger instead.
 func (p Policy) SSHPrincipal(pub ssh.PublicKey) (Principal, error) {
 	if pub == nil || pub.Type() != ssh.KeyAlgoED25519 {
 		return Principal{}, ErrDenied
@@ -39,7 +42,7 @@ func (p Policy) SSHPrincipal(pub ssh.PublicKey) (Principal, error) {
 				continue
 			}
 			if who.Mac != "" || id == "" || g.Generation == "" || !bytes.Equal(blob, r.Credentials[g.Generation]) {
-				return ErrDenied
+				return ErrLedger
 			}
 			who = Principal{Device: r.Device, Mac: id, Fingerprint: fingerprint, Generation: g.Generation}
 		}
@@ -49,7 +52,7 @@ func (p Policy) SSHPrincipal(pub ssh.PublicKey) (Principal, error) {
 		return nil
 	})
 	if err != nil {
-		return Principal{}, ErrDenied
+		return Principal{}, err
 	}
 	return who, nil
 }

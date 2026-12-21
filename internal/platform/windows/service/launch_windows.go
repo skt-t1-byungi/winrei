@@ -66,21 +66,13 @@ func (w *Worker) Wait(ctx context.Context) error {
 	return result
 }
 
-// LaunchWorker runs in the explicitly selected interactive login. It cannot
+// launchHelper runs in the explicitly selected interactive login. It cannot
 // change user, start a session, or elevate. The local launcher must already
-// hold the authenticated broker handle and trusted install digest. Success
-// means that the thread resumed, never that its pipe is authenticated.
-func LaunchWorker(ctx context.Context, account *windows.SID, session uint32, digest [sha256.Size]byte, bootstrap string, broker Peer) (*Worker, error) {
-	return launchHelper(ctx, account, session, digest, bootstrap, broker, "--worker")
-}
-
-// LaunchPanel starts a separate interactive process. Never give the
-// command worker a handle to the consent channel.
-func LaunchPanel(ctx context.Context, account *windows.SID, session uint32, digest [sha256.Size]byte, bootstrap string, broker Peer) (*Worker, error) {
-	return launchHelper(ctx, account, session, digest, bootstrap, broker, "--service-panel")
-}
-
-func launchHelper(ctx context.Context, account *windows.SID, session uint32, digest [sha256.Size]byte, bootstrap string, broker Peer, mode string) (*Worker, error) {
+// hold the authenticated broker handle and trusted install digest. admit
+// sees the suspended child's original handle and must obtain the service's
+// verification. Success means that the thread resumed, never that its pipe
+// is authenticated. Never give the command worker a consent channel.
+func launchHelper(ctx context.Context, account *windows.SID, session uint32, digest [sha256.Size]byte, bootstrap string, broker Peer, mode string, admit func(windows.Handle) error) (*Worker, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -108,14 +100,14 @@ func launchHelper(ctx context.Context, account *windows.SID, session uint32, dig
 		return nil, err
 	}
 	defer release()
-	return startWorker(ctx, path, []string{mode, bootstrap}, broker, func(p PinnedPeer) bool {
-		return matchesProcess(p, 0, session, owner) && matchesProcess(broker, 0, 0, sid)
+	return startWorker(ctx, path, []string{mode, bootstrap}, broker, func(p PinnedPeer, original windows.Handle) bool {
+		return matchesProcess(p, 0, session, owner) && admit != nil && admit(original) == nil && matchesProcess(broker, 0, 0, sid)
 	})
 }
 
 // Restrict inheritance to one query/synchronize-only copy. A handle value
 // locates the inherited entry but confers no trust by itself.
-func startWorker(ctx context.Context, path string, args []string, broker Peer, verify func(PinnedPeer) bool) (*Worker, error) {
+func startWorker(ctx context.Context, path string, args []string, broker Peer, verify func(PinnedPeer, windows.Handle) bool) (*Worker, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -130,7 +122,7 @@ func startWorker(ctx context.Context, path string, args []string, broker Peer, v
 	defer windows.CloseHandle(info.Process)
 	defer windows.CloseHandle(info.Thread)
 	worker, err := PinPeer(info.Process)
-	if err == nil && sameImage(info.Process, path) && verify(worker) && ctx.Err() == nil {
+	if err == nil && sameImage(info.Process, path) && verify(worker, info.Process) && ctx.Err() == nil {
 		previous, e := windows.ResumeThread(info.Thread)
 		if e == nil && previous == 1 {
 			return &Worker{Peer: worker}, nil

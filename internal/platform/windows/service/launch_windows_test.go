@@ -64,7 +64,7 @@ func TestWorkerLaunchPinned(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			verified := false
-			worker, err := startWorker(ctx, path, []string{"-test.run=^TestWorkerLaunchChild$", "--", mode, extra}, self, func(p PinnedPeer) bool {
+			worker, err := startWorker(ctx, path, []string{"-test.run=^TestWorkerLaunchChild$", "--", mode, extra}, self, func(p PinnedPeer, _ windows.Handle) bool {
 				verified = true
 				// Still suspended. An observer timeout cannot race a fast child exit.
 				if mode == "success" {
@@ -145,7 +145,7 @@ func TestWorkerLaunchRefusal(t *testing.T) {
 		{me, session, [32]byte{}, self},
 		{me, session, [32]byte{1}, nil},
 	} {
-		if w, e := LaunchWorker(t.Context(), run.sid, run.session, run.digest, valid, run.peer); w != nil || !errors.Is(e, ErrHelper) {
+		if w, e := launchHelper(t.Context(), run.sid, run.session, run.digest, valid, run.peer, WorkerMode.flag(), nil); w != nil || !errors.Is(e, ErrHelper) {
 			t.Fatal("unsafe launch", e)
 		}
 	}
@@ -170,7 +170,7 @@ func TestWorkerLaunchRefusal(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, e := LaunchWorker(ctx, me, session, [32]byte{1}, valid, self); !errors.Is(e, context.Canceled) {
+	if _, e := launchHelper(ctx, me, session, [32]byte{1}, valid, self, WorkerMode.flag(), nil); !errors.Is(e, context.Canceled) {
 		t.Fatal(e)
 	}
 }

@@ -81,6 +81,13 @@ func TestLocalConsent(t *testing.T) {
 		if !tt.HasText("Code expired") || tt.HasText("sample-only") {
 			t.Fatal(tt.Texts())
 		}
+		f.Pair = &access.PairView{Exhausted: true}
+		a.poll()
+		synctest.Wait()
+		tt.Frame()
+		if !tt.HasText("Too many incorrect attempts") || tt.HasText("Code expired") {
+			t.Fatal(tt.Texts())
+		}
 	})
 }
 

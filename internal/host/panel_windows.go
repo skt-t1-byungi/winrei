@@ -23,7 +23,7 @@ type panelRequest struct {
 type localView struct {
 	Ticket, Code, Name, Fingerprint string
 	Expires                         time.Time
-	Expired                         bool
+	Expired, Exhausted              bool
 }
 type panelReply struct {
 	OK     bool
@@ -136,7 +136,7 @@ func (p *PanelServer) apply(ctx context.Context, req panelRequest) panelReply {
 		out.Policy, err = p.policy.Snapshot()
 		if err == nil && !out.Policy.Paused && p.flow.Supported() {
 			v := p.flow.View()
-			out.Prompt = &localView{v.Ticket, v.Code, v.Name, v.Fingerprint, v.Expires, v.Expired}
+			out.Prompt = &localView{v.Ticket, v.Code, v.Name, v.Fingerprint, v.Expires, v.Expired, v.Exhausted}
 		}
 	case "pause", "resume":
 		p.flow.Cancel()
@@ -204,7 +204,7 @@ func (p *Panel) Snapshot() (access.State, *access.PairView, error) {
 		return r.Policy, nil, err
 	}
 	v := r.Prompt
-	return r.Policy, &access.PairView{Ticket: v.Ticket, Code: v.Code, Name: v.Name, Fingerprint: v.Fingerprint, Expires: v.Expires, Expired: v.Expired}, nil
+	return r.Policy, &access.PairView{Ticket: v.Ticket, Code: v.Code, Name: v.Name, Fingerprint: v.Fingerprint, Expires: v.Expires, Expired: v.Expired, Exhausted: v.Exhausted}, nil
 }
 func (p *Panel) StartPairing() error { _, err := p.call(panelRequest{Action: "start"}); return err }
 func (p *Panel) DecidePairing(ticket string, yes bool) error {

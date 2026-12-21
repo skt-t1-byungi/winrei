@@ -21,6 +21,9 @@ type Server struct {
 	Account   string
 	// Authorize looks up an approved key in trusted local storage. Recheck
 	// the same generation on every operation in the subsystem handlers.
+	// ErrDenied means this exact key has no grant and becomes an SSH
+	// authentication failure, which a pinned Mac accepts as removal. On any
+	// other error the connection closes without an authentication answer.
 	Authorize func(ssh.PublicKey) (access.Principal, error)
 }
 
@@ -61,6 +64,10 @@ func (s Server) ServeConn(parent context.Context, c net.Conn, serve func(context
 		// A key offer is not proof. Bind only after signature verification.
 		VerifiedPublicKeyCallback: func(_ ssh.ConnMetadata, k ssh.PublicKey, p *ssh.Permissions, algo string) (*ssh.Permissions, error) {
 			grant, err := s.Authorize(k)
+			if err != nil && err != access.ErrDenied {
+				closeConn()
+				return nil, access.ErrLedger
+			}
 			if err != nil || algo != ssh.KeyAlgoED25519 || grant.Mac == "" || grant.Device == "" || grant.Generation == "" || grant.Fingerprint != ssh.FingerprintSHA256(k) {
 				return nil, access.ErrDenied
 			}

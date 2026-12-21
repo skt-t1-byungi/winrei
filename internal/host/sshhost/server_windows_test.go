@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -194,6 +195,28 @@ func TestRequiredCredentials(t *testing.T) {
 				t.Fatal("accepted wrong credentials")
 			}
 		})
+	}
+}
+
+// A pinned refusal is the Mac's proof of removal. An unreadable ledger must
+// never look like one, and neither may dispatch.
+func TestRefusalIsEvidence(t *testing.T) {
+	for _, tc := range []struct {
+		err     error
+		refused bool
+	}{{access.ErrDenied, true}, {access.ErrLedger, false}, {io.ErrUnexpectedEOF, false}} {
+		s, c, _ := fixture(t)
+		s.Authorize = func(ssh.PublicKey) (access.Principal, error) { return access.Principal{}, tc.err }
+		_, err := connect(t, s, c, func(context.Context, access.Principal, io.ReadWriteCloser, io.ReadWriteCloser) error {
+			t.Error("unauthorized dispatch")
+			return nil
+		})
+		if err == nil {
+			t.Fatal("connected without a grant")
+		}
+		if got := strings.Contains(err.Error(), "unable to authenticate"); got != tc.refused {
+			t.Fatalf("%v: authentication answer %v, %v", tc.err, got, err)
+		}
 	}
 }
 

@@ -5,22 +5,22 @@ package locale
 import "strings"
 
 type Text struct {
-	LocalStatus, MacCount                                                                              string
-	Held, Continues, NewCommands, Transfer, Capture, RunningJobs, Registration                         string
-	OneTimeCode, TimeLeft, MacRights, RunCommand, FileScope, WindowScope                               string
-	Repair, RepairTitle, RepairDetail, RepairFailed                                                    string
-	PairMac, ConfirmMac, NewMac, Expired, EnterCode, Approve, Decline, Compare, Authority, PairFailure string
-	SignIn, Off, Running, Stopped                                                                      string
-	Tag, Name, Language, System                                                                        string
-	ThisPC, SetupTitle, SetupDetail, SettingsTitle, Preview, PausedTitle, PausedDetail                 string
-	Changes, Scope, User, Login, Startup                                                               string
-	Completed, Installed, Settings, Done, TrayHint                                                     string
-	Environment, Refresh, Refreshed                                                                    string
-	Commands, Unsupported                                                                              string
-	SSH, SFTP, Detected, Undetected, Desktop, Available, Unlock, RDP, Verified, Unverified, Enabled    string
-	Macs, NoMacs, Revoke, Review, PauseHint, ResumeHint                                                string
-	Install, Cancel, Pause, Resume, Open, Quit, Working, Retry                                         string
-	ReadFailure, ReadHint, InstallFailure, LanguageFailure, PauseFailure, ResumeFailure, RevokeFailure string
+	LocalStatus, MacCount                                                                                       string
+	Held, Continues, NewCommands, Transfer, Capture, RunningJobs, Registration                                  string
+	OneTimeCode, TimeLeft, MacRights, RunCommand, FileScope, WindowScope                                        string
+	Repair, RepairTitle, RepairDetail, RepairFailed                                                             string
+	PairMac, ConfirmMac, NewMac, Expired, TooMany, EnterCode, Approve, Decline, Compare, Authority, PairFailure string
+	SignIn, Off, Running, Stopped                                                                               string
+	Tag, Name, Language, System                                                                                 string
+	ThisPC, SetupTitle, SetupDetail, SettingsTitle, Preview, PausedTitle, PausedDetail                          string
+	Changes, Scope, User, Login, Startup                                                                        string
+	Completed, Installed, Settings, Done, TrayHint                                                              string
+	Environment, Refresh, Refreshed                                                                             string
+	Commands, Unsupported                                                                                       string
+	SSH, SFTP, Detected, Undetected, Desktop, Available, Unlock, RDP, Verified, Unverified, Enabled             string
+	Macs, NoMacs, Revoke, Review, PauseHint, ResumeHint                                                         string
+	Install, Cancel, Pause, Resume, Open, Quit, Working, Retry                                                  string
+	ReadFailure, ReadHint, InstallFailure, LanguageFailure, PauseFailure, ResumeFailure, RevokeFailure          string
 }
 
 var catalog = []*Text{&english, &korean}
@@ -63,7 +63,7 @@ var english = Text{
 	Held: "Paused", Continues: "Unaffected", NewCommands: "New commands", Transfer: "File transfer", Capture: "Window capture", RunningJobs: "Running jobs", Registration: "Mac registrations",
 	OneTimeCode: "One-time code", TimeLeft: "left", MacRights: "What this Mac can do", RunCommand: "Commands", FileScope: "Workspace only", WindowScope: "Only windows of apps it launches",
 	Repair: "Repair", RepairTitle: "Repair WinRei Host", RepairDetail: "Restore missing app files or the sign-in entry. Your settings and workspaces stay in place.", RepairFailed: "Repair failed. Check file and sign-in permissions.",
-	PairMac: "Pair a Mac", ConfirmMac: "Review Mac access", NewMac: "Another Mac", Expired: "Code expired", EnterCode: "Enter this code in WinRei on your Mac.",
+	PairMac: "Pair a Mac", ConfirmMac: "Review Mac access", NewMac: "Another Mac", Expired: "Code expired", TooMany: "Too many incorrect attempts. Start again for a new code.", EnterCode: "Enter this code in WinRei on your Mac.",
 	Approve: "Allow access", Decline: "Decline", Compare: "Check that this fingerprint matches the one on your Mac.", Authority: "Can run commands as this Windows user\nand access files outside the workspace", PairFailure: "Pairing didn’t finish. Check the request and try again.",
 	Tag: "en", Name: "English", Language: "Display language", System: "System",
 	ThisPC: "This PC", SetupTitle: "Install WinRei Host", SetupDetail: "This preview is unsigned. Windows may warn or block installation.",
@@ -97,7 +97,7 @@ var korean = Text{
 	Held: "멈춘 작업", Continues: "유지되는 항목", NewCommands: "새 명령", Transfer: "파일 전송", Capture: "화면 캡처", RunningJobs: "실행 중인 작업", Registration: "Mac 등록 정보",
 	OneTimeCode: "일회용 코드", TimeLeft: "남음", MacRights: "승인하면 이 Mac은", RunCommand: "명령 실행", FileScope: "작업 폴더 안에서만", WindowScope: "이 Mac이 실행한 앱의 창만",
 	Repair: "복구", RepairTitle: "WinRei Host 복구", RepairDetail: "누락된 앱 파일이나 자동 시작 등록을 복구합니다. 설정과 작업 폴더는 유지됩니다.", RepairFailed: "복구하지 못했습니다. 파일과 자동 시작 등록 권한을 확인하세요.",
-	PairMac: "Mac 연결", ConfirmMac: "Mac 접근 요청", NewMac: "다른 Mac", Expired: "코드가 만료되었습니다.", EnterCode: "Mac의 WinRei에 이 코드를 입력하세요.",
+	PairMac: "Mac 연결", ConfirmMac: "Mac 접근 요청", NewMac: "다른 Mac", Expired: "코드가 만료되었습니다.", TooMany: "코드를 여러 번 잘못 입력했습니다. 새 코드로 다시 시작하세요.", EnterCode: "Mac의 WinRei에 이 코드를 입력하세요.",
 	Approve: "접근 허용", Decline: "거절", Compare: "Mac에 표시된 지문과 일치하는지 확인하세요.", Authority: "현재 Windows 계정의 권한으로 실행\n작업 폴더 밖의 파일에도 접근 가능", PairFailure: "연결을 완료하지 못했습니다. 요청을 확인하고 다시 시도하세요.",
 	Tag: "ko", Name: "한국어", Language: "표시 언어", System: "시스템",
 	ThisPC: "이 PC", SetupTitle: "WinRei Host 설치", SetupDetail: "서명되지 않아 Windows에서 설치를 차단할 수 있습니다.",

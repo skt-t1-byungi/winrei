@@ -179,8 +179,13 @@ func compactSetup(d screen) func() bool {
 
 func header(d screen, complete bool) {
 	_, title, detail := d.status()
-	if detail == "" && d.Pair != nil && d.Pair.Expired {
-		detail = d.words.Expired
+	if detail == "" && d.Pair != nil {
+		switch {
+		case d.Pair.Exhausted:
+			detail = d.words.TooMany
+		case d.Pair.Expired:
+			detail = d.words.Expired
+		}
 	}
 	if complete {
 		title, detail = d.words.Completed, d.words.Installed
@@ -513,7 +518,12 @@ func (a *app) macs(d screen) {
 			icon("mac")
 			ui.Column().Style(grow, s.Gap(5)).Children(func() {
 				ui.Text(mac.Name).Style(s.SingleLine(true), s.Ellipsis("…"))
-				ui.Text(mac.ID).Style(small, s.SingleLine(true), s.Ellipsis("…"))
+				// The Mac shows the same fingerprint. Wrap it, never shorten it.
+				if key := mac.Enrollment.Fingerprint; key != "" {
+					ui.Text(key).Style(small, s.Font("monospace"))
+				} else {
+					ui.Text(mac.ID).Style(small, s.SingleLine(true), s.Ellipsis("…"))
+				}
 			})
 
 			// Keep the original action under the pointer as Cancel. Confirm is

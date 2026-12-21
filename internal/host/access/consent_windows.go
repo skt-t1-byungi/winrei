@@ -5,12 +5,25 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
+	"math/big"
 	"sync"
 
 	"golang.org/x/crypto/ssh"
 )
 
 var ErrUnsupported = errors.New("WinRei enrollment is unavailable")
+
+// randomCode is the only production source for a one-time code: six uniform
+// digits, leading zeros included. It stays unused until both sides pin the
+// reviewed enrollment revision and newCode is set.
+func randomCode() (string, error) {
+	n, err := rand.Int(rand.Reader, big.NewInt(1_000_000))
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%06d", n), nil
+}
 
 // Consent belongs to the service, shared by every connection for its
 // lifetime. Only a pinned interactive helper may see or act on a prompt.
@@ -82,21 +95,22 @@ func (c *Consent) Start() (PairView, error) {
 // an IPC operation. The provider authenticates both endpoints and binds the
 // name and complete SSH blob before returning. Derive the displayed key
 // fingerprint locally. The ledger's relationship ID never comes from a peer.
-func (c *Consent) verify(ticket string, link *confirmation, exchange func(code string) (name string, key []byte, err error)) error {
+func (c *Consent) verify(ctx context.Context, ticket string, link *confirmation, exchange func(code string, begin func() error) (name string, key []byte, err error)) error {
 	if !c.Supported() {
 		return ErrUnsupported
 	}
 	if exchange == nil {
 		return ErrDenied
 	}
-	return c.pair.attempt(ticket, link, func(e *Enrollment, code string) (string, string, string, error) {
-		name, blob, err := exchange(code)
-		if err != nil {
+	return c.pair.attempt(ctx, ticket, link, func(code string, begin func() (*Enrollment, error)) (string, string, string, error) {
+		var e *Enrollment
+		name, blob, err := exchange(code, func() (err error) { e, err = begin(); return })
+		if err != nil || e == nil {
 			return "", "", "", ErrDenied
 		}
 		// A verified exchange consumes the code even for an unusable key
 		// or an unsafe display label.
-		e.attempts = 0
+		e.consumed = true
 		// Both roles require canonical Ed25519 SSH public key blobs.
 		if len(blob) != len(c.host) || bytes.Equal(blob, c.host) {
 			return "", "", "", ErrDenied

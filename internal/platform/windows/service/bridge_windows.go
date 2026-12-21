@@ -159,7 +159,8 @@ func Observe[T any](ctx context.Context, b *Binding, call func(context.Context) 
 	return result, nil
 }
 
-// Never reopen a peer from a numeric PID. The caller keeps the original
+// Never reopen a peer from a numeric PID (see Peer for the one exception).
+// The caller keeps the original
 // process handle from a trusted launch until its channel is closed.
 func matchesProcess(helper Peer, pid, session uint32, owner *windows.SID) bool {
 	if !validPeer(helper) || owner == nil {

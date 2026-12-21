@@ -16,19 +16,20 @@ type PairView struct {
 	Expires                         time.Time `json:"-"`
 	Ticket, Code, Name, Fingerprint string    `json:"-"`
 	Expired                         bool      `json:"-"`
+	Exhausted                       bool      `json:"-"` // too many failed codes
 }
 
 // Pairing serializes local prompts for one policy. The authenticated adapter
 // supplies the code and attests the Mac identity. No exchange runs under the
 // UI or policy locks.
 type Pairing struct {
-	Policy     Policy `json:"-"`
-	mu         sync.Mutex
-	active     *Enrollment
-	view       PairView
-	exchanging bool
-	link       *confirmation
-	panel      bool
+	Policy Policy `json:"-"`
+	mu     sync.Mutex
+	active *Enrollment
+	view   PairView
+	turn   chan struct{} // one charged attempt at a time, per prompt
+	link   *confirmation
+	panel  bool
 }
 
 func (p *Pairing) clear(expired bool) {
@@ -38,7 +39,7 @@ func (p *Pairing) clear(expired bool) {
 	}
 	p.active = nil
 	p.view = PairView{Expired: expired}
-	p.exchanging = false
+	p.turn = nil
 }
 
 // Call with mu held. A missing or changed policy invalidates the prompt.
@@ -81,6 +82,7 @@ func (p *Pairing) start(code string) error {
 		return ErrDenied
 	}
 	p.active = e
+	p.turn = make(chan struct{}, 1)
 	p.view = PairView{Ticket: rand.Text(), Code: code, Expires: e.expires}
 	return nil
 }
@@ -114,52 +116,94 @@ func (p *Pairing) Attempt(ticket string, exchange func() (name, mac, fingerprint
 	if exchange == nil {
 		return ErrDenied
 	}
-	return p.attempt(ticket, nil, func(*Enrollment, string) (string, string, string, error) {
+	// No wait: a local caller has no deadline to bound its turn.
+	now, cancel := context.WithCancel(context.Background())
+	cancel()
+	return p.attempt(now, ticket, nil, func(_ string, begin func() (*Enrollment, error)) (string, string, string, error) {
+		if _, err := begin(); err != nil {
+			return "", "", "", err
+		}
 		return exchange()
 	})
 }
 
-func (p *Pairing) attempt(ticket string, link *confirmation, exchange func(*Enrollment, string) (name, mac, fingerprint string, err error)) error {
+// attempt lets several connections reach the prompt, but only begin counts.
+// The exchange must call it once, after the peer sent a complete request and
+// before anything derived from the code is computed or revealed. A silent or
+// malformed peer therefore costs nothing and blocks nobody. Charged attempts
+// run one at a time.
+func (p *Pairing) attempt(ctx context.Context, ticket string, link *confirmation, exchange func(code string, begin func() (*Enrollment, error)) (name, mac, fingerprint string, err error)) error {
 	p.mu.Lock()
 	e := p.current()
-	if e == nil || ticket != p.view.Ticket || exchange == nil || p.exchanging || e.pending != nil {
+	if e == nil || ticket != p.view.Ticket || exchange == nil || e.pending != nil {
 		p.mu.Unlock()
 		return ErrDenied
 	}
-	// Work on a private copy. Cancellation can discard the original while
-	// the exchange is blocked, and its result can never revive that prompt.
-	trial := *e
-	code := p.view.Code
-	p.link = link
-	p.exchanging = true
+	code, turn := p.view.Code, p.turn
 	p.mu.Unlock()
 
-	var name string
-	err := trial.Attempt(func() (string, string, error) {
-		var mac, key string
-		var err error
-		name, mac, key, err = exchange(&trial, code)
-		if err != nil || !validLabel(name) || !validLabel(mac) || !validLabel(key) {
-			return "", "", ErrDenied
+	// Work on a private copy. Cancellation can discard the original while
+	// the exchange is blocked, and its result can never revive that prompt.
+	var charged, trial *Enrollment
+	begin := func() (*Enrollment, error) {
+		if trial != nil {
+			return nil, ErrDenied
 		}
-		return mac, key, nil
-	})
+		select {
+		case turn <- struct{}{}: // free, even if the caller cannot wait
+		default:
+			select {
+			case turn <- struct{}{}:
+			case <-ctx.Done():
+				return nil, ErrDenied
+			}
+			if ctx.Err() != nil {
+				<-turn
+				return nil, ErrDenied
+			}
+		}
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		e := p.current()
+		if e == nil || ticket != p.view.Ticket || e.pending != nil || e.attempts <= 0 {
+			<-turn
+			return nil, ErrDenied
+		}
+		e.attempts--
+		local := *e
+		charged, trial = e, &local
+		p.link = link
+		return trial, nil
+	}
+	name, mac, key, err := exchange(code, begin)
+	if trial == nil {
+		return ErrDenied
+	}
+	defer func() { <-turn }()
+	if err == nil && (!validLabel(name) || !validLabel(mac) || !validLabel(key)) {
+		err = ErrDenied
+	}
 
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.current() != e {
+	if p.current() != charged {
 		return ErrDenied
 	}
-	p.exchanging = false
-	p.active = &trial
 	if err != nil {
 		p.link = nil
-		if trial.attempts <= 0 {
+		switch {
+		case trial.consumed:
 			p.clear(true)
+		case charged.attempts <= 0:
+			p.clear(false)
+			p.view.Exhausted = true
 		}
 		return ErrDenied
 	}
-	p.view = PairView{Ticket: rand.Text(), Name: name, Fingerprint: trial.pending.Fingerprint, Expires: trial.expires}
+	trial.pending = &Principal{trial.device, mac, key, rand.Text()}
+	trial.attempts = 0
+	p.active = trial
+	p.view = PairView{Ticket: rand.Text(), Name: name, Fingerprint: key, Expires: trial.expires}
 	return nil
 }
 

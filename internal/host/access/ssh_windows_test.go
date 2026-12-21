@@ -45,18 +45,26 @@ func TestSSHGrant(t *testing.T) {
 			t.Fatal("unapproved SSH key")
 		}
 	}
+	// A grant without its exact credential is damaged, not absent.
+	broken := func(k ssh.PublicKey) {
+		t.Helper()
+		if who, err := p.SSHPrincipal(k); err != ErrLedger || who != (Principal{}) {
+			t.Fatal("damaged record reported as an answer", err)
+		}
+	}
 	first := enroll()
-	deny(a)
+	broken(a)
 	if err := p.StoreCredential(first, b.Marshal()); err != nil {
 		t.Fatal(err)
 	}
-	deny(a)
+	broken(a)
 	deny(b)
 	if err := p.RevokeEnrollment(first); err != nil {
 		t.Fatal(err)
 	}
-	who := enroll()
 	deny(a)
+	who := enroll()
+	broken(a)
 	if err := p.StoreCredential(who, a.Marshal()); err != nil {
 		t.Fatal(err)
 	}

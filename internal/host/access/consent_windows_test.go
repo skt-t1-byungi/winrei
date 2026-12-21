@@ -1,6 +1,7 @@
 package access
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"errors"
@@ -12,7 +13,17 @@ import (
 )
 
 func (c *Consent) attempt(ticket string, exchange func(string) (string, []byte, error)) error {
-	return c.verify(ticket, nil, exchange)
+	if exchange == nil {
+		return c.verify(context.Background(), ticket, nil, nil)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	return c.verify(ctx, ticket, nil, func(code string, begin func() error) (string, []byte, error) {
+		if err := begin(); err != nil {
+			return "", nil, err
+		}
+		return exchange(code)
+	})
 }
 
 func consentFixture(t *testing.T) (*ServiceLedger, *Consent) {
@@ -213,7 +224,7 @@ func TestConsentRejectionBoundaries(t *testing.T) {
 			t.Fatal("provider error leaked")
 		}
 	}
-	if calls != 5 || !c.View().Expired {
+	if calls != 5 || !c.View().Exhausted {
 		t.Fatal("attempt budget reset")
 	}
 	pending := pendingConsent(t, c, pub)

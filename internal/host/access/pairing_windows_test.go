@@ -116,7 +116,7 @@ func TestPairingLimits(t *testing.T) {
 			t.Fatal("adapter failure was exposed")
 		}
 	}
-	if calls != 5 || p.View() != (PairView{Expired: true}) {
+	if calls != 5 || p.View() != (PairView{Exhausted: true}) {
 		t.Fatal("attempt limit")
 	}
 	view := request(t, p)

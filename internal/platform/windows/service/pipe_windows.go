@@ -49,27 +49,37 @@ func listen(service, account *windows.SID, session uint32) (*HelperPipe, error) 
 	if err != nil {
 		return nil, ErrHelper
 	}
+	p := &HelperPipe{name: pipePrefix + rand.Text(), account: peer}
+	if p.handle, err = createPipe(p.name, service, peer, session); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+func createPipe(name string, service, peer *windows.SID, session uint32) (windows.Handle, error) {
 	self, err := pinProcess(windows.CurrentProcess())
 	if err != nil {
-		return nil, ErrHelper
+		return 0, ErrHelper
 	}
 	defer self.Close()
 	if !matchesProcess(self, 0, session, service) {
-		return nil, ErrHelper
+		return 0, ErrHelper
 	}
 	sd, err := windows.SecurityDescriptorFromString(fmt.Sprintf("D:P(A;;FA;;;%s)(A;;0x%x;;;%s)", service.String(), helperRights, peer.String()))
 	if err != nil {
-		return nil, ErrHelper
+		return 0, ErrHelper
 	}
 	sa := windows.SecurityAttributes{SecurityDescriptor: sd}
 	sa.Length = uint32(unsafe.Sizeof(sa))
-	p := &HelperPipe{name: pipePrefix + rand.Text(), account: peer}
-	name, _ := windows.UTF16PtrFromString(p.name)
-	p.handle, err = windows.CreateNamedPipe(name, windows.PIPE_ACCESS_DUPLEX|windows.FILE_FLAG_OVERLAPPED|windows.FILE_FLAG_FIRST_PIPE_INSTANCE, windows.PIPE_REJECT_REMOTE_CLIENTS, 1, 64<<10, 64<<10, 0, &sa)
+	path, err := windows.UTF16PtrFromString(name)
 	if err != nil {
-		return nil, ErrHelper
+		return 0, ErrHelper
 	}
-	return p, nil
+	h, err := windows.CreateNamedPipe(path, windows.PIPE_ACCESS_DUPLEX|windows.FILE_FLAG_OVERLAPPED|windows.FILE_FLAG_FIRST_PIPE_INSTANCE, windows.PIPE_REJECT_REMOTE_CLIENTS, 1, 64<<10, 64<<10, 0, &sa)
+	if err != nil {
+		return 0, ErrHelper
+	}
+	return h, nil
 }
 
 func (p *HelperPipe) take() windows.Handle {
@@ -157,10 +167,20 @@ func validPipeName(name string) bool {
 }
 
 func dial(ctx context.Context, name string, service Peer, sid *windows.SID, session uint32) (io.ReadWriteCloser, error) {
-	if !validPipeName(name) || ctx.Err() != nil || !matchesProcess(service, 0, session, sid) {
+	if !validPipeName(name) {
 		return nil, ErrHelper
 	}
-	path, _ := windows.UTF16PtrFromString(name)
+	return dialNamed(ctx, name, service, sid, session)
+}
+
+func dialNamed(ctx context.Context, name string, service Peer, sid *windows.SID, session uint32) (io.ReadWriteCloser, error) {
+	if ctx.Err() != nil || !matchesProcess(service, 0, session, sid) {
+		return nil, ErrHelper
+	}
+	path, err := windows.UTF16PtrFromString(name)
+	if err != nil {
+		return nil, ErrHelper
+	}
 	h, err := windows.CreateFile(path, helperRights, 0, nil, windows.OPEN_EXISTING, windows.FILE_FLAG_OVERLAPPED|windows.SECURITY_SQOS_PRESENT|windows.SECURITY_IDENTIFICATION, 0)
 	if err != nil {
 		return nil, ErrHelper
