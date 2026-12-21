@@ -3,12 +3,16 @@ package macui
 import (
 	"embed"
 	"errors"
+	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 	"github.com/skt-t1-byungi/winrei/internal/activity"
+	"github.com/skt-t1-byungi/winrei/internal/client"
 	"github.com/skt-t1-byungi/winrei/internal/devices"
 	"github.com/skt-t1-byungi/winrei/internal/setup"
 )
@@ -47,6 +51,16 @@ func Run() error {
 	a.store = store
 	a.load = load
 	a.install = setup.Install
+	a.reveal = func(path string) error {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return err
+		}
+		return mygo.Shell.RevealItem(filepath.Join(home, strings.TrimPrefix(path, "~/")))
+	}
+	a.reviewFor = func(entry activity.Entry) reviewer {
+		return client.Client{Root: entry.ProjectRoot, Target: entry.DeviceID, Registry: store}
+	}
 	a.browse = devices.Browse
 	a.desktop = devices.OpenDesktop
 	a.note.Set(a.message(loadErr))
@@ -93,7 +107,7 @@ func (a *app) glyph(d snapshot) (string, string) {
 }
 
 const (
-	width, height         = 800, 620
+	width, height         = 800, 660
 	menuWidth, menuHeight = 342, 576
 )
 
@@ -105,7 +119,18 @@ func (a *app) launch() error {
 		a.quit = mygo.App.Quit
 		var w *mygo.Window
 		var panel *mygo.Window
-		a.hide = func() { a.pin.Set(""); w.Hide() }
+		a.hide = func() {
+			a.pin.Set("")
+			if a.screen.Peek() == conflict {
+				a.navigate(jobs)
+			}
+			w.Hide()
+		}
+		if a.savePath == nil {
+			a.savePath = func(name string) (string, error) {
+				return mygo.Dialog.Save(mygo.SaveDialogOptions{Parent: w, Title: a.t("PC 사본 저장", "Save PC copy"), DefaultPath: name, CreateDirectories: true, Message: a.t("새 파일 이름을 선택하세요. 기존 파일은 덮어쓰지 않습니다.", "Choose a new name. Existing files will be preserved.")})
+			}
+		}
 		a.open = func(p page) {
 			if panel != nil {
 				panel.Close()

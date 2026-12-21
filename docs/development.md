@@ -49,7 +49,10 @@ open "$out/package/WinRei.dmg"
 
 The local image uses ad hoc code signatures. Developer ID, notarization and
 release validation remain open. Open the app for per-user setup. Review the
-selected links, then apply. The CLI link is `~/.local/bin/winrei`. If your
+selected tools, then install them. Healthy installations show their status.
+Reinstall is offered for missing or unusable managed components. Check
+unexpected paths in Finder before deciding how to handle existing files.
+The CLI link is `~/.local/bin/winrei`. If your
 shell omits that directory from PATH, use the full path. The installer keeps
 shell profiles intact. A GUI launched by Finder may have a different PATH.
 

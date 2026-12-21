@@ -2,7 +2,10 @@
 
 The app and menu flyout share the same model. Only the device store can
 report approval, readiness or remote removal. Job views use local CLI
-receipts. Copying a command never runs it or resolves a conflict.
+receipts. Open a conflict to compare versions, save a PC copy outside the
+project or select managed files for replacement. Applying the confirmed list
+does not rerun a command. Real comparisons need the Windows adapter. Older
+receipts without a project root and conflict list are read-only.
 
 For UI QA, build the separate automation entry point on macOS.
 
@@ -12,8 +15,9 @@ go build -tags e2e -o "$dir/preview" ./cmd/winrei-app
 MYGO_AUTOMATION="$dir/ui.sock" "$dir/preview" ready ko
 ```
 
-Use `setup`, `pick`, `code`, `ready`, `settings`, `jobs`, `conflict` or `menu`
-and `ko` or `en`. Each launch uses read-only synthetic data. The menu
+Use `setup`, `repair`, `pick`, `code`, `ready`, `settings`, `jobs`, `conflict`,
+`binary` or `menu` and `ko` or `en`. Each launch uses synthetic data.
+The conflict fixtures simulate saving and applying in memory. The menu
 fixture renders the flyout view in a standalone window for deterministic
 captures. Check the actual tray separately. Production builds exclude both
 the fixtures and the automation plugin.

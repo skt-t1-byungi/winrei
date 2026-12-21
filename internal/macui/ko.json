@@ -1,5 +1,7 @@
 {
   "mygo.codeDigits": "{n}자리 코드",
+  "mygo.oldText": "Mac 파일 내용",
+  "mygo.newText": "PC 파일 내용",
   "mygo.undo": "실행 취소",
   "mygo.cut": "오려두기",
   "mygo.copy": "복사",

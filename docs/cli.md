@@ -28,6 +28,10 @@ sensitive unfiltered bytes. Request `--no-retain` to disable Host log retention.
   Save these outside the project. To use a reviewed Mac version on the next
   run, supply `--resolve ID` for each conflict. A stale decision cannot
   replace a newer edit. Use `status ID` after a lost acknowledgement.
+- The Mac activity view also supports comparing text up to 256 KiB per
+  version, saving a PC copy and applying selected managed Mac files after
+  confirmation. These operations require a Host adapter. Applying a decision
+  does not rerun the command.
 
 ## Choose the smallest operation
 

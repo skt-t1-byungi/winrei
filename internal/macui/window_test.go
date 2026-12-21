@@ -47,7 +47,7 @@ func click(t *testing.T, tt *ui.Tester, label string) {
 
 func TestSetupAndManualAddress(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		d := snapshot{setup: setup.Status{ClaudeDetected: true}}
+		d := snapshot{setup: setup.Status{ClaudeDetected: true, CLIState: setup.Missing, CodexState: setup.Missing, ClaudeState: setup.Missing}}
 		a := newApp(false, d)
 		a.load = func() (snapshot, error) { return d, nil }
 		a.install = func(cli, codex, claude bool) (setup.Status, error) {
@@ -55,6 +55,7 @@ func TestSetupAndManualAddress(t *testing.T) {
 				t.Error("unexpected selection")
 			}
 			d.setup.CLI, d.setup.Claude = true, true
+			d.setup.CLIState, d.setup.ClaudeState = setup.Installed, setup.Installed
 			return d.setup, nil
 		}
 		a.browse = func(context.Context) ([]devices.Candidate, error) { return nil, devices.ErrLocalNetwork }
@@ -65,10 +66,10 @@ func TestSetupAndManualAddress(t *testing.T) {
 			return devices.Device{}, devices.ErrProtocol
 		}}
 		tt := render(t, a.window)
-		click(t, tt, "Apply selection")
+		click(t, tt, "Install selected")
 		synctest.Wait()
 		tt.Frame()
-		if !tt.HasText("app’s PATH") {
+		if !tt.HasText("If your terminal") {
 			t.Fatalf("missing PATH recovery: %v", tt.Texts())
 		}
 		click(t, tt, "Continue")
@@ -85,7 +86,7 @@ func TestSetupAndManualAddress(t *testing.T) {
 		click(t, tt, "Request approval")
 		synctest.Wait()
 		tt.Frame()
-		if a.screen.Peek() != code || a.pin.Peek() != "" || !tt.HasText("no Windows Host transport") {
+		if a.screen.Peek() != code || a.pin.Peek() != "" || !tt.HasText("can’t connect to a Windows PC") {
 			t.Fatalf("unsupported pairing advanced or retained input: %v", tt.Texts())
 		}
 	})
@@ -146,7 +147,13 @@ func TestScreensAndReview(t *testing.T) {
 						t.Fatal("missing readiness evidence")
 					}
 				case conflict:
-					click(t, tt, a.t("두 버전 비교 · 명령 복사", "Compare versions · Copy command"))
+					if !tt.HasText(a.t("비교할 수 없는 기록", "Comparison unavailable")) || tt.HasText(a.t("Mac 버전 사용", "Use Mac version")) {
+						t.Fatal("legacy receipt must not allow replacement")
+					}
+					click(t, tt, a.t("작업 기록으로", "Back to activity"))
+					a.job.Set("R2")
+					tt.Frame()
+					click(t, tt, a.t("현재 상태 확인 · 명령 복사", "Check current status · Copy command"))
 					if !tt.HasText(a.t("명령을 복사했습니다.", "Command copied.")) {
 						t.Fatal("command copy missing")
 					}

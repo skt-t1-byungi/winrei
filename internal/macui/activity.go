@@ -3,13 +3,13 @@ package macui
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/skt-t1-byungi/winrei/internal/activity"
 	"github.com/skt-t1-byungi/winrei/internal/devices"
-	"github.com/skt-t1-byungi/winrei/internal/workspace"
 )
 
 func (a *app) jobState(j activity.Entry) string {
@@ -35,7 +35,13 @@ func (a *app) historyRail(d snapshot) {
 				title = abbreviated(j.DeviceID)
 			}
 			el := ui.ButtonBase().Style(selectable, s.When(func() bool { id := a.job.Get(); return id == j.RequestID || (i == 0 && id == "") }, chosen))
-			el.OnClick(func() { a.job.Set(j.RequestID); a.note.Set("") }).Children(func() { detail("log", title, a.jobState(j)); badge(j.State, "") })
+			el.OnClick(func() {
+				a.job.Set(j.RequestID)
+				a.note.Set("")
+				if j.State == "conflict" {
+					a.navigate(conflict)
+				}
+			}).Children(func() { detail("log", title, a.jobState(j)); badge(j.State, "") })
 		}
 	})
 }
@@ -46,13 +52,7 @@ var safeID = regexp.MustCompile("^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
 
 func (a *app) receipt(d snapshot, id string) {
 	t := a.t
-	var entry activity.Entry
-	for _, j := range d.jobs {
-		if id == "" || j.RequestID == id {
-			entry = j
-			break
-		}
-	}
+	entry := d.record(id)
 	if entry.RequestID == "" {
 		plate(t("작업 기록", "Activity"), t("작업 기록 없음", "No jobs yet"), t("CLI에서 실행한 작업의 결과가 여기에 표시됩니다.", "Jobs started with the CLI appear here."), "", "")
 		return
@@ -71,63 +71,51 @@ func (a *app) receipt(d snapshot, id string) {
 		info = t("결과를 확인할 수 없습니다. 명령을 다시 실행하지 마세요.", "Outcome unknown. Do not rerun the command.")
 	}
 	plate(pc, title, info, "", kind)
-	section(1, t("작업 정보", "Request details"))
-	if isConflict {
-		item("folder", t("충돌 파일", "Conflicting file"), entry.Path, nil)
-	}
-	if isConflict && entry.Conflict != nil {
-		ui.Row().Style(s.Width(s.Fill), s.Background(panel), s.Align(s.Stretch)).Children(func() {
-			for _, v := range []struct {
-				name string
-				file *workspace.File
-			}{{"Mac", entry.Conflict.Mac}, {"Windows", entry.Conflict.Windows}} {
-				ui.Column().Style(grow, s.Padding(12), s.Gap(5)).Children(func() {
-					ui.Text(v.name)
-					if v.file == nil {
-						mutedText(t("파일 없음", "No file"))
-						return
-					}
-					mutedText(fmt.Sprintf("%d bytes", v.file.Size))
-					ui.Text("SHA-256  "+abbreviated(v.file.SHA256)).Style(mono, s.FontSize(11))
-				})
+	inset(func() {
+		if isConflict {
+			section(1, t("충돌한 파일", "Conflicting files"))
+			path := entry.Path
+			for _, f := range entry.Conflicts {
+				if !slices.Contains(entry.Resolved, f.Path) {
+					path = f.Path
+					break
+				}
 			}
-		})
-	} else {
+			item("folder", path, fmt.Sprintf(t("검토할 파일 %d개", "%d remaining"), max(1, len(entry.Conflicts)-len(entry.Resolved))), func() {
+				button(t("충돌 검토", "Review conflicts"), true, func() { a.job.Set(entry.RequestID); a.navigate(conflict) })
+			})
+			return
+		}
+		if entry.State == "resolved" {
+			section(1, t("적용한 파일", "Files updated"))
+			for _, name := range entry.Resolved {
+				item("folder", name, "", nil)
+			}
+			return
+		}
+		section(1, t("작업 정보", "Request details"))
 		item("log", t("요청 ID", "Request ID"), entry.RequestID, nil)
 		item("display", t("기기 ID", "Device ID"), entry.DeviceID, nil)
 		if entry.RunID != "" {
 			item("terminal", t("실행 ID", "Run ID"), entry.RunID, nil)
 		}
-	}
-	section(2, t("프로젝트 폴더에서 실행", "Run from the project folder"))
-	if !safeID.MatchString(entry.DeviceID) || !safeID.MatchString(entry.RequestID) {
-		mutedText(t("기록의 ID를 확인하세요.", "Check the recorded IDs."))
-		return
-	}
-	action := func(icon, title, op, extra string) {
-		cmd := "winrei " + op + " --target " + entry.DeviceID + extra + " " + entry.RequestID
-		item(icon, title, "winrei "+op, func() {
-			button(t("명령 복사", "Copy command"), false, func() {
-				ui.Current().Clipboard().SetText(cmd)
-				a.note.Set(t("명령을 복사했습니다.", "Command copied."))
-			}).Label(title + " · " + t("명령 복사", "Copy command"))
-		})
-	}
-	if isConflict {
-		// Keep private patches and recovered files out of subsequent source syncs.
-		save := ` --out "$HOME/Library/Application Support/WinRei/` + entry.RequestID
-		if c := entry.Conflict; c != nil && c.Windows != nil && c.Mac != nil {
-			action("log", t("두 버전 비교", "Compare versions"), "diff", save+`.diff"`)
-		} else {
-			action("log", t("두 버전 비교", "Compare versions"), "conflict", "")
+		section(2, t("프로젝트 폴더에서 실행", "Run from the project folder"))
+		if !safeID.MatchString(entry.DeviceID) || !safeID.MatchString(entry.RequestID) {
+			mutedText(t("기록의 ID를 확인하세요.", "Check the recorded IDs."))
+			return
 		}
-		if entry.Conflict != nil && entry.Conflict.Windows != nil {
-			action("transfer", t("PC 사본을 WinRei 폴더에 저장", "Save PC copy in WinRei folder"), "recover", save+`.recovered"`)
+		action := func(icon, title, op string) {
+			cmd := "winrei " + op + " --target " + entry.DeviceID + " " + entry.RequestID
+			item(icon, title, "winrei "+op, func() {
+				button(t("명령 복사", "Copy command"), false, func() {
+					ui.Current().Clipboard().SetText(cmd)
+					a.note.Set(t("명령을 복사했습니다.", "Command copied."))
+				}).Label(title + " · " + t("명령 복사", "Copy command"))
+			})
 		}
-	} else {
-		action("refresh", t("현재 상태 확인", "Check current status"), "status", "")
-		action("log", t("로그 확인", "Read logs"), "logs", "")
-	}
+		action("refresh", t("현재 상태 확인", "Check current status"), "status")
+		action("log", t("로그 확인", "Read logs"), "logs")
+	})
 }
 
 func (a *app) menu() {
@@ -183,7 +171,14 @@ func (a *app) menu() {
 				}
 				section(sectionNumber, t("최근 작업", "Recent jobs"))
 				for _, j := range d.jobs[:min(3, len(d.jobs))] {
-					ui.ButtonBase().Style(selectable).OnClick(func() { a.job.Set(j.RequestID); a.open(jobs) }).Children(func() {
+					ui.ButtonBase().Style(selectable).OnClick(func() {
+						a.job.Set(j.RequestID)
+						if j.State == "conflict" {
+							a.open(conflict)
+						} else {
+							a.open(jobs)
+						}
+					}).Children(func() {
 						detail("log", abbreviated(j.RequestID), d.find(j.DeviceID).Alias)
 						badge(j.State, a.jobState(j))
 					})

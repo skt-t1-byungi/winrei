@@ -83,9 +83,16 @@ func hairline() { ui.Box().Style(s.Height(1), s.Width(s.Fill), s.Background(line
 func mutedText(v string) { ui.Text(v).Style(small) }
 
 func section(i int, title string) {
-	ui.Row().Style(row, bottom, s.MarginTop(18), s.PaddingBottom(8)).Children(func() {
+	var gap float32 = 28
+	if i == 1 {
+		gap = 20
+	}
+	sectionHeader(i, title, gap)
+}
+func sectionHeader(i int, title string, gap float32) {
+	ui.Row().Style(row, bottom, s.MarginTop(gap), s.PaddingBottom(10)).Children(func() {
 		ui.Text(fmt.Sprintf("%02d", i)).Style(s.Font(face), s.FontSize(12), s.TextColor(faint))
-		ui.Text(title).Style(s.FontWeight(s.Semibold), s.FontSize(12))
+		ui.Text(title).Style(grow, s.FontWeight(s.Semibold), s.FontSize(13))
 	})
 }
 
@@ -93,7 +100,7 @@ func detail(ic, title, subtitle string) {
 	if ic != "" {
 		icon(ic, 16)
 	}
-	ui.Column().Style(grow, s.Gap(3)).Children(func() {
+	ui.Column().Style(grow, s.Gap(5)).Children(func() {
 		ui.Text(title).Style(s.FontSize(13))
 		if subtitle != "" {
 			mutedText(subtitle)
@@ -102,7 +109,7 @@ func detail(ic, title, subtitle string) {
 }
 
 func item(ic, title, subtitle string, action func()) {
-	ui.Row().Style(row, bottom, s.PaddingY(9), s.MinHeight(42)).Children(func() {
+	ui.Row().Style(row, bottom, s.PaddingY(12), s.MinHeight(48)).Children(func() {
 		detail(ic, title, subtitle)
 		if action != nil {
 			action()
@@ -207,7 +214,15 @@ func platePattern(kind string) func(*ui.Painter, ui.Rect) {
 	}
 }
 
+// The header and body share a text inset, but their separator spans the pane.
+func inset(content func()) {
+	ui.Column().Style(s.Width(s.Fill), s.PaddingX(32)).Children(content)
+}
 func plate(label, title, sub, id, kind string) {
+	inset(func() { plateContent(label, title, sub, id, kind) })
+	hairline()
+}
+func plateContent(label, title, sub, id, kind string) {
 	color := ink
 	if kind == "stop" {
 		color = red
@@ -221,7 +236,7 @@ func plate(label, title, sub, id, kind string) {
 		})
 		ui.Box().Style(grow, s.Height(1), s.Background(color))
 	})
-	b := ui.Column().Style(s.Width(s.Fill), s.PaddingY(14), s.Gap(6))
+	b := ui.Column().Style(s.Width(s.Fill), s.Padding(16, 0, 28), s.Gap(6))
 	if kind != "" {
 		b.Draw(platePattern(kind))
 	}

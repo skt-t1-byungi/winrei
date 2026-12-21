@@ -38,6 +38,8 @@ func (a *app) state(v string) string {
 		return t("실행 중", "Running")
 	case "exited":
 		return t("종료됨", "Exited")
+	case "resolved":
+		return t("충돌 해결됨", "Resolved")
 	case "conflict":
 		return t("파일 충돌", "File conflict")
 	case "submitting":
@@ -91,7 +93,7 @@ func (a *app) deviceRail(d snapshot, current devices.Device) {
 	})
 	hairline()
 	link("plus", t("PC 추가", "Add PC"), "", func() { a.navigate(pick) })
-	link("terminal", t("도구 연결", "Connect tools"), "", func() { a.navigate(tools) })
+	link("terminal", t("도구 설치", "Install tools"), "", func() { a.navigate(tools) })
 	link("log", t("작업 기록", "Activity"), "", func() { a.job.Set(""); a.navigate(jobs) })
 }
 
@@ -106,7 +108,7 @@ func (a *app) checks(pc devices.Device, development bool) {
 	if development {
 		cells = []cell{{"terminal", t("명령 실행", "Command"), pc.State, ""}, {"transfer", t("파일 전송", "File transfer"), pc.State, ""}, desktop}
 		if pc.State == "ready" {
-			cells[1].help = t("보낸 파일과 같음", "Contents matched")
+			cells[1].help = t("파일 일치", "Contents matched")
 		}
 	}
 	ui.Row().Style(s.Width(s.Fill), s.BorderWidth(1, 0), s.BorderColor(line), s.Align(s.Stretch)).Children(func() {
@@ -131,11 +133,11 @@ func (a *app) checks(pc devices.Device, development bool) {
 
 func (a *app) common(pc devices.Device, d snapshot) {
 	t := a.t
-	item("display", t("기본 PC로 사용", "Use as default PC"), t("PC를 지정하지 않은 프로젝트에 씁니다.", "For projects without a mapped PC."), func() {
+	item("display", t("기본 PC로 사용", "Use as default PC"), t("PC를 따로 지정하지 않은 프로젝트에 사용합니다.", "For projects without a mapped PC."), func() {
 		on := pc.ID == d.defaultID
 		text := t("기본으로 설정", "Set default")
 		if on {
-			text = t("기본 해제", "Clear default")
+			text = t("기본값 해제", "Clear default")
 		}
 		button(text, false, func() {
 			id := pc.ID
@@ -145,7 +147,7 @@ func (a *app) common(pc devices.Device, d snapshot) {
 			a.run(t("저장 중…", "Saving…"), func(context.Context) (func(), error) { return nil, a.store.SetDefault(id) })
 		}).Disabled(func() bool { return a.working() || (!on && pc.State != "ready") })
 	})
-	item("window", "Windows App", t("선택 사항 · PC 화면을 Mac에서 봅니다.", "Optional · View the PC from this Mac."), func() {
+	item("window", "Windows App", t("이 Mac에서 PC 화면을 열 수 있습니다.", "Optional · View the PC from this Mac."), func() {
 		if pc.RDP == "ready" && pc.State != "identity-changed" {
 			button(t("열기", "Open"), false, func() {
 				a.run(t("Windows App 여는 중…", "Opening Windows App…"), func(ctx context.Context) (func(), error) { return nil, a.desktop(ctx, pc) })
@@ -163,71 +165,72 @@ func (a *app) ready(pc devices.Device, d snapshot) {
 		title = t("아직 준비되지 않음", "Not ready yet")
 	}
 	a.step(3, title, pc.Alias+" · "+pc.OS+" · "+pc.Arch)
-	section(1, t("확인 결과", "Access checks"))
-	a.checks(pc, true)
-	ui.Row().Style(row, s.MarginTop(10)).Children(func() {
-		ui.Spacer()
-		button(t("다시 확인", "Check again"), false, func() { a.check(pc.ID) }).Disabled(a.working)
+	inset(func() {
+		section(1, t("확인 결과", "Access checks"))
+		a.checks(pc, true)
+		ui.Row().Style(row, s.MarginTop(10)).Children(func() {
+			ui.Spacer()
+			button(t("다시 확인", "Check again"), false, func() { a.check(pc.ID) }).Disabled(a.working)
+		})
+		section(2, t("설정", "Settings"))
+		a.common(pc, d)
 	})
-	section(2, t("설정", "Settings"))
-	a.common(pc, d)
 }
 
 func (a *app) settings(pc devices.Device, d snapshot) {
 	t := a.t
 	if pc.ID == "" {
 		plate(t("기기 설정", "Devices"), t("PC 선택", "Choose a PC"), t("목록에서 기기를 선택하거나 새 PC를 추가하세요.", "Select a device or pair a new PC."), "", "")
-		hairline()
-		link("plus", t("PC 추가…", "Add PC…"), "", func() { a.navigate(pick) })
+		inset(func() { link("plus", t("PC 추가…", "Add PC…"), "", func() { a.navigate(pick) }) })
 		return
 	}
 	label := t("페어링된 PC", "Paired PC")
 	if d.defaultID == pc.ID {
 		label = t("기본 PC", "Default PC")
 	}
-	plate(label, pc.Alias, pc.OS+" · "+pc.Address, strings.ToUpper(pc.Arch), surface(pc.State))
-	pending := pc.State == "revocation-pending"
-	if !pending {
-		a.checks(pc, false)
-		if pc.State == "identity-changed" {
-			mutedText(a.message(devices.ErrIdentity))
-		}
-		section(1, t("일반", "General"))
-		item("shield", t("기기 ID", "Device ID"), pc.ID, func() {
-			button(t("다시 확인", "Recheck"), false, func() { a.check(pc.ID) }).Disabled(a.working)
-		})
-		a.common(pc, d)
-		section(2, t("보안", "Security"))
-	} else {
-		section(1, t("해제 상태", "Removal status"))
-		item("key", t("PC에 등록된 키", "Key on PC"), a.message(devices.ErrPending), func() { badge(pc.State, a.state(pc.State)) })
-	}
-	confirming := ui.NewSignal(pending)
-	item("key", t("이 Mac의 접근 권한", "Access from this Mac"), t("다른 Mac과 개인 SSH 설정은 유지합니다.", "Other Macs and personal SSH are unaffected."), func() {
-		ui.Show(confirming, func() {
-			label := t("해제", "Unpair")
-			if pending {
-				label = t("다시 시도", "Retry")
-			}
-			button(label, true, func() {
-				a.run(t("키 삭제 확인 중…", "Checking key removal…"), func(ctx context.Context) (func(), error) {
-					if err := a.store.Revoke(ctx, pc.ID); err != nil {
-						return nil, err
-					}
-					return func() { a.selected.Set(""); a.note.Set(t("페어링 해제됨", "Unpaired")) }, nil
-				})
-			}).Disabled(a.working)
-		})
-		// Keep the original button's identity, focus and hit area. Repeating
-		// Space or double-clicking now cancels instead of revoking access.
+	plate(label, pc.Alias, pc.OS+" · "+pc.Address+" · "+pc.ID, strings.ToUpper(pc.Arch), surface(pc.State))
+	inset(func() {
+		ui.Box().Style(s.Height(16))
+		pending := pc.State == "revocation-pending"
 		if !pending {
-			name := func() string {
-				if confirming.Get() {
-					return t("취소", "Cancel")
-				}
-				return t("페어링 해제…", "Unpair…")
+			a.checks(pc, false)
+			if pc.State == "identity-changed" {
+				mutedText(a.message(devices.ErrIdentity))
 			}
-			ui.ButtonBase().Label(name).OnClick(func() { confirming.Set(!confirming.Peek()) }).Disabled(a.working).Style(secondary, s.Width(116)).Children(func() { ui.Text(name).Style(s.FontSize(13)) })
+			section(1, t("일반", "General"))
+			a.common(pc, d)
+			section(2, t("보안", "Security"))
+		} else {
+			section(1, t("해제 상태", "Removal status"))
+			item("key", t("PC에 등록된 키", "Key on PC"), a.message(devices.ErrPending), func() { badge(pc.State, a.state(pc.State)) })
 		}
+		confirming := ui.NewSignal(pending)
+		item("key", t("이 Mac의 접근 권한", "Access from this Mac"), t("다른 Mac의 연결과 개인 SSH 설정은 유지됩니다.", "Other Macs and personal SSH are unaffected."), func() {
+			ui.Show(confirming, func() {
+				label := t("해제", "Unpair")
+				if pending {
+					label = t("다시 시도", "Retry")
+				}
+				button(label, true, func() {
+					a.run(t("키 삭제 확인 중…", "Checking key removal…"), func(ctx context.Context) (func(), error) {
+						if err := a.store.Revoke(ctx, pc.ID); err != nil {
+							return nil, err
+						}
+						return func() { a.selected.Set(""); a.note.Set(t("페어링 해제됨", "Unpaired")) }, nil
+					})
+				}).Disabled(a.working)
+			})
+			// Keep the original button's identity, focus and hit area. Repeating
+			// Space or double-clicking now cancels instead of revoking access.
+			if !pending {
+				name := func() string {
+					if confirming.Get() {
+						return t("취소", "Cancel")
+					}
+					return t("페어링 해제…", "Unpair…")
+				}
+				ui.ButtonBase().Label(name).OnClick(func() { confirming.Set(!confirming.Peek()) }).Disabled(a.working).Style(secondary, s.Width(116)).Children(func() { ui.Text(name).Style(s.FontSize(13)) })
+			}
+		})
 	})
 }

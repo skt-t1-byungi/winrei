@@ -43,6 +43,9 @@ type snapshot struct {
 
 type app struct {
 	store                    service
+	reveal                   func(string) error
+	reviewFor                func(activity.Entry) reviewer
+	savePath                 func(string) (string, error)
 	load                     func() (snapshot, error)
 	install                  func(bool, bool, bool) (setup.Status, error)
 	browse                   func(context.Context) ([]devices.Candidate, error)
@@ -115,7 +118,7 @@ func (a *app) message(err error) string {
 	case errors.Is(err, devices.ErrLocalNetwork):
 		return a.t("로컬 네트워크 접근을 허용한 뒤 다시 찾아보세요.", "Allow Local Network access, then search again.")
 	case errors.Is(err, devices.ErrProtocol):
-		return a.t("이 미리보기 버전은 Windows Host 연결을 지원하지 않습니다. 연결을 지원하는 버전에서 다시 시도하세요.", "This preview has no Windows Host transport. Try again with a build that supports pairing.")
+		return a.t("이 미리보기에서는 아직 Windows PC에 연결할 수 없습니다.", "This preview can’t connect to a Windows PC yet.")
 	case errors.Is(err, devices.ErrCleanup):
 		return a.t("임시 파일 삭제 실패 · PC의 임시 폴더와 권한을 확인하세요.", "Probe cleanup failed. Check the PC’s temporary directory and permissions.")
 	case errors.Is(err, devices.ErrCommand):
