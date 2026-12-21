@@ -126,6 +126,9 @@ type Enrollment struct {
 	pending         *Principal
 }
 
+// EnrollmentLifetime is also the scale of the local code countdown.
+const EnrollmentLifetime = 2 * time.Minute
+
 func (p Policy) Begin() (*Enrollment, error) {
 	state, err := p.Snapshot()
 	if err != nil || state.Paused {
@@ -133,7 +136,7 @@ func (p Policy) Begin() (*Enrollment, error) {
 	}
 	return &Enrollment{
 		policy: p, device: state.Device, pauseGeneration: state.PauseGeneration,
-		expires: time.Now().Add(2 * time.Minute), attempts: 5,
+		expires: time.Now().Add(EnrollmentLifetime), attempts: 5,
 	}, nil
 }
 

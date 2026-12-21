@@ -5,6 +5,8 @@ package locale
 import "strings"
 
 type Text struct {
+	Held, Continues, NewCommands, Transfer, Capture, RunningJobs, Registration                         string
+	OneTimeCode, TimeLeft, MacRights, RunCommand, FileScope, WindowScope                               string
 	Repair, RepairTitle, RepairDetail, RepairFailed                                                    string
 	PairMac, ConfirmMac, NewMac, Expired, EnterCode, Approve, Decline, Compare, Authority, PairFailure string
 	SignIn, Off, Running, Stopped                                                                      string
@@ -56,9 +58,11 @@ func For(tag string) *Text {
 }
 
 var english = Text{
+	Held: "Paused", Continues: "Still active", NewCommands: "New commands", Transfer: "File transfer", Capture: "Window capture", RunningJobs: "Running jobs", Registration: "Mac registrations",
+	OneTimeCode: "One-time code", TimeLeft: "left", MacRights: "What this Mac can do", RunCommand: "Commands", FileScope: "Files outside the workspace are accessible", WindowScope: "Only windows of apps it launches",
 	Repair: "Repair", RepairTitle: "Repair WinRei Host", RepairDetail: "Restore missing app files or the sign-in entry. Your settings and workspaces stay in place.", RepairFailed: "Repair failed. Check file and sign-in permissions.",
 	PairMac: "Pair a Mac", ConfirmMac: "Review Mac access", NewMac: "Another Mac", Expired: "Code expired", EnterCode: "Enter this code in WinRei on your Mac.",
-	Approve: "Allow access", Decline: "Decline", Compare: "Check that this fingerprint matches the one on your Mac.", Authority: "This Mac can run commands and access files beyond the workspace as this Windows user. It can also capture windows it launches.", PairFailure: "Pairing didn’t finish. Check the request and try again.",
+	Approve: "Allow access", Decline: "Decline", Compare: "Check that this fingerprint matches the one on your Mac.", Authority: "Can run commands as this Windows user", PairFailure: "Pairing didn’t finish. Check the request and try again.",
 	Tag: "en", Name: "English", Language: "Display language", System: "System",
 	ThisPC: "This PC", SetupTitle: "Install WinRei Host", SetupDetail: "This preview is unsigned. Windows may warn or block installation.",
 	SettingsTitle: "Host settings", Preview: "Mac connections are unavailable in this preview.",
@@ -87,9 +91,11 @@ var english = Text{
 }
 
 var korean = Text{
+	Held: "멈춘 작업", Continues: "계속되는 작업", NewCommands: "새 명령", Transfer: "파일 전송", Capture: "화면 캡처", RunningJobs: "실행 중인 작업", Registration: "등록된 Mac",
+	OneTimeCode: "일회용 코드", TimeLeft: "남음", MacRights: "승인하면 이 Mac은", RunCommand: "명령 실행", FileScope: "작업 폴더 밖의 파일에도 접근 가능", WindowScope: "이 Mac이 실행한 앱의 창만",
 	Repair: "복구", RepairTitle: "WinRei Host 복구", RepairDetail: "누락된 앱 파일이나 자동 시작 등록을 복구합니다. 설정과 작업 폴더는 유지됩니다.", RepairFailed: "복구하지 못했습니다. 파일과 자동 시작 등록 권한을 확인하세요.",
 	PairMac: "Mac 연결", ConfirmMac: "Mac 접근 요청", NewMac: "다른 Mac", Expired: "코드가 만료되었습니다.", EnterCode: "Mac의 WinRei에 이 코드를 입력하세요.",
-	Approve: "접근 허용", Decline: "거절", Compare: "Mac에 표시된 지문과 일치하는지 확인하세요.", Authority: "이 Mac은 현재 Windows 계정으로 명령을 실행하고 작업 폴더 밖의 파일에도 접근할 수 있습니다. 직접 실행한 앱의 창도 캡처할 수 있습니다.", PairFailure: "연결을 완료하지 못했습니다. 요청을 확인하고 다시 시도하세요.",
+	Approve: "접근 허용", Decline: "거절", Compare: "Mac에 표시된 지문과 일치하는지 확인하세요.", Authority: "현재 Windows 계정의 권한으로 실행", PairFailure: "연결을 완료하지 못했습니다. 요청을 확인하고 다시 시도하세요.",
 	Tag: "ko", Name: "한국어", Language: "표시 언어", System: "시스템",
 	ThisPC: "이 PC", SetupTitle: "WinRei Host 설치", SetupDetail: "서명되지 않아 Windows에서 설치를 차단할 수 있습니다.",
 	SettingsTitle: "호스트 설정", Preview: "이 버전은 Mac 연결을 지원하지 않습니다.",
@@ -110,7 +116,7 @@ var korean = Text{
 	PauseHint:  "일시 중지해도 실행 중인 작업은 계속됩니다.",
 	ResumeHint: "PC를 다시 시작해도 일시 중지 상태가 유지됩니다.",
 	Install:    "설치", Cancel: "취소", Pause: "일시 중지", Resume: "접근 재개", Open: "호스트 열기", Quit: "호스트 종료", Working: "처리 중…", Retry: "다시 시도",
-	ReadFailure: "호스트 설정을 읽을 수 없습니다", ReadHint: "설치 파일과 시작 프로그램 설정을 확인한 후 다시 시도하세요.",
+	ReadFailure: "호스트 설정을 열 수 없습니다", ReadHint: "설치 파일과 시작 프로그램 설정을 확인한 후 다시 시도하세요.",
 	InstallFailure:  "설치를 마치지 못했습니다. 설치 파일과 시작 프로그램 설정을 확인하세요.",
 	LanguageFailure: "표시 언어를 저장하지 못했습니다. 다시 시도하세요.",
 	PauseFailure:    "일시 중지하지 못했습니다. 현재 상태를 확인하세요.", ResumeFailure: "접근을 재개하지 못했습니다. 현재 상태를 확인하세요.",

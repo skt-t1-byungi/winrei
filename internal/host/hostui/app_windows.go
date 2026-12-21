@@ -271,7 +271,7 @@ func (a *app) menu(d screen) *mygo.Menu {
 	return mygo.NewMenu(items)
 }
 
-const width, height, setupHeight = 640, 640, 504
+const width, height, setupHeight = 624, 640, 504
 
 func Run(b Backend, title string) error {
 	mygo.App.SetName(title)
@@ -296,7 +296,9 @@ func Run(b Backend, title string) error {
 		if available := mygo.Screen.PrimaryDisplay().WorkArea.Height; available > 0 {
 			h = min(h, max(420, available-24))
 		}
-		if !d.Installed {
+		if d.failed || d.Repairable {
+			h = min(h, 420)
+		} else if !d.Installed {
 			h = min(h, setupHeight)
 		}
 		w := mygo.NewWindow(mygo.WindowOptions{

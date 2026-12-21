@@ -31,7 +31,7 @@ func TestLocalConsent(t *testing.T) {
 		f := &pairTest{fake: &fake{State: State{Installed: true, Pair: &access.PairView{}}}}
 		a, tt := render(t, f, width, height)
 		click(t, tt, "Pair a Mac")
-		if !tt.HasText("000000") || tt.HasText("Allow access") {
+		if !tt.HasText("000 000") || tt.HasText("Allow access") {
 			t.Fatal(tt.Texts())
 		}
 		time.Sleep(time.Second)
@@ -51,7 +51,7 @@ func TestLocalConsent(t *testing.T) {
 		a.poll()
 		synctest.Wait()
 		tt.Frame()
-		if tt.HasText("000000") || !tt.HasText("sample-only") || !tt.HasText("run commands") {
+		if tt.HasText("000 000") || !tt.HasText("sample-only") || !tt.HasText("run commands") || !tt.HasText("File transfer") || !tt.HasText("Window capture") || !tt.Focused("Decline") {
 			t.Fatal(tt.Texts())
 		}
 		r, ok := tt.Find("Allow access")
@@ -81,7 +81,7 @@ func TestLocalConsent(t *testing.T) {
 func TestConsentRequiresExchange(t *testing.T) {
 	f := &fake{State: State{Installed: true, Pair: &access.PairView{Code: "000000", Ticket: "sample"}}}
 	_, tt := render(t, f, 500, 420)
-	if tt.HasText("000000") || tt.HasText("Pair a Mac") {
+	if tt.HasText("000 000") || tt.HasText("Pair a Mac") {
 		t.Fatal(tt.Texts())
 	}
 }

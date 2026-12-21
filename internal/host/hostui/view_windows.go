@@ -26,20 +26,21 @@ func asset(name string) []byte {
 const face = "WinRei Display"
 
 var (
-	ink       = s.Hex("#1B1F24")
-	paper     = s.Hex("#FFFFFF")
-	panel     = s.Hex("#F2F6F9")
-	rule      = s.Hex("#E2E8ED")
-	slate     = s.Hex("#626F7C")
-	faint     = s.Hex("#8594A2")
-	red       = s.Hex("#C8323C")
-	row       = s.Of(s.Width(s.Fill), s.Align(s.Center), s.Gap(10))
-	grow      = s.Of(s.Width(0), s.Grow(1))
-	bottom    = s.Of(s.BorderWidth(0, 0, 1, 0), s.BorderColor(rule))
-	small     = s.Of(s.FontSize(12), s.TextColor(slate))
-	secondary = s.Of(s.MinHeight(36), s.MinWidth(96), s.PaddingX(16), s.Background(paper), s.BorderWidth(1), s.BorderColor(s.Hex("#CFD8E0")), s.Radius(4), s.Hover(s.Background(panel)), s.Pressed(s.Background(rule)), s.Focused(s.BorderColor(ink), s.BorderWidth(2)))
-	icons     = map[string]*ui.SVG{}
-	wordmark  *ui.Bitmap
+	ink        = s.Hex("#1B1F24")
+	paper      = s.Hex("#FFFFFF")
+	footerTint = s.Hex("#F8FAFC")
+	panel      = s.Hex("#F2F6F9")
+	rule       = s.Hex("#E2E8ED")
+	slate      = s.Hex("#626F7C")
+	faint      = s.Hex("#8594A2")
+	red        = s.Hex("#C8323C")
+	row        = s.Of(s.Width(s.Fill), s.Align(s.Center), s.Gap(10))
+	grow       = s.Of(s.Width(0), s.Grow(1))
+	bottom     = s.Of(s.BorderWidth(0, 0, 1, 0), s.BorderColor(rule))
+	small      = s.Of(s.FontSize(12), s.TextColor(slate))
+	secondary  = s.Of(s.MinHeight(36), s.MinWidth(96), s.PaddingX(16), s.Background(paper), s.BorderWidth(1), s.BorderColor(s.Hex("#CFD8E0")), s.Radius(4), s.Hover(s.Background(panel)), s.Pressed(s.Background(rule)), s.Focused(s.BorderColor(ink), s.BorderWidth(2)))
+	icons      = map[string]*ui.SVG{}
+	wordmark   *ui.Bitmap
 )
 
 func init() {
@@ -79,7 +80,7 @@ func (a *app) view() {
 	t.Text = ink
 	t.TextMuted = slate
 	ui.Current().SetTheme(t)
-	ui.Current().Root().Style(s.Background(paper), s.FontSize(13), s.TextColor(ink))
+	ui.Current().Root().Style(s.Background(paper), s.FontSize(14), s.TextColor(ink))
 	// Avoid flashing a busy indicator on the usual short read.
 	slow := ui.NewSignal(false)
 	ui.Watch(a.busy.Get, func(busy, _ bool) {
@@ -89,9 +90,9 @@ func (a *app) view() {
 			slow.Set(false)
 		}
 	})
-	ui.Row().DragWindow().Style(row, bottom, s.Height(44), s.PaddingX(32)).Children(func() {
-		ui.Image(icons["mark-color"]).Style(s.Size(20))
-		ui.Image(wordmark).Label("win:rei").Style(s.Size(61, 18))
+	ui.Row().DragWindow().Style(row, bottom, s.Height(40), s.PaddingX(20)).Children(func() {
+		ui.Image(icons["mark-color"]).Style(s.Size(16))
+		ui.Image(wordmark).Label("win:rei").Style(s.Size(54, 16))
 		ui.Text("Windows "+strings.TrimPrefix(a.title, "WinRei ")).Style(small, s.MarginLeft(4))
 		ui.Show(slow, func() {
 			ui.Text(func() string { return a.data.Get().words.Working }).Style(small)
@@ -101,6 +102,10 @@ func (a *app) view() {
 		d := a.data.Get()
 		complete := d.Installed && a.complete.Get()
 		ui.ScrollView().Style(s.Height(0), s.Grow(1), s.Width(s.Fill)).Children(func() {
+			if d.pending() && !complete {
+				pairing(d)
+				return
+			}
 			ui.Column().Style(s.Width(s.Fill), s.Padding(24, 32, 0)).Children(func() { header(d, complete) })
 			ui.Box().Style(s.Height(1), s.Width(s.Fill), s.Background(rule), s.NoShrink(true))
 			ui.Column().Style(s.Width(s.Fill), s.PaddingX(32)).Children(func() {
@@ -129,8 +134,6 @@ func (a *app) view() {
 							ui.Text(d.words.TrayHint).Style(grow)
 						})
 					}
-				case d.Pair != nil && d.Pair.Ticket != "":
-					a.pairing(d)
 				default:
 					readiness(d)
 					a.macs(d)
@@ -142,28 +145,27 @@ func (a *app) view() {
 	ui.Show(func() bool { return !a.data.Get().failed }, func() { a.footer() })
 }
 
-func header(d screen, complete bool) {
-	_, title, detail := d.status()
-	if complete {
-		title, detail = d.words.Completed, d.words.Installed
-	}
-	color := ink
-	if d.failed {
-		color = red
-	}
+// The six-pixel red tip is the only red accent outside the app mark.
+func seam() {
 	ui.Row().Style(row, s.Gap(0)).Children(func() {
-		ui.Box().Style(s.Size(30, 3), s.Background(color))
+		ui.Box().Style(s.Size(30, 3), s.Background(ink))
 		ui.Box().Style(s.Size(6, 3)).Draw(func(p *ui.Painter, r ui.Rect) {
 			var path ui.Path
 			path.MoveTo(r.X, r.Y).LineTo(r.X+6, r.Y).LineTo(r.X+3, r.Y+3).LineTo(r.X, r.Y+3).Close()
 			p.FillPath(&path, red)
 		})
-		ui.Box().Style(grow, s.Height(1), s.Background(color))
+		ui.Box().Style(grow, s.Height(1), s.Background(ink))
 	})
+}
+
+func header(d screen, complete bool) {
+	_, title, detail := d.status()
+	if complete {
+		title, detail = d.words.Completed, d.words.Installed
+	}
+	seam()
 	titlePanel := ui.Column().Style(s.Width(s.Fill), s.Padding(16, 0, 28), s.Gap(6))
 	switch {
-	case d.failed:
-		titlePanel.Draw(cells(red))
 	case d.Paused:
 		titlePanel.Draw(cells(s.Hex("#3E5266")))
 	case d.Installed:
@@ -177,9 +179,6 @@ func header(d screen, complete bool) {
 			}
 		})
 		ui.Row().Style(row).Children(func() {
-			if d.failed {
-				ui.Image(icons["stop"]).Style(s.Size(28), s.NoShrink(true))
-			}
 			ui.Text(title).Style(grow, s.Font(face), s.FontSize(32), s.FontWeight(s.Black), s.ScaleX(.84), s.Origin(0, .5), s.LetterSpacing(-.45), s.MaxLines(2), s.Ellipsis("…"))
 		})
 		if detail != "" {
@@ -190,16 +189,27 @@ func header(d screen, complete bool) {
 
 // Keep the Host title treatment in sync with the Mac device view.
 func cells(tint s.Color) func(*ui.Painter, ui.Rect) {
+	// Hold uses a more visible slate field. Fade it out before it reaches
+	// the label, keeping the title legible even at the minimum width.
+	alpha := float32(.30)
+	if tint == s.Hex("#3E5266") {
+		alpha = .55
+	}
 	return func(p *ui.Painter, r ui.Rect) {
 		p.Clip(r, 0, func() {
-			for i := range 16 {
-				x := r.X + r.W - float32(i+1)*14
+			for i := range 24 {
+				offset := float32(i+1) * 14
+				opacity := alpha * min(1, max(0, (r.W*.64-offset)/(r.W*.46)))
+				if opacity == 0 {
+					break
+				}
+				x := r.X + r.W - offset
 				var outline ui.Path
 				for y := r.Y; y < r.Y+r.H; y += 24 {
 					outline.MoveTo(x, y+4).LineTo(x+7, y).LineTo(x+14, y+4).LineTo(x+14, y+12).LineTo(x+7, y+16).LineTo(x, y+12)
 					outline.MoveTo(x+7, y+16).LineTo(x+7, y+24)
 				}
-				p.StrokePath(&outline, .8, tint.Alpha(.25*float32(16-i)/16))
+				p.StrokePath(&outline, .8, tint.Alpha(opacity))
 			}
 		})
 	}
@@ -443,7 +453,7 @@ func stripes(color s.Color, step float32) func(*ui.Painter, ui.Rect) {
 
 func changes(d screen) {
 	m := d.words
-	section("", m.Changes)
+	section("01", m.Changes)
 	item("folder", m.Scope, func() { ui.Text(m.User) })
 	item("power", m.Login, func() { ui.Text(m.Startup) })
 	ui.Text(m.Preview).Style(small, s.MarginTop(16))
@@ -526,8 +536,8 @@ func (a *app) language() {
 		}
 		return locale.For(tag).Name
 	}).Label(func() string { return a.data.Get().words.Language }).Disabled(a.busy).Style(
-		s.MinWidth(144), s.MinHeight(36), s.PaddingX(8), s.Gap(12), s.Radius(4), s.BorderWidth(1), s.BorderColor(paper),
-		s.Background(paper), s.Hover(s.Background(panel)), s.Focused(s.BorderWidth(1), s.BorderColor(ink)))
+		s.MinWidth(144), s.MinHeight(36), s.PaddingX(8), s.Gap(12), s.Radius(4), s.BorderWidth(1), s.BorderColor(footerTint),
+		s.Background(footerTint), s.Hover(s.Background(rule)), s.Focused(s.BorderWidth(1), s.BorderColor(ink)))
 	ui.Watch(a.busy.Get, func(busy, _ bool) {
 		if !busy && restore {
 			restore = false
@@ -548,13 +558,15 @@ func (a *app) footer() {
 	ui.Show(func() bool { return a.failure.Get() != "" }, func() {
 		ui.Text(a.failure).Style(small, s.Padding(8, 32))
 	})
-	ui.Row().Style(row, s.Background(paper), s.Padding(16, 32, 24)).Children(func() {
+	ui.Row().Style(row, s.Background(footerTint), s.BorderWidth(1, 0, 0, 0), s.BorderColor(rule), s.Padding(16, 32)).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() { icon("language"); a.language() })
 		ui.Spacer()
 		ui.Dynamic(func() {
 			d := a.data.Get()
 			m := d.words
-			if d.Repairable {
+			if d.pending() && !a.complete.Get() {
+				a.pairActions(d, guardNext)
+			} else if d.Repairable {
 				a.button(m.Quit, false, a.quit)
 				a.button(m.Repair, true, func() {
 					guardNext()
@@ -585,7 +597,7 @@ func (a *app) footer() {
 					settings.Disabled(disabled)
 				}
 			} else {
-				a.button(d.toggle(), d.Pair == nil || d.Pair.Ticket == "", func() {
+				a.button(d.toggle(), true, func() {
 					guardNext()
 					a.pause(!d.Paused)
 				}).Disabled(disabled)
