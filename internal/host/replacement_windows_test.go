@@ -15,7 +15,7 @@ import (
 // Register a windowless worker as a synthetic GUI job. Every rejected
 // request must stop before desktop.Close and leave the original job live.
 func TestReplacementGuards(t *testing.T) {
-	h, who, r, _ := fixture(t, "wait")
+	h, who, r, in := fixture(t, "wait")
 	base := h.base(who, r.Key)
 	work, err := tree.Open(base)
 	if err != nil {
@@ -53,7 +53,7 @@ func TestReplacementGuards(t *testing.T) {
 	opts := Options{GUI: true, Replace: old}
 	deny := func(p access.Principal, req contract.Request, o Options) {
 		t.Helper()
-		if err := h.replace(p, req, o); !errors.Is(err, ErrInstance) {
+		if err := h.replace(p, req, o, Input{}); !errors.Is(err, ErrInstance) {
 			t.Fatal("expected refusal before close", err)
 		}
 	}
@@ -77,15 +77,19 @@ func TestReplacementGuards(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			req := next
 			change(&req)
-			if err := h.replace(who, req, opts); !errors.Is(err, ErrInstance) {
+			if err := h.replace(who, req, opts, Input{}); !errors.Is(err, ErrInstance) {
 				t.Fatal("expected refusal before close", err)
 			}
 		})
 	}
+	in.Payload = nil
+	if _, _, err := h.Start(who, next, in, opts); err == nil || errors.Is(err, ErrInstance) {
+		t.Fatal("missing input must block replacement before close", err)
+	}
 	if err := h.Policy.Pause(true); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.replace(who, next, opts); !errors.Is(err, access.ErrDenied) {
+	if err := h.replace(who, next, opts, Input{}); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("pause", err)
 	}
 	if err := h.Policy.Pause(false); err != nil {

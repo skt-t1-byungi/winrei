@@ -77,7 +77,7 @@ func (h *Host) Cancel(who access.Principal, k contract.Key, id string, force boo
 
 // replace authorizes only a graceful close. Check the active object in the
 // same admission as the close request, before the caller attempts any sync.
-func (h *Host) replace(who access.Principal, req contract.Request, opts Options) error {
+func (h *Host) replace(who access.Principal, req contract.Request, opts Options, in Input) error {
 	old := opts.Replace
 	if old == nil || !opts.GUI || opts.Existing || !old.gui || old.who != who ||
 		old.key.DeviceID != req.DeviceID || old.key.WorkspaceID != req.WorkspaceID ||
@@ -101,7 +101,16 @@ func (h *Host) replace(who access.Principal, req contract.Request, opts Options)
 		if err != nil || !active.child.MatchesLaunch(dir, req.Program) {
 			return ErrInstance
 		}
-		return nil
+		files, sizes, err := in.plan(req.InputID)
+		if err != nil {
+			return err
+		}
+		tr, err := t.Stage(files, sizes, nil)
+		if err != nil {
+			return err
+		}
+		defer tr.Close()
+		return tr.Check(in.Reviewed...)
 	})
 }
 

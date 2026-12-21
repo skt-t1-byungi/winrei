@@ -138,11 +138,13 @@ func (h *Host) Start(who access.Principal, req contract.Request, in Input, opts 
 	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
 		return nil, contract.Result{}, ErrLookup
 	}
-	if old := opts.Replace; old != nil {
-		if !opts.GUI || !old.gui || old.who != who || old.key.WorkspaceID != req.WorkspaceID {
+	if opts.Replace != nil {
+		// A one-shot source cannot be consumed twice. Require an inline or
+		// already staged manifest for a combined graceful replacement.
+		if len(in.Streams) != 0 {
 			return nil, res, ErrInstance
 		}
-		if err := h.Cancel(who, old.key, old.id, false); err != nil {
+		if err := h.replace(who, req, opts, in); err != nil {
 			return nil, res, err
 		}
 	}

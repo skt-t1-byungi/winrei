@@ -129,6 +129,16 @@ func (t *Tree) Resolve(files []File, approved ...Conflict) error {
 
 // Resolve rechecks ownership and applies only complete, reviewed changes.
 func (tr *Transfer) Resolve(approved ...Conflict) error {
+	return tr.resolve(false, approved...)
+}
+
+// Check tests a proposed replacement against the live workspace without
+// recovery or writes. Always repeat verification under the new launch lease.
+func (tr *Transfer) Check(approved ...Conflict) error {
+	return tr.resolve(true, approved...)
+}
+
+func (tr *Transfer) resolve(check bool, approved ...Conflict) error {
 	t := tr.tree
 	if t == nil {
 		return errIncomplete
@@ -143,6 +153,9 @@ func (tr *Transfer) Resolve(approved ...Conflict) error {
 		return err
 	}
 	if len(s.Pending) > 0 {
+		if check {
+			return errPending
+		}
 		if err := t.rollback(root, s); err != nil {
 			return errors.Join(errPending, err)
 		}
@@ -181,7 +194,7 @@ func (tr *Transfer) Resolve(approved ...Conflict) error {
 	if consumed != len(approved) {
 		return errStale
 	}
-	if len(changes) == 0 && maps.Equal(s.Owned, desired) {
+	if check || (len(changes) == 0 && maps.Equal(s.Owned, desired)) {
 		return nil
 	}
 	if err = t.prepare(changes, payload, tr.staged); err != nil {
