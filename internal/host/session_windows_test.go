@@ -83,7 +83,7 @@ func TestObserverDisconnectAndRevocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	denied, err := s.observe(t.Context(), j, ack)
-	if !errors.Is(err, access.ErrDenied) || denied.State != contract.Denied || denied.Exit != nil {
+	if !errors.Is(err, access.ErrDenied) || denied.State != contract.Unknown || denied.Validate(r) != nil || denied.Exit != nil || denied.RunID != j.ID() || denied.VerifiedInputID != ack.VerifiedInputID {
 		t.Fatal(denied.State, err)
 	}
 }
@@ -108,5 +108,49 @@ func TestForegroundReturnsWhileDescendantHoldsLease(t *testing.T) {
 	r.RequestID = "next"
 	if _, err = s.Foreground(ctx, r, in); !errors.Is(err, ErrBusy) {
 		t.Fatal("descendant lease", err)
+	}
+}
+
+func TestPauseAfterDispatch(t *testing.T) {
+	h, who, r, in := fixture(t, "exit-7")
+	s, err := h.Bind(who)
+	if err != nil {
+		t.Fatal(err)
+	}
+	j, ack, err := h.Start(who, r, in, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result, err := j.Wait(); err != nil || result.Exit == nil || len(result.Exit.Stderr.Bytes) == 0 {
+		t.Fatal("test command did not return output", err)
+	}
+	if err := h.Policy.Pause(true); err != nil {
+		t.Fatal(err)
+	}
+	out, err := s.observe(t.Context(), j, ack)
+	if !errors.Is(err, access.ErrDenied) || out.Validate(r) != nil || out.State != contract.Unknown || out.RunID != j.ID() || out.VerifiedInputID != r.InputID || out.Exit != nil {
+		t.Fatal("post-dispatch", out.State, err)
+	}
+	if _, err = s.Lookup(r.Key); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("paused lookup", err)
+	}
+	if _, err = h.Logs(who, r.Key, j.ID()); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("paused logs", err)
+	}
+	next := r
+	next.RequestID = "during-pause"
+	denied, err := s.Foreground(t.Context(), next, in)
+	if !errors.Is(err, access.ErrDenied) || denied.Validate(next) != nil || denied.State != contract.Denied || denied.RunID != "" || denied.VerifiedInputID != "" || denied.Exit != nil {
+		t.Fatal("before dispatch", denied.State, err)
+	}
+	if err = h.Policy.Pause(false); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Lookup(r.Key)
+	if err != nil || got.RunID != j.ID() || got.Exit == nil || got.Exit.Code != 7 {
+		t.Fatal("lost original result", got.State, err)
+	}
+	if _, err = s.Foreground(t.Context(), r, in); !errors.Is(err, ErrLookup) {
+		t.Fatal("replay", err)
 	}
 }

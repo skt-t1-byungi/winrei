@@ -47,7 +47,10 @@ func (s *Session) observe(ctx context.Context, j *Job, ack contract.Result) (con
 		return ack, ctx.Err()
 	case <-j.directDone:
 		if err := s.h.check(s.who, j.key, func() error { return nil }); err != nil {
-			return contract.Result{Key: j.key, State: contract.Denied, Reason: "Access denied."}, err
+			// Dispatch was already acknowledged. Reveal no outcome or output
+			// after access changes, but keep the identity needed for lookup.
+			ack.Reason = "Result access denied. Do not resubmit."
+			return ack, err
 		}
 		return j.result, j.directErr
 	}
