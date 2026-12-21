@@ -103,7 +103,7 @@ var secretAssignment = regexp.MustCompile(`(?i)\b(?:[a-z0-9_]*_)?(?:api[_-]?key|
 var credentialURL = regexp.MustCompile(`(?i)(?:[a-z][a-z0-9+.-]{0,20}://[^/\s:@"']{1,80}:[^/\s@"']{1,100}@|authorization[ "'\t]{0,8}[:=][ "'\t]{0,8}(?:basic|bearer)\s+\S)`)
 
 type detector struct {
-	tail               []byte
+	tail, folded       []byte
 	sensitive, private bool
 }
 
@@ -113,7 +113,7 @@ func (d *detector) Write(b []byte) (int, error) {
 	// Every accepted assignment and URL contains a literal separator.
 	// Include the overlap so a split match cannot bypass the check.
 	if !d.sensitive && (bytes.IndexByte(data, ':') >= 0 || bytes.IndexByte(data, '=') >= 0) {
-		d.sensitive = secretAssignment.Match(data) || credentialURL.Match(data)
+		d.sensitive = d.likelySecret(data) && (secretAssignment.Match(data) || credentialURL.Match(data))
 	}
 	// URL limits count runes, so the 180 user/password characters alone
 	// can take 720 bytes. Keep an entire possible match. Only authorization
@@ -126,4 +126,25 @@ func (d *detector) Write(b []byte) (int, error) {
 	}
 	d.tail = append(data[:0], data[max(0, len(data)-overlap):]...)
 	return len(b), nil
+}
+
+// Skip the two case-insensitive expressions on ordinary source code. Every
+// match contains one of these fragments. Non-ASCII case folding (e.g. ſ or
+// K) stays with regexp, including when a rune spans two reads.
+func (d *detector) likelySecret(data []byte) bool {
+	d.folded = append(d.folded[:0], data...)
+	for i, b := range d.folded {
+		if b >= 'A' && b <= 'Z' {
+			d.folded[i] += 'a' - 'A'
+		} else if b >= 0x80 {
+			return true
+		}
+	}
+
+	for _, part := range []string{"key", "token", "secret", "pass", "://", "authorization"} {
+		if bytes.Contains(d.folded, []byte(part)) {
+			return true
+		}
+	}
+	return false
 }

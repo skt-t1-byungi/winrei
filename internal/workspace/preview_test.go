@@ -5,6 +5,7 @@ package workspace
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"maps"
@@ -269,4 +270,30 @@ func TestSplitCredentials(t *testing.T) {
 	write(t, opts.Root, "header", prefix+"Authorization: Bearer"+strings.Repeat(" ", 64<<10)+"X")
 	write(t, opts.Root, "empty", prefix+"Authorization: Bearer"+strings.Repeat(" ", 64<<10))
 	checkFiles(t, preview(t, opts), "empty")
+}
+
+func TestDetectorPrefilter(t *testing.T) {
+	for _, text := range []string{"passWord: x", "authorization: Bearer value", "ſecret=1", "API_KEY=x", "token: yes", "passwd=q", "private-key=q", "accessKey=x", "https://a:b@x", "var x = 0"} {
+		b := []byte(text)
+		want := secretAssignment.Match(b) || credentialURL.Match(b)
+		for i := 0; i <= len(b); i++ {
+			var d detector
+			d.Write(b[:i])
+			d.Write(b[i:])
+			if want != d.sensitive {
+				t.Fatalf("split %d in %q", i, text)
+			}
+		}
+	}
+}
+
+func TestOrderedInputCompatibility(t *testing.T) {
+	files := []File{{"a\t\n\"가界/Σ", strings.Repeat("a", 64), 0}, {"b\\x", strings.Repeat("b", 64), 8 << 30}}
+	h := sha256.New()
+	for _, f := range files {
+		fmt.Fprintf(h, "%q %d %s\n", f.Path, f.Size, f.SHA256)
+	}
+	if InputID(files) != fmt.Sprintf("%x", h.Sum(nil)) {
+		t.Fatal("input format changed")
+	}
 }
