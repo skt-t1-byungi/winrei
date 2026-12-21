@@ -1,0 +1,44 @@
+name: Mac preview
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/mac.yml'
+      - 'cmd/winrei/**'
+      - 'cmd/winrei-app/**'
+      - 'internal/**'
+      - '!internal/host/**'
+      - '!internal/platform/windows/**'
+      - 'go.*'
+      - 'packaging/macos/**'
+      - 'skills/winrei/**'
+      - 'tools/mygo/**'
+      - 'testdata/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Verify Mac client and disposable projects
+        run: |
+          go mod verify
+          go vet -mod=readonly ./... ./testdata/projects
+          go -C tools/mygo tool mygo vet ../../internal/macui
+          go test -mod=readonly -race -shuffle=on -count=1 ./... ./testdata/projects
+          go build -mod=readonly -tags mygo_noinspector -o "$RUNNER_TEMP/WinRei" ./cmd/winrei-app

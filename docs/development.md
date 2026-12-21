@@ -44,6 +44,7 @@ go test -race -shuffle=on ./...
 go run ./cmd/winrei preview
 out=$(mktemp -d)
 packaging/macos/build.sh "$out/package"
+packaging/macos/verify.sh "$out/package/WinRei.dmg"
 open "$out/package/WinRei.dmg"
 ```
 
@@ -70,6 +71,32 @@ shell profiles intact. A GUI launched by Finder may have a different PATH.
   These interfaces are Mac dependencies pending [agreement](contracts.md).
   The packaged CLI and app have no simulated Host. They cannot pair, send
   code, launch processes or collect windows from a Windows PC yet.
+
+### Phase 1 local checks
+
+Run the [three projects](../testdata/projects/README.md) explicitly because
+Go skips `testdata` in `./...`. The [Mac workflow](../.github/workflows/mac.yml)
+includes the local project checks. Real-pair commands require a separately
+approved test device and reviewed Host adapter.
+
+```sh
+go test -mod=readonly -count=1 -v ./testdata/projects
+go test -mod=readonly -count=1 -v -run TestStreamRoundTrip ./cmd/winrei
+go test -run '^$' -bench BenchmarkWorkspace -benchmem -benchtime 1x -count 5 ./internal/workspace
+```
+
+The benchmark uses 1,000 synthetic 1 KiB files. The preview checks the Mac
+selection. Each sync trial seeds a fresh filesystem peer before timing.
+An unchanged repeat must send zero source payloads. One same-size edit
+must send one. The timed path includes the peer's independent reads and the
+Mac recheck. Report local timings separately from the LAN target in
+[acceptance](acceptance.md#performance-targets).
+
+The DMG verifier mounts a read-only local image, checks signatures, resources
+and architecture, and tests install, upgrade and selective unlink in temporary
+homes. Build into a fresh local directory outside a synced folder. If image
+verification reports a busy resource, retry with a fresh output directory
+under `/private/tmp`.
 
 ### MyGo tooling
 
