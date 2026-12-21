@@ -76,9 +76,21 @@ func (g *Gateway) serveControl(ctx context.Context, who access.Principal, rw, da
 		idle.timer.Stop()
 		c.release()
 	}()
+	// Grant EOF may close the worker's control handle before its peer EOF
+	// arrives. Only a read between frames is a clean disconnect. Count the
+	// length prefix too, so losing the entire body still reports truncation.
+	const frameBytes = 4 + v1.MaxFrame
+	input := io.LimitedReader{R: rw}
 	for next := uint32(1); next != 0; next++ {
-		f, err := v1.Read(rw)
+		input.N = frameBytes
+		f, err := v1.Read(&input)
 		if err != nil {
+			if errors.Is(context.Cause(ctx), errGrantDisconnect) && (errors.Is(err, os.ErrClosed) || errors.Is(err, io.ErrClosedPipe)) {
+				err = io.EOF
+			}
+			if errors.Is(err, io.EOF) && input.N != frameBytes {
+				return io.ErrUnexpectedEOF
+			}
 			return err
 		}
 		if f.Reply || f.Seq != next || ctx.Err() != nil {

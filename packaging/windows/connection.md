@@ -38,6 +38,12 @@ The [second handoff](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomme
 - Three race runs of the GUI client selected a real window, relisted before place and capture, replaced English with Korean, rejected the stale selection and confirmed exit 0 after cancellation. The two successful captures from the initial high-level pass match the images above byte for byte. SHA-256 prefixes are `bc2c1b1c919b6de2` (EN) and `20c63a6990f21371` (KO).
 - The activity store uses Unix file locking. A temporary Go overlay used LockFileEx in disposable APPDATA. For binary transfer the original unlink of an open snapshot failed with a Windows sharing violation, so the overlay removed the synthetic file after close in isolated TMP. For GUI replacement the Windows directory mode failed the Mac allowance check on second launch. The overlay put activity receipts in a sibling folder so no allowance directory existed. No permission checks were removed. These shims and the probe hook are excluded from the PR. Mac filesystem semantics, Keychain and enrollment remain untested here.
 
+### Disconnect review
+
+With [Mac a04ce30](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7918397349) the updated Cancel result and independent Status both confirmed the same run and exit 0. A temporary test discarded the actual successful probe start response. The client connected twice, submitted once and looked up the original key once.
+
+A separate worker intermittently reported a closed handle after the last completed request. [The Windows checkpoint](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7918450602) records this finding. Losing the grant channel can close a local read before peer EOF arrives. The worker now identifies that cancellation and counts frame bytes. A disconnect between messages is clean. Losing part of the length, the whole body after its length, or part of the body reports unexpected EOF. The new regression reproduced all four cases before the fix. It then passed with the independent-process and worker-slot checks for 20 race repetitions. The final change does not alter any execution receipt or authorize retries.
+
 ## 3. Host checks and limitations
 
 | IDs | Windows evidence | Open validation |

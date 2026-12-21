@@ -268,3 +268,79 @@ func TestV1DisconnectReleasesWorkerSlot(t *testing.T) {
 		t.Fatal("lookup observer leaked")
 	}
 }
+
+// Make the grant reader win the disconnect race while the control reader
+// is blocked. A locally closed Windows file reports os.ErrClosed, not EOF.
+type blockedControl struct {
+	net.Conn
+	blocked chan struct{}
+}
+
+func (c blockedControl) Read(b []byte) (int, error) {
+	select {
+	case c.blocked <- struct{}{}:
+	default:
+	}
+	n, err := c.Conn.Read(b)
+	if errors.Is(err, io.ErrClosedPipe) {
+		err = &os.PathError{Op: "read", Path: "control", Err: os.ErrClosed}
+	}
+	return n, err
+}
+
+func TestWorkerGrantDisconnectBoundary(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		prefix []byte
+	}{
+		{"between", nil},
+		{"partial-length", []byte{0, 0}},
+		{"before-body", []byte{0, 0, 0, 5}},
+		{"partial-body", []byte{0, 0, 0, 5, '{'}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, who, _, _ := fixture(t, "stdout")
+			g := testGate(t, h)
+			control, worker := net.Pipe()
+			defer control.Close()
+			data, objects := net.Pipe()
+			defer data.Close()
+			grants, auth := net.Pipe()
+			defer grants.Close()
+			go serveGrants(t.Context(), grants, h.Policy, who)
+			ready := make(chan struct{}, 4)
+			done := make(chan error, 1)
+			go func() { done <- g.runPipes(t.Context(), WorkerPipes{blockedControl{worker, ready}, objects, auth}) }()
+			wait := func() {
+				select {
+				case <-ready:
+				case <-time.After(2 * time.Second):
+					t.Fatal("control read did not start")
+				}
+			}
+			wait()
+			if len(tc.prefix) > 0 {
+				control.SetWriteDeadline(time.Now().Add(time.Second))
+				if _, err := control.Write(tc.prefix); err != nil {
+					t.Fatal(err)
+				}
+				wait()
+			}
+			grants.Close()
+			select {
+			case err := <-done:
+				if len(tc.prefix) == 0 && err != nil {
+					t.Fatal("disconnect between frames", err)
+				}
+				if len(tc.prefix) > 0 && !errors.Is(err, io.ErrUnexpectedEOF) {
+					t.Fatal("lost truncated frame", err)
+				}
+				if len(g.connections) != 0 {
+					t.Fatal("worker slot retained")
+				}
+			case <-time.After(2 * time.Second):
+				t.Fatal("worker did not return")
+			}
+		})
+	}
+}

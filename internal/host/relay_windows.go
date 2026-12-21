@@ -61,8 +61,10 @@ func (g *Gateway) runPipes(parent context.Context, pipes WorkerPipes) error {
 		pipes.close()
 		return access.ErrDenied
 	}
-	ctx, cancel := context.WithTimeout(parent, g.budget.Lifetime)
-	defer cancel()
+	deadline, stopDeadline := context.WithTimeout(parent, g.budget.Lifetime)
+	defer stopDeadline()
+	ctx, cancel := context.WithCancelCause(deadline)
+	defer cancel(nil)
 	stop := context.AfterFunc(ctx, pipes.close)
 	defer stop()
 	defer pipes.close()
@@ -72,7 +74,7 @@ func (g *Gateway) runPipes(parent context.Context, pipes WorkerPipes) error {
 	default:
 		return ErrCapacity
 	}
-	authority := &delegated{ctx: ctx, client: jsonrpc.NewClient(grantWatch{pipes.Grants, cancel})}
+	authority := &delegated{ctx: ctx, client: jsonrpc.NewClient(grantWatch{pipes.Grants, func() { cancel(errGrantDisconnect) }})}
 	defer authority.client.Close()
 	var view GrantView
 	if err := authority.call("Inspect", struct{}{}, &view); err != nil {
@@ -90,6 +92,8 @@ func (g *Gateway) runPipes(parent context.Context, pipes WorkerPipes) error {
 	}
 	return err
 }
+
+var errGrantDisconnect = errors.New("worker grant channel disconnected")
 
 // The worker does not inherit the service context across a process boundary.
 // The RPC reader is active even while foreground waits for direct exit. Loss
