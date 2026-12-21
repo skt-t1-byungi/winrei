@@ -1,0 +1,196 @@
+package tree
+
+import (
+	"crypto/sha256"
+	"errors"
+	"io"
+	"io/fs"
+	"maps"
+	"os"
+	"path"
+	"slices"
+	"strings"
+
+	"golang.org/x/text/unicode/norm"
+)
+
+// File is one entry of the complete, selected local input. Data == nil asks
+// to reuse matching managed bytes. An empty payload must be non-nil.
+type File struct {
+	Name   string
+	Digest [32]byte
+	Data   []byte
+}
+
+type digest = [32]byte
+type inventory map[string]digest
+
+type version struct {
+	Digest  digest
+	Present bool
+}
+
+func (m inventory) version(name string) version {
+	d, ok := m[name]
+	return version{d, ok}
+}
+
+var (
+	errIncomplete = errors.New("incomplete workspace input")
+	errStale      = errors.New("workspace changed since review")
+	errPending    = errors.New("incomplete workspace update; reconcile before launching")
+)
+
+// Conflict identifies versions a user may compare or recover via Read.
+// Use the exact conflict when explicitly choosing the Mac copy. Foreign
+// files can never be adopted, even if their bytes match.
+type Conflict struct {
+	Name                      string
+	base, reviewedPath        string
+	owned, current, requested version
+}
+
+func (c *Conflict) Error() string {
+	if !c.owned.Present {
+		return "Windows-only file in the way; move it before syncing"
+	}
+	return "Windows source changed; review or recover the Windows version"
+}
+
+func hash(f *os.File) (digest, error) {
+	h := sha256.New()
+	_, err := io.Copy(h, f)
+	return digest(h.Sum(nil)), err
+}
+
+func inspect(root *os.File, name string) (version, error) {
+	f, err := at(root, workPath(name), read, false)
+	if errors.Is(err, fs.ErrNotExist) {
+		return version{}, nil
+	}
+	if err != nil {
+		return version{}, err
+	}
+	defer f.Close()
+	d, err := hash(f)
+	return version{d, true}, err
+}
+
+// Include previously owned names to catch case-only renames and transitions
+// between files and directories. Check all prefixes before moving anything.
+func manifest(files []File, owned inventory) (inventory, map[string][]byte, []string, error) {
+	desired, payload := inventory{}, map[string][]byte{}
+	for _, f := range files {
+		if _, ok := desired[f.Name]; ok {
+			return nil, nil, nil, errPath
+		}
+		if f.Data != nil && sha256.Sum256(f.Data) != f.Digest {
+			return nil, nil, nil, errIncomplete
+		}
+		desired[f.Name], payload[f.Name] = f.Digest, f.Data
+	}
+	names := maps.Clone(owned)
+	maps.Copy(names, desired)
+	seen := map[string]string{}
+	for name := range names {
+		if !valid(name) {
+			return nil, nil, nil, errPath
+		}
+		for p := name; p != "."; p = path.Dir(p) {
+			key := strings.ToUpper(norm.NFC.String(p))
+			if prev, ok := seen[key]; ok && prev != p {
+				return nil, nil, nil, errPath
+			}
+			if _, file := names[p]; p != name && file {
+				return nil, nil, nil, errPath
+			}
+			seen[key] = p
+		}
+	}
+	return desired, payload, slices.Sorted(maps.Keys(names)), nil
+}
+
+// Sync accepts no input until the final contents have been read back.
+// The caller keeps the lease through process launch and completion.
+func (t *Tree) Sync(files []File) error { return t.Resolve(files) }
+
+// Resolve rechecks each explicitly reviewed conflict and refuses stale choices.
+// As with Sync, files is the complete selected source set for this workspace.
+func (t *Tree) Resolve(files []File, approved ...Conflict) error {
+	root, err := t.root()
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	s, err := load(root)
+	if err != nil {
+		return err
+	}
+	if len(s.Pending) > 0 {
+		if err := t.rollback(root, s); err != nil {
+			return errors.Join(errPending, err)
+		}
+		s.Pending = nil
+	}
+	desired, payload, paths, err := manifest(files, s.Owned)
+	if err != nil {
+		return err
+	}
+	changes := []change{}
+	consumed := 0
+	for _, name := range paths {
+		current, err := inspect(root, name)
+		if err != nil {
+			return err
+		}
+		owned, want := s.Owned.version(name), desired.version(name)
+		if owned != current && (want.Present || current.Present) {
+			c := Conflict{name, t.base, name, owned, current, want}
+			if !owned.Present || !slices.Contains(approved, c) {
+				return &c
+			}
+			consumed++
+		}
+		if current != want {
+			if want.Present && payload[name] == nil {
+				return errIncomplete
+			}
+			changes = append(changes, change{Name: name, Before: current, After: want})
+		}
+	}
+	if consumed != len(approved) {
+		return errStale
+	}
+	if len(changes) == 0 && maps.Equal(s.Owned, desired) {
+		return nil
+	}
+	if err = t.prepare(changes, payload); err != nil {
+		return err
+	}
+	s.Pending = changes
+	if err = t.save(s); err != nil {
+		t.cleanup(changes)
+		return err
+	}
+	if err = apply(root, changes); err == nil {
+		for _, name := range paths {
+			var v version
+			v, err = inspect(root, name)
+			if err != nil {
+				break
+			}
+			if v != desired.version(name) {
+				err = errStale
+				break
+			}
+		}
+	}
+	if err == nil {
+		err = t.save(state{Owned: desired})
+	}
+	if err != nil {
+		return errors.Join(err, t.rollback(root, s))
+	}
+	t.cleanup(changes)
+	return nil
+}
