@@ -1,5 +1,48 @@
 # Windows Host · interface review
 
+## Current setup · PKG-02, PKG-04, PKG-05
+
+Captured on Windows 11 Pro x64 at `c0315d2dac82ab456b1971ba8ef8ef854821b888`.
+The first window is the unsigned packaged EXE, closed before approval.
+The other five are native Windows views with a synthetic in-memory backend.
+The previous design is [archived below](#previous-mac-alignment-review).
+
+| Before approval · packaged EXE | After installation · QA |
+|---|---|
+| ![Per-user changes only](evidence/setup-checked.png) | ![Completion and tray hint](evidence/setup-installed.png) |
+| Settings · default | Settings · expanded |
+| ![Collapsed PC details](evidence/setup-collapsed.png) | ![Optional diagnostics with Refresh](evidence/setup-opened.png) |
+| English completion | Narrow window · scrolled |
+| ![Optional tray navigation](evidence/setup-done-en.png) | ![One column and fixed footer](evidence/setup-small-en.png) |
+
+The 640 × 536 setup window shows user scope, sign-in behavior and preview
+limitations. The GUI checks local tools, desktop availability, architecture
+and RDP configuration after installation. The explicit `--inspect` command
+still works before installation. No service, tool or firewall change was added.
+
+This build has no Mac transport. Completion asks for no additional software.
+An existing pause survives reinstall. Done hides to the tray when available.
+If tray creation fails, the only completion action opens settings. The
+settings summary separates command access, desktop and RDP. Expanding PC
+environment details reveals four binary checks and Refresh. Enter and Space
+toggle the native MyGo disclosure.
+
+### Verification
+
+- Go and MyGo vet passed. Five shuffled runs of the entry point, UI, catalog
+  and setup tests passed. Tests cover deferred checks, failed installation,
+  preserved pause, rapid clicks, disclosure state and 1× and 1.5× MyGo scale.
+- In the QA window, Done left the process running and a second invocation
+  reopened settings with diagnostics collapsed. Tested both languages and
+  scrolled a 500 × 420 window. Independent reviews led to a no-tray
+  double-click guard and clearer English guidance.
+- See the PR for the final tested commit and [native test commands](verification.md#reproduce).
+  Partial Windows coverage of AT-03, AT-07, AT-17 and AT-19. Physical tray
+  activation, actual sign-in, physical 150% scaling, accessibility readers and
+  real Mac connections remain unverified.
+
+## Previous Mac alignment review
+
 Windows 11 Pro x64, Go 1.27.3, MyGo 1.0.0-beta.14. Native captures at
 `ac109814f119037cd3374be16a5c0f357c56c336` with the updated recovery view
 at `712dadf5f0aed51930db111a11152054b96ab369`. The PR records the final build.

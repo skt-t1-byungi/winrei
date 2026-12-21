@@ -26,8 +26,11 @@ The checksum detects changes but cannot authenticate a publisher.
 
 ## Per-user setup
 
-Launch the EXE to review changes and choose English or Korean. Install
-registers the current user's sign-in entry and leaves the app in the tray.
+Launch the EXE to review changes and choose the system language, English
+or Korean. Install registers the current user's sign-in entry. Select Done
+to leave the app in the tray or open settings. Expand PC environment details
+to check the local tools and refresh their status. Missing tools require no
+action in this preview. For explicit diagnostics before setup, use `--inspect`.
 The installed path is `%LOCALAPPDATA%\WinRei\WinRei-Host.exe`. Click the
 tray icon for settings. The menu offers pause, resume and quit.
 
