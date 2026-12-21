@@ -60,7 +60,7 @@ var english = Text{
 	Changes: "Installation changes", Scope: "Install for", User: "Current user only", Login: "At sign-in", Startup: "Start in the system tray",
 	Preserved: "Only WinRei Host is installed. SSH and firewall settings stay unchanged.",
 	Completed: "Installation complete", Installed: "WinRei Host is installed for your account.",
-	TrayHint:   "After you select Done, open settings from the WinRei icon in the system tray.",
+	TrayHint:   "You can reopen settings from the WinRei icon in the system tray.",
 	Connection: "Mac connection", NoAction: "No additional software is needed.",
 	Settings: "Open settings", Done: "Done", Environment: "PC environment details",
 	Refresh: "Refresh", Refreshed: "Updated",

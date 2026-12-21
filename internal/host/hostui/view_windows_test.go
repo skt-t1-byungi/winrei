@@ -93,10 +93,12 @@ func TestInstallationAndPause(t *testing.T) {
 		if !tt.HasText("설치 완료") || !tt.HasText("추가 설치가 필요하지 않습니다") || tt.HasText("PowerShell") || tt.HasText("일시 중지") {
 			t.Fatal(tt.Texts())
 		}
+		tt.Advance(550 * time.Millisecond)
 		click(t, tt, "설정 열기")
 		if !tt.HasText("등록된 Mac이 없습니다.") || tt.HasText("Git") || f.installs != 1 {
 			t.Fatal(tt.Texts())
 		}
+		tt.Advance(550 * time.Millisecond)
 		click(t, tt, "일시 중지")
 		if !f.Paused || !tt.HasText("접근 재개") {
 			t.Fatal(tt.Texts())
@@ -295,6 +297,7 @@ func TestRefreshIsInformational(t *testing.T) {
 		a, tt := render(t, f, width, height)
 		m := a.data.Peek().words
 		click(t, tt, m.Install)
+		tt.Advance(550 * time.Millisecond)
 		click(t, tt, m.Settings)
 		click(t, tt, m.Environment)
 		f.Git = true
@@ -511,7 +514,15 @@ func TestInstallFailureAndPausedReinstall(t *testing.T) {
 		if !tt.HasText(m.Completed) || !tt.HasText(m.ResumeHint) || tt.HasText(m.Done) || tt.HasText(m.TrayHint) {
 			t.Fatal(tt.Texts())
 		}
+		tt.Advance(550 * time.Millisecond)
+		button, ok := tt.Find(m.Settings)
+		if !ok {
+			t.Fatal(tt.Texts())
+		}
 		click(t, tt, m.Settings)
+		tt.ClickAt(button.Center())
+		synctest.Wait()
+		tt.Frame()
 		if !f.Paused || !tt.HasText(m.Resume) {
 			t.Fatal(tt.Texts())
 		}

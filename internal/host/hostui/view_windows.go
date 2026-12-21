@@ -89,7 +89,6 @@ func (a *app) view() {
 			slow.Set(false)
 		}
 	})
-	guard := ui.NewSignal(false)
 	ui.Row().DragWindow().Style(row, bottom, s.Height(44), s.PaddingX(32)).Children(func() {
 		ui.Image(icons["mark-color"]).Style(s.Size(20))
 		ui.Image(wordmark).Label("win:rei").Style(s.Size(61, 18))
@@ -133,7 +132,7 @@ func (a *app) view() {
 			})
 		})
 	})
-	ui.Show(func() bool { return !a.data.Get().failed }, func() { a.footer(guard) })
+	ui.Show(func() bool { return !a.data.Get().failed }, func() { a.footer() })
 }
 
 func header(d screen, complete bool) {
@@ -519,8 +518,15 @@ func (a *app) language() {
 	})
 }
 
-func (a *app) footer(guard *ui.Signal[bool]) {
-	installGuard := ui.NewSignal(false)
+func (a *app) footer() {
+	// After a primary action changes, a second click at the same coordinates
+	// must not dismiss completion or change access (including without a tray).
+	guard := ui.NewSignal(false)
+	guardNext := func() {
+		guard.Set(true)
+		ui.Current().After(500*time.Millisecond, func() { guard.Set(false) })
+	}
+	disabled := func() bool { return a.busy.Get() || guard.Get() }
 	ui.Show(func() bool { return a.failure.Get() != "" }, func() {
 		ui.Text(a.failure).Style(small, s.Padding(8, 32))
 	})
@@ -533,23 +539,26 @@ func (a *app) footer(guard *ui.Signal[bool]) {
 			if !d.Installed {
 				a.button(m.Cancel, false, a.quit)
 				a.button(m.Install, true, func() {
-					installGuard.Set(true)
-					ui.Current().After(500*time.Millisecond, func() { installGuard.Set(false) })
+					guardNext()
 					a.install()
 				})
 			} else if a.complete.Get() {
-				a.button(m.Settings, a.hide == nil, a.openSettings)
+				settings := a.button(m.Settings, a.hide == nil, func() {
+					if a.hide == nil {
+						guardNext()
+					}
+					a.openSettings()
+				})
 				if a.hide != nil {
-					a.button(m.Done, true, a.hide).Disabled(func() bool { return a.busy.Get() || installGuard.Get() })
+					a.button(m.Done, true, a.hide).Disabled(disabled)
+				} else {
+					settings.Disabled(disabled)
 				}
 			} else {
 				a.button(d.toggle(), true, func() {
-					if !d.Paused {
-						guard.Set(true)
-						ui.Current().After(500*time.Millisecond, func() { guard.Set(false) })
-					}
+					guardNext()
 					a.pause(!d.Paused)
-				}).Disabled(func() bool { return a.busy.Get() || guard.Get() })
+				}).Disabled(disabled)
 			}
 		})
 	})
