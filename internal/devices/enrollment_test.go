@@ -34,6 +34,7 @@ func enrollmentFixture(t *testing.T) (*Store, *fakeHost, map[string][]byte, veri
 	h.facts.hostKey = h.HostKey
 	s.host = h
 	vault := map[string][]byte{}
+	s.keychainID = func(ref string) (string, error) { return "original-" + ref, nil }
 	s.addCredential = func(ref string, b []byte) error {
 		if vault[ref] != nil {
 			return ErrDenied
@@ -123,11 +124,14 @@ func TestApprovedKeyLifecycle(t *testing.T) {
 	s.removeCredential = remove
 	h.connectErr = ErrOffline
 	original := s.credential
+	originalID := s.keychainID
+	s.keychainID = func(string) (string, error) { return "other", nil }
 	s.credential = func(string) ([]byte, error) { return nil, errKeychainMissing }
 	if s.Revoke(t.Context(), d.ID) != ErrLocalRemoval || len(vault) != 1 || h.revokes != 2 {
 		t.Fatal("lost reference after Keychain switch")
 	}
 	s.credential = original
+	s.keychainID = originalID
 	if s.Revoke(t.Context(), d.ID) != nil || len(vault) != 0 || h.revokes != 2 {
 		t.Fatal("cleanup retried remote operation")
 	}
@@ -238,5 +242,36 @@ func TestRegistrationFailureDoesNotPublish(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Simulate failure after the item was deleted, before the settings rename.
+// Recover against the original Keychain without another Windows request.
+func TestRemovalRetryMissingItem(t *testing.T) {
+	s, h, vault, _ := enrollmentFixture(t)
+	id, err := s.MacID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := s.register(t.Context(), id, h.Address, "000017", func(string) error { return nil }, func(context.Context, sshwire.Config) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	remove := s.removeCredential
+	s.removeCredential = func(ref string, raw []byte) error {
+		if err := remove(ref, raw); err != nil {
+			t.Fatal(err)
+		}
+		return ErrLocalRemoval
+	}
+	if s.Revoke(t.Context(), d.ID) != ErrLocalRemoval || len(vault) != 0 || h.revokes != 1 {
+		t.Fatal("lost confirmation")
+	}
+	h.connectErr = ErrOffline
+	if err := s.Revoke(t.Context(), d.ID); err != nil || h.revokes != 1 {
+		t.Fatal("failed to finish acknowledged cleanup", err)
+	}
+	if _, err := s.Resolve(d.ID, ""); err != ErrNotFound {
+		t.Fatal("still pending")
 	}
 }

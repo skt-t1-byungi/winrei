@@ -41,8 +41,13 @@ func proveGrant(ctx context.Context, cfg sshwire.Config) error {
 }
 
 func (s *Store) register(ctx context.Context, macID, address, code string, show func(string) error, prove func(context.Context, sshwire.Config) error) (Device, error) {
-	if s.exchange == nil || s.credential == nil || s.addCredential == nil || s.removeCredential == nil || show == nil {
+	if s.exchange == nil || s.credential == nil || s.addCredential == nil || s.removeCredential == nil || s.keychainID == nil || show == nil {
 		return Device{}, ErrProtocol
+	}
+	ref := rand.Text()
+	vault, err := s.keychainID(ref)
+	if err != nil || vault == "" {
+		return Device{}, ErrCredential
 	}
 	_, private, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -66,7 +71,7 @@ func (s *Store) register(ctx context.Context, macID, address, code string, show 
 		return Device{}, safeError(err, ErrDenied)
 	}
 	p := pairing{Device: Device{ID: pc.id, Alias: pc.name, Address: address, OS: "Windows 11", Arch: pc.arch},
-		Scope: rand.Text(), Credential: rand.Text(), HostKey: base64.StdEncoding.EncodeToString(pc.hostKey)}
+		Scope: rand.Text(), Credential: ref, KeychainID: vault, HostKey: base64.StdEncoding.EncodeToString(pc.hostKey)}
 	key, err := ssh.ParsePublicKey(pc.hostKey)
 	if err != nil || key.Type() != ssh.KeyAlgoED25519 || !bytes.Equal(key.Marshal(), pc.hostKey) ||
 		bytes.Equal(pc.hostKey, signer.PublicKey().Marshal()) || !p.valid() || !label(pc.user) ||
@@ -88,20 +93,20 @@ func (s *Store) register(ctx context.Context, macID, address, code string, show 
 	defer clear(item.Seed)
 	raw := ssh.Marshal(item)
 	defer clear(raw)
-	if s.addCredential(p.Credential, raw) != nil {
+	if !s.sameKeychain(p) || s.addCredential(p.Credential, raw) != nil {
 		return Device{}, errors.Join(ErrCredential, ErrUntracked)
 	}
 	// Check this binary can read the exact new item before publishing a
 	// reference. A failed create must never remove a pre-existing item.
 	got, err := s.credential(p.Credential)
-	match := err == nil && bytes.Equal(got, raw)
+	match := err == nil && bytes.Equal(got, raw) && s.sameKeychain(p)
 	clear(got)
 	if !match {
 		// A different item may now occupy the reference. Do not delete it.
 		return Device{}, errors.Join(ErrCredential, ErrUntracked)
 	}
 	if err := s.remember(attempt, macID, p, expires); err != nil {
-		if s.removeCredential(p.Credential, raw) != nil {
+		if !s.sameKeychain(p) || s.removeCredential(p.Credential, raw) != nil {
 			err = errors.Join(err, ErrCredential)
 		}
 		return Device{}, errors.Join(err, ErrUntracked)
@@ -110,19 +115,31 @@ func (s *Store) register(ctx context.Context, macID, address, code string, show 
 	return s.check(ctx, p.ID, p.Scope)
 }
 
+// The reference alone does not identify the default Keychain. Only count
+// absence as cleanup after a durable remote ACK and in the original store.
+func (s *Store) sameKeychain(p pairing) bool {
+	if s.keychainID == nil || p.KeychainID == "" {
+		return false
+	}
+	current, err := s.keychainID(p.Credential)
+	return err == nil && current == p.KeychainID
+}
+
 func (s *Store) eraseCredential(p pairing) error {
 	if s.credential == nil && s.removeCredential == nil && s.host != nil {
 		return nil // synthetic Host has no Keychain
 	}
-	if !p.RemoteRevoked || s.credential == nil || s.removeCredential == nil {
+	if !p.RemoteRevoked || s.credential == nil || s.removeCredential == nil || !s.sameKeychain(p) {
 		return ErrLocalRemoval
 	}
 	raw, err := s.credential(p.Credential)
 	defer clear(raw)
-	if errors.Is(err, errKeychainMissing) {
-		// The default Keychain may have changed since enrollment. Keep the
-		// record so cleanup can be retried against the original Keychain.
+	if !s.sameKeychain(p) {
 		return ErrLocalRemoval
+	}
+	if errors.Is(err, errKeychainMissing) {
+		// Key deletion succeeded but publishing the updated settings failed.
+		return nil
 	}
 	var item credential
 	if err != nil || ssh.Unmarshal(raw, &item) != nil || item.ID != p.ID || item.Scope != p.Scope ||

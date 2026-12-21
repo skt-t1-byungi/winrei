@@ -43,6 +43,7 @@ type Store struct {
 	credential       func(string) ([]byte, error)
 	addCredential    func(string, []byte) error
 	removeCredential func(string, []byte) error
+	keychainID       func(string) (string, error)
 	exchange         exchangeFunc
 }
 
@@ -51,7 +52,8 @@ type pairing struct {
 	Device
 	HostKey       string
 	Credential    string
-	RemoteRevoked bool `json:",omitempty"`
+	KeychainID    string `json:",omitempty"`
+	RemoteRevoked bool   `json:",omitempty"`
 }
 
 type settings struct {
@@ -88,6 +90,7 @@ func Open(dir string) (*Store, error) {
 		s.credential = keychainCredential
 		s.addCredential = addKeychainCredential
 		s.removeCredential = deleteKeychainCredential
+		s.keychainID = keychainIdentity
 	}
 	return s, nil
 }
