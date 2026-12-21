@@ -16,13 +16,14 @@ func TestKeychainRejectsAmbiguousReferences(t *testing.T) {
 			t.Fatal("accepted invalid reference")
 		}
 		if _, err := keychainCredential(ref); err != ErrDenied ||
-			addKeychainCredential(ref, []byte{1}) != ErrDenied || deleteKeychainCredential(ref) != ErrDenied {
+			addKeychainCredential(ref, []byte{1}) != ErrDenied || deleteKeychainCredential(ref, []byte{1}) != ErrDenied {
 			t.Fatal("invalid reference did not fail closed")
 		}
 	}
 	ref := rand.Text()
 	if !keychainReference.MatchString(ref) || addKeychainCredential(ref, nil) != ErrDenied ||
-		addKeychainCredential(ref, make([]byte, maxCredentialSize+1)) != ErrDenied {
+		addKeychainCredential(ref, make([]byte, maxCredentialSize+1)) != ErrDenied ||
+		deleteKeychainCredential(ref, nil) != ErrDenied || deleteKeychainCredential(ref, make([]byte, maxCredentialSize+1)) != ErrDenied {
 		t.Fatal("invalid size accepted or fresh reference rejected")
 	}
 }
@@ -56,10 +57,23 @@ static CFDictionaryRef scoped(CFDictionaryRef request, BOOL adding) {
     else assert([q[(id)kSecMatchSearchList] isEqual:@[(id)fixture]]);
     return request;
 }
+static BOOL swapBeforeDelete;
+static OSStatus deleteItem(SecKeychainItemRef item) {
+    SecKeychainRef keychain = NULL;
+    assert(SecKeychainItemCopyKeychain(item, &keychain) == errSecSuccess && CFEqual(keychain, fixture));
+    CFRelease(keychain);
+    if (swapBeforeDelete) {
+        swapBeforeDelete = NO;
+        assert(SecKeychainItemDelete(item) == errSecSuccess);
+        assert(SecKeychainAddGenericPassword(fixture, strlen("run.winrei.approved-ssh.v1"),
+            "run.winrei.approved-ssh.v1", 9, "fixture-b", 3, "new", NULL) == errSecSuccess);
+    }
+    return SecKeychainItemDelete(item);
+}
 #define SecKeychainCopyDomainDefault fixtureDefault
 #define SecItemAdd(q, r) SecItemAdd(scoped(q, YES), r)
 #define SecItemCopyMatching(q, r) SecItemCopyMatching(scoped(q, NO), r)
-#define SecItemDelete(q) SecItemDelete(scoped(q, NO))
+#define SecKeychainItemDelete(item) deleteItem(item)
 #include "keychain_darwin.m"
 
 int main(int argc, char **argv) {
@@ -76,15 +90,24 @@ int main(int argc, char **argv) {
     assert(winreiAddCredential(b, "two", 3));
     assert(!winreiReadCredential(a, out, 2));
     assert(winreiReadCredential(a, out, sizeof out) == 3 && !memcmp(out, in, 3));
-    assert(winreiDeleteCredential(a) && winreiDeleteCredential(a));
+    assert(!winreiDeleteCredential(a, "bad", 3));
+    assert(!winreiDeleteCredential(a, in, 2));
+    assert(winreiReadCredential(a, out, sizeof out) == 3 && !memcmp(out, in, 3));
+    assert(winreiDeleteCredential(a, in, 3) && winreiDeleteCredential(a, in, 3));
     assert(winreiReadCredential(a, out, sizeof out) == -1);
     assert(winreiReadCredential(b, out, sizeof out) == 3 && !memcmp(out, "two", 3));
     assert(SecKeychainLock(fixture) == errSecSuccess);
     assert(winreiReadCredential(b, out, sizeof out) == 0);
     assert(!winreiAddCredential(a, in, sizeof in));
-    assert(!winreiDeleteCredential(b));
+    assert(!winreiDeleteCredential(b, "two", 3));
     assert(SecKeychainUnlock(fixture, 4, "test", true) == errSecSuccess);
     assert(winreiReadCredential(b, out, sizeof out) == 3);
+    swapBeforeDelete = YES;
+    assert(!winreiDeleteCredential(b, "two", 3));
+    assert(!swapBeforeDelete);
+    assert(!winreiDeleteCredential(b, "two", 3));
+    assert(winreiReadCredential(b, out, sizeof out) == 3 && !memcmp(out, "new", 3));
+    assert(winreiDeleteCredential(b, "new", 3));
     assert(SecKeychainGetUserInteractionAllowed(&after) == errSecSuccess && before == after);
     assert(SecKeychainDelete(fixture) == errSecSuccess);
     CFRelease(fixture);

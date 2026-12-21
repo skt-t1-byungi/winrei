@@ -7,7 +7,7 @@ package devices
 #include <stdlib.h>
 int winreiReadCredential(const char *reference, void *target, int capacity);
 int winreiAddCredential(const char *reference, const void *data, int size);
-int winreiDeleteCredential(const char *reference);
+int winreiDeleteCredential(const char *reference, const void *expected, int size);
 */
 import "C"
 
@@ -55,13 +55,13 @@ func addKeychainCredential(reference string, data []byte) error {
 }
 
 // Local cleanup is idempotent. It cannot confirm remote revocation.
-func deleteKeychainCredential(reference string) error {
-	if !keychainReference.MatchString(reference) {
+func deleteKeychainCredential(reference string, expected []byte) error {
+	if !keychainReference.MatchString(reference) || len(expected) == 0 || len(expected) > maxCredentialSize {
 		return ErrDenied
 	}
 	ref := C.CString(reference)
 	defer C.free(unsafe.Pointer(ref))
-	if C.winreiDeleteCredential(ref) == 0 {
+	if C.winreiDeleteCredential(ref, unsafe.Pointer(&expected[0]), C.int(len(expected))) == 0 {
 		return ErrDenied
 	}
 	return nil

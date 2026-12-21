@@ -1,5 +1,6 @@
 //go:build darwin && cgo
 
+#include <string.h>
 #import <Foundation/Foundation.h>
 #import <Security/Security.h>
 #import <LocalAuthentication/LocalAuthentication.h>
@@ -69,9 +70,32 @@ int winreiAddCredential(const char *reference, const void *data, int size) {
     });
 }
 
-int winreiDeleteCredential(const char *reference) {
+// Read the bytes and the transient item reference together. Deleting by
+// service and account alone could remove another enrollment after a swap.
+int winreiDeleteCredential(const char *reference, const void *expected, int size) {
     return withCredential(reference, NO, ^int(NSMutableDictionary *query) {
-        OSStatus status = SecItemDelete((CFDictionaryRef)query);
-        return status == errSecSuccess || status == errSecItemNotFound;
+        NSMutableDictionary *lookup = [[query mutableCopy] autorelease];
+        lookup[(id)kSecReturnData] = @YES;
+        lookup[(id)kSecReturnRef] = @YES;
+        CFTypeRef result = NULL;
+        OSStatus status = SecItemCopyMatching((CFDictionaryRef)lookup, &result);
+        if (result) [(id)result autorelease];
+        if (status == errSecItemNotFound) return 1;
+        if (status != errSecSuccess || !result || CFGetTypeID(result) != CFDictionaryGetTypeID()) return 0;
+        NSDictionary *record = (NSDictionary *)result;
+        NSData *data = record[(id)kSecValueData];
+        id item = record[(id)kSecValueRef];
+        if (!item || ![data isKindOfClass:[NSData class]] || data.length != size ||
+            timingsafe_bcmp(data.bytes, expected, size) != 0) return 0;
+
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+        // Use the item directly. The file-based SecItemDelete shim can
+        // resolve a fresh match by account even with kSecMatchItemList.
+        if (CFGetTypeID((CFTypeRef)item) != SecKeychainItemGetTypeID()) return 0;
+        status = SecKeychainItemDelete((SecKeychainItemRef)item);
+#pragma clang diagnostic pop
+        if (status != errSecSuccess && status != errSecItemNotFound) return 0;
+        return SecItemCopyMatching((CFDictionaryRef)query, NULL) == errSecItemNotFound;
     });
 }
