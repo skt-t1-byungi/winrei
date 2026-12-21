@@ -3,6 +3,7 @@ package enroll
 import (
 	"bytes"
 	"context"
+	"crypto/ecdh"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/binary"
@@ -14,6 +15,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -33,7 +35,7 @@ func fixture(t *testing.T) (Mac, PC) {
 		}
 		return p.Marshal()
 	}
-	return Mac{"M1", "개발 Mac", blob("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a")},
+	return Mac{"M1", "Mac DEMO", blob("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a")},
 		PC{"P1", "test-pc", "x64", "ABCDEFGHIJKLMNOPQRSTUVWXYZ", blob("3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c")}
 }
 
@@ -94,7 +96,7 @@ func TestPeer(t *testing.T) {
 				err error
 			}
 			done := make(chan result, 1)
-			go func() { other, err := Host(ctx, b, "012345", p); done <- result{other, err} }()
+			go func() { other, err := Host(ctx, b, "012345", p, allow); done <- result{other, err} }()
 			peer, err := Client(ctx, a, tc.clientCode, m)
 			host := <-done
 			if !tc.ok {
@@ -117,6 +119,104 @@ func TestPeer(t *testing.T) {
 	}
 }
 
+func allow() error { return nil }
+
+// Idle or malformed peers must not cost the user an attempt. A charged one
+// must be charged before the peer learns anything derived from the code.
+func TestBegin(t *testing.T) {
+	m, p := fixture(t)
+	k, err := ecdh.P256().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pa := k.PublicKey().Bytes()
+	other := request{bind("A"), m}
+	other.Binding.Purpose = "other"
+	for _, tc := range []struct {
+		name   string
+		send   []any
+		refuse bool
+		begun  int
+	}{
+		{"silent", nil, false, 0},
+		{"no point", []any{request{bind("A"), m}}, false, 0},
+		{"bad point", []any{request{bind("A"), m}, pointA{make([]byte, 65)}}, false, 0},
+		{"wrong purpose", []any{other, pointA{pa}}, false, 0},
+		{"refused", []any{request{bind("A"), m}, pointA{pa}}, true, 1},
+		{"charged", []any{request{bind("A"), m}, pointA{pa}}, false, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, b := net.Pipe()
+			defer a.Close()
+			begun := 0
+			done := make(chan error, 1)
+			go func() {
+				_, err := Host(t.Context(), b, "012345", p, func() error {
+					begun++
+					if tc.refuse {
+						return errors.New("no attempts left")
+					}
+					return nil
+				})
+				done <- err
+			}()
+			if err := read(a, &offer{}); err != nil {
+				t.Fatal(err)
+			}
+			for _, r := range tc.send {
+				write(a, r)
+			}
+			if len(tc.send) < 2 {
+				a.Close()
+			}
+			var pb pointB
+			if err := read(a, &pb); (err == nil) != (tc.name == "charged") {
+				t.Fatal("reply", err)
+			}
+			a.Close()
+			if err := <-done; err != ErrExchange || begun != tc.begun {
+				t.Fatal(begun, err)
+			}
+		})
+	}
+}
+
+// A peer that goes silent must free the Host well before the code expires.
+func TestSilentPeer(t *testing.T) {
+	for _, charged := range []bool{false, true} {
+		synctest.Test(t, func(t *testing.T) {
+			m, p := fixture(t)
+			a, b := net.Pipe()
+			defer a.Close()
+			begun := false
+			done := make(chan error, 1)
+			start := time.Now()
+			go func() {
+				_, err := Host(t.Context(), b, "012345", p, func() error {
+					begun = true
+					time.Sleep(step) // waiting for another attempt is not the peer's silence
+					return nil
+				})
+				done <- err
+			}()
+			if err := read(a, &offer{}); err != nil {
+				t.Fatal(err)
+			}
+			limit := step
+			if charged {
+				k, err := ecdh.P256().GenerateKey(rand.Reader)
+				if err != nil || write(a, request{bind("A"), m}) != nil || write(a, pointA{k.PublicKey().Bytes()}) != nil || read(a, &pointB{}) != nil {
+					t.Fatal("no reply", err)
+				}
+				limit = 2 * step
+			}
+			if err := <-done; err != ErrExchange || begun != charged || time.Since(start) != limit {
+				t.Fatal(err, begun, time.Since(start))
+			}
+		})
+	}
+}
+
 func TestCancellation(t *testing.T) {
 	for _, host := range []bool{true, false} {
 		m, p := fixture(t)
@@ -125,7 +225,7 @@ func TestCancellation(t *testing.T) {
 		done := make(chan error, 1)
 		go func() {
 			if host {
-				_, err := Host(ctx, a, "012345", p)
+				_, err := Host(ctx, a, "012345", p, allow)
 				done <- err
 			} else {
 				_, err := Client(ctx, a, "012345", m)
@@ -169,9 +269,14 @@ func TestCanonical(t *testing.T) {
 			t.Fatal("accepted noncanonical frame")
 		}
 	}
-	for _, s := range []string{"", "\x00", "  ", "a\u202e", "\u0301", strings.Repeat("A", 257), " x", "y "} {
+	for _, s := range []string{"", "\x00", "  ", "a\u202e", "\u0301", strings.Repeat("A", 257), " x", "y ", "\u3164", "\u115f\uffa0", "\u2800"} {
 		if display(s) {
 			t.Fatal("invalid label")
+		}
+	}
+	for _, name := range []string{"", "Mac", "Mac 7F31", "Mac ABCD ", "Mac ABCD approved", "Mac ABCD\n", "Маc ABCD", "개발 Mac"} {
+		if (Mac{m.MacID, name, m.ClientKey}).valid() {
+			t.Fatal("misleading Mac name", name)
 		}
 	}
 	for _, k := range [][]byte{nil, append(bytes.Clone(m.ClientKey), 0), m.ClientKey[1:]} {

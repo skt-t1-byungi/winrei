@@ -28,7 +28,7 @@ const (
 )
 
 type service interface {
-	Pair(context.Context, string, string) (devices.Device, error)
+	Pair(ctx context.Context, address, code string, show func(name, fingerprint string) error) (devices.Device, error)
 	Check(context.Context, string) (devices.Device, error)
 	Revoke(context.Context, string) error
 	SetDefault(string) error
@@ -40,6 +40,9 @@ type snapshot struct {
 	jobs      []activity.Entry
 	setup     setup.Status
 }
+
+// request is what Windows must display before the user approves this Mac.
+type request struct{ name, fingerprint string }
 
 type app struct {
 	store                    service
@@ -57,6 +60,7 @@ type app struct {
 	nearby                   *ui.Signal[[]devices.Candidate]
 	address, pin, note, busy *ui.Signal[string]
 	job                      *ui.Signal[string]
+	request                  *ui.Signal[request]
 	cancel                   context.CancelFunc
 	generation               uint64
 	failedChecks             map[string]string
@@ -70,7 +74,7 @@ func newApp(ko bool, data snapshot) *app {
 			return x.defaultID == y.defaultID && x.setup == y.setup && slices.Equal(x.pcs, y.pcs) && reflect.DeepEqual(x.jobs, y.jobs)
 		}),
 		nearby:  ui.NewSignalFunc([]devices.Candidate(nil), slices.Equal[[]devices.Candidate]),
-		address: ui.NewSignal(""), pin: ui.NewSignal(""), note: ui.NewSignal(""), busy: ui.NewSignal(""), job: ui.NewSignal(""),
+		address: ui.NewSignal(""), pin: ui.NewSignal(""), note: ui.NewSignal(""), busy: ui.NewSignal(""), job: ui.NewSignal(""), request: ui.NewSignal(request{}),
 		hide: func() {}, quit: func() {}}
 	if len(data.pcs) > 0 {
 		a.screen.Set(settings)
@@ -128,6 +132,8 @@ func (a *app) message(err error) string {
 		return ""
 	case errors.Is(err, devices.ErrLocalNetwork):
 		return a.t("로컬 네트워크 접근을 허용한 뒤 다시 찾아보세요.", "Allow Local Network access, then search again.")
+	case errors.Is(err, devices.ErrUntracked) && !errors.Is(err, devices.ErrIdentity):
+		return a.t("등록을 마치지 못했습니다. PC 목록에 이 Mac이 있으면 해제한 뒤 새 코드로 다시 시도하세요.", "Pairing didn’t finish. If the PC lists this Mac, remove it there, then try a new code.")
 	case errors.Is(err, devices.ErrProtocol):
 		return a.t("이 미리보기에서는 아직 Windows PC에 연결할 수 없습니다.", "This preview can’t connect to a Windows PC yet.")
 	case errors.Is(err, devices.ErrCleanup):
@@ -170,13 +176,17 @@ func (a *app) message(err error) string {
 // Work never mutates signals. Only the active request may publish a result.
 // Reload even after failure: a revocation may now be pending on the Host.
 func (a *app) run(label string, work func(context.Context) (func(), error)) {
+	a.runFor(90*time.Second, label, work)
+}
+
+func (a *app) runFor(limit time.Duration, label string, work func(context.Context) (func(), error)) {
 	if a.busy.Peek() != "" {
 		return
 	}
 	c := ui.Current()
 	a.busy.Set(label)
 	a.note.Set("")
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	a.cancel = cancel
 	a.generation++
 	current := a.generation
@@ -214,6 +224,7 @@ func (a *app) cancelWork() {
 	a.cancel()
 	a.cancel = nil
 	a.busy.Set("")
+	a.request.Set(request{})
 }
 
 func (a *app) search() {
@@ -234,12 +245,25 @@ func (a *app) pair() {
 		return
 	}
 	a.pin.Set("")
-	a.run(a.t("PC의 승인을 기다리는 중…", "Waiting for PC approval…"), func(ctx context.Context) (func(), error) {
-		d, err := a.store.Pair(ctx, address, pin)
-		if d.ID == "" {
-			return nil, err
-		}
-		return func() { a.selected.Set(d.ID); a.navigate(ready); a.address.Set("") }, err
+	c := ui.Current()
+	// The two-minute approval window, then the first readiness check.
+	a.runFor(3*time.Minute, a.t("PC의 승인을 기다리는 중…", "Waiting for PC approval…"), func(ctx context.Context) (func(), error) {
+		d, err := a.store.Pair(ctx, address, pin, func(name, fingerprint string) error {
+			c.Post(func() {
+				if ctx.Err() == nil {
+					a.request.Set(request{name, fingerprint})
+				}
+			})
+			return ctx.Err()
+		})
+		return func() {
+			a.request.Set(request{})
+			if d.ID != "" {
+				a.selected.Set(d.ID)
+				a.navigate(ready)
+				a.address.Set("")
+			}
+		}, err
 	})
 }
 

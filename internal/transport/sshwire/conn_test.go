@@ -107,6 +107,7 @@ func TestAuthentication(t *testing.T) {
 				want = ErrIdentity
 			case "wrong credential":
 				cfg.Signer = signer(t)
+				want = ErrRefused
 			case "same key":
 				cfg.HostKey = cfg.Signer.PublicKey().Marshal()
 			}
@@ -114,7 +115,7 @@ func TestAuthentication(t *testing.T) {
 			if c != nil {
 				c.Close()
 			}
-			if !errors.Is(err, want) || key.signed {
+			if !errors.Is(err, want) || errors.Is(err, ErrRefused) != (want == ErrRefused) || key.signed {
 				t.Fatalf("signed=%t error=%v", key.signed, err)
 			}
 		})

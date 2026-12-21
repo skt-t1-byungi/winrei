@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"net/netip"
 	"regexp"
 	"slices"
@@ -18,6 +19,7 @@ var (
 	ErrExpired       = errors.New("pairing expired; request a new code on Windows")
 	ErrProtocol      = errors.New("new PC pairing is unavailable in this build")
 	ErrDenied        = errors.New("access denied; check approval and account permissions on Windows")
+	errRefused       = fmt.Errorf("%w; this PC has no approval for this Mac", ErrDenied)
 	ErrIdentity      = errors.New("PC identity or route conflict; verify the existing pairing before reconnecting")
 	ErrPaused        = errors.New("WinRei is paused; resume on Windows")
 	ErrOffline       = errors.New("PC offline; check the connection to the selected PC")
@@ -95,7 +97,7 @@ type status struct {
 // Never surface arbitrary backend errors: enrollment diagnostics in particular
 // can contain secrets. Only return known recovery actions.
 func safeError(err, fallback error) error {
-	for _, known := range []error{context.Canceled, context.DeadlineExceeded, ErrCode, ErrExpired, ErrLocalNetwork, ErrIdentity, ErrPaused, ErrOffline, ErrDenied, ErrPending, ErrCleanup, ErrProbeUnknown} {
+	for _, known := range []error{context.Canceled, context.DeadlineExceeded, ErrCode, ErrExpired, ErrLocalNetwork, ErrIdentity, ErrPaused, ErrOffline, errRefused, ErrDenied, ErrPending, ErrCleanup, ErrProbeUnknown} {
 		if errors.Is(err, known) {
 			return known
 		}
@@ -106,13 +108,9 @@ func safeError(err, fallback error) error {
 // PairingAvailable remains false until the enrollment provider is reviewed.
 func (s *Store) PairingAvailable() bool { return s.host != nil || s.exchange != nil }
 
-func (s *Store) Pair(ctx context.Context, address, code string) (Device, error) {
-	return s.PairWithFingerprint(ctx, address, code, nil)
-}
-
-// PairWithFingerprint shows the new public key locally for comparison with
-// the Windows prompt. A display failure must stop before an attempt is sent.
-func (s *Store) PairWithFingerprint(ctx context.Context, address, code string, show func(string) error) (Device, error) {
+// Pair shows the requesting name and new public key locally for comparison
+// with the Windows prompt. A display failure stops before an attempt is sent.
+func (s *Store) Pair(ctx context.Context, address, code string, show func(name, fingerprint string) error) (Device, error) {
 	if !validAddress(address) {
 		return Device{}, ErrAddress
 	}
@@ -402,13 +400,16 @@ func (s *Store) Revoke(ctx context.Context, id string) error {
 		return err
 	}
 	if !target.RemoteRevoked {
+		// A pinned Host that refuses this key has already removed it, for
+		// example on Windows or by an earlier revoke whose reply was lost.
 		conn, _, err := s.connect(ctx, target)
-		if err != nil {
+		if err == nil {
+			defer conn.close()
+			if err = conn.revoke(ctx); err != nil {
+				return errors.Join(ErrPending, safeError(err, ErrDenied))
+			}
+		} else if !errors.Is(err, errRefused) {
 			return errors.Join(ErrPending, err)
-		}
-		defer conn.close()
-		if err = conn.revoke(ctx); err != nil {
-			return errors.Join(ErrPending, safeError(err, ErrDenied))
 		}
 		// Record the acknowledgement before touching Keychain. Subsequent
 		// cleanup attempts must not reconnect with a revoked credential.

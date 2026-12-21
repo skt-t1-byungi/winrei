@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"reflect"
@@ -35,6 +36,9 @@ var (
 	ErrIdentity   = errors.New("WinRei host identity mismatch")
 	ErrDenied     = errors.New("WinRei client authentication denied")
 	ErrConnection = errors.New("WinRei connection unavailable")
+	// ErrRefused is an ErrDenied where the pinned Host rejected this exact
+	// key. Under wire v1 the Host then holds no grant for it.
+	ErrRefused = fmt.Errorf("%w: no grant for this key", ErrDenied)
 )
 
 // Conn owns both subsystems until Close. There is only one active operation.
@@ -127,7 +131,10 @@ func (c *Conn) connect(cfg Config, pin ssh.PublicKey) error {
 			return nil
 		},
 		AuthCallback: func(a *ssh.ClientAuthContext) (ssh.AuthMethod, error) {
-			if !slices.Contains(a.AllowedMethods, "publickey") || slices.Contains(a.TriedMethods, "publickey") || len(a.PartialSuccessMethods) > 0 {
+			if slices.Contains(a.TriedMethods, "publickey") && len(a.PartialSuccessMethods) == 0 {
+				return nil, ErrRefused
+			}
+			if !slices.Contains(a.AllowedMethods, "publickey") || len(a.PartialSuccessMethods) > 0 {
 				return nil, ErrDenied
 			}
 			return ssh.PublicKeys(key), nil
@@ -135,6 +142,9 @@ func (c *Conn) connect(cfg Config, pin ssh.PublicKey) error {
 	})
 	if errors.Is(err, ErrIdentity) {
 		return ErrIdentity
+	}
+	if errors.Is(err, ErrRefused) {
+		return ErrRefused
 	}
 	if errors.Is(err, ErrDenied) || (err == nil && !key.signed) {
 		return ErrDenied

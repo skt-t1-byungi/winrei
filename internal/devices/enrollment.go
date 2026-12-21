@@ -17,7 +17,8 @@ import (
 
 // An exchange must mutually authenticate the exact identity records before
 // returning. Open leaves this unset pending independent provider review.
-type exchangeFunc func(ctx context.Context, address, code, macID string, publicKey []byte) (verifiedPC, error)
+// Call known with the confirmed identity before waiting for approval.
+type exchangeFunc func(ctx context.Context, address, code, macID string, publicKey []byte, known func(verifiedPC) error) (verifiedPC, error)
 
 type verifiedPC struct {
 	id, name, arch, user string
@@ -40,7 +41,7 @@ func proveGrant(ctx context.Context, cfg sshwire.Config) error {
 	return (status{access: st.Access}).authorized()
 }
 
-func (s *Store) register(ctx context.Context, macID, address, code string, show func(string) error, prove func(context.Context, sshwire.Config) error) (Device, error) {
+func (s *Store) register(ctx context.Context, macID, address, code string, show func(name, fingerprint string) error, prove func(context.Context, sshwire.Config) error) (Device, error) {
 	if s.exchange == nil || s.credential == nil || s.addCredential == nil || s.removeCredential == nil || s.keychainID == nil || show == nil {
 		return Device{}, ErrProtocol
 	}
@@ -55,7 +56,7 @@ func (s *Store) register(ctx context.Context, macID, address, code string, show 
 	}
 	defer clear(private)
 	signer, err := ssh.NewSignerFromKey(private)
-	if err != nil || show(ssh.FingerprintSHA256(signer.PublicKey())) != nil {
+	if err != nil || show(macName(macID), ssh.FingerprintSHA256(signer.PublicKey())) != nil {
 		return Device{}, ErrDenied
 	}
 	// The Host's original deadline is authoritative. This is an additional
@@ -66,9 +67,13 @@ func (s *Store) register(ctx context.Context, macID, address, code string, show 
 	if err := attempt.Err(); err != nil {
 		return Device{}, err
 	}
-	pc, err := s.exchange(attempt, address, code, macID, signer.PublicKey().Marshal())
+	pc, err := s.exchange(attempt, address, code, macID, signer.PublicKey().Marshal(), s.unpaired)
 	if err != nil {
-		return Device{}, safeError(err, ErrDenied)
+		safe := safeError(err, ErrDenied)
+		if errors.Is(err, ErrUntracked) {
+			safe = errors.Join(safe, ErrUntracked)
+		}
+		return Device{}, safe
 	}
 	p := pairing{Device: Device{ID: pc.id, Alias: pc.name, Address: address, OS: "Windows 11", Arch: pc.arch},
 		Scope: rand.Text(), Credential: ref, KeychainID: vault, HostKey: base64.StdEncoding.EncodeToString(pc.hostKey)}
@@ -113,6 +118,24 @@ func (s *Store) register(ctx context.Context, macID, address, code string, show 
 	}
 	// A failed readiness probe keeps the approved identity for inspect.
 	return s.check(ctx, p.ID, p.Scope)
+}
+
+// A PC can answer at a second address. Stop before Windows is asked to save
+// a grant that this Mac would then have to reject.
+func (s *Store) unpaired(pc verifiedPC) error {
+	cfg, err := s.read()
+	if err != nil {
+		return err
+	}
+	for _, p := range cfg.Paired {
+		if p.ID == pc.id || p.HostKey == base64.StdEncoding.EncodeToString(pc.hostKey) {
+			if p.State == "revocation-pending" {
+				return ErrPending
+			}
+			return ErrIdentity
+		}
+	}
+	return nil
 }
 
 // The reference alone does not identify the default Keychain. Only count

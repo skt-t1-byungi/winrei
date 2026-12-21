@@ -224,8 +224,8 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 			return c.fail("pairing", devices.ErrCode)
 		}
 		digits := strings.TrimSuffix(strings.TrimSuffix(string(code), "\n"), "\r")
-		return c.value(store.PairWithFingerprint(ctx, id, digits, func(fingerprint string) error {
-			_, err := fmt.Fprintln(stderr, "Compare this Mac key on Windows before approval:", fingerprint)
+		return c.value(store.Pair(ctx, id, digits, func(name, fingerprint string) error {
+			_, err := fmt.Fprintf(stderr, "Compare on Windows before approval: %s %s\n", name, fingerprint)
 			return err
 		}))
 	case "allow", "forget":

@@ -340,7 +340,15 @@ func (a *app) code() {
 		ui.Row().Style(row, s.Padding(16, 5)).Children(func() {
 			ui.OneTimeCodeInput(a.pin).Groups(3, 3).OnSubmit(a.pair).Label(t("페어링 코드", "Pairing code")).Style(s.Font(face), s.FontSize(24), s.Radius(3), s.Gap(6)).Disabled(a.working)
 		})
-		mutedText(t("PC에 표시된 Mac 이름을 확인한 뒤 연결을 승인하세요.", "Verify the requesting Mac on the PC before approving."))
+		ui.Dynamic(func() {
+			q := a.request.Get()
+			if q.fingerprint == "" {
+				mutedText(t("다음 단계에서 이 Mac의 키를 PC 화면과 비교합니다.", "Next, compare this Mac’s key with the PC."))
+				return
+			}
+			item("key", q.name, t("PC에 같은 이름과 키가 보일 때만 승인하세요.", "Approve only if the PC shows this name and key."), nil)
+			ui.Text(q.fingerprint).Style(mono, s.Width(s.Fill), s.PaddingTop(10))
+		})
 		section(2, t("이 Mac에 허용하는 작업", "What this Mac can do"))
 		item("terminal", t("명령 실행", "Run commands"), t("작업 폴더 밖에서도 Windows 계정 권한으로 명령을 실행합니다.", "Use the Windows account’s privileges, even outside the workspace."), nil)
 		item("transfer", t("파일 전송", "Transfer files"), t("프로젝트를 보내고 결과를 받습니다.", "Send project files and retrieve results."), nil)

@@ -122,7 +122,7 @@ func TestBindingUniqueness(t *testing.T) {
 		h := host("two")
 		change(h)
 		s.host = h
-		if _, err := s.Pair(t.Context(), h.Address, "003456"); err != ErrIdentity || h.commands != 0 {
+		if _, err := s.Pair(t.Context(), h.Address, "003456", nil); err != ErrIdentity || h.commands != 0 {
 			t.Fatal("existing binding overwritten")
 		}
 	}
@@ -198,7 +198,7 @@ func TestExplicitSelectionCannotShadowAlias(t *testing.T) {
 		t.Fatal("saved choice did not match ID")
 	}
 	before := b.enrolls
-	if _, err := s.Pair(t.Context(), "TWO.local.", "003456"); err != ErrIdentity || b.enrolls != before {
+	if _, err := s.Pair(t.Context(), "TWO.local.", "003456", nil); err != ErrIdentity || b.enrolls != before {
 		t.Fatal("duplicate route requested another approval")
 	}
 }

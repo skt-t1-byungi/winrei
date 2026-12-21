@@ -2,6 +2,7 @@ package macui
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -16,13 +17,13 @@ import (
 
 type testStore struct {
 	service
-	pair func(context.Context, string, string) (devices.Device, error)
+	pair func(context.Context, string, string, func(string, string) error) (devices.Device, error)
 }
 
 func (testStore) PairingAvailable() bool { return true }
 
-func (s testStore) Pair(c context.Context, addr, pin string) (devices.Device, error) {
-	return s.pair(c, addr, pin)
+func (s testStore) Pair(c context.Context, addr, pin string, show func(string, string) error) (devices.Device, error) {
+	return s.pair(c, addr, pin, show)
 }
 
 func render(t *testing.T, view func()) *ui.Tester {
@@ -61,7 +62,7 @@ func TestSetupAndManualAddress(t *testing.T) {
 			return d.setup, nil
 		}
 		a.browse = func(context.Context) ([]devices.Candidate, error) { return nil, devices.ErrLocalNetwork }
-		a.store = testStore{pair: func(_ context.Context, addr, pin string) (devices.Device, error) {
+		a.store = testStore{pair: func(_ context.Context, addr, pin string, _ func(string, string) error) (devices.Device, error) {
 			if addr != "pc.local" || pin != "012345" {
 				t.Error("wrong pairing submission")
 			}
@@ -101,7 +102,7 @@ func TestLateApprovalDoesNotReplaceNewSearch(t *testing.T) {
 		a.address.Set("pc.local")
 		a.pin.Set("012345")
 		release := make(chan struct{})
-		a.store = testStore{pair: func(context.Context, string, string) (devices.Device, error) {
+		a.store = testStore{pair: func(context.Context, string, string, func(string, string) error) (devices.Device, error) {
 			<-release
 			return devices.Device{ID: "late"}, nil
 		}}
@@ -384,4 +385,56 @@ func TestCheckFailureDoesNotReuseCachedReady(t *testing.T) {
 			t.Fatal(label)
 		}
 	})
+}
+
+func TestRequestKeyWhileWaiting(t *testing.T) {
+	const fingerprint = "SHA256:ExampleOnly0123456789abcdefghijklmnopqrstuv"
+	for _, end := range []string{"approved", "failed", "canceled"} {
+		t.Run(end, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				a := newApp(false, snapshot{})
+				a.screen.Set(code)
+				a.address.Set("pc.local")
+				a.pin.Set("012345")
+				a.browse = func(context.Context) ([]devices.Candidate, error) { return nil, nil }
+				d := snapshot{}
+				a.load = func() (snapshot, error) { return d, nil }
+				release := make(chan struct{})
+				a.store = testStore{pair: func(ctx context.Context, _, _ string, show func(string, string) error) (devices.Device, error) {
+					if left, ok := ctx.Deadline(); !ok || time.Until(left) <= 2*time.Minute {
+						t.Error("shorter than the approval window")
+					}
+					if err := show("Mac ABCD", fingerprint); err != nil {
+						return devices.Device{}, err
+					}
+					<-release
+					if end != "approved" {
+						return devices.Device{}, errors.Join(devices.ErrDenied, devices.ErrUntracked)
+					}
+					d.pcs = []devices.Device{{ID: "pc", Alias: "lab-pc", State: "ready"}}
+					return d.pcs[0], nil
+				}}
+				tt := render(t, a.window)
+				click(t, tt, "Request approval")
+				synctest.Wait()
+				tt.Frame()
+				if !tt.HasText("Mac ABCD") || !tt.HasText(fingerprint) {
+					t.Fatalf("nothing to compare: %v", tt.Texts())
+				}
+				if end == "canceled" {
+					click(t, tt, "Cancel")
+				}
+				close(release)
+				synctest.Wait()
+				tt.Frame()
+				if tt.HasText(fingerprint) || a.request.Peek() != (request{}) {
+					t.Fatal("stale key")
+				}
+				want := map[string]page{"approved": ready, "failed": code, "canceled": pick}[end]
+				if a.screen.Peek() != want || (end == "failed") != tt.HasText("remove it there") {
+					t.Fatalf("wrong recovery on %s: %v", a.screen.Peek(), tt.Texts())
+				}
+			})
+		})
+	}
 }

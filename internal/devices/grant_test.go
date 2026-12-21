@@ -60,8 +60,9 @@ func TestEnrollmentGrantBridge(t *testing.T) {
 				t.Fatal(err)
 			}
 			var accepted bootstrap.Mac
+			var shown string
 			var attempts, proofs int
-			s.exchange = func(ctx context.Context, addr, code, macID string, key []byte) (verifiedPC, error) {
+			s.exchange = func(ctx context.Context, addr, code, macID string, key []byte, known func(verifiedPC) error) (verifiedPC, error) {
 				attempts++
 				a, b := net.Pipe()
 				defer a.Close()
@@ -70,8 +71,8 @@ func TestEnrollmentGrantBridge(t *testing.T) {
 				go func() {
 					defer close(response)
 					defer b.Close()
-					m, err := bootstrap.Host(ctx, b, "012345", pc)
-					if err != nil || m.MacID != id || !bytes.Equal(m.ClientKey, key) {
+					m, err := bootstrap.Host(ctx, b, "012345", pc, func() error { return nil })
+					if err != nil || m.MacID != id || m.Name != shown || !bytes.Equal(m.ClientKey, key) {
 						return
 					}
 					if !tc.lost && bootstrap.Complete(ctx, b) != nil {
@@ -79,20 +80,16 @@ func TestEnrollmentGrantBridge(t *testing.T) {
 					}
 					response <- m
 				}()
-				peer, err := bootstrap.Client(ctx, a, code, bootstrap.Mac{MacID: macID, Name: "Fixture Mac", ClientKey: key})
+				peer, err := exchangeOver(ctx, a, code, macID, key, known)
 				if err != nil {
-					return verifiedPC{}, err
-				}
-				err = bootstrap.Wait(ctx, a)
-				if tc.lost && !errors.Is(err, bootstrap.ErrLostCompletion) || !tc.lost && err != nil {
-					t.Fatal("unexpected completion", err)
+					t.Fatal("exchange", err)
 				}
 				var ok bool
 				accepted, ok = <-response
 				if !ok {
 					t.Fatal("no confirmed peer")
 				}
-				return verifiedPC{peer.DeviceID, peer.Name, peer.Arch, peer.User, peer.HostKey}, nil
+				return peer, nil
 			}
 			prove := func(ctx context.Context, cfg sshwire.Config) error {
 				proofs++
@@ -123,7 +120,7 @@ func TestEnrollmentGrantBridge(t *testing.T) {
 			}
 			// Readiness after storage uses the synthetic Host. Only the
 			// registration and the separate SSH grant check are exercised here.
-			_, err = s.register(ctx, id, h.Address, "012345", func(string) error { return nil }, prove)
+			_, err = s.register(ctx, id, h.Address, "012345", func(name, _ string) error { shown = name; return nil }, prove)
 			if !errors.Is(err, tc.want) || attempts != 1 || proofs != 1 || (len(vault) == 1) != (tc.want == nil) || (h.commands == 1) != (tc.want == nil) {
 				t.Fatalf("grant %v, %d attempts, %d checks, %d keys", err, attempts, proofs, len(vault))
 			}

@@ -57,6 +57,11 @@ Mac owns route selection, client credentials and the approved PC pin.
    on every connection. A change requires explicit re-enrollment. Preserve
    pending revocation until Windows confirms removal. A missed approval
    response permits only a pinned authentication check, never code replay.
+   A public-key authentication failure from the pinned Host means that it
+   holds no grant for this key and account. If the ledger cannot be read,
+   the Host closes the connection without that failure. During an explicit
+   revoke only, Mac accepts the failure as confirmed removal. Paused Hosts
+   still admit status and revoke.
 6. A dedicated least-privilege Windows service identity (service SID
    `NT SERVICE\WinReiHost`) owns the machine key and authoritative grant
    ledger, ACL-restricted to the service and system. The interactive helper
@@ -78,12 +83,18 @@ login or fallback to an older peer. Check the
 and [RFC 9382](https://www.rfc-editor.org/rfc/rfc9382). Successful fixtures
 are evidence of interoperability only. No external audit is claimed.
 
-1. The Host charges the attempt under its original two-minute deadline.
-   B sends the offer including a fresh random 16-byte salt and A replies
-   with the request. These public records carry only non-personal labels,
+1. B sends the offer including a fresh random 16-byte salt and A replies
+   with the request and PA. The Host charges one serialized attempt once
+   both are well formed, before any work that uses the code. The peer has
+   ten seconds to reach that charge and ten more to confirm, apart from
+   the consent wait. The Host also caps waiting connections. The original
+   two-minute deadline covers it all. These public records carry only non-personal labels,
    identifiers and full SSH public blobs. User is an opaque account binding
    of 26 uppercase RFC 4648 base32 characters. The actual account stays local.
-   Changing accounts invalidates that binding and its grants.
+   Changing accounts invalidates that binding and its grants. The Mac
+   name is `Mac ` and the first four characters of its random MacID.
+   The Host rejects any other form. Both screens show that name with the
+   full key fingerprint.
 2. Each frame is a four-byte big-endian length followed by 1 through 4096
    bytes of compact JSON, using Go 1.27 encoding/json/v2 defaults in record
    field order. Require a canonical round trip. The full prefixed request
@@ -93,7 +104,7 @@ are evidence of interoperability only. No external audit is claimed.
    to x/crypto/scrypt with the offer salt, N=32768, r=8, p=1, output 32 bytes.
    Pass the output directly to backkem/spake2-go v0.0.1, which applies
    its own SHA-256 password conversion. No caller-selectable parameters.
-3. A sends PA, B sends PB, A sends CA and B sends CB. Each frame has exactly
+3. After that charge B sends PB, A sends CA and B sends CB. Each frame has exactly
    one named byte field, encoded with padded standard base64. The provider
    verifies both confirmations. An error closes the connection. On success
    Host returns the pending Mac, leaving the connection to the Windows
@@ -105,6 +116,16 @@ are evidence of interoperability only. No external audit is claimed.
    No new timeout extends the original deadline. A completion marker or
    loss after confirmation permits only a pinned SSH authentication check.
    Never infer approval from the marker, replay a code or retry a grant.
+
+Two separate AI reviews of `426f885` on 2026-12-22 accepted the profile
+with conditions. They are not a formal audit, and the owner has not yet
+accepted them as the independent review. The exchange bytes matched a second
+implementation and the RFC vectors. Keep the provider and its dependencies
+at their exact pins and keep the [reference peer](../internal/transport/enroll/reference_test.go)
+passing on both platforms. Before activation Windows still needs uniform
+random codes, grants bound to the account, one owner for the ledger, listener
+and panel, connection caps and native evidence. A reinstalled PC has no
+recovery on Mac yet.
 
 The [hex fixture](../internal/transport/enroll/testdata/identity.hex) holds
 a synthetic offer, request and completion. The [tests](../internal/transport/enroll/exchange_test.go)

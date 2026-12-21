@@ -63,6 +63,9 @@ var (
 	digits      = regexp.MustCompile(`^[0-9]{6}$`)
 	// Opaque Windows selector pinned to Go 1.27's rand.Text wire shape.
 	account = regexp.MustCompile(`^[A-Z2-7]{26}$`)
+	// A name that crosses before authentication must not carry a sentence, a
+	// fingerprint or a personal label into the Windows approval prompt.
+	macName = regexp.MustCompile(`^Mac [A-Z2-7]{4}$`)
 	token   = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,128}$`)
 )
 
@@ -72,7 +75,8 @@ func display(s string) bool {
 	}
 	visible := false
 	for _, r := range s {
-		if !unicode.IsPrint(r) {
+		// Hangul fillers and the blank Braille cell print as nothing.
+		if !unicode.IsPrint(r) || unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r) || r == '\u2800' {
 			return false
 		}
 		if !unicode.IsMark(r) && r != ' ' {
@@ -88,7 +92,7 @@ func key(b []byte) bool {
 }
 
 func (m Mac) valid() bool {
-	return token.MatchString(m.MacID) && display(m.Name) && key(m.ClientKey)
+	return token.MatchString(m.MacID) && macName.MatchString(m.Name) && key(m.ClientKey)
 }
 
 func (p PC) valid() bool {
@@ -97,6 +101,10 @@ func (p PC) valid() bool {
 }
 
 const maxFrame = 4096
+
+// step bounds each silent wait on the peer before consent. An honest Mac
+// needs one scrypt evaluation at most between frames.
+const step = 10 * time.Second
 
 func encode(v any) ([]byte, error) {
 	b, err := json.Marshal(v)
@@ -208,20 +216,28 @@ func exchange[T any](ctx context.Context, c net.Conn, code string, run func(cont
 	return peer, nil
 }
 
-// Host must run inside a serialized attempt, charged before calling.
-// Use the returned key only for the matching local approval ticket.
-func Host(ctx context.Context, c net.Conn, code string, pc PC) (Mac, error) {
+// Host calls begin once, after a well-formed request and point arrive and
+// before any work that depends on the code. begin must check the ticket,
+// serialize and charge the attempt. Its error closes the connection. The
+// peer has one step before begin and one after it. Limit the number of
+// connections outside this package. Use the returned key only for the matching local approval ticket.
+func Host(ctx context.Context, c net.Conn, code string, pc PC, begin func() error) (Mac, error) {
 	return exchange(ctx, c, code, func(ctx context.Context) (Mac, error) {
-		if !pc.valid() {
+		if !pc.valid() || begin == nil {
 			return Mac{}, ErrExchange
 		}
 		b := offer{bind("B"), pc, make([]byte, 16)}
 		rand.Read(b.Salt)
 		var a request
 		var pa pointA
-		if write(c, b) != nil || read(c, &a) != nil || read(c, &pa) != nil || !point(pa.PA) {
+		idle := time.AfterFunc(step, func() { c.Close() })
+		defer idle.Stop()
+		if write(c, b) != nil || read(c, &a) != nil || read(c, &pa) != nil || !point(pa.PA) ||
+			a.Binding != bind("A") || !a.Mac.valid() ||
+			!idle.Stop() || begin() != nil {
 			return Mac{}, ErrExchange
 		}
+		idle.Reset(step)
 		s, err := provider(ctx, code, a, b, true)
 		if err != nil {
 			return Mac{}, err
@@ -235,7 +251,7 @@ func Host(ctx context.Context, c net.Conn, code string, pc PC) (Mac, error) {
 			return Mac{}, ErrExchange
 		}
 		cb, err := s.Confirm(ca.CA)
-		if err != nil || write(c, confirmB{cb}) != nil {
+		if err != nil || write(c, confirmB{cb}) != nil || !idle.Stop() {
 			return Mac{}, ErrExchange
 		}
 		return a.Mac, nil
