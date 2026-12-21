@@ -80,7 +80,7 @@ func (h *Host) Acquire(who access.Principal, q v1.Acquire) (*Lease, error) {
 		l.writer = writer
 		if q.Replace != nil {
 			r := *q.Replace
-			active, ok := h.active.Load(l.base)
+			active, ok := h.registry().Load(l.base)
 			if !ok {
 				return ErrInstance
 			}

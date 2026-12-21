@@ -19,7 +19,7 @@ func (h *Host) managed(who access.Principal, k contract.Key, id string, op func(
 
 func (h *Host) managedAt(who access.Principal, k contract.Key, id string, epoch *string, op func(*Job) error) error {
 	run := func() error {
-		v, ok := h.active.Load(h.base(who, k))
+		v, ok := h.registry().Load(h.base(who, k))
 		if !ok {
 			return ErrInstance
 		}

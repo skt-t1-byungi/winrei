@@ -47,7 +47,8 @@ func loopKey(t *testing.T) ssh.Signer {
 	return s
 }
 
-func newLoopback(t *testing.T, mode string) *loopback {
+func newLoopback(t *testing.T, mode string) *loopback { return loopbackWith(t, mode, testPipes) }
+func loopbackWith(t *testing.T, mode string, connect func(*Gateway) Attach) *loopback {
 	h, _, req, in := fixture(t, mode)
 	server, mac := loopKey(t), loopKey(t)
 	e, err := h.Policy.Begin()
@@ -78,7 +79,12 @@ func newLoopback(t *testing.T, mode string) *loopback {
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	srv := sshhost.Server{HostKey: server, Account: "test-user", Authorize: ledger.SSHPrincipal}
-	go func() { done <- g.serveTransport(ctx, l, srv, g.serveControl) }()
+	broker, err := NewGateway(&Host{Policy: ledger}, g.budget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	attach := connect(g)
+	go func() { done <- broker.serveTransport(ctx, l, srv, relay(ledger, attach)) }()
 	t.Cleanup(func() {
 		cancel()
 		select {
@@ -369,7 +375,7 @@ func TestV1LostObserverAndLiveLookup(t *testing.T) {
 
 func TestServiceBoundary(t *testing.T) {
 	l := newLoopback(t, "exit-7")
-	if _, err := OpenWorker(l.h.Policy.Dir, nil, l.ledger, testGate(t, l.h).budget); err == nil {
+	if _, err := OpenWorker(l.h.Policy.Dir, nil, testGate(t, l.h).budget); err == nil {
 		t.Fatal("accepted missing account")
 	}
 	if _, err := l.h.Policy.Snapshot(); err == nil {
@@ -380,11 +386,54 @@ func TestServiceBoundary(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer listener.Close()
-	if ServeApproved(t.Context(), listener, l.ledger.Dir, "test-user", testGate(t, l.h).budget, testGate(t, l.h).serveControl) == nil {
+	if ServeApproved(t.Context(), listener, l.ledger.Dir, "test-user", testGate(t, l.h).budget, testPipes(testGate(t, l.h))) == nil {
 		t.Fatal("preview account started a service")
 	}
 	if conn, err := net.DialTimeout("tcp4", listener.Addr().String(), time.Second); err == nil {
 		conn.Close()
 		t.Fatal("refused service leaked listener")
 	}
+}
+
+func testPipes(g *Gateway) Attach {
+	return func(ctx context.Context) (WorkerPipes, error) {
+		ca, cb := net.Pipe()
+		oa, ob := net.Pipe()
+		ga, gb := net.Pipe()
+		go g.runPipes(ctx, WorkerPipes{cb, ob, gb})
+		return WorkerPipes{ca, oa, ga}, nil
+	}
+}
+
+func TestV1PartialResolutionBlocked(t *testing.T) {
+	l := newLoopback(t, "stdout")
+	p := l.connect("workspace")
+	lease := p.syncInput()
+	p.call("close", lease)
+	root := filepath.Join(l.h.base(l.who, l.req.Key), "work")
+	for _, file := range l.in.Files {
+		if err := os.WriteFile(filepath.Join(root, file.Path), []byte("local edit"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	lease = p.acquire()
+	inspect := &v1.Inspect{LeaseID: lease.LeaseID, Files: l.in.Files}
+	snap := p.call("inspect", inspect).(*v1.Inventory)
+	for _, file := range l.in.Files {
+		slot := p.call("stage", &v1.Transfer{LeaseID: lease.LeaseID, SnapshotID: snap.SnapshotID, File: file}).(*v1.Slot)
+		p.objects().Upload(slot.Token, l.in.Payload[file.Path])
+	}
+	partial := &v1.Commit{LeaseID: lease.LeaseID, SnapshotID: snap.SnapshotID, InputID: l.req.InputID, UseMac: []string{l.in.Files[0].Path}}
+	p.receive(p.send("commit", partial), "conflict")
+	for _, file := range l.in.Files {
+		b, err := os.ReadFile(filepath.Join(root, file.Path))
+		if err != nil || string(b) != "local edit" {
+			t.Fatal("partial conflict mutated file", err)
+		}
+	}
+	after := p.call("inspect", inspect).(*v1.Inventory)
+	if !slices.Equal(snap.Owned, after.Owned) || !slices.Equal(snap.Current, after.Current) {
+		t.Fatal("partial conflict changed inventory")
+	}
+	p.call("close", lease)
 }

@@ -1,0 +1,190 @@
+package host
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/rpc/jsonrpc"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/skt-t1-byungi/winrei/internal/contract"
+	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
+	"github.com/skt-t1-byungi/winrei/internal/host/access"
+	"github.com/skt-t1-byungi/winrei/internal/workspace"
+	"golang.org/x/sys/windows"
+)
+
+// Exercise loss of the local authority pipe while admission is held.
+// No client-supplied identity may replace the one bound by the broker.
+func TestDelegatedAdmission(t *testing.T) {
+	h, who, _, _ := fixture(t, "stdout")
+	a, b := net.Pipe()
+	done := make(chan error, 1)
+	go func() { done <- serveGrants(t.Context(), a, h.Policy, who) }()
+	c := &delegated{ctx: t.Context(), who: who, client: jsonrpc.NewClient(b)}
+	defer c.client.Close()
+	forged := who
+	forged.Generation = "another"
+	if c.Admit(forged, func() error { t.Fatal("wrong generation"); return nil }) == nil {
+		t.Fatal("accepted another identity")
+	}
+	paused, epoch, err := c.Access(who)
+	if paused || err != nil {
+		t.Fatal("unavailable", err)
+	}
+	if err = c.AdmitGeneration(who, epoch, func() error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if h.Policy.Pause(true) != nil || h.Policy.Pause(false) != nil {
+		t.Fatal("cannot resume")
+	}
+	if c.AdmitGeneration(who, epoch, func() error { t.Fatal("revived interrupted transfer"); return nil }) == nil {
+		t.Fatal("old epoch admitted")
+	}
+	if err = c.call("Enter", Admission{}, &struct{}{}); err != nil {
+		t.Fatal(err)
+	}
+	c.client.Close()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("leaked admission")
+	}
+	if h.Policy.Pause(true) != nil {
+		t.Fatal("grant lock not released")
+	}
+	if _, _, err = c.Access(who); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("broken local channel fell back to worker policy")
+	}
+}
+
+// Test-only process isolation. Pass anonymous pipe handles to exactly one
+// test worker. No installed account, SSH credential or ledger path is sent.
+type pairEnd struct{ r, w *os.File }
+
+func (p pairEnd) Read(b []byte) (int, error)  { return p.r.Read(b) }
+func (p pairEnd) Write(b []byte) (int, error) { return p.w.Write(b) }
+func (p pairEnd) Close() error                { return errors.Join(p.w.Close(), p.r.Close()) }
+
+func TestWorkerPipesChild(t *testing.T) {
+	if len(os.Args) != 11 || os.Args[3] != "--pipes" {
+		return
+	}
+	handle := func(i int) *os.File {
+		n, err := strconv.ParseUint(os.Args[i+1], 10, 64)
+		if err != nil {
+			t.Fatal("bad local handle")
+		}
+		windows.SetHandleInformation(windows.Handle(n), windows.HANDLE_FLAG_INHERIT, 0)
+		return os.NewFile(uintptr(n), "test worker")
+	}
+	channels := WorkerPipes{pairEnd{handle(4), handle(5)}, pairEnd{handle(6), handle(7)}, pairEnd{handle(8), handle(9)}}
+	dir := os.Args[4]
+	g := testGate(t, &Host{Policy: access.Policy{Dir: dir}})
+	if err := g.runPipes(t.Context(), channels); err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, windows.ERROR_BROKEN_PIPE) {
+		t.Fatal("local session", err)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "access.dat")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("worker materialized its own grant")
+	}
+}
+
+func childPipes(t *testing.T, g *Gateway) Attach {
+	var once sync.Once
+	var local, worker [3]pairEnd
+	for i := range local {
+		a, b, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, d, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		local[i] = pairEnd{a, d}
+		worker[i] = pairEnd{c, b}
+	}
+	closeWorker := sync.OnceFunc(func() {
+		for _, p := range worker {
+			p.Close()
+		}
+	})
+	t.Cleanup(closeWorker)
+	done := make(chan error, 1)
+	var output bytes.Buffer
+	t.Cleanup(func() {
+		for _, p := range local {
+			p.Close()
+		}
+		select {
+		case e := <-done:
+			if e != nil {
+				t.Error(e, output.String())
+			}
+		case <-time.After(5 * time.Second):
+			t.Error("worker did not drain")
+		}
+	})
+	return func(ctx context.Context) (WorkerPipes, error) {
+		var opened bool
+		var err error
+		once.Do(func() {
+			defer closeWorker()
+			cmd := exec.Command(os.Args[0], "-test.run=^TestWorkerPipesChild$", "--", "--pipes", g.host.Policy.Dir)
+			cmd.Stdout, cmd.Stderr = &output, &output
+			cmd.SysProcAttr = &syscall.SysProcAttr{}
+			for _, p := range worker {
+				for _, f := range []*os.File{p.r, p.w} {
+					h := windows.Handle(f.Fd())
+					if err = windows.SetHandleInformation(h, windows.HANDLE_FLAG_INHERIT, windows.HANDLE_FLAG_INHERIT); err != nil {
+						return
+					}
+					cmd.SysProcAttr.AdditionalInheritedHandles = append(cmd.SysProcAttr.AdditionalInheritedHandles, syscall.Handle(h))
+					cmd.Args = append(cmd.Args, fmt.Sprint(uintptr(h)))
+				}
+			}
+			if err = cmd.Start(); err != nil {
+				return
+			}
+			opened = true
+			go func() { done <- cmd.Wait() }()
+		})
+		if err != nil {
+			return WorkerPipes{}, err
+		}
+		if !opened {
+			return WorkerPipes{}, access.ErrDenied
+		}
+		return WorkerPipes{local[0], local[1], local[2]}, nil
+	}
+}
+
+func TestV1SeparateWorker(t *testing.T) {
+	l := loopbackWith(t, "stdout", func(g *Gateway) Attach { return childPipes(t, g) })
+	p := l.connect("workspace", "foreground")
+	lease := p.syncInput()
+	r := p.call("start", &v1.Start{Request: l.req, LeaseID: lease.LeaseID, Mode: "foreground", NoRetain: true}).(*contract.Result)
+	if r.Exit == nil || r.Exit.Code != 0 || !bytes.Equal(r.Exit.Stdout.Bytes, l.in.Payload[l.req.Dir+"/first.bin"]) || p.hello.CheckResult(l.req, nil, *r) != nil {
+		t.Fatal("worker did not return probe bytes")
+	}
+	p.call("close", lease)
+	lease = p.acquire()
+	inspect := p.call("inspect", &v1.Inspect{LeaseID: lease.LeaseID}).(*v1.Inventory)
+	p.call("commit", &v1.Commit{LeaseID: lease.LeaseID, SnapshotID: inspect.SnapshotID, InputID: workspace.InputID(nil)})
+	result := p.call("inspect", &v1.Inspect{LeaseID: lease.LeaseID, Files: p.in.Files}).(*v1.Inventory)
+	if len(result.Current)+len(result.Owned) != 0 {
+		t.Fatal("probe not retired")
+	}
+	p.call("close", lease)
+	p.call("revoke", &v1.Empty{})
+}

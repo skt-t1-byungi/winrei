@@ -1,0 +1,92 @@
+package host
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net/rpc/jsonrpc"
+	"sync"
+
+	"github.com/skt-t1-byungi/winrei/internal/host/access"
+)
+
+// WorkerPipes are three separate, freshly authenticated, local-only pipes
+// to the same pinned worker process. Control and Objects carry unchanged v1
+// and SFTP bytes. Grants never carries network input or private keys.
+type WorkerPipes struct {
+	Control, Objects, Grants io.ReadWriteCloser
+}
+
+func (p WorkerPipes) close() {
+	for _, rw := range []io.ReadWriteCloser{p.Control, p.Objects, p.Grants} {
+		if rw != nil {
+			rw.Close()
+		}
+	}
+}
+func (p WorkerPipes) valid() bool { return p.Control != nil && p.Objects != nil && p.Grants != nil }
+
+// Attach must honor cancellation and retain both original peer process
+// handles for the channel lifetime. Never locate a peer by a received PID.
+type Attach func(context.Context) (WorkerPipes, error)
+
+func relay(policy access.Policy, attach Attach) Dispatch {
+	return func(parent context.Context, who access.Principal, control, objects io.ReadWriteCloser) error {
+		ctx, cancel := context.WithCancel(parent)
+		defer cancel()
+		pipes, err := attach(ctx)
+		if err != nil || !pipes.valid() {
+			pipes.close()
+			return access.ErrDenied
+		}
+		// Service-side SSH Close cancels both subsystem streams. Flush the
+		// final control reply before closing even if the object pipe drains first.
+		shutdown := sync.OnceFunc(func() { cancel(); control.Close(); objects.Close(); pipes.close() })
+		stop := context.AfterFunc(ctx, shutdown)
+		var wg sync.WaitGroup
+		defer func() { stop(); shutdown(); wg.Wait() }()
+		wg.Go(func() { serveGrants(ctx, pipes.Grants, policy, who) })
+		wg.Go(func() { io.Copy(pipes.Control, control); shutdown() })
+		wg.Go(func() { io.Copy(pipes.Objects, objects); pipes.Objects.Close() })
+		wg.Go(func() { io.Copy(objects, pipes.Objects) })
+		_, err = io.Copy(control, pipes.Control)
+		return err
+	}
+}
+
+// Share job ownership and capacity across observers, but keep authorization
+// bound to the new pipe. A disconnected pipe cannot authorize another job.
+func (g *Gateway) runPipes(parent context.Context, pipes WorkerPipes) error {
+	if !pipes.valid() {
+		pipes.close()
+		return access.ErrDenied
+	}
+	ctx, cancel := context.WithTimeout(parent, g.budget.Lifetime)
+	defer cancel()
+	stop := context.AfterFunc(ctx, pipes.close)
+	defer stop()
+	defer pipes.close()
+	select {
+	case g.connections <- struct{}{}:
+		defer func() { <-g.connections }()
+	default:
+		return ErrCapacity
+	}
+	authority := &delegated{ctx: ctx, client: jsonrpc.NewClient(pipes.Grants)}
+	defer authority.client.Close()
+	var view GrantView
+	if err := authority.call("Inspect", struct{}{}, &view); err != nil {
+		return err
+	}
+	authority.who = view.Principal
+	if authority.who.Generation == "" || authority.who.Device == "" || authority.who.Mac == "" || authority.who.Fingerprint == "" {
+		return access.ErrDenied
+	}
+	worker := *g
+	worker.host = &Host{Policy: g.host.Policy, shared: g.host.registry(), authority: authority}
+	err := worker.serveControl(ctx, authority.who, pipes.Control, pipes.Objects)
+	if errors.Is(err, io.EOF) {
+		return nil
+	}
+	return err
+}

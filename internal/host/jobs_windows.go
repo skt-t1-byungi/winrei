@@ -1,5 +1,5 @@
-// Package host coordinates authorized local Windows operations. It has no
-// listener. Only a trusted caller can supply a principal and selected inputs.
+// Package host coordinates authorized Windows operations. No endpoint is
+// enabled by default. Derive each principal from a verified local grant.
 package host
 
 import (
@@ -35,6 +35,7 @@ var (
 )
 
 type Host struct {
+	shared    *sync.Map // same worker, distinct authenticated observers
 	authority Authority // service-backed checks in a delegated worker
 	Policy    access.Policy
 	active    sync.Map                // workspace directory -> *Job, one per workspace
@@ -346,7 +347,7 @@ func (h *Host) launch(ctx context.Context, who access.Principal, req contract.Re
 		if job.gui {
 			job.targets = &windowSet{}
 		}
-		h.active.Store(base, job)
+		h.registry().Store(base, job)
 		res.RunID = id
 		// Persist the live identity before acknowledging it. Even if this
 		// write fails, keep supervising the child and report the error at Wait.
@@ -373,7 +374,7 @@ func (h *Host) finish(j *Job, base string, lease *os.File, r contract.Result, no
 	defer close(j.done)
 	defer publish()
 	defer lease.Close()
-	defer h.active.Delete(base)
+	defer h.registry().Delete(base)
 	p, err := j.child.Wait()
 	if j.targets != nil {
 		j.targets.close()
@@ -492,7 +493,7 @@ func (h *Host) Lookup(who access.Principal, k contract.Key) (r contract.Result, 
 			return ErrLookup
 		}
 		// A confirmed direct exit can coexist with a leased process family.
-		if v, ok := h.active.Load(base); ok && v.(*Job).key == k {
+		if v, ok := h.registry().Load(base); ok && v.(*Job).key == k {
 			live = v.(*Job)
 			r.RunID = live.id
 		}
@@ -529,4 +530,11 @@ func (h *Host) Pull(who access.Principal, k contract.Key, name string) (out []by
 		return e
 	})
 	return
+}
+
+func (h *Host) registry() *sync.Map {
+	if h.shared != nil {
+		return h.shared
+	}
+	return &h.active
 }

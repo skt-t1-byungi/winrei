@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -104,7 +105,7 @@ func (c *control) evidence(f v1.Frame) (any, error) {
 			return nil, ErrStale
 		}
 		l, err := h.Logs(c.who, q.Target.Key, q.LogRef)
-		if err == ErrInstance {
+		if errors.Is(err, ErrInstance) {
 			return nil, os.ErrNotExist
 		}
 		return &v1.Logs{Stdout: l.Stdout, Stderr: l.Stderr}, err
