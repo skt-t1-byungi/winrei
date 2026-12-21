@@ -3,7 +3,8 @@
 **Mac integration baseline for [#5](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7916949257).**
 Pin the reviewed Git SHA alongside version 1. Both owners must confirm that
 SHA before enabling dependent adapters. The codec and examples are executable.
-No listener, enrollment implementation or paired acceptance is included.
+The [enrollment candidate](#enrollment-review) is isolated for review.
+The product does not start a listener or enable pairing.
 
 The first pair requires **workspace + foreground**. Request optional features
 only when needed. [Phase 0](contracts.md#phase-0-go-draft) remains the authority
@@ -65,6 +66,52 @@ Mac owns route selection, client credentials and the approved PC pin.
    the approved user token. If policy or a token is unavailable before login,
    report unavailable. Do not execute as the service, save passwords or log in
    automatically. Closing the UI leaves the service policy in force.
+
+## Enrollment review
+
+CON-02/03 · AT-04/05. [Candidate](../internal/transport/enroll/exchange.go)
+for independent review only. Do not activate either product adapter before
+the provider, password profile and byte examples have been reviewed and
+both sides have agreed on the exact revision. This adds no alternate
+login or fallback to an older peer. Check the
+[provider notice](https://pkg.go.dev/github.com/backkem/spake2-go@v0.0.1#readme)
+and [RFC 9382](https://www.rfc-editor.org/rfc/rfc9382). Successful fixtures
+are evidence of interoperability only. No external audit is claimed.
+
+1. The Host charges the attempt under its original two-minute deadline.
+   B sends the offer including a fresh random 16-byte salt and A replies
+   with the request. These public records carry only non-personal labels,
+   identifiers and full SSH public blobs. User is an opaque account binding
+   of 26 uppercase RFC 4648 base32 characters. The actual account stays local.
+   Changing accounts invalidates that binding and its grants.
+2. Each frame is a four-byte big-endian length followed by 1 through 4096
+   bytes of compact JSON, using Go 1.27 encoding/json/v2 defaults in record
+   field order. Require a canonical round trip. The full prefixed request
+   and offer are IdentityA and IdentityB, respectively, with both fixed
+   ports and purpose bound. AAD is empty. Use the provider's default
+   asymmetric roles. Feed the exact six ASCII digits including leading zeros
+   to x/crypto/scrypt with the offer salt, N=32768, r=8, p=1, output 32 bytes.
+   Pass the output directly to backkem/spake2-go v0.0.1, which applies
+   its own SHA-256 password conversion. No caller-selectable parameters.
+3. A sends PA, B sends PB, A sends CA and B sends CB. Each frame has exactly
+   one named byte field, encoded with padded standard base64. The provider
+   verifies both confirmations. An error closes the connection. On success
+   Host returns the pending Mac, leaving the connection to the Windows
+   consent controller. No further client application bytes are expected.
+4. The Host monitors disconnect and invalidates the exact ticket on
+   cancellation, unexpected bytes, expiry, refusal or session change.
+   Only after local consent and durable storage of the key and fresh grant
+   may it call Complete once. Wait and Complete both close the connection.
+   No new timeout extends the original deadline. A completion marker or
+   loss after confirmation permits only a pinned SSH authentication check.
+   Never infer approval from the marker, replay a code or retry a grant.
+
+The [hex fixture](../internal/transport/enroll/testdata/identity.hex) holds
+a synthetic offer, request and completion. The [tests](../internal/transport/enroll/exchange_test.go)
+also compare the password input with an independent synthetic scrypt vector.
+Run `go test -mod=readonly -count=1 ./internal/transport/enroll` on both
+platforms. These tests use in-memory pipes. They cannot prove installation,
+authorization, foreground execution or a real transfer.
 
 ## Control channel
 
