@@ -5,6 +5,7 @@ package locale
 import "strings"
 
 type Text struct {
+	SignIn, Off, Running, Stopped                                                                      string
 	Tag, Name, Language, System                                                                        string
 	ThisPC, SetupTitle, SetupDetail, SettingsTitle, Preview, PausedTitle, PausedDetail                 string
 	Changes, Scope, User, Login, Startup                                                               string
@@ -65,6 +66,7 @@ var english = Text{
 	Settings: "Open settings", Done: "Done", Environment: "PC environment details",
 	Refresh: "Refresh", Refreshed: "Updated",
 	Commands: "Commands and files", Unsupported: "No Mac support yet",
+	SignIn: "Sign in or reconnect", Off: "Off", Running: "Running", Stopped: "Inactive",
 	SSH: "OpenSSH server", SFTP: "SFTP server", Detected: "Detected", Undetected: "Not detected",
 	Desktop: "Desktop session", Available: "Available", Unlock: "Sign in or unlock",
 	RDP: "Remote Desktop", Verified: "Connection verified", Unverified: "Connection untested", Enabled: "Enabled · untested",
@@ -92,6 +94,7 @@ var korean = Text{
 	Settings: "설정 열기", Done: "완료", Environment: "PC 환경 상세 정보",
 	Refresh: "새로 고침", Refreshed: "확인 완료",
 	Commands: "명령과 파일 전송", Unsupported: "Mac 연결 미지원",
+	SignIn: "로그인 또는 재연결 필요", Off: "꺼짐", Running: "실행 중", Stopped: "중지됨",
 	SSH: "OpenSSH 서버", SFTP: "SFTP 서버", Detected: "감지됨", Undetected: "감지되지 않음",
 	Desktop: "데스크톱 세션", Available: "사용 가능", Unlock: "로그인 또는 잠금 해제 필요",
 	RDP: "원격 데스크톱", Verified: "연결 확인됨", Unverified: "연결 미확인", Enabled: "켜짐 · 연결 미확인",

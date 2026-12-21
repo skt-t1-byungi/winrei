@@ -30,7 +30,7 @@ func TestSelfHost(t *testing.T) {
 	h, who, r, _ := fixture(t, "build")
 	r.Dir = "."
 	root := filepath.Join("..", "..")
-	list := exec.Command("git", "ls-files", "-z", "--", "go.mod", "go.sum", "cmd/winrei-host", "internal/host/hostui", "internal/host/setup", "internal/host/access", "internal/host/local", "internal/host/locale", "internal/platform/windows/desktop")
+	list := exec.Command("git", "ls-files", "-z", "--", "go.mod", "go.sum", "cmd/winrei-host", "internal/host", "internal/platform/windows/desktop", "internal/workspace", "internal/projectpath", "internal/contract")
 	list.Dir = root
 	paths, err := list.Output()
 	if err != nil {
@@ -63,11 +63,15 @@ func TestSelfHost(t *testing.T) {
 		if id == "inspect" && !bytes.Contains(result.Exit.Stdout.Bytes, []byte("Desktop")) {
 			t.Fatal("missing inspection")
 		}
+		if id == "check" && !bytes.Contains(result.Exit.Stdout.Bytes, []byte("8f86eb2161c9b83f388937b7f29596fc0bf46d3a31a4e51a39a99a5e53921c3c")) {
+			t.Fatal("self-check did not verify both files")
+		}
 		t.Logf("%s exit 0 (%v)", id, result.Exit.Elapsed)
 		in.Payload = nil
 	}
 	run("build", "go", "build", "-mod=readonly", "-tags", "mygo_noinspector", "-ldflags", "-H windowsgui", "-o", "candidate.exe", "./cmd/winrei-host")
 	run("inspect", ".\\candidate.exe", "--inspect")
+	run("check", ".\\candidate.exe", "--self-check")
 	run("view-build", "go", "build", "-mod=readonly", "-tags", "e2e", "-ldflags", "-H windowsgui", "-o", "preview.exe", "./internal/host/hostui/preview")
 	r.RequestID, r.Program, r.Args = "view", ".\\preview.exe", []string{"setup", "en"}
 	launch := func(old *Job) (*Job, desktop.Window) {
@@ -97,8 +101,30 @@ func TestSelfHost(t *testing.T) {
 		return nil, desktop.Window{}
 	}
 	j, w := launch(nil)
-	if err = h.Move(who, j.key, j.id, w, 88, 100, 600, 720); err != nil {
+	session, err := h.Bind(who)
+	if err != nil {
 		t.Fatal(err)
+	}
+	targets, err := session.List(j.key, j.id)
+	if err != nil || len(targets) != 1 {
+		t.Fatal("window list", err)
+	}
+	ref := targets[0].Ref
+	other, err := h.Bind(who)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = other.Capture(ref); err == nil {
+		t.Fatal("reference crossed session")
+	}
+	if err = session.Move(ref, 88, 100, 600, 720); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = session.List(j.key, j.id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = session.Capture(ref); err == nil {
+		t.Fatal("reference survived relist")
 	}
 	if err = h.Policy.Pause(true); err != nil {
 		t.Fatal(err)

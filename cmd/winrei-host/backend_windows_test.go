@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/skt-t1-byungi/winrei/internal/host/prereq"
 	"path/filepath"
 	"testing"
 
@@ -14,7 +15,7 @@ func TestSetupDefersEnvironmentInspection(t *testing.T) {
 		t.Fatal("setup snapshot included diagnostics", before, err)
 	}
 	check, err := c.snapshot(true)
-	if err != nil || check.Installed || check.Arch == "" || check.PowerShell != (binary("powershell") || binary("pwsh")) || check.Git != binary("git") {
+	if err != nil || check.Installed || check.Diagnostics == nil || check.Diagnostics.SSHService != check.SSHService || check.Arch == "" || check.PowerShell != (prereq.Binary("powershell") || prereq.Binary("pwsh")) || check.Git != prereq.Binary("git") {
 		t.Fatal("explicit diagnostic failed", check, err)
 	}
 }

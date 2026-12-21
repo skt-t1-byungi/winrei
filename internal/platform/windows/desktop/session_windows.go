@@ -43,6 +43,18 @@ func (s sessionInfo) check(id uint32) error {
 	return nil
 }
 
+// Status reports only the helper's local desktop, without disclosing session IDs.
+func Status() string {
+	switch Ready() {
+	case nil:
+		return "available"
+	case errLocked:
+		return "locked-or-secure"
+	default:
+		return "unavailable"
+	}
+}
+
 // Ready checks this helper's own session and input desktop, independent of
 // command, transfer or Remote Desktop (RDP host) availability.
 func Ready() error {

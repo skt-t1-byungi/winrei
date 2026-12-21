@@ -315,6 +315,16 @@ func tools(d screen) {
 		if t.found {
 			value = m.Detected
 		}
+		if t.pic == "key" {
+			switch d.SSHService {
+			case "running":
+				status(m.Running, true)
+				return
+			case "stopped", "paused":
+				status(m.Stopped, false)
+				return
+			}
+		}
 		status(value, t.found)
 	}
 	size := ui.Current().Size()
@@ -347,6 +357,9 @@ func (d screen) desktopStatus() string {
 	if d.Desktop {
 		return d.words.Available
 	}
+	if d.DesktopState == "unavailable" {
+		return d.words.SignIn
+	}
 	return d.words.Unlock
 }
 
@@ -356,6 +369,8 @@ func (d screen) rdpStatus() string {
 		return d.words.Verified
 	case d.RDPEnabled:
 		return d.words.Enabled
+	case d.RDPKnown:
+		return d.words.Off
 	default:
 		return d.words.Unverified
 	}

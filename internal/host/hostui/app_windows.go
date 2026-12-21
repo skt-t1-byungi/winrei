@@ -3,6 +3,7 @@
 package hostui
 
 import (
+	"github.com/skt-t1-byungi/winrei/internal/host/prereq"
 	"reflect"
 	"time"
 
@@ -25,6 +26,9 @@ type State struct {
 	Installed, Paused, StartHidden bool
 	SSH, SFTP, PowerShell, Git     bool // local binaries only
 	Desktop, RDPEnabled, RDP       bool // configuration and verified RDP are distinct
+	RDPKnown                       bool
+	SSHService, DesktopState       string
+	Diagnostics                    *prereq.Report `json:",omitempty"`
 	Arch, Language                 string
 	Macs                           []Mac
 }

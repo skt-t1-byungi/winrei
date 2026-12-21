@@ -1,23 +1,20 @@
 package main
 
 import (
-	"debug/pe"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 
 	"github.com/skt-t1-byungi/winrei/internal/host/hostui"
 	"github.com/skt-t1-byungi/winrei/internal/host/locale"
+	"github.com/skt-t1-byungi/winrei/internal/host/prereq"
 	"github.com/skt-t1-byungi/winrei/internal/host/setup"
 	"github.com/skt-t1-byungi/winrei/internal/platform/windows/desktop"
-	"golang.org/x/sys/windows"
-	"golang.org/x/sys/windows/registry"
 )
 
 type controls struct {
@@ -28,6 +25,12 @@ type controls struct {
 }
 
 func backend(args []string) (hostui.Backend, error) {
+	if len(args) == 1 && args[0] == "--self-check" {
+		if selfCheck(os.Stdout) != nil {
+			return nil, errors.New("local-check-failed")
+		}
+		return nil, nil
+	}
 	s, err := setup.Current()
 	if err != nil {
 		return nil, errors.New("profile-unavailable")
@@ -71,7 +74,7 @@ func backend(args []string) (hostui.Backend, error) {
 		}
 		err = s.Uninstall()
 	case "--help":
-		fmt.Println("WinRei Host [--inspect | --install | --uninstall]\nPer-user preview. Install includes startup at sign-in. Quit the Host before removal. Settings and workspaces are preserved.")
+		fmt.Println("WinRei Host [--inspect | --self-check | --install | --uninstall]\nPer-user preview. Install includes startup at sign-in. Quit the Host before removal. Settings and workspaces are preserved.")
 	default:
 		return nil, errors.New("invalid-options")
 	}
@@ -120,19 +123,6 @@ func (c *controls) Revoke(id string) error {
 	return c.setup.Policy().Revoke(id)
 }
 
-func binary(name string) bool {
-	file, err := exec.LookPath(name + ".exe")
-	if err == nil && filepath.IsAbs(file) {
-		return true
-	}
-	sys, err := windows.GetSystemDirectory()
-	if err != nil {
-		return false
-	}
-	f, err := os.Stat(filepath.Join(sys, "OpenSSH", name+".exe"))
-	return err == nil && f.Mode().IsRegular()
-}
-
 func (c *controls) Snapshot() (hostui.State, error) {
 	return c.snapshot(false)
 }
@@ -152,23 +142,13 @@ func (c *controls) snapshot(inspect bool) (hostui.State, error) {
 			return d, nil
 		}
 	}
-	d.PowerShell = binary("powershell") || binary("pwsh")
-	d.Git, d.SSH, d.SFTP = binary("git"), binary("sshd"), binary("sftp-server")
-	d.Desktop = desktop.Ready() == nil
-	d.Arch = "unknown"
-	var process, native uint16
-	if windows.IsWow64Process2(windows.CurrentProcess(), &process, &native) == nil {
-		switch native {
-		case pe.IMAGE_FILE_MACHINE_AMD64:
-			d.Arch = "x64"
-		case pe.IMAGE_FILE_MACHINE_ARM64:
-			d.Arch = "arm64"
-		}
-	}
-	if k, err := registry.OpenKey(registry.LOCAL_MACHINE, "SYSTEM\\CurrentControlSet\\Control\\Terminal Server", registry.QUERY_VALUE); err == nil {
-		v, _, err := k.GetIntegerValue("fDenyTSConnections")
-		k.Close()
-		d.RDPEnabled = err == nil && v == 0
+	report := prereq.Inspect()
+	d.Arch, d.PowerShell, d.Git, d.SSH, d.SFTP = report.Arch, report.PowerShell, report.Git, report.SSH, report.SFTP
+	d.RDPKnown, d.RDPEnabled, d.SSHService = report.RDPKnown, report.RDPEnabled, report.SSHService
+	d.DesktopState = desktop.Status()
+	d.Desktop = d.DesktopState == "available"
+	if inspect {
+		d.Diagnostics = &report
 	}
 	if !ok {
 		return d, nil
