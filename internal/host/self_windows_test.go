@@ -43,6 +43,9 @@ func TestSelfHost(t *testing.T) {
 		if err != nil || result.Validate(r) != nil || result.Exit == nil || result.Exit.Code != 0 {
 			t.Fatal(id, err, result.State)
 		}
+		if id == "pair-check" && (!bytes.Contains(result.Exit.Stdout.Bytes, []byte(`"Ready":false`)) || !bytes.Contains(result.Exit.Stdout.Bytes, []byte(`"Enrollment":"unsupported"`))) {
+			t.Fatal("unverified pair marked ready")
+		}
 		if id == "inspect" && !bytes.Contains(result.Exit.Stdout.Bytes, []byte("Desktop")) {
 			t.Fatal("missing inspection")
 		}
@@ -54,6 +57,7 @@ func TestSelfHost(t *testing.T) {
 	}
 	run("build", "go", "build", "-mod=readonly", "-tags", "mygo_noinspector", "-ldflags", "-H windowsgui", "-o", "candidate.exe", "./cmd/winrei-host")
 	run("inspect", ".\\candidate.exe", "--inspect")
+	run("pair-check", ".\\candidate.exe", "--pair-check")
 	run("check", ".\\candidate.exe", "--self-check")
 	run("view-build", "go", "build", "-mod=readonly", "-tags", "e2e", "-ldflags", "-H windowsgui", "-o", "preview.exe", "./internal/host/hostui/preview")
 	r.RequestID, r.Program, r.Args = "view", ".\\preview.exe", []string{"setup", "en"}
@@ -204,7 +208,7 @@ func TestSelfHost(t *testing.T) {
 func trackedHostInput(t *testing.T) Input {
 	t.Helper()
 	root := filepath.Join("..", "..")
-	list := exec.Command("git", "ls-files", "-z", "--", "go.mod", "go.sum", "cmd/winrei-host", "internal/host", "internal/platform/windows/desktop", "internal/platform/windows/service", "internal/workspace", "internal/projectpath", "internal/contract")
+	list := exec.Command("git", "ls-files", "-z", "--", "go.mod", "go.sum", "cmd/winrei-host", "internal/host", "internal/platform/windows", "internal/workspace", "internal/projectpath", "internal/contract")
 	list.Dir = root
 	paths, err := list.Output()
 	if err != nil {
