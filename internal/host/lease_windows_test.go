@@ -273,3 +273,132 @@ func TestV1LeaseLostAuthority(t *testing.T) {
 		})
 	}
 }
+
+// A synthetic GUI marker exercises a real supervised windowless process.
+// No case should progress as far as desktop.Close.
+func TestV1LeaseReplacementReservation(t *testing.T) {
+	for _, event := range []string{"disconnect", "pause-resume", "exit", "corrupt"} {
+		t.Run(event, func(t *testing.T) {
+			h, who, r, in := fixture(t, "wait")
+			old, _, err := h.Start(who, r, in, Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() {
+				select {
+				case <-old.Done():
+				default:
+					old.child.Process().Kill()
+					<-old.Done()
+				}
+			}()
+			old.gui = true
+			rep := v1.Replacement{Incumbent: v1.Target{Key: r.Key, RunID: "wrong"}, Program: r.Program, Dir: r.Dir}
+			q := v1.Acquire{DeviceID: r.DeviceID, WorkspaceID: r.WorkspaceID, Replace: &rep}
+			if _, err := h.Acquire(who, q); !errors.Is(err, ErrInstance) {
+				t.Fatal("wrong run reserved", err)
+			}
+			rep.Incumbent.RunID = old.ID()
+			l, err := h.Acquire(who, q)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer l.Close()
+			if _, err := l.Current(); !errors.Is(err, ErrStale) {
+				t.Fatal("exec bypassed reservation", err)
+			}
+			file := in.Files[0]
+			next := []byte("next")
+			file.Size, file.SHA256 = int64(len(next)), fmt.Sprintf("%x", sha256.Sum256(next))
+			_, commit := proposed(t, l, []workspace.File{file})
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			rd, wr := io.Pipe()
+			defer wr.Close()
+			done := make(chan error, 1)
+			go func() {
+				defer rd.Close()
+				_, err := l.Commit(ctx, commit, map[string]io.Reader{file.Path: rd})
+				done <- err
+			}()
+			if _, err := wr.Write(next[:1]); err != nil {
+				t.Fatal(err)
+			}
+			want := error(ErrTransfer)
+			switch event {
+			case "disconnect":
+				cancel()
+				want = context.Canceled
+			case "pause-resume":
+				if h.Policy.Pause(true) != nil || h.Policy.Pause(false) != nil {
+					t.Fatal("pause")
+				}
+				want = access.ErrDenied
+			case "exit":
+				if old.child.Process().Kill() != nil {
+					t.Fatal("worker exit")
+				}
+				<-old.Done()
+				want = ErrInstance
+			case "corrupt":
+				next[1] ^= 1
+			}
+			if _, err := h.Acquire(who, v1.Acquire{DeviceID: q.DeviceID, WorkspaceID: q.WorkspaceID}); !errors.Is(err, ErrBusy) {
+				t.Fatal("competing writer", err)
+			}
+			if _, err := wr.Write(next[1:]); err != nil {
+				t.Fatal(err)
+			}
+			wr.Close()
+			if err := <-done; !errors.Is(err, want) {
+				t.Fatal(event, err)
+			}
+			assertNoStaging(t, l.base)
+			if event != "exit" {
+				if _, live, err := h.Lookup(who, r.Key); live != old || err != nil {
+					t.Fatal("incumbent lost", err)
+				}
+			}
+			for name, want := range in.Payload {
+				got, err := os.ReadFile(filepath.Join(l.base, "work", name))
+				if err != nil || !bytes.Equal(got, want) {
+					t.Fatal("live tree changed", err)
+				}
+			}
+		})
+	}
+}
+
+func TestV1LeaseFencedAfterUncertainStart(t *testing.T) {
+	h, who, r, in := fixture(t, "exit-7")
+	l := acquireLease(t, h, who, r)
+	commitLease(t, l, in)
+	stopped := errors.New("interrupted after saving fence")
+	h.record = func(path string, value any) error {
+		if err := local.Write(path, value); err != nil {
+			return err
+		}
+		if filepath.Base(path) == "active" {
+			return stopped
+		}
+		return nil
+	}
+	start := v1.Start{LeaseID: l.ID, Request: r, Mode: "foreground"}
+	j, res, err := l.Start(t.Context(), start)
+	if j != nil || !errors.Is(err, stopped) || res.State != contract.Unknown || res.RunID != "" || res.VerifiedInputID != r.InputID {
+		t.Fatal(res, err)
+	}
+	start.Request.RequestID = "another"
+	if _, _, err := l.Start(t.Context(), start); !errors.Is(err, ErrStale) {
+		t.Fatal("same lease bypassed fence", err)
+	}
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.Acquire(who, v1.Acquire{DeviceID: r.DeviceID, WorkspaceID: r.WorkspaceID}); !errors.Is(err, ErrBusy) {
+		t.Fatal("fresh lease bypassed fence", err)
+	}
+	if _, err := os.Stat(filepath.Join(l.base, "work", r.Dir, "launches")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("launched uncertain request")
+	}
+}
