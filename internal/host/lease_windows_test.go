@@ -402,3 +402,68 @@ func TestV1LeaseFencedAfterUncertainStart(t *testing.T) {
 		t.Fatal("launched uncertain request")
 	}
 }
+
+// Metadata is reusable only while pinned. The actual requested file is
+// re-opened and fingerprinted on every access, even on the same snapshot.
+func TestV1LeaseReadPin(t *testing.T) {
+	h, who, r, in := fixture(t, "exit-7")
+	l := acquireLease(t, h, who, r)
+	commitLease(t, l, in)
+	path := filepath.Join(l.base, "ownership.json")
+	writeable := func(want bool) {
+		t.Helper()
+		f, err := os.OpenFile(path, os.O_WRONLY, 0)
+		if f != nil {
+			f.Close()
+		}
+		if (err == nil) != want {
+			t.Fatalf("expected writeable=%v, got %v", want, err)
+		}
+	}
+	read := func(q v1.Transfer) {
+		t.Helper()
+		reader, err := l.Read(q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := reader.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	v, _ := proposed(t, l, in.Files)
+	q := v1.Transfer{LeaseID: l.ID, SnapshotID: v.SnapshotID, File: in.Files[0]}
+	read(q)
+	writeable(false)
+	q.File = in.Files[1]
+	read(q)
+	wrong := q
+	wrong.File.Size++
+	if _, err := l.Read(wrong); !errors.Is(err, ErrStale) {
+		t.Fatal("unreviewed size", err)
+	}
+	file := filepath.Join(l.base, "work", q.File.Path)
+	if err := os.WriteFile(file, []byte("changed after first read"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Read(q); !errors.Is(err, ErrConflict) {
+		t.Fatal("stale bytes", err)
+	}
+	if err := os.WriteFile(file, in.Payload[q.File.Path], 0600); err != nil {
+		t.Fatal(err)
+	}
+	v, commit := proposed(t, l, in.Files[:1])
+	writeable(true)
+	q.SnapshotID = v.SnapshotID
+	read(q)
+	if _, err := l.Commit(t.Context(), commit, nil); err != nil {
+		t.Fatal("metadata pin prevented retirement", err)
+	}
+	writeable(true)
+	v, _ = proposed(t, l, in.Files[:1])
+	q.SnapshotID, q.File = v.SnapshotID, in.Files[0]
+	read(q)
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	writeable(true)
+}

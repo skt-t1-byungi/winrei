@@ -4,8 +4,11 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
 	"github.com/skt-t1-byungi/winrei/internal/host/local"
@@ -19,6 +22,8 @@ var ErrLimit = errors.New("workspace exceeds v1 limits")
 type View struct {
 	Owned, Current []ws.File
 	owned, current inventory
+	source         *Tree
+	guard          *os.File
 }
 
 func describe(name string, d digest, size int64) ws.File {
@@ -65,7 +70,7 @@ func (t *Tree) Observe(files []File, recoverPending bool) (*View, error) {
 			}
 		}
 	}
-	view := &View{owned: s.Owned, current: inventory{}}
+	view := &View{source: t, owned: s.Owned, current: inventory{}}
 	var total int64
 	for _, name := range names {
 		f, err := at(root, workPath(name), read, false)
@@ -109,20 +114,43 @@ func fingerprint(f *os.File, remaining int64) (digest, int64, error) {
 	return hash(f)
 }
 
+// Has checks the exact fingerprint in the path-sorted inventory.
+func (v *View) Has(file ws.File) bool {
+	i, ok := slices.BinarySearchFunc(v.Current, file.Path, func(f ws.File, path string) int { return strings.Compare(f.Path, path) })
+	return ok && v.Current[i] == file
+}
+
+// ReleaseReads drops only the metadata pin. The lease serializes all view
+// operations and must release them before a mutation or handoff.
+func (v *View) ReleaseReads() error {
+	if v == nil || v.guard == nil {
+		return nil
+	}
+	err := v.guard.Close()
+	v.guard = nil
+	return err
+}
+
 // OpenRead hands the caller the same non-writable, non-renamable handle
 // used to determine the fingerprint. The slot owner must close it.
-func (t *Tree) OpenRead(name string) (io.ReadCloser, ws.File, error) {
+// For reviewed paths, validate the journal once and pin its identity and
+// contents with FILE_SHARE_READ across the readback pass. An absent journal
+// cannot be pinned, so recheck absence each time. Standalone pulls always
+// check the current journal. File bytes are never cached.
+func (t *Tree) OpenRead(name string, view *View) (io.ReadCloser, ws.File, error) {
 	if !valid(name) {
 		return nil, ws.File{}, errPath
+	}
+	if view != nil && (view.source != t || !view.current.version(name).Present) {
+		return nil, ws.File{}, errStale
 	}
 	root, err := t.root()
 	if err != nil {
 		return nil, ws.File{}, err
 	}
 	defer root.Close()
-	s, err := load(root)
-	if err != nil || len(s.Pending) != 0 {
-		return nil, ws.File{}, errPending
+	if err := view.checkRead(root); err != nil {
+		return nil, ws.File{}, err
 	}
 	f, err := at(root, workPath(name), read, false)
 	if err != nil {
@@ -137,6 +165,46 @@ func (t *Tree) OpenRead(name string) (io.ReadCloser, ws.File, error) {
 		return nil, ws.File{}, err
 	}
 	return f, describe(name, d, n), nil
+}
+
+func (v *View) checkRead(root *os.File) error {
+	// Open by the trusted root every time. A pin must not hide a replaced
+	// ancestor, link, stream, path alias, or a previously absent journal.
+	f, err := at(root, "ownership.json", read, false)
+	if errors.Is(err, os.ErrNotExist) {
+		if v != nil && (v.guard != nil || len(v.owned) != 0) {
+			return errStale
+		}
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if f != nil {
+			f.Close()
+		}
+	}()
+	if v != nil && v.guard != nil {
+		original, e := v.guard.Stat()
+		current, err := f.Stat()
+		if e != nil || err != nil || !os.SameFile(original, current) {
+			return errStale
+		}
+		return nil
+	}
+	s, err := loadJournal(f)
+	if err != nil || len(s.Pending) != 0 {
+		return errPending
+	}
+	if v != nil {
+		if !maps.Equal(v.owned, s.Owned) {
+			return errStale
+		}
+		v.guard = f
+		f = nil
+	}
+	return nil
 }
 
 // Match binds a staged transaction to a reviewed view. Verify that every

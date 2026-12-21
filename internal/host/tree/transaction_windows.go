@@ -48,6 +48,10 @@ func load(root *os.File) (state, error) {
 		return state{}, err
 	}
 	defer f.Close()
+	return loadJournal(f)
+}
+
+func loadJournal(f *os.File) (state, error) {
 	var s state
 	decoder := json.NewDecoder(f)
 	decoder.DisallowUnknownFields()

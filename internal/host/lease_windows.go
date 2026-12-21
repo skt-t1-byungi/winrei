@@ -137,30 +137,33 @@ func (l *Lease) Close() error {
 	l.closed.Store(true)
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	var err error
+	err := l.forget()
 	if l.lock != nil {
-		err = l.lock.Close()
+		err = errors.Join(err, l.lock.Close())
 		l.lock = nil
 	}
 	if l.writer != nil {
 		err = errors.Join(err, l.writer.Close())
 		l.writer = nil
 	}
-	l.forget()
 	return err
 }
 
-func (l *Lease) forget() {
+func (l *Lease) forget() error {
+	err := l.view.ReleaseReads()
 	l.view = nil
 	l.proposal = v1.Inspect{}
 	l.snapshot = ""
+	return err
 }
 
 func (l *Lease) Inspect(q v1.Inspect) (v1.Inventory, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.forget()
 	var empty v1.Inventory
+	if err := l.forget(); err != nil {
+		return empty, err
+	}
 	if q.LeaseID != l.ID {
 		return empty, ErrStale
 	}
@@ -202,10 +205,10 @@ func (l *Lease) Inspect(q v1.Inspect) (v1.Inventory, error) {
 func (l *Lease) Read(q v1.Transfer) (io.ReadCloser, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if q.LeaseID != l.ID || l.view == nil || q.SnapshotID != l.snapshot || !slices.Contains(l.view.Current, q.File) {
+	if q.LeaseID != l.ID || l.view == nil || q.SnapshotID != l.snapshot || !l.view.Has(q.File) {
 		return nil, ErrStale
 	}
-	r, file, err := l.open(q.File.Path)
+	r, file, err := l.open(q.File.Path, l.view)
 	if err != nil {
 		return nil, err
 	}
@@ -218,14 +221,14 @@ func (l *Lease) Read(q v1.Transfer) (io.ReadCloser, error) {
 func (l *Lease) Pull(path string) (io.ReadCloser, workspace.File, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.open(path)
+	return l.open(path, nil)
 }
 
-func (l *Lease) open(path string) (io.ReadCloser, workspace.File, error) {
+func (l *Lease) open(path string, view *tree.View) (io.ReadCloser, workspace.File, error) {
 	if err := l.Check(); err != nil {
 		return nil, workspace.File{}, err
 	}
-	r, file, err := l.tree.OpenRead(path)
+	r, file, err := l.tree.OpenRead(path, view)
 	if errors.Is(err, tree.ErrLimit) {
 		return nil, workspace.File{}, ErrCapacity
 	}
@@ -266,6 +269,9 @@ func (l *Lease) Commit(ctx context.Context, q v1.Commit, uploads map[string]io.R
 	}
 	defer l.forget()
 	l.verified = ""
+	if err := l.view.ReleaseReads(); err != nil {
+		return empty, err
+	}
 	if err := l.Check(); err != nil {
 		return empty, err
 	}
@@ -349,7 +355,9 @@ func (l *Lease) Current() (v1.Verified, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.verified = ""
-	l.forget()
+	if err := l.forget(); err != nil {
+		return v1.Verified{}, err
+	}
 	if l.replace != nil {
 		return v1.Verified{}, ErrStale
 	}
@@ -398,6 +406,9 @@ func (l *Lease) Start(ctx context.Context, q v1.Start) (*Job, contract.Result, e
 		return nil, res, err
 	}
 	if err := ctx.Err(); err != nil {
+		return nil, res, err
+	}
+	if err := l.forget(); err != nil {
 		return nil, res, err
 	}
 	_, unpin, err := l.pinAccepted(req.InputID)
