@@ -185,3 +185,32 @@ func TestInstallMessageTracksCurrentState(t *testing.T) {
 		t.Fatal(tt.Texts())
 	}
 }
+
+func TestBackReturnsToSameReceiptWithoutApplying(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := &reviewStub{}
+		a, tt := reviewScreen(t, f)
+		a.job.Set("req")
+		tt.Frame()
+		settle(tt)
+		click(t, tt, "Use Mac version")
+		tt.Key(ui.Cmd, ui.KeyBracketLeft)
+		if a.screen.Peek() != jobs || a.job.Peek() != "req" || !tt.HasText("2 remaining") {
+			t.Fatal(tt.Texts())
+		}
+		click(t, tt, "Review conflicts")
+		settle(tt)
+		if tt.HasText("Apply (1)…") {
+			t.Fatal("a previous decision survived leaving the review")
+		}
+		back, ok := tt.Find("Back to activity")
+		first, found := tt.Find("first.txt")
+		if !ok || !found || back.Y+back.H >= first.Y {
+			t.Fatal("return control must precede file list")
+		}
+		click(t, tt, "Back to activity")
+		if a.screen.Peek() != jobs || len(f.applied) != 0 || len(f.saved) != 0 {
+			t.Fatal("return unexpectedly changed files")
+		}
+	})
+}

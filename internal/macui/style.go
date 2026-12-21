@@ -42,6 +42,9 @@ var (
 	wordmark   *ui.Bitmap
 )
 
+// Keep the overlay scrollbar and its hit area in the outer inset.
+var listScroll = s.Of(s.Height(0), s.Grow(1), s.AlignSelf(s.Stretch), s.MarginRight(-14), s.PaddingRight(14))
+
 const face = "WinRei Display"
 
 func init() {
@@ -222,7 +225,7 @@ func plate(label, title, sub, id, kind string) {
 	inset(func() { plateContent(label, title, sub, id, kind) })
 	hairline()
 }
-func plateContent(label, title, sub, id, kind string) {
+func plateRule(kind string) {
 	color := ink
 	if kind == "stop" {
 		color = red
@@ -236,6 +239,10 @@ func plateContent(label, title, sub, id, kind string) {
 		})
 		ui.Box().Style(grow, s.Height(1), s.Background(color))
 	})
+}
+
+func plateContent(label, title, sub, id, kind string) {
+	plateRule(kind)
 	b := ui.Column().Style(s.Width(s.Fill), s.Padding(16, 0, 28), s.Gap(6))
 	if kind != "" {
 		b.Draw(platePattern(kind))

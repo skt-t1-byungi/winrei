@@ -28,7 +28,7 @@ func abbreviated(id string) string {
 
 func (a *app) historyRail(d snapshot) {
 	ui.Text(a.t("작업 기록", "Activity")).Style(small, s.Margin(0, 8, 8))
-	ui.ScrollView().Style(scroll).Children(func() {
+	ui.ScrollView().Style(listScroll).Children(func() {
 		for i, j := range d.jobs {
 			title := d.find(j.DeviceID).Alias
 			if title == "" {
@@ -118,6 +118,61 @@ func (a *app) receipt(d snapshot, id string) {
 	})
 }
 
+// The current PC stays visible while the device and job lists scroll.
+func (a *app) menuPC(pc devices.Device, d snapshot) {
+	t := a.t
+	kind := surface(pc.State)
+	role := t("페어링된 PC", "Paired PC")
+	title := pc.Alias
+	if pc.ID == "" {
+		role, kind = "Windows", ""
+		title = t("연결된 PC 없음", "No paired PCs")
+		if len(d.pcs) > 0 {
+			title = t("PC 선택", "Choose a PC")
+		}
+	} else if d.defaultID != "" {
+		role = t("기본 PC", "Default PC")
+	}
+	if pc.State == "identity-changed" {
+		role += t(" · PC에서 기기 ID를 확인하세요", " · Check the device ID on the PC")
+	}
+	plateRule(kind)
+	header := ui.Column().Style(s.Width(s.Fill), s.Padding(11, 0, 14), s.Gap(5))
+	if kind != "" {
+		header.Draw(platePattern(kind))
+	}
+	header.Children(func() {
+		ui.Row().Style(row).Children(func() {
+			mutedText(role)
+			ui.Spacer()
+			ui.Text(strings.ToUpper(pc.Arch)).Style(mono, s.FontSize(10), s.LetterSpacing(1.6), s.TextColor(muted))
+		})
+		ui.Text(title).Tooltip(title).Style(s.Width(s.Fill), s.Font(face), s.FontSize(26), s.FontWeight(s.Black), s.SingleLine(true), s.Ellipsis("…"))
+		if pc.ID == "" {
+			return
+		}
+		ui.Row().Style(row, s.Gap(16), s.PaddingTop(3)).Children(func() {
+			badge(pc.State, a.state(pc.State))
+			if pc.Desktop == "locked" {
+				ui.Row().Style(s.Gap(5), s.Align(s.Center)).Children(func() {
+					icon("lock", 14)
+					mutedText(a.state(pc.Desktop))
+				})
+			}
+		})
+	})
+}
+
+func menuDetail(iconName, title, subtitle string) {
+	icon(iconName, 16)
+	ui.Column().Style(grow, s.Gap(4)).Children(func() {
+		ui.Text(title).Style(s.FontSize(13), s.Width(s.Fill), s.SingleLine(true), s.Ellipsis("…"))
+		if subtitle != "" {
+			ui.Text(subtitle).Style(small, s.Width(s.Fill), s.SingleLine(true), s.Ellipsis("…"))
+		}
+	})
+}
+
 func (a *app) menu() {
 	theme()
 	ui.Shortcut(ui.Cmd, ui.KeyQ, a.quit)
@@ -131,47 +186,29 @@ func (a *app) menu() {
 		}
 		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16, 16, 8)).Children(func() {
 			ui.Row().Style(row, s.PaddingBottom(12)).Children(func() { brand(); ui.Spacer(); mutedText("Mac") })
-			ui.ScrollView().Style(scroll).Children(func() {
-				if pc.ID == "" {
-					label := t("연결된 PC 없음", "No paired PCs")
-					if len(d.pcs) > 0 {
-						label = t("PC 선택", "Choose a PC")
-					}
-					plate("Windows", label, "", "", "")
-				} else {
-					role := t("페어링된 PC", "Paired PC")
-					if d.defaultID != "" {
-						role = t("기본 PC", "Default PC")
-					}
-					plate(role, pc.Alias, "", strings.ToUpper(pc.Arch), surface(pc.State))
-					ui.Row().Style(row).Children(func() {
-						badge(pc.State, a.state(pc.State))
-						if pc.Desktop == "locked" {
-							icon("lock", 14)
-							mutedText(a.state(pc.Desktop))
-						}
-					})
-					if pc.State == "identity-changed" {
-						mutedText(a.message(devices.ErrIdentity))
-					}
-				}
+			a.menuPC(pc, d)
+			ui.ScrollView().Style(listScroll, s.MarginBottom(20), s.PaddingBottom(6)).Children(func() {
 				sectionNumber := 1
 				if len(d.pcs) > 1 || (len(d.pcs) > 0 && pc.ID == "") {
 					sectionNumber++
-					section(1, t("기기", "Devices"))
+					heading := t("다른 PC", "Other PCs")
+					if pc.ID == "" {
+						heading = t("기기", "Devices")
+					}
+					sectionHeader(1, heading, 12)
 					for _, other := range d.pcs {
 						if other.ID == pc.ID {
 							continue
 						}
-						ui.ButtonBase().Style(selectable).OnClick(func() { a.selected.Set(other.ID); a.open(settings) }).Children(func() {
-							detail("display", other.Alias, other.Arch)
+						ui.ButtonBase().Tooltip(other.Alias).Style(selectable).OnClick(func() { a.selected.Set(other.ID); a.open(settings) }).Children(func() {
+							menuDetail("display", other.Alias, other.Arch)
 							badge(other.State, a.state(other.State))
 						})
 					}
 				}
-				section(sectionNumber, t("최근 작업", "Recent jobs"))
+				sectionHeader(sectionNumber, t("최근 작업", "Recent jobs"), 14)
 				for _, j := range d.jobs[:min(3, len(d.jobs))] {
-					ui.ButtonBase().Style(selectable).OnClick(func() {
+					ui.ButtonBase().Tooltip(j.RequestID).Style(selectable).OnClick(func() {
 						a.job.Set(j.RequestID)
 						if j.State == "conflict" {
 							a.open(conflict)
@@ -179,15 +216,17 @@ func (a *app) menu() {
 							a.open(jobs)
 						}
 					}).Children(func() {
-						detail("log", abbreviated(j.RequestID), d.find(j.DeviceID).Alias)
+						menuDetail("log", abbreviated(j.RequestID), d.find(j.DeviceID).Alias)
 						badge(j.State, a.jobState(j))
 					})
 				}
 				if len(d.jobs) == 0 {
+					ui.Box().Style(s.Height(12))
 					mutedText(t("작업 기록이 없습니다.", "No recent jobs."))
 				}
 			})
 			hairline()
+			ui.Box().Style(s.Height(5))
 			link("log", t("작업 기록", "All activity"), "", func() { a.job.Set(""); a.open(jobs) })
 			if pc.ID != "" {
 				link("window", t("Windows App 설정", "Windows App settings"), "", func() { a.selected.Set(pc.ID); a.open(settings) })

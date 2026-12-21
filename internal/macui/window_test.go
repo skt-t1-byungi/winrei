@@ -208,3 +208,63 @@ func TestRepeatedClickCannotConfirmUnpair(t *testing.T) {
 
 	}
 }
+
+func TestMenuScrollClearance(t *testing.T) {
+	for _, ko := range []bool{true, false} {
+		for _, state := range []string{"ready", "identity-changed"} {
+			t.Run(state, func(t *testing.T) {
+				d := snapshot{defaultID: "pc", pcs: []devices.Device{
+					{ID: "pc", Alias: "lab-pc", State: state, Arch: "x64", Desktop: "locked"},
+					{ID: "arm", Alias: "test-arm", State: "offline", Arch: "ARM64"},
+					{ID: "two", Alias: "media-pc", State: "revocation-pending", Arch: "x64"},
+				}, jobs: []activity.Entry{{DeviceID: "pc", RequestID: "request-3B250E", State: "running"}}}
+				a := newApp(ko, d)
+				tt := ui.NewTester(a.menu, menuWidth, menuHeight)
+				defer tt.Close()
+				find := func(name string) ui.Rect {
+					t.Helper()
+					info, ok := tt.AccessNamed(name)
+					if !ok || info.Bounds.Empty() {
+						t.Fatal("not visible", name, tt.Texts())
+					}
+					return info.Bounds
+				}
+				scrollArea := func() ui.Rect {
+					for _, node := range tt.AccessAll() {
+						if node.Role == ui.RoleScroll {
+							return node.Bounds
+						}
+					}
+					t.Fatal("missing scroll area")
+					return ui.Rect{}
+				}
+				job := "request-3B250E lab-pc " + a.state("running")
+				status := find(a.state(state))
+				viewport := scrollArea()
+				row := find(job)
+				if status.Y+status.H+8 > viewport.Y || row.H < 44 || row.Y+row.H+4 > viewport.Y+viewport.H {
+					t.Fatalf("status, viewport, row: %v %v %v", status, viewport, row)
+				}
+				for _, id := range []string{"a", "b", "c", "d", "e"} {
+					d.pcs = append(d.pcs, devices.Device{ID: id, Alias: strings.Repeat(id, 60), State: "offline", Arch: "x64"})
+				}
+				a.data.Set(d)
+				tt.Frame()
+				viewport = scrollArea()
+				item := find("media-pc x64 " + a.state("revocation-pending"))
+				if viewport.X+viewport.W-(item.X+item.W) < 12 {
+					t.Fatal("no scrollbar gutter", viewport, item)
+				}
+				footer := find(a.t("작업 기록", "All activity"))
+				tt.Scroll(viewport.Center(), 0, 2000)
+				tt.Advance(500 * time.Millisecond)
+				if find(job).H < 44 || footer != find(a.t("작업 기록", "All activity")) || status != find(a.state(state)) {
+					t.Fatal("clipping or moving fixed elements")
+				}
+				if len(tt.Untracked())+len(tt.StaticEffects()) != 0 {
+					t.Fatal("invalid bindings")
+				}
+			})
+		}
+	}
+}

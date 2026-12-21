@@ -48,6 +48,7 @@ type reviewPane struct {
 }
 
 func (a *app) reviewWindow() {
+	ui.Shortcut(ui.Cmd, ui.KeyBracketLeft, func() { a.navigate(jobs) })
 	// A refresh for an unrelated CLI job must not reset ongoing decisions.
 	type source struct {
 		entry  activity.Entry
@@ -62,6 +63,12 @@ func (a *app) reviewWindow() {
 		v := current.Get()
 		a.reviewReceipt(v.entry, v.device.Alias)
 	})
+}
+
+func (a *app) backToActivity() {
+	t := a.t
+	link("back", t("작업 기록", "Activity"), "⌘[", func() { a.navigate(jobs) }).
+		Label(t("작업 기록으로", "Back to activity")).Disabled(a.working)
 }
 
 func (a *app) reviewReceipt(entry activity.Entry, pc string) {
@@ -86,12 +93,10 @@ func (a *app) reviewReceipt(entry activity.Entry, pc string) {
 				label = t("충돌 해결 완료", "Conflicts resolved")
 				reason = t("선택한 파일을 PC에 반영했습니다. 명령은 다시 실행하지 않았습니다.", "Selected files were updated on the PC. No command was rerun.")
 			}
+			ui.Column().Style(s.Width(211), s.Padding(0, 16, 20)).Children(a.backToActivity)
 			plate(pc, label, reason, "", "")
 			ui.Spacer()
-			inset(func() {
-				a.notice()
-				button(t("작업 기록으로", "Back to activity"), false, func() { a.navigate(jobs) })
-			})
+			inset(a.notice)
 		})
 		return
 	}
@@ -103,11 +108,10 @@ func (a *app) reviewReceipt(entry activity.Entry, pc string) {
 	}
 	ui.Row().Style(s.Size(s.Fill, s.Fill)).Children(func() {
 		ui.Column().Style(s.Width(212), s.Height(s.Fill), s.Padding(0, 16, 24), s.Background(rail), s.BorderWidth(0, 1, 0, 0), s.BorderColor(line)).Children(func() {
-			ui.Row().DragWindow().Style(row, s.Padding(57, 6, 36)).Children(func() {
-				icon("mark-color", 20)
-				ui.Text(t("충돌 검토", "Review conflicts")).Style(s.FontSize(15), s.FontWeight(s.Semibold))
-			})
-			ui.ScrollView().Style(scroll).Children(func() {
+			ui.Box().DragWindow().Style(s.Width(s.Fill), s.Height(44))
+			a.backToActivity()
+			ui.Text(t("충돌 검토", "Review conflicts")).Style(small, s.Margin(22, 8, 9))
+			ui.ScrollView().Style(listScroll).Children(func() {
 				for _, i := range pending {
 					file := entry.Conflicts[i]
 					status := func() string {
@@ -125,8 +129,6 @@ func (a *app) reviewReceipt(entry activity.Entry, pc string) {
 					})
 				}
 			})
-			hairline()
-			link("log", t("작업 기록으로", "Back to activity"), "", func() { a.navigate(jobs) }).Disabled(a.working)
 		})
 		ui.Column().Style(grow, s.Height(s.Fill), s.PaddingBottom(24)).Children(func() {
 			ui.Box().DragWindow().Style(s.Width(s.Fill), s.Height(32))

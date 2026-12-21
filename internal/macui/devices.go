@@ -74,7 +74,7 @@ func surface(state string) string {
 func (a *app) deviceRail(d snapshot, current devices.Device) {
 	t := a.t
 	ui.Text(t("기기", "Devices")).Style(small, s.Margin(0, 8, 8))
-	ui.ScrollView().Style(scroll).Children(func() {
+	ui.ScrollView().Style(listScroll).Children(func() {
 		for _, pc := range d.pcs {
 			name := pc.Arch
 			if pc.ID == d.defaultID {

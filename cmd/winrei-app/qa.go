@@ -12,7 +12,7 @@ import (
 
 func main() {
 	if len(os.Args) != 3 {
-		log.Fatal("usage: preview setup|pick|code|ready|settings|conflict|jobs|menu ko|en")
+		log.Fatal("usage: preview setup|repair|pick|code|ready|settings|conflict|binary|jobs|menu|menu-empty|menu-many|menu-warning ko|en")
 	}
 	if err := macui.Preview(os.Args[1], os.Args[2]); err != nil {
 		log.Fatal(err)

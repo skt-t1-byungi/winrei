@@ -50,6 +50,21 @@ func Preview(screen, lang string) error {
 		d.pcs = []devices.Device{{ID: d.defaultID, Alias: "lab-pc", OS: "Windows 11 Pro", Address: "lab-pc.local", Arch: "x64", State: "ready", Desktop: "locked", RDP: "disabled"}, {ID: "wr-1201-222", Alias: "test-arm", Arch: "ARM64", State: "offline", OS: "Windows 11 Home", Address: "test-arm.local"}, {ID: "wr-a71e-09b", Alias: "media-pc", Arch: "x64", State: "revocation-pending", OS: "Windows 11 Pro", Address: "media-pc.local"}}
 		d.jobs = []activity.Entry{{DeviceID: d.defaultID, RequestID: "request-3B250E", RunID: "run-7f3a2", State: "running", Updated: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)}}
 	}
+	switch screen {
+	case "menu-warning":
+		screen = "menu"
+		d.pcs[0].State = "identity-changed"
+	case "menu-empty":
+		screen = "menu"
+		d = snapshot{}
+	case "menu-many":
+		screen = "menu"
+		d.pcs[0].Alias = "production-desktop-for-long-Windows-names-and-architectures"
+		for _, name := range []string{"studio-pc", "build-laptop", "test-desktop-with-a-long-name", "remote-06", "last-pc"} {
+			d.pcs = append(d.pcs, devices.Device{ID: name, Alias: name, Arch: "x64", State: "offline"})
+		}
+		d.jobs = append(d.jobs, activity.Entry{DeviceID: d.defaultID, RequestID: "request-a2", State: "conflict"}, activity.Entry{DeviceID: "last-pc", RequestID: "request-last", State: "unknown"})
+	}
 	var fixture *previewReview
 	if screen == "conflict" || screen == "binary" {
 		fixture = &previewReview{data: &d}
