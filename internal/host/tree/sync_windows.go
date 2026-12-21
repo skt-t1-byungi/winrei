@@ -10,6 +10,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"sync"
 
 	"golang.org/x/text/unicode/norm"
 )
@@ -57,9 +58,25 @@ func (c *Conflict) Error() string {
 	return "Windows source changed; review or recover the Windows version"
 }
 
+// Reuse one bounded scratch buffer across staging and each independent
+// verification pass. Never return project bytes to the pool.
+type copyBuffer [64 << 10]byte
+
+var scratch = sync.Pool{New: func() any { return new(copyBuffer) }}
+
+func copyBytes(dst io.Writer, src io.Reader) (int64, error) {
+	buf := scratch.Get().(*copyBuffer)
+	defer func() {
+		clear(buf[:])
+		scratch.Put(buf)
+	}()
+	return io.CopyBuffer(dst, src, buf[:])
+}
+
 func hash(f *os.File) (digest, int64, error) {
 	h := sha256.New()
-	n, err := io.Copy(h, f)
+	// Hide File.WriteTo to keep it from bypassing the shared buffer.
+	n, err := copyBytes(h, struct{ io.Reader }{f})
 	return digest(h.Sum(nil)), n, err
 }
 

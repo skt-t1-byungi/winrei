@@ -170,7 +170,7 @@ func (t *Tree) receive(c *change, r io.Reader, size int64) error {
 	if err == nil {
 		h := sha256.New()
 		var n int64
-		n, err = io.Copy(io.MultiWriter(f, h), io.LimitReader(r, size+1))
+		n, err = copyBytes(io.MultiWriter(f, h), io.LimitReader(r, size+1))
 		if err == nil && (n != size || digest(h.Sum(nil)) != c.After.Digest) {
 			err = errIncomplete
 		}
