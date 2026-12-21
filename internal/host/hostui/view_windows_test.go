@@ -21,7 +21,13 @@ type fake struct {
 
 func (f *fake) Snapshot() (State, error) { return f.State, f.readErr }
 
-func (f *fake) Install() error { f.installs++; f.Installed = true; return nil }
+func (f *fake) Install() error {
+	f.installs++
+	if f.writeErr == nil {
+		f.Installed = true
+	}
+	return f.writeErr
+}
 
 func (f *fake) SetPaused(paused bool) error {
 	if f.writeErr == nil {
@@ -75,7 +81,7 @@ func TestInstallationAndPause(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := &fake{}
 		a, tt := render(t, f, width, height)
-		if !tt.HasText("Connection untested") || !tt.HasText("Mac connections") || f.installs != 0 {
+		if tt.HasText("Connection untested") || tt.HasText("PowerShell") || tt.HasText("Refresh") || !tt.HasText("Mac connections") || f.installs != 0 {
 			t.Fatal(tt.Texts())
 		}
 		click(t, tt, "Display language")
@@ -84,7 +90,11 @@ func TestInstallationAndPause(t *testing.T) {
 			t.Fatal(tt.Texts())
 		}
 		click(t, tt, "설치")
-		if !tt.HasText("등록된 Mac이 없습니다.") || f.installs != 1 {
+		if !tt.HasText("설치 완료") || !tt.HasText("추가 설치가 필요하지 않습니다") || tt.HasText("PowerShell") || tt.HasText("일시 중지") {
+			t.Fatal(tt.Texts())
+		}
+		click(t, tt, "설정 열기")
+		if !tt.HasText("등록된 Mac이 없습니다.") || tt.HasText("Git") || f.installs != 1 {
 			t.Fatal(tt.Texts())
 		}
 		click(t, tt, "일시 중지")
@@ -284,6 +294,9 @@ func TestRefreshIsInformational(t *testing.T) {
 		f := &fake{State: State{Language: "ko"}}
 		a, tt := render(t, f, width, height)
 		m := a.data.Peek().words
+		click(t, tt, m.Install)
+		click(t, tt, m.Settings)
+		click(t, tt, m.Environment)
 		f.Git = true
 		if err := tt.Focus(m.Refresh); err != nil {
 			t.Fatal(err)
@@ -294,7 +307,7 @@ func TestRefreshIsInformational(t *testing.T) {
 		if !tt.Focused(m.Refresh) || !slices.Contains(tt.Announcements(), m.Refreshed) {
 			t.Fatal("refresh focus or announcement", tt.Focused(m.Refresh), tt.Announcements())
 		}
-		if !tt.HasText(m.Refreshed) || !tt.HasText(m.Detected) || !tt.HasText(m.Undetected) || f.installs != 0 {
+		if !tt.HasText(m.Refreshed) || !tt.HasText(m.Detected) || !tt.HasText(m.Undetected) || f.installs != 1 {
 			t.Fatal(tt.Texts())
 		}
 		tt.Advance(1600 * time.Millisecond)
@@ -308,8 +321,7 @@ func TestRefreshIsInformational(t *testing.T) {
 		}
 		f.readErr = nil
 		click(t, tt, m.Retry)
-		click(t, tt, m.Install)
-		if f.installs != 1 {
+		if f.installs != 1 || !tt.HasText(m.Environment) || tt.HasText(m.Refresh) {
 			t.Fatal("missing binaries blocked installation")
 		}
 	})
@@ -328,6 +340,13 @@ func TestCheckRowsFit(t *testing.T) {
 		if !ok || rdp.Y+rdp.H+24 > footer.Y {
 			t.Fatal("RDP clipped by footer", rdp, footer)
 		}
+		if tt.HasText(d.words.SFTP) {
+			t.Fatal("PC details open by default")
+		}
+		if err := tt.Click(d.words.Environment); err != nil {
+			t.Fatal(err)
+		}
+		tt.Advance(300 * time.Millisecond)
 		last, ok := tt.Find(d.words.SFTP)
 		if !ok || last.Y+last.H+32 > footer.Y || !tt.HasText(d.words.Commands) || !tt.HasText(d.words.Unlock) {
 			t.Fatal("missing status or clipped environment", last, footer, tt.Texts())
@@ -358,8 +377,12 @@ func TestRetryCannotAuthorizeNextAction(t *testing.T) {
 
 func TestEnvironmentReflows(t *testing.T) {
 	for _, lang := range []string{"ko", "en"} {
-		a, tt := render(t, &fake{State: State{Language: lang, RDPEnabled: true}}, width-16, height-9)
+		a, tt := render(t, &fake{State: State{Language: lang, Installed: true, RDPEnabled: true}}, width-16, height-9)
 		m := a.data.Peek().words
+		if err := tt.Click(m.Environment); err != nil {
+			t.Fatal(err)
+		}
+		tt.Advance(300 * time.Millisecond)
 		rect := func(label string) ui.Rect {
 			t.Helper()
 			r, ok := tt.Find(label)
@@ -368,16 +391,16 @@ func TestEnvironmentReflows(t *testing.T) {
 			}
 			return r
 		}
-		if rect("PowerShell").Y != rect("Git").Y || rect(m.RDP).Center().Y+32 > rect(m.Install).Y {
-			t.Fatal("wide", rect("PowerShell"), rect("Git"), rect(m.RDP), rect(m.Install))
+		if rect("PowerShell").Y != rect("Git").Y || rect(m.SFTP).Center().Y+32 > rect(m.Pause).Y {
+			t.Fatal("wide", rect("PowerShell"), rect("Git"), rect(m.SFTP), rect(m.Pause))
 		}
 		tt.Resize(484, 411)
 		tt.Frame()
-		before := rect(m.Install)
+		before := rect(m.Pause)
 		tt.Scroll(ui.Point{X: 100, Y: 205}, 0, 1000)
 		tt.Advance(400 * time.Millisecond)
-		if rect("PowerShell").Y >= rect("Git").Y || rect(m.RDP).Center().Y+24 > before.Y || before != rect(m.Install) || rect(m.Language).Intersect(rect(m.Cancel)).W > 0 {
-			t.Fatal("narrow", rect("PowerShell"), rect("Git"), rect(m.RDP), before, rect(m.Language), rect(m.Cancel))
+		if rect("PowerShell").Y >= rect("Git").Y || rect(m.SFTP).Center().Y+24 > before.Y || before != rect(m.Pause) || rect(m.Language).Intersect(rect(m.Pause)).W > 0 {
+			t.Fatal("narrow", rect("PowerShell"), rect("Git"), rect(m.SFTP), before, rect(m.Language), rect(m.Pause))
 		}
 	}
 }
@@ -394,9 +417,13 @@ func TestScrollAndTabAtScale(t *testing.T) {
 				tt.SetScale(scale)
 				d := a.data.Peek()
 				m := d.words
-				last, button := m.RDP, m.Install
+				last, button := m.Preview, m.Install
 				if installed {
 					last, button = m.SFTP, d.toggle()
+					if err := tt.Focus(m.Environment); err != nil {
+						t.Fatal(err)
+					}
+					tt.Key(0, ui.KeySpace)
 				}
 				assertVisible := func(method string) {
 					t.Helper()
@@ -407,13 +434,15 @@ func TestScrollAndTabAtScale(t *testing.T) {
 						t.Fatal(lang, scale, method, last, row, footer)
 					}
 				}
-				if err := tt.Focus(m.Refresh); err != nil {
-					t.Fatal(err)
-				}
-				tt.Key(0, ui.KeyTab)
-				assertVisible("Tab")
-				if !tt.Focused(m.Language) {
-					t.Fatal("Tab missed language")
+				if installed {
+					if err := tt.Focus(m.Refresh); err != nil {
+						t.Fatal(err)
+					}
+					tt.Key(0, ui.KeyTab)
+					assertVisible("Tab")
+					if !tt.Focused(m.Language) {
+						t.Fatal("Tab missed language")
+					}
 				}
 				tt.Scroll(ui.Point{X: 100, Y: 205}, 0, -2000)
 				tt.Advance(400 * time.Millisecond)
@@ -422,4 +451,69 @@ func TestScrollAndTabAtScale(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestCompletionAndDetails(t *testing.T) {
+	for _, lang := range []string{"en", "ko"} {
+		synctest.Test(t, func(t *testing.T) {
+			f := &fake{State: State{Language: lang, PowerShell: true, Git: true, SSH: true, SFTP: true}}
+			a, tt := render(t, f, width-16, setupHeight-9)
+			m := a.data.Peek().words
+			hidden := false
+			a.hide = func() { hidden = true }
+			for _, label := range []string{m.Environment, m.Refresh, m.Undetected, m.Detected, m.Desktop, m.RDP, m.SSH, m.SFTP, "PowerShell", "Git"} {
+				if tt.HasText(label) {
+					t.Fatalf("setup exposed %q", label)
+				}
+			}
+			button, ok := tt.Find(m.Install)
+			if !ok {
+				t.Fatal(tt.Texts())
+			}
+			click(t, tt, m.Install)
+			tt.ClickAt(button.Center())
+			if !tt.HasText(m.Completed) || !tt.HasText(m.TrayHint) || tt.HasText(m.Detected) || hidden || f.Paused {
+				t.Fatal(tt.Texts())
+			}
+			tt.Advance(550 * time.Millisecond)
+			click(t, tt, m.Done)
+			if !hidden {
+				t.Fatal("Done should hide to tray")
+			}
+			click(t, tt, m.Settings)
+			if err := tt.Focus(m.Environment); err != nil {
+				t.Fatal(err)
+			}
+			for _, expanded := range []bool{true, false} {
+				tt.Key(0, ui.KeyEnter)
+				tt.Frame()
+				info, ok := tt.AccessByRole(ui.RoleDisclosure, m.Environment)
+				if !ok || info.Expanded != expanded || tt.HasText("Git") != expanded || tt.HasText(m.Refresh) != expanded || !tt.Focused(m.Environment) {
+					t.Fatal(expanded, info, tt.Texts())
+				}
+			}
+		})
+	}
+}
+
+func TestInstallFailureAndPausedReinstall(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := &fake{writeErr: errors.New("private installation error")}
+		a, tt := render(t, f, width, setupHeight)
+		m := a.data.Peek().words
+		click(t, tt, m.Install)
+		if tt.HasText(m.Completed) || !tt.HasText(m.InstallFailure) || tt.HasText("private") || tt.HasText(m.Environment) {
+			t.Fatal(tt.Texts())
+		}
+		f.writeErr = nil
+		f.Paused = true
+		click(t, tt, m.Install)
+		if !tt.HasText(m.Completed) || !tt.HasText(m.ResumeHint) || tt.HasText(m.Done) || tt.HasText(m.TrayHint) {
+			t.Fatal(tt.Texts())
+		}
+		click(t, tt, m.Settings)
+		if !f.Paused || !tt.HasText(m.Resume) {
+			t.Fatal(tt.Texts())
+		}
+	})
 }

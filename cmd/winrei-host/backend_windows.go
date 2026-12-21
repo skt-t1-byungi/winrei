@@ -51,7 +51,7 @@ func backend(args []string) (hostui.Backend, error) {
 		c.hidden = true
 		return c, nil
 	case "--inspect":
-		state, err := c.Snapshot()
+		state, err := c.snapshot(true)
 		if err != nil {
 			return nil, errors.New("status-unavailable")
 		}
@@ -134,14 +134,28 @@ func binary(name string) bool {
 }
 
 func (c *controls) Snapshot() (hostui.State, error) {
+	return c.snapshot(false)
+}
+
+// Only the explicit diagnostic command probes this PC before installation.
+func (c *controls) snapshot(inspect bool) (hostui.State, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	ok, lang, err := c.setup.Status()
 	if err != nil {
 		return hostui.State{}, err
 	}
-	d := hostui.State{Installed: ok, StartHidden: c.hidden, Language: lang, Arch: "unknown",
-		PowerShell: binary("powershell") || binary("pwsh"), Git: binary("git"), SSH: binary("sshd"), SFTP: binary("sftp-server"), Desktop: desktop.Ready() == nil}
+	d := hostui.State{Installed: ok, StartHidden: c.hidden, Language: lang}
+	if !ok {
+		d.Language = c.language
+		if !inspect {
+			return d, nil
+		}
+	}
+	d.PowerShell = binary("powershell") || binary("pwsh")
+	d.Git, d.SSH, d.SFTP = binary("git"), binary("sshd"), binary("sftp-server")
+	d.Desktop = desktop.Ready() == nil
+	d.Arch = "unknown"
 	var process, native uint16
 	if windows.IsWow64Process2(windows.CurrentProcess(), &process, &native) == nil {
 		switch native {
@@ -157,7 +171,6 @@ func (c *controls) Snapshot() (hostui.State, error) {
 		d.RDPEnabled = err == nil && v == 0
 	}
 	if !ok {
-		d.Language = c.language
 		return d, nil
 	}
 	state, err := c.setup.Policy().Snapshot()

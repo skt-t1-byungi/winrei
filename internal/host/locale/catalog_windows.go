@@ -8,7 +8,8 @@ type Text struct {
 	Tag, Name, Language, System                                                                        string
 	ThisPC, SetupTitle, SetupDetail, SettingsTitle, Preview, PausedTitle, PausedDetail                 string
 	Changes, Scope, User, Login, Startup, Preserved                                                    string
-	Environment, InstallHint, Refresh, Refreshed                                                       string
+	Completed, Installed, Connection, NoAction, Settings, Done, TrayHint                               string
+	Environment, Refresh, Refreshed                                                                    string
 	Commands, Unsupported                                                                              string
 	SSH, SFTP, Detected, Undetected, Desktop, Available, Unlock, RDP, Verified, Unverified, Enabled    string
 	Macs, NoMacs, Revoke, Review, PauseHint, ResumeHint                                                string
@@ -53,12 +54,15 @@ func For(tag string) *Text {
 
 var english = Text{
 	Tag: "en", Name: "English", Language: "Display language", System: "System",
-	ThisPC: "This PC", SetupTitle: "Install win:rei", SetupDetail: "This preview is unsigned. Windows may warn or block installation.",
+	ThisPC: "This PC", SetupTitle: "Install WinRei Host", SetupDetail: "This preview is unsigned. Windows may warn or block installation.",
 	SettingsTitle: "Host settings", Preview: "This preview does not support Mac connections yet.",
 	PausedTitle: "Access paused", PausedDetail: "New commands, transfers and captures are paused. Running jobs continue.",
 	Changes: "Installation changes", Scope: "Install for", User: "Current user only", Login: "At sign-in", Startup: "Start in the system tray",
-	Preserved:   "SSH and firewall settings stay unchanged. Mac connections are unavailable in this preview.",
-	Environment: "PC environment", InstallHint: "You can install the Host regardless of these results.",
+	Preserved: "Only WinRei Host is installed. SSH and firewall settings stay unchanged.",
+	Completed: "Installation complete", Installed: "WinRei Host is installed for your account.",
+	TrayHint:   "After you select Done, open settings from the WinRei icon in the system tray.",
+	Connection: "Mac connection", NoAction: "No additional software is needed.",
+	Settings: "Open settings", Done: "Done", Environment: "PC environment details",
 	Refresh: "Refresh", Refreshed: "Updated",
 	Commands: "Commands and files", Unsupported: "Not supported yet",
 	SSH: "OpenSSH server", SFTP: "SFTP server", Detected: "Detected", Undetected: "Not detected",
@@ -77,12 +81,15 @@ var english = Text{
 
 var korean = Text{
 	Tag: "ko", Name: "한국어", Language: "표시 언어", System: "시스템",
-	ThisPC: "이 PC", SetupTitle: "win:rei 설치", SetupDetail: "서명되지 않은 버전입니다. Windows에서 설치를 차단할 수 있습니다.",
+	ThisPC: "이 PC", SetupTitle: "WinRei Host 설치", SetupDetail: "서명되지 않은 버전입니다. Windows에서 설치를 차단할 수 있습니다.",
 	SettingsTitle: "호스트 설정", Preview: "이 버전에서는 Mac 연결을 지원하지 않습니다.",
 	PausedTitle: "일시 중지됨", PausedDetail: "새 명령과 파일 전송, 화면 캡처를 중지했습니다. 실행 중인 작업은 계속됩니다.",
 	Changes: "설치 시 변경 사항", Scope: "설치 범위", User: "현재 사용자만", Login: "로그인 시", Startup: "알림 영역에서 자동 시작",
-	Preserved:   "SSH와 방화벽 설정은 유지됩니다. 이 버전에서는 Mac 연결을 지원하지 않습니다.",
-	Environment: "PC 환경", InstallHint: "아래 항목의 상태와 관계없이 설치할 수 있습니다.",
+	Preserved: "WinRei Host만 설치합니다. SSH와 방화벽 설정은 변경하지 않습니다.",
+	Completed: "설치 완료", Installed: "현재 사용자 계정에 WinRei Host를 설치했습니다.",
+	TrayHint:   "완료 후에는 알림 영역의 WinRei 아이콘에서 설정을 열 수 있습니다.",
+	Connection: "Mac 연결", NoAction: "추가 설치가 필요하지 않습니다.",
+	Settings: "설정 열기", Done: "완료", Environment: "PC 환경 상세 정보",
 	Refresh: "새로 고침", Refreshed: "확인 완료",
 	Commands: "명령과 파일 전송", Unsupported: "이 버전에서 미지원",
 	SSH: "OpenSSH 서버", SFTP: "SFTP 서버", Detected: "감지됨", Undetected: "감지되지 않음",

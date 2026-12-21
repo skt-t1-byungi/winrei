@@ -41,6 +41,8 @@ type app struct {
 	backend                Backend
 	data                   *ui.Signal[screen]
 	busy, refreshed        *ui.Signal[bool]
+	complete, expanded     *ui.Signal[bool]
+	hide, fitSettings      func()
 	failure, choice        *ui.Signal[string]
 	post                   func(func())
 	quit, show, updateTray func()
@@ -54,6 +56,8 @@ type app struct {
 func newApp(b Backend, lang string) *app {
 	a := &app{title: "WinRei Host", backend: b, defaultLanguage: lang, busy: ui.NewSignal(false), failure: ui.NewSignal(""), refreshed: ui.NewSignal(false)}
 	first := a.read("")
+	a.complete = ui.NewSignal(false)
+	a.expanded = ui.NewSignal(false)
 	a.choice = ui.NewSignal(first.Language)
 	a.data = ui.NewSignalFunc(first, func(x, y screen) bool { return reflect.DeepEqual(x, y) })
 	return a
@@ -76,6 +80,10 @@ func (a *app) read(previous string) screen {
 }
 
 func (a *app) publish(d screen) {
+	if !d.Installed {
+		a.complete.Set(false)
+		a.expanded.Set(false)
+	}
 	a.data.Set(d)
 	a.choice.Set(d.Language)
 	a.updateTray()
@@ -102,6 +110,21 @@ func (a *app) poll() {
 }
 
 func (a *app) apply(failure string, action func() error) {
+	a.perform(failure, action, nil)
+}
+
+func (a *app) install() {
+	a.perform(a.data.Peek().words.InstallFailure, a.backend.Install, func(d screen) {
+		if d.Installed {
+			a.complete.Set(true)
+			ui.Current().Announce(d.words.Completed)
+		} else {
+			a.failure.Set(d.words.InstallFailure)
+		}
+	})
+}
+
+func (a *app) perform(failure string, action func() error, success func(screen)) {
 	if a.busy.Peek() {
 		return
 	}
@@ -128,6 +151,9 @@ func (a *app) apply(failure string, action func() error) {
 				a.show()
 				return
 			}
+			if success != nil {
+				success(d)
+			}
 			if action == nil {
 				a.refreshed.Set(true)
 				ui.Current().Announce(d.words.Refreshed)
@@ -142,6 +168,13 @@ func (a *app) apply(failure string, action func() error) {
 }
 
 func (a *app) refresh() { a.apply("", nil) }
+
+func (a *app) openSettings() {
+	a.complete.Set(false)
+	if a.fitSettings != nil {
+		a.fitSettings()
+	}
+}
 
 func (a *app) pause(paused bool) {
 	m := a.data.Peek().words
@@ -185,7 +218,7 @@ func (a *app) menu(d screen) *mygo.Menu {
 	return mygo.NewMenu(items)
 }
 
-const width, height = 640, 784
+const width, height, setupHeight = 640, 680, 536
 
 func Run(b Backend, title string) error {
 	mygo.App.SetName(title)
@@ -210,6 +243,9 @@ func Run(b Backend, title string) error {
 		if available := mygo.Screen.PrimaryDisplay().WorkArea.Height; available > 0 {
 			h = min(h, max(420, available-24))
 		}
+		if !d.Installed {
+			h = min(h, setupHeight)
+		}
 		w := mygo.NewWindow(mygo.WindowOptions{
 			Title: title, TitleBarStyle: mygo.TitleBarHidden,
 			Width: width, Height: h, MinWidth: 500, MinHeight: 420,
@@ -218,6 +254,29 @@ func Run(b Backend, title string) error {
 		})
 		a.post = w.Update
 		a.show = func() { w.Show(); w.Focus() }
+		a.fitSettings = func() {
+			// Leave a user-resized or maximized window alone.
+			r := w.Bounds()
+			if w.IsMaximized() || r.Height != h || r.Width != width {
+				return
+			}
+			work := mygo.Screen.DisplayMatching(r).WorkArea
+			target := min(height, work.Height-24)
+			if target > r.Height {
+				r.Y = max(work.Y, min(r.Y-(target-r.Height)/2, work.Y+work.Height-target))
+				r.Height = target
+				w.SetBounds(r)
+			}
+		}
+		if err == nil {
+			a.hide = func() {
+				w.Hide()
+				if a.complete.Peek() {
+					a.openSettings()
+				}
+				a.expanded.Set(false)
+			}
+		}
 		mygo.App.OnSecondInstance(func([]string, string) { a.show() })
 		w.OnClose(func(e *mygo.CloseEvent) {
 			if e.Quitting {
@@ -225,7 +284,7 @@ func Run(b Backend, title string) error {
 			}
 			e.PreventDefault()
 			if a.data.Peek().Installed && err == nil {
-				w.Hide()
+				a.hide()
 			} else {
 				a.quit()
 			}

@@ -100,8 +100,9 @@ func (a *app) view() {
 	})
 	ui.Dynamic(func() {
 		d := a.data.Get()
+		complete := d.Installed && a.complete.Get()
 		ui.ScrollView().Style(s.Height(0), s.Grow(1), s.Width(s.Fill)).Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.Padding(24, 32, 0)).Children(func() { header(d) })
+			ui.Column().Style(s.Width(s.Fill), s.Padding(24, 32, 0)).Children(func() { header(d, complete) })
 			ui.Box().Style(s.Height(1), s.Width(s.Fill), s.Background(rule), s.NoShrink(true))
 			ui.Column().Style(s.Width(s.Fill), s.PaddingX(32)).Children(func() {
 				if d.failed {
@@ -113,21 +114,33 @@ func (a *app) view() {
 					})
 					return
 				}
-				if d.Installed {
+				switch {
+				case !d.Installed:
+					changes(d)
+				case complete:
+					completion(d)
+					if a.hide != nil {
+						ui.Row().Style(row, s.MarginTop(24)).Children(func() {
+							icon("window")
+							ui.Text(d.words.TrayHint).Style(grow, small)
+						})
+					}
+				default:
 					readiness(d)
 					a.macs(d)
-				} else {
-					changes(d)
+					a.checks(d)
 				}
-				a.checks(d)
 			})
 		})
 	})
 	ui.Show(func() bool { return !a.data.Get().failed }, func() { a.footer(guard) })
 }
 
-func header(d screen) {
+func header(d screen, complete bool) {
 	_, title, detail := d.status()
+	if complete {
+		title, detail = d.words.Completed, d.words.Installed
+	}
 	color := ink
 	if d.failed {
 		color = red
@@ -153,7 +166,9 @@ func header(d screen) {
 	titlePanel.Children(func() {
 		ui.Row().Style(row).Children(func() {
 			ui.Text(d.words.ThisPC).Style(small, grow)
-			ui.Text(strings.ToUpper(d.Arch)).Style(small, s.Font("monospace"), s.FontSize(10), s.LetterSpacing(1.6))
+			if d.Installed {
+				ui.Text(strings.ToUpper(d.Arch)).Style(small, s.Font("monospace"), s.FontSize(10), s.LetterSpacing(1.6))
+			}
 		})
 		ui.Row().Style(row).Children(func() {
 			if d.failed {
@@ -182,17 +197,12 @@ func cells(tint s.Color) func(*ui.Painter, ui.Rect) {
 	}
 }
 
-func section(number, title string, action func()) {
-	gap := float32(28)
-	if number == "01" {
-		gap = 20
-	}
-	ui.Row().Style(row, bottom, s.MarginTop(gap), s.PaddingBottom(10)).Children(func() {
-		ui.Text(number).Style(s.Font(face), s.FontSize(12), s.TextColor(faint))
-		ui.Text(title).Style(grow, s.FontSize(13), s.FontWeight(s.Semibold))
-		if action != nil {
-			action()
+func section(number, title string) {
+	ui.Row().Style(row, bottom, s.MarginTop(20), s.PaddingBottom(10)).Children(func() {
+		if number != "" {
+			ui.Text(number).Style(s.Font(face), s.FontSize(12), s.TextColor(faint))
 		}
+		ui.Text(title).Style(grow, s.FontSize(13), s.FontWeight(s.Semibold))
 	})
 }
 
@@ -225,44 +235,69 @@ func badge(value string, yes, hold bool) {
 
 func (a *app) checks(d screen) {
 	m := d.words
+	var details *ui.CollapsibleParts
 	var end ui.Element
-	section("02", m.Environment, func() {
-		refresh := ui.ButtonBase().Label(m.Refresh).Disabled(a.busy)
-		refresh.OnKey(func(e ui.KeyEvent) bool {
-			// Reveal the last read-only row as Tab moves to the fixed footer.
-			if e.Key == ui.KeyTab && e.Mods == 0 {
-				end.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.End})
-			}
-			return false
+	ui.Row().Style(row, bottom, s.MarginTop(20), s.PaddingBottom(4)).Children(func() {
+		details = ui.CollapsibleBase(a.expanded)
+		details.Trigger.Label(m.Environment).Style(grow, s.MinHeight(36), s.Gap(10), s.Align(s.Center), s.Radius(4), s.Hover(s.Background(panel)), s.Focused(s.BorderWidth(1), s.BorderColor(ink))).Children(func() {
+			ui.Text("02").Style(s.Font(face), s.FontSize(12), s.TextColor(faint))
+			ui.Text(m.Environment).Style(s.FontSize(13), s.FontWeight(s.Semibold))
+			arrow := ui.Box().Style(s.Size(16)).Draw(func(p *ui.Painter, r ui.Rect) {
+				var path ui.Path
+				if a.expanded.Peek() {
+					path.MoveTo(r.X+4, r.Y+6).LineTo(r.X+8, r.Y+10).LineTo(r.X+12, r.Y+6)
+				} else {
+					path.MoveTo(r.X+6, r.Y+4).LineTo(r.X+10, r.Y+8).LineTo(r.X+6, r.Y+12)
+				}
+				p.StrokePath(&path, 1.5, slate)
+			})
+			ui.Watch(a.expanded.Get, func(_, _ bool) { arrow.Repaint() })
 		})
-		refresh.OnClick(func() {
-			a.restoreRefresh = refresh.Focused()
-			a.refresh()
-		}).Style(
-			s.MinHeight(32), s.MarginY(-7), s.MinWidth(96), s.PaddingX(8), s.MarginRight(-8), s.Align(s.Center), s.Justify(s.End), s.Radius(4),
-			s.Hover(s.Background(panel)), s.Pressed(s.Background(rule)), s.Focused(s.BorderColor(ink), s.BorderWidth(1))).Children(func() {
-			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-				icon("refresh")
-				ui.Text(func() string {
-					if a.refreshed.Get() {
-						return m.Refreshed
-					}
-					return m.Refresh
-				}).Style(small)
+		ui.Show(a.expanded, func() {
+			refresh := ui.ButtonBase().Label(m.Refresh).Disabled(a.busy)
+			refresh.OnKey(func(e ui.KeyEvent) bool {
+				// Reveal the last read-only row as Tab moves to the fixed footer.
+				if e.Key == ui.KeyTab && e.Mods == 0 {
+					end.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.End})
+				}
+				return false
+			})
+			refresh.OnClick(func() {
+				a.restoreRefresh = refresh.Focused()
+				a.refresh()
+			}).Style(
+				s.MinHeight(32), s.MinWidth(96), s.PaddingX(8), s.MarginRight(-8), s.Align(s.Center), s.Justify(s.End), s.Radius(4),
+				s.Hover(s.Background(panel)), s.Pressed(s.Background(rule)), s.Focused(s.BorderColor(ink), s.BorderWidth(1))).Children(func() {
+				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+					icon("refresh")
+					ui.Text(func() string {
+						if a.refreshed.Get() {
+							return m.Refreshed
+						}
+						return m.Refresh
+					}).Style(small)
+				})
+			})
+			// A changed snapshot mounts a new button. Restore keyboard focus
+			// on the current instance after it becomes enabled.
+			ui.Effect(func() {
+				if !a.busy.Get() && a.restoreRefresh {
+					a.restoreRefresh = false
+					refresh.AutoFocus()
+				}
 			})
 		})
-		// A changed snapshot mounts a new button. Restore keyboard focus
-		// on the current instance after it becomes enabled.
-		ui.Effect(func() {
-			if !a.busy.Get() && a.restoreRefresh {
-				a.restoreRefresh = false
-				refresh.AutoFocus()
-			}
-		})
 	})
-	if !d.Installed {
-		ui.Text(m.InstallHint).Style(small, s.Margin(12, 0, 4))
-	}
+	details.Panel(func(body ui.Element) {
+		body.Style(s.Width(s.Fill))
+		tools(d)
+		end = ui.Box().Style(s.Height(16))
+		body.ScrollIntoView(ui.ScrollIntoViewOptions{})
+	})
+}
+
+func tools(d screen) {
+	m := d.words
 	type tool struct {
 		pic, name string
 		found     bool
@@ -302,11 +337,6 @@ func (a *app) checks(d screen) {
 			})
 		}
 	})
-	if !d.Installed {
-		item("display", m.Desktop, func() { badge(d.desktopStatus(), d.Desktop, !d.Desktop) })
-		item("window", m.RDP, func() { status(d.rdpStatus(), d.RDP) })
-	}
-	end = ui.Box().Style(s.Height(16))
 }
 
 func (d screen) desktopStatus() string {
@@ -387,15 +417,33 @@ func stripes(color s.Color, step float32) func(*ui.Painter, ui.Rect) {
 
 func changes(d screen) {
 	m := d.words
-	section("01", m.Changes, nil)
+	section("", m.Changes)
 	item("folder", m.Scope, func() { ui.Text(m.User) })
 	item("power", m.Login, func() { ui.Text(m.Startup) })
 	ui.Text(m.Preserved).Style(small, s.MarginTop(16))
+	ui.Text(m.Preview).Style(small, s.MarginTop(4))
+	ui.Box().Style(s.Height(16))
+}
+
+func completion(d screen) {
+	m := d.words
+	section("", m.Connection)
+	if d.Paused {
+		item("mac", m.PausedTitle, func() {})
+		ui.Text(m.ResumeHint).Style(small, s.MarginTop(12))
+	}
+	ui.Row().Style(row, s.MarginTop(16)).Children(func() {
+		icon("mac")
+		ui.Column().Style(grow, s.Gap(5)).Children(func() {
+			ui.Text(m.Preview)
+			ui.Text(m.NoAction).Style(small)
+		})
+	})
 }
 
 func (a *app) macs(d screen) {
 	m := d.words
-	section("01", m.Macs, nil)
+	section("01", m.Macs)
 	if len(d.Macs) == 0 {
 		item("mac", m.NoMacs, func() {})
 	}
@@ -472,6 +520,7 @@ func (a *app) language() {
 }
 
 func (a *app) footer(guard *ui.Signal[bool]) {
+	installGuard := ui.NewSignal(false)
 	ui.Show(func() bool { return a.failure.Get() != "" }, func() {
 		ui.Text(a.failure).Style(small, s.Padding(8, 32))
 	})
@@ -483,7 +532,16 @@ func (a *app) footer(guard *ui.Signal[bool]) {
 			m := d.words
 			if !d.Installed {
 				a.button(m.Cancel, false, a.quit)
-				a.button(m.Install, true, func() { a.apply(m.InstallFailure, a.backend.Install) })
+				a.button(m.Install, true, func() {
+					installGuard.Set(true)
+					ui.Current().After(500*time.Millisecond, func() { installGuard.Set(false) })
+					a.install()
+				})
+			} else if a.complete.Get() {
+				a.button(m.Settings, a.hide == nil, a.openSettings)
+				if a.hide != nil {
+					a.button(m.Done, true, a.hide).Disabled(func() bool { return a.busy.Get() || installGuard.Get() })
+				}
 			} else {
 				a.button(d.toggle(), true, func() {
 					if !d.Paused {
