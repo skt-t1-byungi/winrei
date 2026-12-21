@@ -68,7 +68,7 @@ func loopbackWith(t *testing.T, mode string, connect func(*Gateway) Attach) *loo
 	}
 	ledger := h.Policy
 	h = &Host{Policy: access.Policy{Dir: t.TempDir()}, authority: ledger}
-	g, err := NewGateway(h, Budget{Connections: 6, Jobs: 2, Files: 20, InputBytes: 1 << 20, Handshake: 3 * time.Second, Lifetime: 30 * time.Second})
+	g, err := NewGateway(h, Budget{Connections: 6, Jobs: 2, Files: 256, InputBytes: 1 << 20, Handshake: 3 * time.Second, Lifetime: 90 * time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -436,4 +436,43 @@ func TestV1PartialResolutionBlocked(t *testing.T) {
 		t.Fatal("partial conflict changed inventory")
 	}
 	p.call("close", lease)
+}
+
+func TestV1BuildHost(t *testing.T) {
+	if os.Getenv("WINREI_TEST_SELF") != "1" {
+		t.Skip("requires Go, Git and the module cache")
+	}
+	t.Setenv("GOWORK", "off")
+	t.Setenv("GOPROXY", "off")
+	t.Setenv("MYGO_AUTOMATION", "")
+	l := newLoopback(t, "build")
+	l.in = trackedHostInput(t)
+	l.req.Dir = "."
+	l.req.InputID = workspace.InputID(l.in.Files)
+	start := time.Now()
+	p := l.connect("workspace", "foreground")
+	lease := p.syncInput()
+	t.Logf("uploaded and read back %d tracked files in %s", len(l.in.Files), time.Since(start))
+	run := func(id, program string, args ...string) []byte {
+		t.Helper()
+		l.req.RequestID, l.req.Program, l.req.Args = id, program, args
+		r := p.call("start", &v1.Start{LeaseID: lease.LeaseID, Request: l.req, Mode: "foreground", NoRetain: true}).(*contract.Result)
+		if p.hello.CheckResult(l.req, nil, *r) != nil || r.Exit == nil || r.Exit.Code != 0 || r.Exit.LogRef != "" {
+			t.Fatal("probe failed", id, r.State)
+		}
+		p.call("close", lease)
+		t.Logf("%s exit 0 in %s", id, r.Exit.Elapsed)
+		return r.Exit.Stdout.Bytes
+	}
+	run("build", "go", "build", "-mod=readonly", "-tags", "mygo_noinspector", "-ldflags", "-H windowsgui", "-o", "candidate.exe", "./cmd/winrei-host")
+	p.conn.Close()
+	p = l.connect("workspace", "foreground")
+	lease = p.acquire()
+	if p.call("current", lease).(*v1.Verified).InputID != l.req.InputID {
+		t.Fatal("input lost on reconnect")
+	}
+	out := run("check", ".\\candidate.exe", "--self-check")
+	if !bytes.Contains(out, []byte("8f86eb2161c9b83f388937b7f29596fc0bf46d3a31a4e51a39a99a5e53921c3c")) || !bytes.Contains(out, []byte("\"Retired\":true")) {
+		t.Fatal("self-check missing retirement evidence")
+	}
 }

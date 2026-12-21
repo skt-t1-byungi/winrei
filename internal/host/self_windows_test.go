@@ -30,25 +30,7 @@ func TestSelfHost(t *testing.T) {
 	t.Setenv("MYGO_AUTOMATION", "")
 	h, who, r, _ := fixture(t, "build")
 	r.Dir = "."
-	root := filepath.Join("..", "..")
-	list := exec.Command("git", "ls-files", "-z", "--", "go.mod", "go.sum", "cmd/winrei-host", "internal/host", "internal/platform/windows/desktop", "internal/platform/windows/service", "internal/workspace", "internal/projectpath", "internal/contract")
-	list.Dir = root
-	paths, err := list.Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	in := Input{Payload: map[string][]byte{}}
-	for _, name := range strings.Split(string(paths), "\x00") {
-		if name == "" || strings.HasSuffix(name, "_test.go") {
-			continue
-		}
-		b, err := os.ReadFile(filepath.Join(root, name))
-		if err != nil {
-			t.Fatal(err)
-		}
-		in.Files = append(in.Files, workspace.File{Path: name, Size: int64(len(b)), SHA256: fmt.Sprintf("%x", sha256.Sum256(b))})
-		in.Payload[name] = b
-	}
+	in := trackedHostInput(t)
 	r.InputID = workspace.InputID(in.Files)
 	run := func(id, prog string, args ...string) {
 		t.Helper()
@@ -217,4 +199,28 @@ func TestSelfHost(t *testing.T) {
 			t.Fatal("graceful shutdown", e)
 		}
 	}
+}
+
+func trackedHostInput(t *testing.T) Input {
+	t.Helper()
+	root := filepath.Join("..", "..")
+	list := exec.Command("git", "ls-files", "-z", "--", "go.mod", "go.sum", "cmd/winrei-host", "internal/host", "internal/platform/windows/desktop", "internal/platform/windows/service", "internal/workspace", "internal/projectpath", "internal/contract")
+	list.Dir = root
+	paths, err := list.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := Input{Payload: map[string][]byte{}}
+	for _, name := range strings.Split(string(paths), "\x00") {
+		if name == "" || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(root, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		in.Files = append(in.Files, workspace.File{Path: name, Size: int64(len(b)), SHA256: fmt.Sprintf("%x", sha256.Sum256(b))})
+		in.Payload[name] = b
+	}
+	return in
 }
