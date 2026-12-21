@@ -11,6 +11,10 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
+func (c *Consent) attempt(ticket string, exchange func(string) (string, []byte, error)) error {
+	return c.verify(ticket, nil, exchange)
+}
+
 func consentFixture(t *testing.T) (*ServiceLedger, *Consent) {
 	t.Helper()
 	sid := testOwner(t)

@@ -3,6 +3,7 @@
 package access
 
 import (
+	"context"
 	"crypto/rand"
 	"errors"
 	"os"
@@ -221,6 +222,10 @@ func (e *Enrollment) Attempt(exchange func() (mac, fingerprint string, err error
 }
 
 func (e *Enrollment) Decide(name string, approve bool) (Principal, error) {
+	return e.decide(context.Background(), context.Background(), name, approve)
+}
+
+func (e *Enrollment) decide(helper, peer context.Context, name string, approve bool) (Principal, error) {
 	who, key := e.pending, e.credential
 	e.pending = nil
 	e.credential = nil
@@ -229,7 +234,7 @@ func (e *Enrollment) Decide(name string, approve bool) (Principal, error) {
 		return Principal{}, ErrDenied
 	}
 	err := e.policy.record(true, func(r *policyRecord) error {
-		if !e.validFor(r.State) || !time.Now().Before(e.expires) {
+		if !e.validFor(r.State) {
 			return ErrDenied
 		}
 		if _, ok := r.Macs[who.Mac]; ok {
@@ -239,6 +244,10 @@ func (e *Enrollment) Decide(name string, approve bool) (Principal, error) {
 			if g.Fingerprint == who.Fingerprint || g.Generation == who.Generation {
 				return ErrDenied
 			}
+		}
+		// Either endpoint can disappear while waiting for the ledger.
+		if helper.Err() != nil || peer.Err() != nil || !time.Now().Before(e.expires) {
+			return ErrDenied
 		}
 		// Publish both halves of a service approval in one protected
 		// replacement. Preview-only grants carry no credential.

@@ -2,8 +2,10 @@ package access
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"errors"
+	"sync"
 
 	"golang.org/x/crypto/ssh"
 )
@@ -35,6 +37,28 @@ func (c *Consent) Supported() bool {
 	return c != nil && c.pair != nil && c.newCode != nil
 }
 
+// AcquirePanel grants one already authenticated local channel exclusive
+// use of this controller until release. Run only after pinning the helper
+// and release after joining its requests. Release is idempotent.
+func (c *Consent) AcquirePanel() (release func(), err error) {
+	if c == nil || c.pair == nil {
+		return nil, ErrDenied
+	}
+	p := c.pair
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.panel || p.Policy.Dir == "" {
+		return nil, ErrDenied
+	}
+	p.panel = true
+	return sync.OnceFunc(func() {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		p.clear(false)
+		p.panel = false
+	}), nil
+}
+
 // Start requires an explicit local action. No automatic retry or fallback.
 func (c *Consent) Start() (PairView, error) {
 	if !c.Supported() {
@@ -54,18 +78,18 @@ func (c *Consent) Start() (PairView, error) {
 	return p.view, nil
 }
 
-// attempt is an internal integration point for the reviewed provider, not
+// verify is an internal integration point for the reviewed provider, not
 // an IPC operation. The provider authenticates both endpoints and binds the
 // name and complete SSH blob before returning. Derive the displayed key
 // fingerprint locally. The ledger's relationship ID never comes from a peer.
-func (c *Consent) attempt(ticket string, exchange func(code string) (name string, key []byte, err error)) error {
+func (c *Consent) verify(ticket string, link *confirmation, exchange func(code string) (name string, key []byte, err error)) error {
 	if !c.Supported() {
 		return ErrUnsupported
 	}
 	if exchange == nil {
 		return ErrDenied
 	}
-	return c.pair.attempt(ticket, func(e *Enrollment, code string) (string, string, string, error) {
+	return c.pair.attempt(ticket, link, func(e *Enrollment, code string) (string, string, string, error) {
 		name, blob, err := exchange(code)
 		if err != nil {
 			return "", "", "", ErrDenied
@@ -97,10 +121,16 @@ func (c *Consent) View() PairView {
 }
 
 func (c *Consent) Decide(ticket string, approve bool) (Principal, error) {
+	return c.DecideContext(context.Background(), ticket, approve)
+}
+
+// DecideContext binds approval to the live authenticated helper. A
+// disconnected helper cannot grant access after waiting on a policy lock.
+func (c *Consent) DecideContext(ctx context.Context, ticket string, approve bool) (Principal, error) {
 	if !c.Supported() {
 		return Principal{}, ErrUnsupported
 	}
-	who, err := c.pair.Decide(ticket, approve)
+	who, err := c.pair.decide(ctx, ticket, approve)
 	if err != nil {
 		return Principal{}, ErrDenied
 	}
