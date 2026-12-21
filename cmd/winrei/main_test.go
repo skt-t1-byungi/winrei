@@ -641,3 +641,47 @@ func TestInterruptedLookupPreservesIdentityOnly(t *testing.T) {
 		t.Fatal("started twice")
 	}
 }
+
+func TestReviewMultipleConflictsByExactChoice(t *testing.T) {
+	r := newRig(t)
+	if err := os.WriteFile(filepath.Join(r.root, "two.txt"), []byte("second"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	r.call(7, "run", "--", "probe")
+	dir := r.f.Dir(r.f.starts[0].WorkspaceID)
+	for _, name := range []string{"source.txt", "two.txt"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("PC "+name), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.call(1, "run", "--", "probe")
+	entries, err := activity.Recent()
+	if err != nil || len(entries) != 2 {
+		t.Fatal(err)
+	}
+	id := entries[0].RequestID
+	out, _ := r.call(0, "conflict", "--list", "--json", id)
+	var list []client.ConflictChoice
+	if json.Unmarshal([]byte(out), &list) != nil || len(list) != 2 || list[1].ID != id+":2" || list[1].Path != "two.txt" {
+		t.Fatal(out)
+	}
+	dest := filepath.Join(t.TempDir(), "saved")
+	r.call(0, "recover", "--out", dest, id+":2")
+	if got, err := os.ReadFile(dest); err != nil || string(got) != "PC two.txt" {
+		t.Fatal(string(got), err)
+	}
+	for _, suffix := range []string{":0", ":02", ":3", ":-1", ":1:2"} {
+		r.call(1, "conflict", id+suffix)
+	}
+	r.call(1, "run", "--resolve", id, "--resolve", id+":1", "--", "probe")
+	r.call(1, "run", "--resolve", id, "--", "probe")
+	for _, name := range []string{"source.txt", "two.txt"} {
+		if got, err := os.ReadFile(filepath.Join(dir, name)); err != nil || string(got) != "PC "+name {
+			t.Fatal("partial approval changed file", name)
+		}
+	}
+	r.call(7, "run", "--resolve", id+":1", "--resolve", id+":2", "--", "probe")
+	if len(r.f.starts) != 2 {
+		t.Fatal("wrong launch count")
+	}
+}

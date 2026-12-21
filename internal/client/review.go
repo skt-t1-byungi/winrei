@@ -4,8 +4,11 @@ import (
 	"context"
 	"path/filepath"
 	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/skt-t1-byungi/winrei/internal/activity"
+	"github.com/skt-t1-byungi/winrei/internal/contract"
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
 )
 
@@ -101,4 +104,49 @@ func (c Client) ApplyMac(ctx context.Context, requestID string, indices []int) e
 		}
 		return nil
 	})
+}
+
+// A choice identifies one reviewed version, never every file in a receipt.
+// Preserve the original unqualified ID as the first conflict only.
+func conflictAt(k contract.Key, choice string) (*workspace.Conflict, error) {
+	id, n, indexed := strings.Cut(choice, ":")
+	entry, err := find(k, id)
+	if err != nil || entry.RequestID != id || entry.State != "conflict" || entry.Conflict == nil {
+		return nil, ErrScope
+	}
+	f := entry.Conflict
+	if indexed {
+		i, err := strconv.Atoi(n)
+		if err != nil || i <= 0 || i > len(entry.Conflicts) || strconv.Itoa(i) != n {
+			return nil, ErrScope
+		}
+		f = &entry.Conflicts[i-1]
+	}
+	if f.WorkspaceID != k.WorkspaceID || slices.Contains(entry.Resolved, f.Path) {
+		return nil, ErrConflictChanged
+	}
+	return f, nil
+}
+
+type ConflictChoice struct{ ID, Path string }
+
+func (c Client) ConflictList(id string) ([]ConflictChoice, error) {
+	_, k, err := c.scope()
+	if err != nil {
+		return nil, err
+	}
+	e, err := find(k, id)
+	if err != nil || e.RequestID != id || e.State != "conflict" || e.Conflict == nil {
+		return nil, ErrScope
+	}
+	if len(e.Conflicts) == 0 {
+		return []ConflictChoice{{id, e.Conflict.Path}}, nil
+	}
+	choices := make([]ConflictChoice, 0, len(e.Conflicts))
+	for i, f := range e.Conflicts {
+		if !slices.Contains(e.Resolved, f.Path) {
+			choices = append(choices, ConflictChoice{id + ":" + strconv.Itoa(i+1), f.Path})
+		}
+	}
+	return choices, nil
 }

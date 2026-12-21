@@ -59,7 +59,7 @@ type Conflict struct {
 }
 
 // Conflicts retains deterministic path order for one review. The CLI still
-// handles only the first path with --resolve REQUEST_ID.
+// uses REQUEST_ID for the first path and REQUEST_ID:N for an explicit choice.
 type Conflicts []Conflict
 
 func (cs Conflicts) Error() string { return cs[0].Error() }

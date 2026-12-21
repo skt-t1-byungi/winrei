@@ -30,7 +30,7 @@ const help = `winrei · Mac development preview
   run [--background | --gui [--replace]] -- PROGRAM [ARG...]
   exec [--background] -- PROGRAM [ARG...]     Use the existing workspace
   status ID | logs ID | cancel ID             Use a request ID or run ID
-  conflict ID | diff --out FILE ID            Review hashes or save a private patch
+  conflict [--list] ID | diff --out FILE ID            Review hashes or save a private patch
   recover --out FILE ID                       Save the Windows copy
   pull --out FILE PATH                        Retrieve a single artifact
   windows ID | screenshot --window W --out FILE ID
@@ -39,6 +39,7 @@ const help = `winrei · Mac development preview
 Options precede positional arguments. Use --target ID, --project DIR and --json.
 Pairing codes are accepted only via "pair --code-stdin ADDRESS" from a pipe.
 Run supports --allow-once PATH, --exclude GLOB and --resolve CONFLICT_ID.
+Use conflict --list REQUEST to get one ID per file. Repeat --resolve per choice.
 Use --dir DIR for the remote working directory. --raw requests sensitive bytes.
 --no-retain disables retained Host logs. Never retry an unknown run.
 New PC enrollment is disabled in this preview. An approved Host is required.
@@ -75,7 +76,7 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 	var dest, window string
 	var rect client.Rect
 	var codeIn bool
-	var unlinkCLI, unlinkCodex, unlinkClaude bool
+	var unlinkCLI, unlinkCodex, unlinkClaude, listConflicts bool
 	var argv []string
 	count := 0
 	if cmd != "list" && cmd != "discover" && cmd != "jobs" && cmd != "setup" && cmd != "unlink" && cmd != "pair" && cmd != "default" && cmd != "revoke" {
@@ -125,7 +126,10 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 			fs.IntVar(&rect.Width, "width", 0, "width")
 			fs.IntVar(&rect.Height, "height", 0, "height")
 		}
-	case "status", "logs", "cancel", "windows", "default", "map", "revoke", "conflict", "allow", "forget":
+	case "conflict":
+		count = 1
+		fs.BoolVar(&listConflicts, "list", false, "list pending conflict IDs and paths")
+	case "status", "logs", "cancel", "windows", "default", "map", "revoke", "allow", "forget":
 		count = 1
 	case "preview", "jobs", "setup", "discover", "list", "inspect", "desktop":
 	default:
@@ -270,6 +274,9 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 	case "diff":
 		return c.value(dest, cli.Diff(ctx, id, dest))
 	case "conflict", "recover":
+		if listConflicts {
+			return c.value(cli.ConflictList(id))
+		}
 		return c.value(cli.Conflict(id, dest, ctx))
 	case "pull":
 		return c.value(dest, cli.Pull(ctx, id, dest))

@@ -156,18 +156,18 @@ func (c Client) Conflict(id, dest string, ctx context.Context) (*workspace.Confl
 	if e != nil {
 		return nil, e
 	}
-	r, e := find(k, id)
-	if e != nil || r.Conflict == nil {
-		return nil, ErrScope
+	conflict, e := conflictAt(k, id)
+	if e != nil {
+		return nil, e
 	}
 	if dest != "" {
 		if _, e = c.ready(ctx, k, false); e != nil {
 			return nil, e
 		}
 		opts.CheckAccess = func() error { return c.checkScope(ctx, k) }
-		e = workspace.Recover(ctx, opts, c.Host, *r.Conflict, dest)
+		e = workspace.Recover(ctx, opts, c.Host, *conflict, dest)
 	}
-	return r.Conflict, e
+	return conflict, e
 }
 
 // Permission changes are local and require the explicit stable device ID.
@@ -308,11 +308,11 @@ func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 		w.Grants = append(w.Grants, workspace.Grant{WorkspaceID: k.WorkspaceID, Path: path})
 	}
 	for _, id := range opt.Resolve {
-		r, e := find(k, id)
-		if e != nil || r.Conflict == nil || r.Conflict.Owned == nil || slices.Contains(r.Resolved, r.Conflict.Path) {
+		f, e := conflictAt(k, id)
+		if e != nil || f.Owned == nil || slices.ContainsFunc(w.UseMac, func(previous workspace.Conflict) bool { return previous.Path == f.Path }) {
 			return out, ErrScope
 		}
-		w.UseMac = append(w.UseMac, *r.Conflict)
+		w.UseMac = append(w.UseMac, *f)
 	}
 	cmd := Launch{Request: contract.Request{Key: k, Dir: opt.Dir, Program: opt.Program, Args: opt.Args}, GUI: opt.GUI, Background: opt.Background || opt.GUI, NoRetain: opt.NoRetain}
 	if opt.Replace {
