@@ -22,6 +22,7 @@ import (
 const help = `winrei · Mac development preview
   preview [--project DIR] [--target ID]       Include saved grants only with target
   list | discover | jobs | setup              Devices, nearby hosts, receipts, setup
+  unlink [--cli] [--codex] [--claude]         Remove selected managed links only
   pair --code-stdin ADDRESS                  Pair via WinRei.app or --code-stdin
   default ID | map ID | revoke ID             Select or revoke a paired PC
   (allow | forget) --target ID PATH            Remember or remove one exact input
@@ -74,9 +75,10 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 	var dest, window string
 	var rect client.Rect
 	var codeIn bool
+	var unlinkCLI, unlinkCodex, unlinkClaude bool
 	var argv []string
 	count := 0
-	if cmd != "list" && cmd != "discover" && cmd != "jobs" && cmd != "setup" && cmd != "pair" && cmd != "default" && cmd != "revoke" {
+	if cmd != "list" && cmd != "discover" && cmd != "jobs" && cmd != "setup" && cmd != "unlink" && cmd != "pair" && cmd != "default" && cmd != "revoke" {
 		fs.StringVar(&cli.Root, "project", cli.Root, "Mac source directory")
 		if cmd != "map" {
 			fs.StringVar(&cli.Target, "target", cli.Target, "paired PC")
@@ -103,6 +105,10 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 			fs.Func("resolve", "use the reviewed Mac copy (repeat per conflict)", func(s string) error { opt.Resolve = append(opt.Resolve, s); return nil })
 			fs.Func("allow-once", "allow one specific sensitive file", func(s string) error { opt.Allow = append(opt.Allow, s); return nil })
 		}
+	case "unlink":
+		fs.BoolVar(&unlinkCLI, "cli", false, "unlink the CLI")
+		fs.BoolVar(&unlinkCodex, "codex", false, "unlink the Codex skill")
+		fs.BoolVar(&unlinkClaude, "claude", false, "unlink the Claude Code skill")
 	case "pair":
 		count = 1
 		fs.BoolVar(&codeIn, "code-stdin", false, "read code from pipe")
@@ -170,6 +176,12 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 			fmt.Fprintf(out, "  %q · %s\n", file.Path, file.Reason)
 		}
 		return 0
+	}
+	if cmd == "unlink" {
+		if !unlinkCLI && !unlinkCodex && !unlinkClaude {
+			return c.fail("usage", errors.New("select --cli, --codex or --claude to unlink"))
+		}
+		return c.value(setup.Uninstall(unlinkCLI, unlinkCodex, unlinkClaude))
 	}
 	if cmd == "setup" {
 		return c.value(setup.Inspect())

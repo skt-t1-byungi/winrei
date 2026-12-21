@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"time"
 
@@ -89,7 +90,38 @@ func Recent() ([]Entry, error) {
 	return list, nil
 }
 
-func Save(entry Entry) error {
+var ErrChanged = errors.New("receipt already identifies a different run or outcome")
+
+// An older lookup can arrive after another CLI has recorded completion.
+// Never let it change the accepted input, replace the run or revive a job.
+func (previous Entry) accepts(next Entry) bool {
+	if previous.DeviceID != next.DeviceID || previous.WorkspaceID != next.WorkspaceID ||
+		previous.InputID != next.InputID || previous.RunID != "" && previous.RunID != next.RunID {
+		return false
+	}
+	switch previous.State {
+	case "submitting", "unknown", "running":
+		return next.State != "submitting"
+	case "conflict":
+		return next.State == "conflict" || next.State == "resolved"
+	default:
+		if previous.State != next.State {
+			return false
+		}
+		if previous.ExitCode == nil || next.ExitCode == nil {
+			return previous.ExitCode == next.ExitCode
+		}
+		return *previous.ExitCode == *next.ExitCode
+	}
+}
+
+// Update requires an existing receipt even when the submitting process
+// still holds its original, unstamped entry.
+func Update(entry Entry) error { return save(entry, true) }
+
+func Save(entry Entry) error { return save(entry, false) }
+
+func save(entry Entry, updating bool) error {
 	if !validID(entry.RequestID) || entry.DeviceID == "" || entry.WorkspaceID == "" {
 		return errors.New("missing receipt identity")
 	}
@@ -99,6 +131,26 @@ func Save(entry Entry) error {
 	}
 	if e = os.MkdirAll(dir, 0700); e != nil {
 		return e
+	}
+	// Serialize the local check, replacement and pruning only. A network
+	// request can outlive this process and must never hold this lock.
+	lock, e := lockReceipts(dir)
+	if e != nil {
+		return e
+	}
+	defer lock.Close()
+	entries, e := Recent()
+	if e != nil {
+		return e
+	}
+	i := slices.IndexFunc(entries, func(prior Entry) bool { return prior.RequestID == entry.RequestID })
+	if i >= 0 {
+		if !entries[i].accepts(entry) {
+			return ErrChanged
+		}
+		entries = slices.Delete(entries, i, i+1)
+	} else if updating || !entry.Updated.IsZero() {
+		return ErrChanged // pruned during lookup
 	}
 	f, e := os.CreateTemp(dir, ".receipt-")
 	if e != nil {
@@ -116,13 +168,10 @@ func Save(entry Entry) error {
 	if e = os.Rename(f.Name(), filepath.Join(dir, entry.RequestID)); e != nil {
 		return e
 	}
-	entries, e := Recent()
-	if e != nil {
-		return e
-	}
 	const limit = 100
+	// Reserve one slot for the receipt just written.
 	for i, item := range entries {
-		if i < limit || item.State == "running" || item.State == "unknown" || item.State == "submitting" {
+		if i < limit-1 || item.State == "running" || item.State == "unknown" || item.State == "submitting" {
 			continue
 		}
 		if e = os.Remove(filepath.Join(dir, item.RequestID)); e != nil && !errors.Is(e, os.ErrNotExist) {

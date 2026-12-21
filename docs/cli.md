@@ -6,7 +6,10 @@
 `preview` reviews the local directory without grants. Add
 `--target ID` to include that pairing’s remembered permissions. `list` and `jobs`
 read saved state, `setup` checks tool links and `discover` looks for Bonjour
-candidates. Installation is in the Mac app. Pairing and remote commands
+candidates. Installation is in the Mac app. Use `winrei unlink --codex`,
+`--claude` or `--cli` to remove selected managed links. Flags can be combined.
+If another tool comes first on PATH, use the installed CLI by its absolute
+path. Unlinking preserves version caches, shell profiles and device data. Pairing and remote commands
 require a Host adapter. Their flags and outcomes are exercised with test
 doubles while the shared contract is under review.
 

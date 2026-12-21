@@ -96,7 +96,7 @@ func (c Client) ApplyMac(ctx context.Context, requestID string, indices []int) e
 		if len(r.Resolved) == len(r.Conflicts) {
 			r.State = "resolved"
 		}
-		if activity.Save(r) != nil {
+		if activity.Update(r) != nil {
 			return ErrReceipt
 		}
 		return nil

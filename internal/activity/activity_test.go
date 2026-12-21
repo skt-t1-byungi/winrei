@@ -34,3 +34,51 @@ func TestPrivateReceipts(t *testing.T) {
 		t.Fatal("unsafe receipt")
 	}
 }
+
+func TestConcurrentOutcomeCommit(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", home)
+	entry := Entry{DeviceID: "lab", RequestID: rand.Text(), WorkspaceID: "sample", State: "submitting", InputID: "input"}
+	if err := Save(entry); err != nil {
+		t.Fatal(err)
+	}
+	results := make(chan error, 2)
+	for _, id := range []string{"first", "second"} {
+		go func(e Entry) {
+			e.State, e.RunID = "running", id
+			results <- Save(e)
+		}(entry)
+	}
+	a, b := <-results, <-results
+	if !(a == nil && b == ErrChanged || a == ErrChanged && b == nil) {
+		t.Fatal(a, b)
+	}
+}
+
+func TestStaleOutcomeCannotResurrectPrunedReceipt(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", home)
+	entry := Entry{DeviceID: "lab", WorkspaceID: "sample", InputID: "input", RequestID: rand.Text(), RunID: "job", State: "running"}
+	if err := Save(entry); err != nil {
+		t.Fatal(err)
+	}
+	list, err := Recent()
+	if err != nil || len(list) != 1 {
+		t.Fatal(list, err)
+	}
+	dir, err := directory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Remove(filepath.Join(dir, entry.RequestID)); err != nil {
+		t.Fatal(err)
+	}
+	if err = Update(entry); err != ErrChanged {
+		t.Fatal("unstamped update after pruning", err)
+	}
+	if err = Save(list[0]); err != ErrChanged {
+		t.Fatal(err)
+	}
+}

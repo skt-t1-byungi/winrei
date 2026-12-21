@@ -314,11 +314,16 @@ func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 		// The first call may have had side effects even on a transport error.
 		// Only a scoped lookup is safe. Preserve any observed run ID.
 		if err != nil || !valid(reply, entry) || reply.State == contract.Unknown {
-			if valid(reply, entry) {
-				entry.RunID = reply.RunID
+			if valid(reply, entry) && reply.RunID != "" {
+				// The client might quit while the recovery lookup is pending.
+				entry.State, entry.RunID = string(contract.Unknown), reply.RunID
+				if activity.Update(entry) != nil {
+					out.Result = uncertain(entry)
+					return errors.Join(ErrUnknown, ErrReceipt)
+				}
 			}
 			if _, check := c.ready(ctx, k, false); check == nil && ctx.Err() == nil {
-				reply, err = c.Host.Lookup(ctx, k)
+				reply, err = c.lookup(ctx, entry)
 			} else {
 				err = ErrUnknown
 			}
@@ -372,20 +377,51 @@ func valid(r contract.Result, entry activity.Entry) bool {
 	return r.Validate(req) == nil
 }
 
+func uncertain(entry activity.Entry) contract.Result {
+	return contract.Result{Key: keyFor(entry), VerifiedInputID: entry.InputID, State: contract.Unknown, RunID: entry.RunID, Reason: ErrUnknown.Error()}
+}
+
+// Failure to look up a possible submission cannot establish that the original
+// command never reached the Host. Keep the key and any verified run identity.
+func (c Client) lookup(ctx context.Context, entry activity.Entry) (contract.Result, error) {
+	r, err := c.Host.Lookup(ctx, keyFor(entry))
+	if err != nil {
+		// A partial reply may confirm the run but cannot prove its exit.
+		// Pass the validated identity to record, which persists uncertainty.
+		if entry.RunID == "" && r.RunID != "" && valid(r, entry) {
+			entry.RunID = r.RunID
+			return uncertain(entry), nil
+		}
+		return uncertain(entry), ErrUnknown
+	}
+	switch r.State {
+	case contract.Denied, contract.Unsupported, contract.TransportFailed, contract.TransferFailed:
+		if entry.State != string(r.State) {
+			return uncertain(entry), ErrUnknown
+		}
+	}
+	return r, nil
+}
+
 func record(entry activity.Entry, r contract.Result, cause error) (contract.Result, error) {
 	var e error
+	previousRun := entry.RunID
 	if cause == nil && valid(r, entry) && r.State == contract.Unknown {
 		entry.RunID = r.RunID
 	}
 	if cause != nil || !valid(r, entry) || r.State == contract.Unknown {
-		r = contract.Result{Key: keyFor(entry), VerifiedInputID: entry.InputID, State: contract.Unknown, RunID: entry.RunID, Reason: ErrUnknown.Error()}
+		r = uncertain(entry)
 		e = ErrUnknown
 	}
 	entry.State, entry.RunID = string(r.State), r.RunID
 	if r.Exit != nil {
 		entry.ExitCode = &r.Exit.Code
 	}
-	if activity.Save(entry) != nil {
+	if err := activity.Update(entry); errors.Is(err, activity.ErrChanged) {
+		// A different observer won the race. Do not expose the stale reply.
+		entry.RunID = previousRun
+		return uncertain(entry), ErrUnknown
+	} else if err != nil {
 		e = errors.Join(e, ErrReceipt)
 	}
 	return r, e
@@ -403,9 +439,9 @@ func (c Client) Status(ctx context.Context, id string) (contract.Result, error) 
 	if _, e = c.ready(ctx, k, false); e != nil {
 		return contract.Result{}, e
 	}
-	result, e := c.Host.Lookup(ctx, keyFor(r))
+	result, e := c.lookup(ctx, r)
 	if e != nil {
-		return contract.Result{State: contract.Unknown, Key: keyFor(r), RunID: r.RunID}, ErrUnknown
+		return result, e
 	}
 	if r.ExitCode != nil && (result.Exit == nil || *r.ExitCode != result.Exit.Code || !valid(result, r)) {
 		return contract.Result{}, ErrScope
