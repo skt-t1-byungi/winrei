@@ -1,0 +1,350 @@
+package v1
+
+import (
+	"crypto/sha256"
+	"encoding/base64"
+	"fmt"
+	"io"
+	"slices"
+	"strings"
+
+	"github.com/skt-t1-byungi/winrei/internal/contract"
+	"github.com/skt-t1-byungi/winrei/internal/workspace"
+)
+
+func digest(s string) bool {
+	return len(s) == 64 && strings.Trim(s, "0123456789abcdef") == ""
+}
+
+// CheckManifest preserves input order. Payloads may arrive in another order.
+func CheckManifest(files []workspace.File, inputID string) error {
+	if checkFiles(files) != nil || workspace.InputID(files) != inputID {
+		return ErrFrame
+	}
+	return nil
+}
+
+func withinPathLimit(name string) bool {
+	return len(name) <= 4096 && strings.Count(name, "/") < 128
+}
+
+func checkFiles(files []workspace.File) error {
+	if len(files) > MaxFiles {
+		return ErrFrame
+	}
+	var total int64
+	for _, f := range files {
+		if !withinPathLimit(f.Path) || !digest(f.SHA256) || f.Size < 0 || f.Size > MaxFileSize || f.Size > MaxInputSize-total {
+			return ErrFrame
+		}
+		total += f.Size
+	}
+	if workspace.CheckFilePaths(files) != nil {
+		return ErrFrame
+	}
+	return nil
+}
+
+func validToken(token string) bool {
+	if len(token) != 22 || strings.ContainsAny(token, "\r\n") {
+		return false
+	}
+	_, err := base64.RawURLEncoding.Strict().DecodeString(token)
+	return err == nil
+}
+
+func (s Slot) valid() bool {
+	return validToken(s.Token) && s.Size >= 0 && s.Size <= MaxFileSize && digest(s.SHA256)
+}
+
+// Verify checks one complete, private, EOF-delimited SFTP object. Omission is
+// never an empty upload. Apply the same check to downloads before publishing.
+func (s Slot) Verify(r io.Reader) error {
+	if !s.valid() || r == nil {
+		return ErrFrame
+	}
+	h := sha256.New()
+	n, err := io.Copy(h, io.LimitReader(r, s.Size+1))
+	if err != nil || n != s.Size || fmt.Sprintf("%x", h.Sum(nil)) != s.SHA256 {
+		return ErrFrame
+	}
+	return nil
+}
+
+// Accept requires an exact echo of the ordered requested capabilities on an
+// authenticated channel. A missing feature requires a new explicit negotiation.
+func (h Hello) Accept(peer Hello) error {
+	if h.DeviceID == "" || h.DeviceID != peer.DeviceID || !slices.Equal(h.Capabilities, peer.Capabilities) {
+		return ErrFrame
+	}
+	for i, c := range h.Capabilities {
+		if slices.Contains(h.Capabilities[:i], c) {
+			return ErrFrame
+		}
+		switch c {
+		case "workspace", "foreground", "logs":
+		case "pull":
+			if !h.has("workspace") {
+				return ErrFrame
+			}
+		case "live":
+			if !h.has("foreground") {
+				return ErrFrame
+			}
+		case "desktop":
+			if !h.has("live") {
+				return ErrFrame
+			}
+		case "replace":
+			if !h.has("desktop") || !h.has("workspace") {
+				return ErrFrame
+			}
+		default:
+			return ErrFrame
+		}
+	}
+	return nil
+}
+
+func (h Hello) has(cap string) bool { return slices.Contains(h.Capabilities, cap) }
+
+func (h Hello) validKey(k contract.Key) bool {
+	return k.DeviceID != "" && k.DeviceID == h.DeviceID && k.WorkspaceID != "" && k.RequestID != ""
+}
+
+func validRun(id string) bool {
+	return id != "" && len(id) <= 128 && !strings.HasPrefix(id, "-") && strings.Trim(id, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-") == ""
+}
+func (h Hello) validTarget(t Target) bool {
+	return h.validKey(t.Key) && validRun(t.RunID)
+}
+
+func validProgram(dir, program string) bool {
+	return program != "" && !strings.ContainsRune(program, 0) && withinPathLimit(dir) &&
+		(dir == "." || workspace.CheckFilePaths([]workspace.File{{Path: dir}}) == nil)
+}
+
+func validLaunch(q contract.Request, arch string) bool {
+	return digest(q.InputID) && validProgram(q.Dir, q.Program) && (arch == "" || arch == "x64" || arch == "arm64") &&
+		!slices.ContainsFunc(q.Args, func(arg string) bool { return strings.ContainsRune(arg, 0) })
+}
+
+// CheckRequest gates a decoded post-hello frame before dispatch. The caller
+// must still check the current grant, lease, snapshot and native resources.
+func (h Hello) CheckRequest(f Frame, next uint32) error {
+	if f.Reply || next < 2 || next != f.Seq || !f.typed() || h.Accept(h) != nil {
+		return ErrFrame
+	}
+	if cap := operations[f.Op].capability; cap != "" && !h.has(cap) {
+		return ErrFrame
+	}
+	ok := false
+	switch b := f.Body.(type) {
+	case *Empty:
+		ok = true
+	case *Acquire:
+		ok = b.DeviceID == h.DeviceID && b.WorkspaceID != ""
+		if r := b.Replace; r != nil {
+			ok = ok && h.has("replace") && h.validTarget(r.Incumbent) && r.Incumbent.Key.WorkspaceID == b.WorkspaceID &&
+				validProgram(r.Dir, r.Program)
+		}
+	case *Lease:
+		ok = b.LeaseID != ""
+	case *Inspect:
+		ok = b.LeaseID != "" && checkFiles(b.Files) == nil
+	case *Transfer:
+		ok = b.LeaseID != "" && validToken(b.SnapshotID) && checkFiles([]workspace.File{b.File}) == nil
+	case *Commit:
+		if len(b.UseMac) > MaxFiles {
+			return ErrFrame
+		}
+		paths := make([]workspace.File, len(b.UseMac))
+		for i, name := range b.UseMac {
+			if !withinPathLimit(name) {
+				return ErrFrame
+			}
+			paths[i].Path = name
+		}
+		ok = b.LeaseID != "" && validToken(b.SnapshotID) && digest(b.InputID) && workspace.CheckFilePaths(paths) == nil
+	case *Pull:
+		ok = b.LeaseID != "" && withinPathLimit(b.Path) && workspace.CheckFilePaths([]workspace.File{{Path: b.Path}}) == nil
+	case *Start:
+		mode := b.Mode == "foreground" || b.Mode == "background" && h.has("live") || b.Mode == "gui" && h.has("desktop")
+		ok = mode && h.has("workspace") && b.LeaseID != "" && h.validKey(b.Request.Key) && validLaunch(b.Request, b.Architecture)
+	case *Lookup:
+		ok = h.validKey(b.Key) && digest(b.InputID) && (b.RunID == "" || validRun(b.RunID))
+	case *Target:
+		ok = h.validTarget(*b)
+	case *Log:
+		ok = h.validTarget(b.Target) && b.LogRef != ""
+	case *Selection:
+		ok = h.validTarget(b.Target) && b.WindowID != ""
+	case *Placement:
+		ok = h.validTarget(b.Selection.Target) && b.Selection.WindowID != "" && b.Bounds.Width > 0 && b.Bounds.Height > 0
+	}
+	if !ok {
+		return ErrFrame
+	}
+	return nil
+}
+
+// verificationSet includes retired destinations so the client can prove
+// deletion. Retain the original manifest order for input hashing.
+func (q Inspect) verificationSet(owned []workspace.File) ([]workspace.File, error) {
+	if checkFiles(q.Files) != nil || checkFiles(owned) != nil {
+		return nil, ErrFrame
+	}
+	names := make(map[string]bool, len(q.Files))
+	for _, f := range q.Files {
+		names[f.Path] = true
+	}
+	all := slices.Clone(q.Files)
+	for _, f := range owned {
+		if !names[f.Path] {
+			all = append(all, f)
+		}
+	}
+	return all, checkFiles(all)
+}
+
+// Preflight must succeed before committing this inspected manifest. Reserve
+// room for both sides of the follow-up verification, including deleted files.
+func (q Inspect) Preflight(owned []workspace.File) error {
+	all, err := q.verificationSet(owned)
+	if err != nil {
+		return err
+	}
+	verify := Frame{Version: Version, Seq: ^uint32(0), Op: "inspect", Body: &Inspect{LeaseID: q.LeaseID, Files: all}}
+	if _, err := Encode(verify); err != nil {
+		return err
+	}
+	verify.Reply = true
+	verify.Body = &Inventory{SnapshotID: strings.Repeat("A", 22), Owned: q.Files, Current: q.Files}
+	_, err = Encode(verify)
+	return err
+}
+
+func (q Inspect) accepts(r *Inventory) bool {
+	if !validToken(r.SnapshotID) || checkFiles(r.Current) != nil {
+		return false
+	}
+	all, err := q.verificationSet(r.Owned)
+	if err != nil {
+		return false
+	}
+	allowed := make(map[string]bool, len(all))
+	for _, f := range all {
+		allowed[f.Path] = true
+	}
+	for _, f := range r.Current {
+		if !allowed[f.Path] {
+			return false
+		}
+	}
+	return true
+}
+
+func validStatus(s string) bool {
+	switch s {
+	case "ready", "locked", "disconnected", "unavailable", "unsupported", "disabled", "unknown":
+		return true
+	}
+	return false
+}
+
+// Match correlates a decoded response with a validated request, including
+// object bindings. CheckResult separately checks process evidence against
+// the original receipt. A matched fault never establishes a process outcome.
+func (f Frame) Match(response Frame) bool {
+	if !f.typed() || f.Reply || !response.typed() || !response.Reply || f.Seq != response.Seq || f.Op != response.Op {
+		return false
+	}
+	if response.Fault != "" {
+		return true
+	}
+	switch r := response.Body.(type) {
+	case *Hello:
+		return f.Body.(*Hello).Accept(*r) == nil
+	case *Status:
+		return (r.Access == "allowed" || r.Access == "paused" || r.Access == "denied" || r.Access == "unknown") && validStatus(r.Desktop) && validStatus(r.RDP)
+	case *Lease:
+		return r.LeaseID != ""
+	case *Inventory:
+		return f.Body.(*Inspect).accepts(r)
+	case *Slot:
+		q, transfer := f.Body.(*Transfer)
+		return r.valid() && (!transfer || r.Size == q.File.Size && r.SHA256 == q.File.SHA256)
+	case *Verified:
+		q, commit := f.Body.(*Commit)
+		return digest(r.InputID) && (!commit || q.InputID == r.InputID)
+	case *Logs:
+		return len(r.Stdout.Bytes) <= 4<<20 && len(r.Stderr.Bytes) <= 4<<20
+	case *List:
+		if r.Target != *f.Body.(*Target) {
+			return false
+		}
+		seen := map[string]bool{}
+		for _, w := range r.Windows {
+			if w.ID == "" || seen[w.ID] || w.Bounds.Width <= 0 || w.Bounds.Height <= 0 {
+				return false
+			}
+			seen[w.ID] = true
+		}
+	case *Image:
+		return r.Selection == *f.Body.(*Selection) && r.PNG.valid() && r.PNG.Size > 0
+	case *contract.Result:
+		switch q := f.Body.(type) {
+		case *Start:
+			return r.Key == q.Request.Key && (!q.NoRetain || r.Exit == nil || r.Exit.LogRef == "")
+		case *Lookup:
+			return r.Key == q.Key && (q.RunID == "" || q.RunID == r.RunID) && r.VerifiedInputID == q.InputID
+		case *Target:
+			return r.Key == q.Key && r.RunID == q.RunID
+		}
+	}
+	return true
+}
+
+// CheckResult validates an observation against the original request and
+// optional prior evidence. It never authorizes a new launch or a retry.
+func (h Hello) CheckResult(req contract.Request, prior *contract.Result, r contract.Result) error {
+	if r.RunID != "" && !validRun(r.RunID) || !h.validKey(req.Key) || !h.has("foreground") || !validLaunch(req, "") {
+		return ErrFrame
+	}
+	switch r.State {
+	case "running", "cancelled", "interrupted":
+		if !h.has("live") || r.Key != req.Key || r.VerifiedInputID != req.InputID || r.RunID == "" || r.Exit != nil {
+			return ErrFrame
+		}
+	default:
+		if r.Validate(req) != nil {
+			return ErrFrame
+		}
+	}
+	if r.Exit != nil && (len(r.Exit.Stdout.Bytes) > MaxExcerpt || len(r.Exit.Stderr.Bytes) > MaxExcerpt) {
+		return ErrFrame
+	}
+	if prior == nil {
+		return nil
+	}
+	if prior.Key != r.Key || prior.RunID != "" && prior.RunID != r.RunID || prior.VerifiedInputID != r.VerifiedInputID {
+		return ErrFrame
+	}
+	switch prior.State {
+	case contract.Unknown, "running":
+		switch r.State {
+		case contract.Unknown, contract.Exited, "running", "cancelled", "interrupted":
+		case contract.LaunchFailed:
+			if prior.RunID != "" {
+				return ErrFrame
+			}
+		default:
+			return ErrFrame
+		}
+	default:
+		if r.State != prior.State || prior.Exit != nil && (r.Exit == nil || prior.Exit.Code != r.Exit.Code || prior.Exit.Elapsed != r.Exit.Elapsed) {
+			return ErrFrame
+		}
+	}
+	return nil
+}

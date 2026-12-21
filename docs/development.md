@@ -80,10 +80,16 @@ includes the local project checks. Real-pair commands require a separately
 approved test device and reviewed Host adapter.
 
 ```sh
+go test -mod=readonly -count=1 -v ./internal/contract/...
 go test -mod=readonly -count=1 -v ./testdata/projects
 go test -mod=readonly -count=1 -v -run TestStreamRoundTrip ./cmd/winrei
 go test -run '^$' -bench BenchmarkWorkspace -benchmem -benchtime 1x -count 5 ./internal/workspace
 ```
+
+Run the first command unchanged on Windows too. The [Windows contract job](../.github/workflows/contract.yml)
+and Mac preview job check the same [v1 transcript](../testdata/phase1/control.jsonl).
+Record the exact tested head in [#5](https://github.com/skt-t1-byungi/winrei/issues/5).
+These tests exercise the contract only. They do not enable transport or replace native Host tests.
 
 The benchmark uses 1,000 synthetic 1 KiB files. The preview checks the Mac
 selection. Each sync trial seeds a fresh filesystem peer before timing.
