@@ -15,6 +15,9 @@ func TestKeychainRejectsAmbiguousReferences(t *testing.T) {
 		if keychainReference.MatchString(ref) {
 			t.Fatal("accepted invalid reference")
 		}
+		if id, err := keychainIdentity(ref); id != "" || err != ErrDenied {
+			t.Fatal("invalid reference accepted for identity")
+		}
 		if _, err := keychainCredential(ref); err != ErrDenied ||
 			addKeychainCredential(ref, []byte{1}) != ErrDenied || deleteKeychainCredential(ref, []byte{1}) != ErrDenied {
 			t.Fatal("invalid reference did not fail closed")
@@ -57,11 +60,16 @@ static CFDictionaryRef scoped(CFDictionaryRef request, BOOL adding) {
     else assert([q[(id)kSecMatchSearchList] isEqual:@[(id)fixture]]);
     return request;
 }
-static BOOL swapBeforeDelete;
+static BOOL swapBeforeDelete, vanishBeforeDelete;
 static OSStatus deleteItem(SecKeychainItemRef item) {
     SecKeychainRef keychain = NULL;
     assert(SecKeychainItemCopyKeychain(item, &keychain) == errSecSuccess && CFEqual(keychain, fixture));
     CFRelease(keychain);
+    if (vanishBeforeDelete) {
+        vanishBeforeDelete = NO;
+        assert(SecKeychainItemDelete(item) == errSecSuccess);
+        return SecKeychainItemDelete(item);
+    }
     if (swapBeforeDelete) {
         swapBeforeDelete = NO;
         assert(SecKeychainItemDelete(item) == errSecSuccess);
@@ -77,12 +85,15 @@ static OSStatus deleteItem(SecKeychainItemRef item) {
 #include "keychain_darwin.m"
 
 int main(int argc, char **argv) {
-    assert(argc == 2);
+    assert(argc == 3);
     Boolean before, after;
     assert(SecKeychainGetUserInteractionAllowed(&before) == errSecSuccess);
     if (SecKeychainCreate(argv[1], 4, "test", false, NULL, &fixture) != errSecSuccess) return 1;
     unsigned char in[] = {1, 0, 255}, out[3] = {};
     const char *a = "fixture-a", *b = "fixture-b";
+    unsigned char first[CC_SHA256_DIGEST_LENGTH], current[CC_SHA256_DIGEST_LENGTH];
+    assert(winreiKeychainIdentity(a, first));
+    assert(winreiKeychainIdentity(b, current) && memcmp(first, current, sizeof first));
     assert(winreiReadCredential(a, out, sizeof out) == -1);
     assert(winreiAddCredential(a, in, sizeof in));
     assert(!winreiAddCredential(a, "bad", 3));
@@ -93,10 +104,21 @@ int main(int argc, char **argv) {
     assert(!winreiDeleteCredential(a, "bad", 3));
     assert(!winreiDeleteCredential(a, in, 2));
     assert(winreiReadCredential(a, out, sizeof out) == 3 && !memcmp(out, in, 3));
-    assert(winreiDeleteCredential(a, in, 3) && winreiDeleteCredential(a, in, 3));
+    assert(winreiDeleteCredential(a, in, 3));
+    assert(!winreiDeleteCredential(a, in, 3));
+    assert(winreiKeychainIdentity(a, current) && !memcmp(first, current, sizeof first));
+    SecKeychainRef original = fixture;
+    assert(SecKeychainCreate(argv[2], 4, "test", false, NULL, &fixture) == errSecSuccess);
+    assert(winreiKeychainIdentity(a, current) && memcmp(first, current, sizeof first));
+    assert(!winreiDeleteCredential(b, "two", 3));
+    assert(SecKeychainDelete(fixture) == errSecSuccess);
+    CFRelease(fixture);
+    fixture = original;
+    assert(winreiKeychainIdentity(a, current) && !memcmp(first, current, sizeof first));
     assert(winreiReadCredential(a, out, sizeof out) == -1);
     assert(winreiReadCredential(b, out, sizeof out) == 3 && !memcmp(out, "two", 3));
     assert(SecKeychainLock(fixture) == errSecSuccess);
+    assert(!winreiKeychainIdentity(a, current));
     assert(winreiReadCredential(b, out, sizeof out) == 0);
     assert(!winreiAddCredential(a, in, sizeof in));
     assert(!winreiDeleteCredential(b, "two", 3));
@@ -107,7 +129,10 @@ int main(int argc, char **argv) {
     assert(!swapBeforeDelete);
     assert(!winreiDeleteCredential(b, "two", 3));
     assert(winreiReadCredential(b, out, sizeof out) == 3 && !memcmp(out, "new", 3));
-    assert(winreiDeleteCredential(b, "new", 3));
+    vanishBeforeDelete = YES;
+    assert(!winreiDeleteCredential(b, "new", 3));
+    assert(!vanishBeforeDelete);
+    assert(winreiReadCredential(b, out, sizeof out) == -1);
     assert(SecKeychainGetUserInteractionAllowed(&after) == errSecSuccess && before == after);
     assert(SecKeychainDelete(fixture) == errSecSuccess);
     CFRelease(fixture);
@@ -116,7 +141,7 @@ int main(int argc, char **argv) {
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("compile disposable fixture: %v\n%s", err, out)
 	}
-	if out, err := exec.CommandContext(t.Context(), bin, filepath.Join(dir, "fixture.keychain")).CombinedOutput(); err != nil {
+	if out, err := exec.CommandContext(t.Context(), bin, filepath.Join(dir, "fixture.keychain"), filepath.Join(dir, "alternate.keychain")).CombinedOutput(); err != nil {
 		t.Fatalf("disposable keychain: %v\n%s", err, out)
 	}
 }
