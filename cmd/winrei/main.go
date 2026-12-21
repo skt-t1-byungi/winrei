@@ -23,7 +23,7 @@ const help = `winrei · Mac development preview
   preview [--project DIR] [--target ID]       Include saved grants only with target
   list | discover | jobs | setup              Devices, nearby hosts, receipts, setup
   unlink [--cli] [--codex] [--claude]         Remove selected managed links only
-  pair --code-stdin ADDRESS                  Pair via WinRei.app or --code-stdin
+  pair --code-stdin ADDRESS                  Reserved for reviewed enrollment
   default ID | map ID | revoke ID             Select or revoke a paired PC
   (allow | forget) --target ID PATH            Remember or remove one exact input
   inspect | desktop                           Check PC or open Windows App
@@ -41,7 +41,7 @@ Pairing codes are accepted only via "pair --code-stdin ADDRESS" from a pipe.
 Run supports --allow-once PATH, --exclude GLOB and --resolve CONFLICT_ID.
 Use --dir DIR for the remote working directory. --raw requests sensitive bytes.
 --no-retain disables retained Host logs. Never retry an unknown run.
-This preview has no Windows transport. Commands needing a Host stop safely.
+New PC enrollment is disabled in this preview. An approved Host is required.
 `
 
 func main() {
@@ -197,7 +197,7 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 		return c.fail("settings", e)
 	}
 	if cli.Registry == nil {
-		cli.Registry = store
+		cli = client.New(store, cli.Root, cli.Target)
 	}
 	switch cmd {
 	case "list":

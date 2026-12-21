@@ -59,7 +59,7 @@ func Run() error {
 		return mygo.Shell.RevealItem(filepath.Join(home, strings.TrimPrefix(path, "~/")))
 	}
 	a.reviewFor = func(entry activity.Entry) reviewer {
-		return client.Client{Root: entry.ProjectRoot, Target: entry.DeviceID, Registry: store}
+		return client.New(store, entry.ProjectRoot, entry.DeviceID)
 	}
 	a.browse = devices.Browse
 	a.desktop = devices.OpenDesktop

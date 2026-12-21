@@ -68,7 +68,7 @@ type Outcome struct {
 const Running contract.State = "running"
 
 var (
-	ErrUnavailable = errors.New("Host adapter pending; no command submitted")
+	ErrUnavailable = errors.New("Host connection unavailable; no command submitted")
 	ErrScope       = errors.New("select a unique receipt from this device and workspace")
 	ErrUnknown     = errors.New("outcome unknown; use status with the original request ID, do not resubmit")
 	ErrDesktop     = errors.New("desktop not ready; unlock or reconnect and retry only the visual check")
@@ -99,7 +99,13 @@ func (c Client) deviceScope(d devices.Device) (workspace.Options, contract.Key, 
 }
 
 func (c Client) ready(ctx context.Context, key contract.Key, desktop bool) (devices.Device, error) {
-	d, err := c.Registry.Check(ctx, key.DeviceID)
+	check := c.Registry.Check
+	if live, ok := c.Registry.(interface {
+		Live(context.Context, string) (devices.Device, error)
+	}); ok {
+		check = live.Live
+	}
+	d, err := check(ctx, key.DeviceID)
 	if err != nil {
 		return d, err
 	}
@@ -223,6 +229,10 @@ func (c Client) checkScope(ctx context.Context, k contract.Key) error {
 	if c.Host == nil {
 		return ErrUnavailable
 	}
+	if h, ok := c.Host.(*remote); ok && h.lease != nil && h.lease.conn != nil {
+		_, err := h.lease.authorize(ctx, false)
+		return err
+	}
 	if live, ok := c.Registry.(interface {
 		Authorize(context.Context, devices.Device) error
 	}); ok {
@@ -264,6 +274,16 @@ func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 		return out, e
 	}
 	out.Arch = d.Arch
+	var transaction *remote
+	if base, ok := c.Host.(*remote); ok {
+		transaction = &remote{open: base.open}
+		c.Host = transaction
+		defer func() {
+			if transaction.lease != nil {
+				transaction.lease.Close()
+			}
+		}()
+	}
 	w.Exclude = opt.Exclude
 	if !opt.Exec {
 		if err := c.prepare(ctx, &w, k); err != nil {
@@ -287,6 +307,9 @@ func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 			return out, e
 		}
 	}
+	if transaction != nil {
+		transaction.launch = &cmd
+	}
 	submitted := false
 	launch := func(v workspace.Verified) error {
 		if v.WorkspaceID != k.WorkspaceID || v.InputID == "" {
@@ -296,13 +319,22 @@ func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 		cmd.RequestedArch = v.Architecture
 		out.RequestedArch = v.Architecture
 		out.Sent, out.Deleted = v.Sent, v.Deleted
-		if _, err := c.ready(ctx, k, opt.GUI); err != nil {
+		if transaction != nil && transaction.lease != nil {
+			if err := c.checkScope(ctx, k); err != nil {
+				return err
+			}
+			if opt.GUI {
+				if _, err := transaction.lease.authorize(ctx, true); err != nil {
+					return err
+				}
+			}
+		} else if _, err := c.ready(ctx, k, opt.GUI); err != nil {
 			return err
 		}
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		entry := activity.Entry{DeviceID: k.DeviceID, WorkspaceID: k.WorkspaceID, RequestID: k.RequestID, InputID: v.InputID, State: "submitting", GUI: opt.GUI}
+		entry := activity.Entry{DeviceID: k.DeviceID, WorkspaceID: k.WorkspaceID, RequestID: k.RequestID, InputID: v.InputID, State: "submitting", GUI: opt.GUI, Background: opt.Background}
 		if opt.GUI {
 			entry.ProgramHash = programHash(opt.Dir, opt.Program)
 		}

@@ -168,6 +168,8 @@ func (a *app) changeLabel(f workspace.Conflict) string {
 func (r *reviewPane) failure(err error) string {
 	t := r.t
 	switch {
+	case errors.Is(err, client.ErrReviewIncomplete):
+		return t("PC에서 바뀐 다른 파일이 있습니다. 변경된 파일을 모두 검토해 함께 선택하거나 PC에서 먼저 정리하세요.", "Review and select all changed files together, or resolve the remaining edits on the PC first.")
 	case errors.Is(err, client.ErrReceipt):
 		return t("PC 반영 여부를 기록하지 못했습니다. 다시 적용하기 전에 PC 파일을 확인하세요.", "Couldn’t record the outcome. Check the PC files before applying again.")
 	case errors.Is(err, client.ErrConflictChanged):

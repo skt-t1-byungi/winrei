@@ -44,6 +44,7 @@ type ChangeSet struct {
 	Before      Inventory
 	Files, Send []File
 	Delete      []string
+	UseMac      []string // Only exact, current, individually approved conflicts.
 }
 type Verified struct {
 	WorkspaceID, InputID, Architecture string
@@ -124,6 +125,7 @@ func plan(m Manifest, inv Inventory, approved []Conflict) (ChangeSet, error) {
 				conflicts = append(conflicts, conflict)
 				continue
 			}
+			changes.UseMac = append(changes.UseMac, name)
 		}
 		if mac == nil {
 			changes.Delete = append(changes.Delete, name)

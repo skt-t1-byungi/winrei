@@ -133,6 +133,7 @@ func ApplyMac(ctx context.Context, opts Options, peer Peer, selected []Conflict,
 				return ErrConflictChanged
 			}
 			seen[c.Path] = true
+			changes.UseMac = append(changes.UseMac, c.Path)
 			owned[c.Path] = *c.Mac
 			if !same(c.Mac, c.Windows) {
 				changes.Send = append(changes.Send, *c.Mac)
@@ -140,6 +141,16 @@ func ApplyMac(ctx context.Context, opts Options, peer Peer, selected []Conflict,
 		}
 		for _, name := range slices.Sorted(maps.Keys(owned)) {
 			changes.Files = append(changes.Files, owned[name])
+		}
+		// A v1 upload must use the snapshot of the exact intended proposal.
+		// Some peers can commit a selected subset while preserving unrelated
+		// edits. Ask the peer to check this before sending a single byte.
+		if reviewer, ok := lease.(interface {
+			PrepareReview(context.Context, ChangeSet) error
+		}); ok {
+			if err := reviewer.PrepareReview(ctx, changes); err != nil {
+				return err
+			}
 		}
 		for _, f := range changes.Send {
 			if err = stage(ctx, root, lease, f, opts.CheckAccess); err != nil {
