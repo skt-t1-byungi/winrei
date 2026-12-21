@@ -34,6 +34,10 @@ func TestLocalConsent(t *testing.T) {
 		if !tt.HasText("000 000") || tt.HasText("Allow access") {
 			t.Fatal(tt.Texts())
 		}
+		cancelRect, ok := tt.Find("Cancel")
+		if !ok {
+			t.Fatal(tt.Texts())
+		}
 		time.Sleep(time.Second)
 		tt.Advance(time.Second)
 		if !tt.HasText("1:59") {
@@ -55,8 +59,8 @@ func TestLocalConsent(t *testing.T) {
 			t.Fatal(tt.Texts())
 		}
 		r, ok := tt.Find("Allow access")
-		if !ok {
-			t.Fatal("missing approval")
+		if !ok || !r.Intersect(cancelRect).Empty() {
+			t.Fatal("approval must not replace Cancel", cancelRect, r)
 		}
 		tt.ClickAt(r.Center())
 		synctest.Wait()
@@ -84,4 +88,19 @@ func TestConsentRequiresExchange(t *testing.T) {
 	if tt.HasText("000 000") || tt.HasText("Pair a Mac") {
 		t.Fatal(tt.Texts())
 	}
+}
+
+func TestCodeDeadlineHidesDigitsWithoutPoll(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := &pairTest{fake: &fake{State: State{Installed: true, Pair: &access.PairView{Ticket: "only", Code: "012345", Expires: time.Now().Add(2 * time.Second)}}}}
+		_, tt := render(t, f, 484, 411)
+		if !tt.HasText("012 345") {
+			t.Fatal("leading zero missing", tt.Texts())
+		}
+		time.Sleep(2 * time.Second)
+		tt.Advance(2 * time.Second)
+		if tt.HasText("012 345") || !tt.HasText("Code expired") {
+			t.Fatal(tt.Texts())
+		}
+	})
 }

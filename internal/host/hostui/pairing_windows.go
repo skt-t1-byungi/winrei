@@ -50,8 +50,7 @@ func pairing(d screen) {
 			ui.Row().Style(row, bottom, s.MinHeight(48), s.PaddingY(12)).Children(func() {
 				icon(permission.picture)
 				ui.Text(permission.name).Style(s.MinWidth(108))
-				ui.Spacer()
-				ui.Text(permission.scope).Style(small)
+				ui.Text(permission.scope).Style(small, grow, s.TextAlign(s.End))
 			})
 		}
 	})
@@ -71,8 +70,9 @@ func (a *app) pairActions(d screen, guardNext func()) {
 	}
 	guard := ui.NewSignal(true)
 	ui.OnCleanup(ui.Current().After(600*time.Millisecond, func() { guard.Set(false) }))
-	a.button(m.Decline, false, func() { decide(false) }).AutoFocus()
 	a.button(m.Approve, true, func() { decide(true) }).Disabled(func() bool { return guard.Get() || a.busy.Get() })
+	// Decline occupies the previous Cancel target even after the guard ends.
+	a.button(m.Decline, false, func() { decide(false) }).AutoFocus()
 }
 
 // Format the six ASCII digits for reading only. The exchange owns the value.

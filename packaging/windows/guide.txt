@@ -5,7 +5,8 @@ Mac connections are unavailable. No SSH, firewall or RDP settings change.
 
 1. Open WinRei-Setup.exe. Choose a language and select Install.
    Setup adds a sign-in entry for this user and opens the Host.
-2. Open settings from the notification area. PC environment details are
+2. Select the WinRei icon in the notification area for status, then choose
+   Open settings. Right-click the icon to quit. PC environment details are
    optional. A detected tool does not confirm a working connection.
 3. To check the local worker without installing, run in PowerShell
    .\WinRei-Setup.exe --self-check | Out-String
@@ -24,7 +25,9 @@ WinRei Host · Windows 11 x64 · 비공개 미리보기
 
 1. WinRei-Setup.exe를 열고 언어를 선택한 뒤 설치를 누르세요.
    현재 사용자의 로그인 시 자동 시작이 등록되고 호스트가 실행됩니다.
-2. 알림 영역에서 설정을 엽니다. PC 환경 상세 정보는 필요할 때만 확인하세요.
+2. 알림 영역에서 WinRei 아이콘을 누르면 상태가 표시됩니다. 설정 열기를
+   누르세요. 종료하려면 아이콘을 오른쪽 클릭하세요. PC 환경 상세 정보는
+   필요할 때만 확인하세요.
    도구가 감지돼도 연결 가능 여부를 보장하지 않습니다.
 3. 설치 없이 로컬 실행을 확인하려면 PowerShell에서 다음 명령을 실행하세요.
    .\WinRei-Setup.exe --self-check | Out-String

@@ -1,7 +1,9 @@
 # Windows Host presentation
 
-The settings window and notification area menu use MyGo Native UI. Open
-settings with a left click. Right-click for pause, resume or quit. Ctrl+Q quits the Host. Closing
+The settings window and notification area panel use MyGo Native UI.
+Left-click the tray icon for a status summary and choose Open settings.
+Escape or a click outside dismisses the panel. Right-click for the native
+menu with pause, resume and quit. Ctrl+Q quits the main app. Closing
 installed settings hides the window. Closing setup cancels it before approval.
 Installation is per user, and Mac access remains unavailable in this preview.
 
@@ -19,7 +21,7 @@ the typeface, long labels, keyboard navigation and the narrow layout before
 shipping another locale. Run `go test -mod=readonly ./internal/host/locale`
 to check for missing strings and duplicate tags.
 
-Compare the [current Windows captures](../../../packaging/windows/ux.md)
+Compare the [Windows redesign](../../../packaging/windows/design.md) and [earlier Windows captures](../../../packaging/windows/ux.md)
 with the [Mac examples](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7913987963).
 Keep the title divider full width. Reserve the outer inset for scrolling
 and keep the per-device confirmation attached to the selected row.
@@ -45,6 +47,9 @@ Choose `setup`, `repair`, `settings`, `paused`, `long`, `error`, `pair`,
 use disposable policy data, a sample code and a synthetic exchange. The
 packaged backend has no enrollment exchange and cannot offer these controls. An initial read error has no saved language and uses the system
 default.
+To open the status panel in an isolated QA session, set
+`$env:MYGO_TRAY_PREVIEW = '1'` before launching the `settings` or `paused`
+scene. Reset the variable after the run. This hook only builds with `e2e`.
 Use the pinned `automation` guide to inspect this window from another
 shell. Give the helper the same session and socket. The release executable
 does not import the fixture or automation plugin. Verify tray interaction

@@ -106,7 +106,7 @@ func (a *app) view() {
 				pairing(d)
 				return
 			}
-			ui.Column().Style(s.Width(s.Fill), s.Padding(24, 32, 0)).Children(func() { header(d, complete) })
+			ui.Column().Style(s.Width(s.Fill), s.Padding(24, 32, 0), s.When(compactSetup(d), s.PaddingTop(12))).Children(func() { header(d, complete) })
 			ui.Box().Style(s.Height(1), s.Width(s.Fill), s.Background(rule), s.NoShrink(true))
 			ui.Column().Style(s.Width(s.Fill), s.PaddingX(32)).Children(func() {
 				if d.failed {
@@ -158,13 +158,19 @@ func seam() {
 	})
 }
 
+func compactSetup(d screen) func() bool {
+	size := ui.Current().Size()
+	return func() bool { return size.Get().Height < 468 && !d.Installed && !d.failed && !d.Repairable }
+}
+
 func header(d screen, complete bool) {
 	_, title, detail := d.status()
 	if complete {
 		title, detail = d.words.Completed, d.words.Installed
 	}
 	seam()
-	titlePanel := ui.Column().Style(s.Width(s.Fill), s.Padding(16, 0, 28), s.Gap(6))
+	compact := compactSetup(d)
+	titlePanel := ui.Column().Style(s.Width(s.Fill), s.Padding(16, 0, 28), s.Gap(6), s.When(compact, s.Padding(8, 0, 12)))
 	switch {
 	case d.Paused:
 		titlePanel.Draw(cells(s.Hex("#3E5266")))
@@ -172,17 +178,19 @@ func header(d screen, complete bool) {
 		titlePanel.Draw(cells(s.Hex("#7F9AB3")))
 	}
 	titlePanel.Children(func() {
-		ui.Row().Style(row).Children(func() {
-			ui.Text(d.words.ThisPC).Style(small, grow)
-			if d.Installed {
-				ui.Text(strings.ToUpper(d.Arch)).Style(s.Background(paper), s.PaddingX(3), small, s.Font("monospace"), s.FontSize(10), s.LetterSpacing(1.6))
-			}
+		ui.Show(func() bool { return !compact() }, func() {
+			ui.Row().Style(row).Children(func() {
+				ui.Text(d.words.ThisPC).Style(small, grow)
+				if d.Installed {
+					ui.Text(strings.ToUpper(d.Arch)).Style(s.Background(paper), s.PaddingX(3), small, s.Font("monospace"), s.FontSize(10), s.LetterSpacing(1.6))
+				}
+			})
 		})
 		ui.Row().Style(row).Children(func() {
 			ui.Text(title).Style(grow, s.Font(face), s.FontSize(32), s.FontWeight(s.Black), s.ScaleX(.84), s.Origin(0, .5), s.LetterSpacing(-.45), s.MaxLines(2), s.Ellipsis("…"))
 		})
 		if detail != "" {
-			ui.Text(detail).Style(small, s.Background(paper))
+			ui.Column().Style(s.Width(s.Fill), s.Align(s.Start)).Children(func() { ui.Text(detail).Style(small, s.Background(paper), s.PaddingRight(4)) })
 		}
 	})
 }
@@ -558,7 +566,8 @@ func (a *app) footer() {
 	ui.Show(func() bool { return a.failure.Get() != "" }, func() {
 		ui.Text(a.failure).Style(small, s.Padding(8, 32))
 	})
-	ui.Row().Style(row, s.Background(footerTint), s.BorderWidth(1, 0, 0, 0), s.BorderColor(rule), s.Padding(16, 32)).Children(func() {
+	size := ui.Current().Size()
+	ui.Row().Style(row, s.Background(footerTint), s.BorderWidth(1, 0, 0, 0), s.BorderColor(rule), s.Padding(16, 32), s.When(func() bool { return size.Get().Width < 540 }, s.PaddingX(16), s.Gap(8))).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() { icon("language"); a.language() })
 		ui.Spacer()
 		ui.Dynamic(func() {

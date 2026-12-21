@@ -568,3 +568,39 @@ func TestRepairOnly(t *testing.T) {
 		}
 	})
 }
+
+func TestSmallSetupShowsScopeBeforeApproval(t *testing.T) {
+	for _, lang := range []string{"ko", "en"} {
+		a, tt := render(t, &fake{State: State{Language: lang}}, 484, 411)
+		m := a.data.Peek().words
+		for _, scale := range []float32{1, 1.5} {
+			tt.SetScale(scale)
+			tt.Frame()
+			install, ok := tt.Find(m.Install)
+			if !ok {
+				t.Fatal(tt.Texts())
+			}
+			for _, label := range []string{m.SetupDetail, m.Scope, m.Startup, m.Preview} {
+				r, ok := tt.Find(label)
+				if !ok || r.Y < 40 || r.Y+r.H > install.Y-16 || r.X+r.W > 484 {
+					t.Fatal(lang, scale, label, r, install)
+				}
+			}
+		}
+	}
+}
+
+func TestTaskHeights(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := &fake{}
+		a, tt := render(t, f, width, setupHeight)
+		var sizes []int
+		a.fitHeight = func(h int) { sizes = append(sizes, h) }
+		click(t, tt, "Install")
+		tt.Advance(600 * time.Millisecond)
+		click(t, tt, "Open settings")
+		if !slices.Equal(sizes, []int{420, height}) {
+			t.Fatal(sizes)
+		}
+	})
+}

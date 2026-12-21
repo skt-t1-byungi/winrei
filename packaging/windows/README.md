@@ -1,6 +1,6 @@
 # Windows Host · private preview
 
-[Local handoff](handoff.md) · [English and Korean quick start](guide.txt) · [Windows UI and Mac comparison](ux.md) · [Initial native evidence](verification.md) · [MyGo QA](../../internal/host/hostui/README.md) · [Issue #5](https://github.com/skt-t1-byungi/winrei/issues/5)
+[Current Windows design](design.md) · [Local handoff](handoff.md) · [English and Korean quick start](guide.txt) · [Windows UI and Mac comparison](ux.md) · [Initial native evidence](verification.md) · [MyGo QA](../../internal/host/hostui/README.md) · [Issue #5](https://github.com/skt-t1-byungi/winrei/issues/5)
 
 The EXE installs a per-user tray and settings app. Mac pairing and network
 access are unavailable. Local tests exercise the Windows job and desktop
@@ -39,7 +39,8 @@ to leave the app in the tray or open settings. Expand PC environment details
 to check the local tools and refresh their status. Missing tools require no
 action in this preview. For explicit diagnostics before setup, use `--inspect`.
 The installed path is `%LOCALAPPDATA%\WinRei\WinRei-Host.exe`. Click the
-tray icon for settings. The menu offers pause, resume and quit.
+tray icon for a status summary and choose Open settings. Right-click for
+pause, resume and quit. The panel omits names and credentials.
 
 When the original receipt and binary match, Repair can restore a missing
 sign-in entry. The same external build can restore a missing app file.
