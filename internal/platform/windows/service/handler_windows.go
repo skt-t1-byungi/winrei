@@ -1,5 +1,6 @@
 // Package service contains the Windows service lifecycle and session guard.
-// It neither registers an SCM service nor grants access to the Host.
+// Staging requires explicit installer invocation. A handler never installs
+// the service or grants access to the Host.
 package service
 
 import (
