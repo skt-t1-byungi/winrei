@@ -16,6 +16,11 @@ func TestProbe(t *testing.T) {
 		return
 	}
 	switch os.Args[3] {
+	case "ok":
+		os.Exit(0)
+	case "raw":
+		os.Stdout.Write([]byte{0, 0xfe})
+		os.Exit(0)
 	case "failure":
 		f, err := os.OpenFile("launches", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
 		if err != nil {
