@@ -307,7 +307,7 @@ func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 	for _, path := range opt.Allow {
 		w.Grants = append(w.Grants, workspace.Grant{WorkspaceID: k.WorkspaceID, Path: path})
 	}
-	approved := map[string][]workspace.Conflict{}
+	approved := map[string]bool{}
 	for _, id := range opt.Resolve {
 		f, e := conflictAt(k, id)
 		if e != nil || f.Owned == nil || slices.ContainsFunc(w.UseMac, func(previous workspace.Conflict) bool { return previous.Path == f.Path }) {
@@ -315,13 +315,21 @@ func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 		}
 		w.UseMac = append(w.UseMac, *f)
 		original, _, _ := strings.Cut(id, ":")
-		approved[original] = append(approved[original], *f)
+		approved[original] = true
 	}
 	if len(approved) > 0 {
 		check := w.CheckAccess
+		consumed := false
+		w.OnResolved = func() error {
+			consumed = true
+			return markResolved(k, approved, w.UseMac)
+		}
 		w.CheckAccess = func() error {
 			if err := check(); err != nil {
 				return err
+			}
+			if consumed {
+				return nil
 			}
 			for _, choice := range opt.Resolve {
 				if _, err := conflictAt(k, choice); err != nil {
@@ -352,11 +360,6 @@ func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 	launch := func(v workspace.Verified) error {
 		if v.WorkspaceID != k.WorkspaceID || v.InputID == "" {
 			return ErrScope
-		}
-		for id, files := range approved {
-			if err := markResolved(k, id, files); err != nil {
-				return err
-			}
 		}
 		cmd.InputID = v.InputID
 		cmd.RequestedArch = v.Architecture

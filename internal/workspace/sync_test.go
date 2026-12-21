@@ -319,3 +319,21 @@ func TestRecoverForeignAfterOneUseGrant(t *testing.T) {
 	check(t, dir, ".env", "PC version")
 	check(t, opts.Root, ".env", "local version")
 }
+
+func TestConsumeApprovalEvenIfCancelledAfterCommit(t *testing.T) {
+	opts, h, dir := pair(t)
+	put(t, opts.Root, "x", "mac")
+	syncOK(t, opts, h, 1, 0)
+	put(t, dir, "x", "windows")
+	opts.UseMac = []workspace.Conflict{conflict(t, opts, h)}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	recorded := 0
+	opts.OnResolved = func() error { recorded++; return nil }
+	peer := inject{h, func(l workspace.Lease) workspace.Lease { return fault{Lease: l, commit: cancel} }}
+	err := workspace.Sync(ctx, opts, peer, func(workspace.Verified) error { t.Fatal("unexpected launch"); return nil })
+	if err == nil || recorded != 1 {
+		t.Fatal(err, recorded)
+	}
+	check(t, dir, "x", "mac")
+}

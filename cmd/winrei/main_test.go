@@ -675,12 +675,20 @@ func TestReviewMultipleConflictsByExactChoice(t *testing.T) {
 	}
 	r.call(1, "run", "--resolve", id, "--resolve", id+":1", "--", "probe")
 	r.call(1, "run", "--resolve", id, "--", "probe")
+	other, err := activity.Recent()
+	if err != nil || other[0].RequestID == id {
+		t.Fatal("expected a second receipt", err)
+	}
 	for _, name := range []string{"source.txt", "two.txt"} {
 		if got, err := os.ReadFile(filepath.Join(dir, name)); err != nil || string(got) != "PC "+name {
 			t.Fatal("partial approval changed file", name)
 		}
 	}
 	r.call(7, "run", "--resolve", id+":1", "--resolve", id+":2", "--", "probe")
+	duplicate, _ := r.call(0, "conflict", "--json", "--list", other[0].RequestID)
+	if strings.TrimSpace(duplicate) != "[]" {
+		t.Fatal("identical conflict left open", duplicate)
+	}
 	pending, _ := r.call(0, "conflict", "--json", "--list", id)
 	if strings.TrimSpace(pending) != "[]" {
 		t.Fatal("resolved entries still pending", pending)

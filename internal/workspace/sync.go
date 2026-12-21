@@ -279,6 +279,11 @@ func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error
 		if err = lease.Commit(ctx, changes); err != nil {
 			return err
 		}
+		if len(changes.UseMac) > 0 && opts.OnResolved != nil {
+			if err := opts.OnResolved(); err != nil {
+				return err
+			}
+		}
 		// Check retired paths too, even after they leave the ownership ledger.
 		verify := slices.Clone(m.Files)
 		for _, name := range changes.Delete {

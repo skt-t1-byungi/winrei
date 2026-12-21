@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -82,34 +83,50 @@ func (c Client) ApplyMac(ctx context.Context, requestID string, indices []int) e
 			return ErrScope
 		}
 	}
+	k := contract.Key{DeviceID: w.DeviceID, WorkspaceID: selected[0].WorkspaceID}
 	return workspace.ApplyMac(ctx, w, c.Host, selected, func() error {
-		// The lease still serializes other reviewers. Preserve progress made by
-		// anyone who finished while we waited for the same workspace.
-		_, k, err := c.scope()
-		if err != nil || k.WorkspaceID != selected[0].WorkspaceID {
-			return ErrReceipt
-		}
-		return markResolved(k, requestID, selected)
+		return markResolved(k, map[string]bool{requestID: true}, selected)
 	})
 }
 
-// Both review surfaces consume the original choices under the workspace
-// lease, after verification and before an optional launch.
-func markResolved(k contract.Key, id string, selected []workspace.Conflict) error {
-	r, err := find(k, id)
-	if err != nil || r.State != "conflict" || r.RequestID != id {
+// Consume each exact version in all pending receipts for this checkout.
+// Another unsuccessful run can have recorded the same conflict. Marking
+// only the most recent receipt would make an old decision reusable.
+func markResolved(k contract.Key, required map[string]bool, selected []workspace.Conflict) error {
+	entries, err := activity.Recent()
+	if err != nil {
 		return ErrReceipt
 	}
+	approved := make(map[string]workspace.Conflict, len(selected))
 	for _, f := range selected {
-		if slices.Contains(r.Resolved, f.Path) {
-			return ErrConflictChanged
+		approved[f.Path] = f
+	}
+	for _, entry := range entries {
+		if entry.State != "conflict" || entry.DeviceID != k.DeviceID || entry.WorkspaceID != k.WorkspaceID {
+			continue
 		}
-		r.Resolved = append(r.Resolved, f.Path)
+		files := entry.Conflicts
+		if len(files) == 0 && entry.Conflict != nil {
+			files = []workspace.Conflict{*entry.Conflict}
+		}
+		before := len(entry.Resolved)
+		for _, f := range files {
+			if choice, ok := approved[f.Path]; ok && reflect.DeepEqual(f, choice) && !slices.Contains(entry.Resolved, f.Path) {
+				entry.Resolved = append(entry.Resolved, f.Path)
+			}
+		}
+		if len(entry.Resolved) == before {
+			continue
+		}
+		if len(entry.Resolved) == len(files) {
+			entry.State = "resolved"
+		}
+		if activity.Update(entry) != nil {
+			return ErrReceipt
+		}
+		delete(required, entry.RequestID)
 	}
-	if len(r.Resolved) == max(1, len(r.Conflicts)) {
-		r.State = "resolved"
-	}
-	if activity.Update(r) != nil {
+	if len(required) > 0 {
 		return ErrReceipt
 	}
 	return nil

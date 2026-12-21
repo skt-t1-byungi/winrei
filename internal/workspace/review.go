@@ -179,6 +179,9 @@ func ApplyMac(ctx context.Context, opts Options, peer Peer, selected []Conflict,
 		if err = lease.Commit(ctx, changes); err != nil {
 			return err
 		}
+		if err := record(); err != nil {
+			return err
+		}
 		after, err := lease.Inspect(ctx, nil)
 		if err != nil {
 			return err
@@ -186,6 +189,6 @@ func ApplyMac(ctx context.Context, opts Options, peer Peer, selected []Conflict,
 		if !maps.Equal(after.Owned, owned) || !maps.Equal(after.Current, current) {
 			return ErrConflictChanged
 		}
-		return record()
+		return nil
 	})
 }
