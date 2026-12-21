@@ -31,7 +31,8 @@ type change struct {
 }
 
 func (c change) incoming() string { return c.Token + ".new" }
-func (c change) backup() string   { return c.Token + ".old" }
+
+func (c change) backup() string { return c.Token + ".old" }
 
 func load(root *os.File) (state, error) {
 	f, err := at(root, "ownership.json", read, false)

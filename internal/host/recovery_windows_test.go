@@ -118,4 +118,13 @@ func TestDescendantHoldsLease(t *testing.T) {
 	if _, _, err = h.Start(who, r, in, Options{}); !errors.Is(err, ErrBusy) {
 		t.Fatal("workspace released before grandchild exit", err)
 	}
+	if out, lease, err := h.Lookup(who, j.key); err != nil || out.Exit == nil || lease != j {
+		t.Fatal("missing family")
+	}
+	if h.Cancel(who, j.key, j.id, false) == nil {
+		t.Fatal("silent force")
+	}
+	if err = h.Cancel(who, j.key, j.id, true); err != nil {
+		t.Fatal(err)
+	}
 }

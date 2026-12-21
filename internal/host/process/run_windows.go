@@ -4,14 +4,16 @@ package process
 import (
 	"errors"
 	"fmt"
-	"golang.org/x/sys/windows"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
+
+	"golang.org/x/sys/windows"
 )
 
 const (
@@ -51,6 +53,7 @@ func Run(dir, program string, args ...string) (*Result, error) {
 // Child owns the original process handle until Wait. Operations on Process
 // must use WithHandle or Kill to avoid targeting a recycled PID.
 type Child struct {
+	mu             sync.Mutex
 	family         family
 	cmd            *exec.Cmd
 	start          time.Time
@@ -65,6 +68,7 @@ func (c *Child) Process() *os.Process { return c.cmd.Process }
 func Start(dir, program string, retain bool, args ...string) (*Child, error) {
 	return startChild(dir, program, retain, true, args...)
 }
+
 func startChild(dir, program string, retain, managed bool, args ...string) (*Child, error) {
 	if !filepath.IsAbs(dir) {
 		return nil, errors.New("working directory must be absolute")
@@ -117,7 +121,7 @@ func startChild(dir, program string, retain, managed bool, args ...string) (*Chi
 			return nil, err
 		}
 	}
-	return &Child{group, cmd, start, out, errOut, capture(out, retain), capture(errOut, retain)}, nil
+	return &Child{family: group, cmd: cmd, start: start, out: out, errOut: errOut, stdout: capture(out, retain), stderr: capture(errOut, retain)}, nil
 }
 
 func (c *Child) Wait() (*Result, error) {

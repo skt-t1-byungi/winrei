@@ -5,25 +5,29 @@ package access
 import (
 	"crypto/rand"
 	"errors"
-	"github.com/skt-t1-byungi/winrei/internal/host/local"
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/skt-t1-byungi/winrei/internal/host/local"
 )
 
 var ErrDenied = errors.New("WinRei access denied")
 
 type Policy struct{ Dir string }
+
 type State struct {
 	Device string
 	Paused bool
 	Macs   map[string]Grant
 }
+
 type Grant struct {
 	Name, Fingerprint string
 	// Fresh on every approval. Re-enrollment cannot revive a reused session.
 	Generation string
 }
+
 type Principal struct{ Device, Mac, Fingerprint, Generation string }
 
 func (p Policy) path() string { return filepath.Join(p.Dir, "access.dat") }
@@ -47,6 +51,7 @@ func (p Policy) Initialize() error {
 	}
 	return local.Write(p.path(), State{Device: rand.Text(), Macs: map[string]Grant{}})
 }
+
 func (p Policy) with(write bool, fn func(*State) error) error {
 	lock, err := local.Lock(filepath.Join(p.Dir, "access.lock"), true)
 	if err != nil {
@@ -65,13 +70,16 @@ func (p Policy) with(write bool, fn func(*State) error) error {
 	}
 	return nil
 }
+
 func (p Policy) Snapshot() (s State, err error) {
 	err = p.with(false, func(state *State) error { s = *state; return nil })
 	return
 }
+
 func (p Policy) Pause(paused bool) error {
 	return p.with(true, func(s *State) error { s.Paused = paused; return nil })
 }
+
 func (p Policy) Revoke(mac string) error {
 	return p.with(true, func(s *State) error {
 		if _, ok := s.Macs[mac]; !ok {

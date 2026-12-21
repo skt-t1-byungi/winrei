@@ -19,14 +19,18 @@ type fake struct {
 }
 
 func (f *fake) Snapshot() (State, error) { return f.State, f.readErr }
-func (f *fake) Install() error           { f.installs++; f.Installed = true; return nil }
+
+func (f *fake) Install() error { f.installs++; f.Installed = true; return nil }
+
 func (f *fake) SetPaused(paused bool) error {
 	if f.writeErr == nil {
 		f.Paused = paused
 	}
 	return f.writeErr
 }
+
 func (f *fake) SetLanguage(lang string) error { f.Language = lang; return nil }
+
 func (f *fake) Revoke(id string) error {
 	f.revoked = id
 	f.Macs = slices.DeleteFunc(slices.Clone(f.Macs), func(m Mac) bool { return m.ID == id })

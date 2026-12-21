@@ -5,10 +5,11 @@ package local
 import (
 	"encoding/json"
 	"errors"
-	"golang.org/x/sys/windows"
 	"os"
 	"path/filepath"
 	"unsafe"
+
+	"golang.org/x/sys/windows"
 )
 
 // Lock holds an exclusive byte range until Close (including process death).

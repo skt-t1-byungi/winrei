@@ -9,6 +9,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"sync"
+
 	"github.com/skt-t1-byungi/winrei/internal/contract"
 	"github.com/skt-t1-byungi/winrei/internal/host/access"
 	"github.com/skt-t1-byungi/winrei/internal/host/local"
@@ -16,10 +21,6 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/host/tree"
 	"github.com/skt-t1-byungi/winrei/internal/platform/windows/desktop"
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
-	"os"
-	"path/filepath"
-	"slices"
-	"sync"
 )
 
 var (
@@ -40,6 +41,7 @@ type Input struct {
 	Payload  map[string][]byte
 	Reviewed []tree.Conflict
 }
+
 type Options struct {
 	GUI, NoRetain bool
 	// Existing verifies the last accepted input without changing the workspace.
@@ -58,17 +60,21 @@ type Job struct {
 	err    error
 }
 
-func (j *Job) ID() string                     { return j.id }
-func (j *Job) Done() <-chan struct{}          { return j.done }
+func (j *Job) ID() string { return j.id }
+
+func (j *Job) Done() <-chan struct{} { return j.done }
+
 func (j *Job) Wait() (contract.Result, error) { <-j.done; return j.result, j.err }
 
 func token(parts ...string) string {
 	b, _ := json.Marshal(parts)
 	return fmt.Sprintf("%x", sha256.Sum256(b))
 }
+
 func (h *Host) base(who access.Principal, k contract.Key) string {
 	return filepath.Join(h.Policy.Dir, "workspaces", token(k.DeviceID, who.Mac, who.Generation, k.WorkspaceID))
 }
+
 func receipt(base string, k contract.Key) string {
 	return filepath.Join(base, token(k.RequestID)+".job")
 }
@@ -231,6 +237,7 @@ func stream(o process.Output, log bool) contract.Stream {
 	}
 	return contract.Stream{Bytes: o.Bytes, Truncated: o.Truncated, Incomplete: o.Err != nil}
 }
+
 func (h *Host) finish(j *Job, base string, lease *os.File, r contract.Result, noRetain bool) {
 	defer close(j.done)
 	defer lease.Close()
@@ -313,11 +320,10 @@ func (h *Host) Lookup(who access.Principal, k contract.Key) (r contract.Result, 
 		if r.Key != k {
 			return ErrLookup
 		}
-		if r.State == contract.Unknown {
-			if v, ok := h.active.Load(base); ok && v.(*Job).key == k {
-				live = v.(*Job)
-				r.RunID = live.id
-			}
+		// A confirmed direct exit can coexist with a leased process family.
+		if v, ok := h.active.Load(base); ok && v.(*Job).key == k {
+			live = v.(*Job)
+			r.RunID = live.id
 		}
 		if r.Exit != nil && r.Exit.LogRef != "" {
 			if _, e := os.Stat(filepath.Join(base, "logs", r.RunID+".log")); e != nil {

@@ -122,7 +122,7 @@ func (d screen) status() (glyph, title, detail string) {
 	case d.failed:
 		return "needs-you", t("상태 확인 필요", "Check Host status"), t("설정을 읽지 못해 변경을 막았습니다. 접근 권한을 확인하고 다시 시도하세요.", "Changes blocked. Check access to your settings and try again.")
 	case !d.Installed:
-		return "attention", t("win:rei 설치", "Install win:rei"), t("이 Windows 계정에서만 사용할 수 있도록 설치합니다.", "Install the Host for this Windows account only.")
+		return "attention", t("win:rei 설치", "Install win:rei"), t("현재 계정에만 설치합니다. 서명되지 않아 Windows에서 실행을 차단할 수 있습니다.", "Unsigned preview for this account. Windows may warn or block installation.")
 	case d.Paused:
 		return "paused", t("일시 중지됨", "Access paused"), t("새 명령, 파일 전송과 화면 캡처를 차단했습니다. 실행 중인 작업은 계속됩니다.", "New commands, transfers and captures are blocked. Running jobs continue.")
 	default:

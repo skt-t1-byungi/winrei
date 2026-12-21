@@ -9,7 +9,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Use a job for lifetime accounting only. Closing a Host must never kill
+// Use a job for lifetime accounting and explicit cancellation. Closing a Host must never kill
 // running builds. The worker starts suspended so even an immediate detached
 // descendant remains in the job before the first instruction runs.
 type family windows.Handle
@@ -74,7 +74,7 @@ func (c *Child) WaitFamily() error {
 		return nil
 	}
 	job := windows.Handle(c.family)
-	defer windows.CloseHandle(job)
+	defer func() { c.mu.Lock(); defer c.mu.Unlock(); windows.CloseHandle(job); c.family = 0 }()
 	var stats struct {
 		User, Kernel, PeriodUser, PeriodKernel int64
 		PageFaults, Total, Active, Terminated  uint32
@@ -86,4 +86,15 @@ func (c *Child) WaitFamily() error {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
+}
+
+// StopFamily requires separate approval after graceful close was attempted.
+// The original job object is the only termination target.
+func (c *Child) StopFamily() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.family == 0 {
+		return os.ErrProcessDone
+	}
+	return windows.TerminateJobObject(windows.Handle(c.family), 1)
 }

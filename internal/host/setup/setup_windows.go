@@ -24,6 +24,7 @@ type Setup struct {
 	Dir    string
 	runKey string
 }
+
 type record struct {
 	Digest   [32]byte
 	Language string
@@ -33,10 +34,14 @@ func Current() (Setup, error) {
 	dir, err := windows.KnownFolderPath(windows.FOLDERID_LocalAppData, 0)
 	return Setup{filepath.Join(dir, "WinRei"), "Software\\Microsoft\\Windows\\CurrentVersion\\Run"}, err
 }
+
 func (s Setup) Policy() access.Policy { return access.Policy{Dir: filepath.Join(s.Dir, "state")} }
-func (s Setup) exe() string           { return filepath.Join(s.Dir, "WinRei-Host.exe") }
-func (s Setup) receipt() string       { return filepath.Join(s.Dir, "install.dat") }
-func (s Setup) command() string       { return "\"" + s.exe() + "\" --tray" }
+
+func (s Setup) exe() string { return filepath.Join(s.Dir, "WinRei-Host.exe") }
+
+func (s Setup) receipt() string { return filepath.Join(s.Dir, "install.dat") }
+
+func (s Setup) command() string { return "\"" + s.exe() + "\" --tray" }
 
 func digest(path string) ([32]byte, error) {
 	var result [32]byte
@@ -97,6 +102,7 @@ func (s Setup) Status() (bool, string, error) {
 	}
 	return true, r.Language, nil
 }
+
 func (s Setup) change(fn func(*record, bool) error) error {
 	if err := os.MkdirAll(s.Dir, 0700); err != nil {
 		return err
@@ -244,5 +250,6 @@ func (s Setup) Uninstall() error {
 	})
 }
 
-func (s Setup) Executable() string               { return s.exe() }
+func (s Setup) Executable() string { return s.exe() }
+
 func (s Setup) IsInstalledCopy(path string) bool { return strings.EqualFold(path, s.exe()) }

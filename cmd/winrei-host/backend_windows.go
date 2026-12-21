@@ -85,6 +85,7 @@ func (c *controls) Install() error {
 	defer c.mu.Unlock()
 	return c.setup.Install(c.exe, c.language)
 }
+
 func (c *controls) SetLanguage(lang string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -96,6 +97,7 @@ func (c *controls) SetLanguage(lang string) error {
 	c.language = lang
 	return nil
 }
+
 func (c *controls) SetPaused(paused bool) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -104,6 +106,7 @@ func (c *controls) SetPaused(paused bool) error {
 	}
 	return c.setup.Policy().Pause(paused)
 }
+
 func (c *controls) Revoke(id string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()

@@ -25,30 +25,35 @@ func (f *fixture) Snapshot() (hostui.State, error) {
 	defer f.mu.Unlock()
 	return f.state, f.err
 }
+
 func (f *fixture) Install() error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.state.Installed = true
 	return nil
 }
+
 func (f *fixture) SetLanguage(lang string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.state.Language = lang
 	return nil
 }
+
 func (f *fixture) SetPaused(p bool) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.state.Paused = p
 	return nil
 }
+
 func (f *fixture) Revoke(id string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.state.Macs = slices.DeleteFunc(slices.Clone(f.state.Macs), func(m hostui.Mac) bool { return m.ID == id })
 	return nil
 }
+
 func main() {
 	if len(os.Args) != 3 {
 		os.Exit(2)

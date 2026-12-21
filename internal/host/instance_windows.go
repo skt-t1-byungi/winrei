@@ -10,7 +10,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-func (h *Host) instance(who access.Principal, k contract.Key, id string, op func(*Job, windows.Handle) error) error {
+func (h *Host) managed(who access.Principal, k contract.Key, id string, op func(*Job) error) error {
 	return h.check(who, k, func() error {
 		v, ok := h.active.Load(h.base(who, k))
 		if !ok {
@@ -20,6 +20,12 @@ func (h *Host) instance(who access.Principal, k contract.Key, id string, op func
 		if j.who != who || j.key != k || j.id != id {
 			return ErrInstance
 		}
+		return op(j)
+	})
+}
+
+func (h *Host) instance(who access.Principal, k contract.Key, id string, op func(*Job, windows.Handle) error) error {
+	return h.managed(who, k, id, func(j *Job) error {
 		var err error
 		if e := j.child.Process().WithHandle(func(handle uintptr) { err = op(j, windows.Handle(handle)) }); e != nil {
 			return ErrInstance
@@ -39,6 +45,7 @@ func (h *Host) Windows(who access.Principal, k contract.Key, id string) (list []
 	})
 	return
 }
+
 func (h *Host) Move(who access.Principal, k contract.Key, id string, w desktop.Window, x, y, width, height int) error {
 	return h.instance(who, k, id, func(j *Job, handle windows.Handle) error {
 		if !j.gui {
@@ -47,6 +54,7 @@ func (h *Host) Move(who access.Principal, k contract.Key, id string, w desktop.W
 		return desktop.Move(handle, w, x, y, width, height)
 	})
 }
+
 func (h *Host) Capture(who access.Principal, k contract.Key, id string, w desktop.Window) (data []byte, err error) {
 	err = h.instance(who, k, id, func(j *Job, handle windows.Handle) error {
 		if !j.gui {
@@ -64,9 +72,11 @@ func (h *Host) Capture(who access.Principal, k contract.Key, id string, w deskto
 func (h *Host) Cancel(who access.Principal, k contract.Key, id string, force bool) error {
 	var j *Job
 	var closeErr error
-	err := h.instance(who, k, id, func(active *Job, handle windows.Handle) error {
+	err := h.managed(who, k, id, func(active *Job) error {
 		j = active
-		closeErr = desktop.Close(handle)
+		if err := j.child.Process().WithHandle(func(handle uintptr) { closeErr = desktop.Close(windows.Handle(handle)) }); err != nil {
+			closeErr = errors.New("main process exited; remaining descendants require explicit force approval")
+		}
 		return nil
 	})
 	if err != nil {
@@ -83,8 +93,8 @@ func (h *Host) Cancel(who access.Principal, k contract.Key, id string, force boo
 	if !force {
 		return closeErr
 	}
-	err = h.instance(who, k, id, func(active *Job, handle windows.Handle) error {
-		return active.child.Process().Kill()
+	err = h.managed(who, k, id, func(active *Job) error {
+		return active.child.StopFamily()
 	})
 	if err != nil {
 		return err
