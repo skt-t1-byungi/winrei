@@ -181,6 +181,12 @@ func TestConsentTransitions(t *testing.T) {
 					tt.Frame()
 					tt.Advance(300 * time.Millisecond)
 				}
+				if event == "expiry" || event == "read-error" {
+					r, ok := tt.Find(a.data.Peek().words.Expired)
+					if !ok || r.Y < 40 || r.Y+r.H > 342 {
+						t.Fatal("expiry feedback hidden", r)
+					}
+				}
 				if a.data.Peek().pending() || !tt.HasText(a.data.Peek().toggle()) {
 					t.Fatal("did not leave request")
 				}
