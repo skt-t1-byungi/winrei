@@ -168,6 +168,9 @@ func compactSetup(d screen) func() bool {
 
 func header(d screen, complete bool) {
 	_, title, detail := d.status()
+	if detail == "" && d.Pair != nil && d.Pair.Expired {
+		detail = d.words.Expired
+	}
 	if complete {
 		title, detail = d.words.Completed, d.words.Installed
 	}
@@ -478,9 +481,6 @@ func (a *app) macs(d screen) {
 		label := m.NoMacs
 		if len(d.Macs) > 0 {
 			label = m.NewMac
-		}
-		if d.Pair.Expired {
-			label = m.Expired
 		}
 		item("mac", label, func() {
 			a.button(m.PairMac, false, func() { a.apply(m.PairFailure, a.backend.(pairingBackend).StartPairing) })
