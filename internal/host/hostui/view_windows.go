@@ -117,11 +117,14 @@ func (a *app) view() {
 				case !d.Installed:
 					changes(d)
 				case complete:
-					completion(d)
+					if d.Paused {
+						item("mac", d.words.PausedTitle, func() {})
+						ui.Text(d.words.ResumeHint).Style(small, s.MarginTop(12))
+					}
 					if a.hide != nil {
 						ui.Row().Style(row, s.MarginTop(24)).Children(func() {
 							icon("window")
-							ui.Text(d.words.TrayHint).Style(grow, small)
+							ui.Text(d.words.TrayHint).Style(grow)
 						})
 					}
 				default:
@@ -175,7 +178,9 @@ func header(d screen, complete bool) {
 			}
 			ui.Text(title).Style(grow, s.Font(face), s.FontSize(32), s.FontWeight(s.Black), s.ScaleX(.84), s.Origin(0, .5), s.LetterSpacing(-.45), s.MaxLines(2), s.Ellipsis("…"))
 		})
-		ui.Text(detail).Style(small)
+		if detail != "" {
+			ui.Text(detail).Style(small)
+		}
 	})
 }
 
@@ -419,25 +424,8 @@ func changes(d screen) {
 	section("", m.Changes)
 	item("folder", m.Scope, func() { ui.Text(m.User) })
 	item("power", m.Login, func() { ui.Text(m.Startup) })
-	ui.Text(m.Preserved).Style(small, s.MarginTop(16))
-	ui.Text(m.Preview).Style(small, s.MarginTop(4))
+	ui.Text(m.Preview).Style(small, s.MarginTop(16))
 	ui.Box().Style(s.Height(16))
-}
-
-func completion(d screen) {
-	m := d.words
-	section("", m.Connection)
-	if d.Paused {
-		item("mac", m.PausedTitle, func() {})
-		ui.Text(m.ResumeHint).Style(small, s.MarginTop(12))
-	}
-	ui.Row().Style(row, s.MarginTop(16)).Children(func() {
-		icon("mac")
-		ui.Column().Style(grow, s.Gap(5)).Children(func() {
-			ui.Text(m.Preview)
-			ui.Text(m.NoAction).Style(small)
-		})
-	})
 }
 
 func (a *app) macs(d screen) {
@@ -481,13 +469,10 @@ func (a *app) macs(d screen) {
 			toggle = ui.ButtonBase().Label(func() string { return label(action()) }).OnClick(func() { confirm.Set(!confirm.Peek()) }).Disabled(a.busy).Style(secondary, s.MinWidth(108)).Children(func() { ui.Text(action) })
 		})
 	}
-	hint := m.PauseHint
 	if d.Paused {
-		hint = m.ResumeHint
-	}
-	ui.Text(hint).Style(small, s.MarginTop(12))
-	if d.Paused {
-		ui.Text(m.Preview).Style(small, s.MarginTop(4))
+		ui.Text(m.ResumeHint).Style(small, s.MarginTop(12))
+	} else if len(d.Macs) > 0 {
+		ui.Text(m.PauseHint).Style(small, s.MarginTop(12))
 	}
 }
 

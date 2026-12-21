@@ -90,7 +90,7 @@ func TestInstallationAndPause(t *testing.T) {
 			t.Fatal(tt.Texts())
 		}
 		click(t, tt, "설치")
-		if !tt.HasText("설치 완료") || !tt.HasText("추가 설치가 필요하지 않습니다") || tt.HasText("PowerShell") || tt.HasText("일시 중지") {
+		if !tt.HasText("설치 완료") || !tt.HasText("WinRei Host가 실행 중입니다") || tt.HasText("PowerShell") || tt.HasText("일시 중지") {
 			t.Fatal(tt.Texts())
 		}
 		tt.Advance(550 * time.Millisecond)
@@ -464,7 +464,7 @@ func TestCompletionAndDetails(t *testing.T) {
 			m := a.data.Peek().words
 			hidden := false
 			a.hide = func() { hidden = true }
-			for _, label := range []string{m.Environment, m.Refresh, m.Undetected, m.Detected, m.Desktop, m.RDP, m.SSH, m.SFTP, "PowerShell", "Git"} {
+			for _, label := range []string{m.Environment, m.Refresh, m.Undetected, m.Detected, m.Desktop, m.RDP, m.SSH, m.SFTP, "PowerShell", "Git", "SSH", "방화벽", "firewall"} {
 				if tt.HasText(label) {
 					t.Fatalf("setup exposed %q", label)
 				}
@@ -475,7 +475,7 @@ func TestCompletionAndDetails(t *testing.T) {
 			}
 			click(t, tt, m.Install)
 			tt.ClickAt(button.Center())
-			if !tt.HasText(m.Completed) || !tt.HasText(m.TrayHint) || tt.HasText(m.Detected) || hidden || f.Paused {
+			if !tt.HasText(m.Completed) || !tt.HasText(m.TrayHint) || tt.HasText(m.Preview) || tt.HasText(m.Detected) || hidden || f.Paused {
 				t.Fatal(tt.Texts())
 			}
 			tt.Advance(550 * time.Millisecond)

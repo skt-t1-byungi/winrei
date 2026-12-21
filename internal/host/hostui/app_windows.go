@@ -195,7 +195,7 @@ func (d screen) status() (glyph, title, detail string) {
 	case d.Paused:
 		return "paused", m.PausedTitle, m.PausedDetail
 	default:
-		return "attention", m.SettingsTitle, m.Preview
+		return "attention", m.SettingsTitle, ""
 	}
 }
 func (d screen) toggle() string {
@@ -218,7 +218,7 @@ func (a *app) menu(d screen) *mygo.Menu {
 	return mygo.NewMenu(items)
 }
 
-const width, height, setupHeight = 640, 680, 536
+const width, height, setupHeight = 640, 640, 504
 
 func Run(b Backend, title string) error {
 	mygo.App.SetName(title)
