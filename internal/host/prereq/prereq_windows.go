@@ -169,7 +169,7 @@ func plan(r Report) []Action {
 	}
 	switch r.Identity {
 	case "standard":
-		add("identity-unverified", "Verify the SSH account and per-user key scope before enrollment. A local sign-in alone cannot authorize access.")
+		add("identity-unverified", "Verify the selected account and isolated WinRei endpoint before enrollment.")
 	case "administrator":
 		add("administrator-account", "Use an eligible standard account. Do not register a key in an administrator-wide file.")
 	default:
@@ -178,9 +178,9 @@ func plan(r Report) []Action {
 	switch r.SSHService {
 	case "running":
 	case "missing":
-		add("sshd-missing", "Check existing SSH installations before requesting OpenSSH Server setup. A download may be required.")
+		add("sshd-missing", "WinRei uses a separate SSH endpoint. No system OpenSSH Server installation is required.")
 	case "stopped", "paused":
-		add("sshd-"+r.SSHService, "Ask the administrator to review the existing service and network scope before approving startup.")
+		add("sshd-"+r.SSHService, "Leave the existing SSH service in its current state. WinRei uses a separate endpoint.")
 	case "pending":
 		add("sshd-pending", "Recheck after the SSH service finishes changing state.")
 	default:
@@ -196,17 +196,17 @@ func plan(r Report) []Action {
 			}
 		}
 		if r.OpenSSH.Startup == "disabled" {
-			add("sshd-disabled", "The SSH service is disabled. Review the reason with its administrator before requesting a change.")
+			add("sshd-disabled", "The system SSH service is disabled. Leave it disabled for WinRei.")
 		}
 	}
 	if !r.SSH && r.SSHService != "missing" {
-		add("sshd-not-detected", "Check the service executable location before requesting any installation.")
+		add("sshd-not-detected", "Preserve the existing service configuration. WinRei uses a separate endpoint.")
 	}
 	if r.SFTP && !r.OpenSSH.SystemSFTP && r.OpenSSH.Image == "system-path" {
 		add("sftp-path-only", "Verify the actual SFTP subsystem. A file on PATH does not establish which subsystem the SSH service uses.")
 	}
 	if !r.SFTP {
-		add("sftp-not-detected", "Check the configured SFTP subsystem. An internal subsystem may work without sftp-server.exe.")
+		add("sftp-not-detected", "WinRei handles scoped transfers internally. No system SFTP server is required.")
 	}
 	if !r.PowerShell {
 		add("powershell-not-detected", "Check the local PowerShell installation and PATH before running scripts.")
