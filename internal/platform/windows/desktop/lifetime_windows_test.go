@@ -1,10 +1,12 @@
 package desktop
 
 import (
-	"golang.org/x/sys/windows"
 	"os"
 	"testing"
+	"testing/synctest"
 	"time"
+
+	"golang.org/x/sys/windows"
 )
 
 func TestWindowLifetime(t *testing.T) {
@@ -59,6 +61,14 @@ func TestWindowLifetime(t *testing.T) {
 	if err := Move(a.h, w, 110, 130, 460, 180); err != nil {
 		t.Fatal("move", err)
 	}
+	// a.w predates the move. Bind must re-inspect after obtaining the
+	// lifetime stamp, not return earlier bounds or title with that stamp.
+	old := a.w
+	old.Title = "stale snapshot"
+	if current := bind(old); !current.SameLifetime(w) || current.Title != w.Title ||
+		current.X != 110 || current.Y != 130 || current.Width != 460 || current.Height != 180 {
+		t.Fatal("stale metadata attached to a current reference")
+	}
 	if data, err := Capture(a.h, w); err != nil || len(data) == 0 {
 		t.Fatal("capture", err)
 	}
@@ -110,5 +120,89 @@ func TestWindowLifetime(t *testing.T) {
 	case <-second.done:
 	case <-time.After(time.Second):
 		t.Fatal("watcher survived process exit")
+	}
+}
+
+func TestObserverStall(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		wake, err := windows.CreateEvent(nil, 0, 0, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer windows.CloseHandle(wake)
+		l := &Lifetime{wake: wake, done: make(chan struct{}), request: make(chan stampRequest, 1), stopped: make(chan struct{})}
+		// Simulate a native callback that stalls after taking the request.
+		late := make(chan struct{})
+		go func() {
+			r := <-l.request
+			<-late
+			r.reply <- &stamp{owner: l}
+			close(l.done)
+		}()
+		start := time.Now()
+		if l.lookup(1, true) != nil || time.Since(start) != observerWait {
+			t.Fatal("unbounded lookup or stale success")
+		}
+		select {
+		case <-l.stopped:
+		default:
+			t.Fatal("timeout failed to retire observer")
+		}
+		l.Close()
+		if time.Since(start) != 2*observerWait {
+			t.Fatal("unbounded shutdown")
+		}
+		close(late)
+		<-l.done
+		if l.lookup(1, true) != nil {
+			t.Fatal("stale reply reused")
+		}
+	})
+}
+
+func TestObserverConcurrentShutdown(t *testing.T) {
+	if os.Getenv("WINREI_TEST_DESKTOP") != "1" {
+		t.Skip("requires unlocked test desktop")
+	}
+	a := launchSample(t)
+	l, err := Watch(a.h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	w, err := l.Bind(a.w)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ready := make(chan bool, 12)
+	done := make(chan struct{}, cap(ready))
+	for range cap(done) {
+		go func() {
+			ready <- w.SameLifetime(w)
+			for range 12 {
+				if !w.SameLifetime(w) {
+					break
+				}
+			}
+			done <- struct{}{}
+		}()
+	}
+	for range cap(ready) {
+		if !<-ready {
+			t.Fatal("concurrent lookups interfered")
+		}
+	}
+	l.Close()
+	for range cap(done) {
+		<-done
+	}
+	select {
+	case <-l.done:
+	default:
+		t.Fatal("observer still running after close")
+	}
+	if w.SameLifetime(w) {
+		t.Fatal("reference outlived observer")
 	}
 }

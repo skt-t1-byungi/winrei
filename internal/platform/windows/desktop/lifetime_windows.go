@@ -3,12 +3,14 @@ package desktop
 import (
 	"runtime"
 	"sync"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
 
 const (
+	observerWait    = time.Second
 	eventCreate     = 0x8000
 	eventDestroy    = 0x8001
 	wmSessionChange = 0x02b1
@@ -39,15 +41,16 @@ type Lifetime struct {
 	wake    windows.Handle
 	done    chan struct{}
 	request chan stampRequest
-	reply   chan *stamp
+	stopped chan struct{}
 	// Only the pinned OS thread and its out-of-context callbacks use these.
 	events   map[windows.HWND]*stamp
 	receiver uintptr
 }
 
 type stampRequest struct {
-	hwnd windows.HWND
-	bind bool
+	hwnd  windows.HWND
+	bind  bool
+	reply chan *stamp
 }
 
 type stamp struct{ owner *Lifetime }
@@ -69,7 +72,7 @@ func Watch(h windows.Handle) (*Lifetime, error) {
 	}
 	l := &Lifetime{
 		pid: pid, wake: wake, done: make(chan struct{}),
-		request: make(chan stampRequest, 1), reply: make(chan *stamp),
+		request: make(chan stampRequest, 1), stopped: make(chan struct{}),
 		events: make(map[windows.HWND]*stamp),
 	}
 	ready := make(chan struct{})
@@ -78,24 +81,40 @@ func Watch(h windows.Handle) (*Lifetime, error) {
 	case <-ready:
 		return l, nil
 	case <-l.done:
-		l.Close()
+		return nil, errStale
+	case <-time.After(observerWait):
+		l.signal(true)
 		return nil, errStale
 	}
 }
 
-// Bind never upgrades an earlier snapshot. Its caller must pass an element
-// returned by a fresh List on the watched process.
+// Bind obtains fresh visible metadata between two observations of the
+// same lifetime. An earlier List may predate a move or a title change.
 func (l *Lifetime) Bind(w Window) (Window, error) {
 	if w.stamp != nil || w.pid != l.pid || w.Handle == 0 || w.Handle != w.original {
 		return Window{}, errStale
 	}
-	w.stamp = l.lookup(w.Handle, true)
-	var pid uint32
-	tid, err := windows.GetWindowThreadProcessId(w.Handle, &pid)
-	if err != nil || pid != l.pid || tid == 0 || tid != w.tid || w.stamp == nil || w.stamp != l.lookup(w.Handle, false) {
+	token := l.lookup(w.Handle, true)
+	if token == nil {
 		return Window{}, errStale
 	}
-	return w, nil
+	var fresh Window
+	err := withPixels(func() error {
+		var ok bool
+		fresh, ok = inspect(w.Handle, l.pid)
+		if !ok || fresh.tid != w.tid {
+			return errStale
+		}
+		return Ready()
+	})
+	if err != nil {
+		return Window{}, err
+	}
+	if token != l.lookup(w.Handle, false) {
+		return Window{}, errStale
+	}
+	fresh.stamp = token
+	return fresh, nil
 }
 
 func (w Window) SameLifetime(other Window) bool {
@@ -105,39 +124,68 @@ func (w Window) SameLifetime(other Window) bool {
 }
 
 func (l *Lifetime) Close() {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.wake == 0 {
+	if l.done == nil {
 		return
 	}
-	close(l.request)
-	windows.SetEvent(l.wake)
-	<-l.done
-	windows.CloseHandle(l.wake)
-	l.wake = 0
+	l.signal(true)
+	select {
+	case <-l.done:
+	case <-time.After(observerWait):
+		// The pinned thread retains ownership of the native handles.
+	}
+}
+
+// The last signal seals the wake handle before the observer releases it.
+// Never hold this mutex across a wait on the native message queue.
+func (l *Lifetime) signal(stop bool) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	select {
+	case <-l.stopped:
+		return false
+	default:
+	}
+	if stop {
+		close(l.stopped)
+	}
+	return windows.SetEvent(l.wake) == nil
 }
 
 // Ask the hook thread to drain queued WinEvents before checking a stamp.
-// Serialize requests and shutdown. An unavailable observer fails closed.
+// A stalled observer forfeits all its references. A late reply cannot block
+// shutdown or satisfy a different request.
 func (l *Lifetime) lookup(hwnd windows.HWND, bind bool) *stamp {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.wake == 0 {
+	if l.stopped == nil {
+		return nil
+	}
+	timeout := time.NewTimer(observerWait)
+	defer timeout.Stop()
+	req := stampRequest{hwnd, bind, make(chan *stamp, 1)}
+	select {
+	case <-l.stopped:
+		return nil
+	case <-timeout.C:
+		l.signal(true)
+		return nil
+	case l.request <- req:
+	}
+	if !l.signal(false) {
+		l.signal(true)
 		return nil
 	}
 	select {
-	case <-l.done:
+	case <-l.stopped:
 		return nil
-	case l.request <- stampRequest{hwnd, bind}:
-	}
-	if windows.SetEvent(l.wake) != nil {
+	case <-timeout.C:
+		l.signal(true)
 		return nil
-	}
-	select {
-	case <-l.done:
-		return nil
-	case s := <-l.reply:
-		return s
+	case s := <-req.reply:
+		select {
+		case <-l.stopped:
+			return nil
+		default:
+			return s
+		}
 	}
 }
 
@@ -146,6 +194,8 @@ func (l *Lifetime) run(process windows.Handle, ready chan<- struct{}) {
 	defer runtime.UnlockOSThread()
 	defer close(l.done)
 	defer windows.CloseHandle(process)
+	defer windows.CloseHandle(l.wake)
+	defer l.signal(true)
 	thread := windows.GetCurrentThreadId()
 	watchers.Store(thread, l)
 	defer watchers.Delete(thread)
@@ -173,7 +223,15 @@ func (l *Lifetime) run(process windows.Handle, ready chan<- struct{}) {
 	close(ready)
 	const allInput, inputAvailable = 0x04ff, 4
 	for {
-		result, _, _ := waitMessages.Call(2, uintptr(unsafe.Pointer(&handles[0])), windows.INFINITE, allInput, inputAvailable)
+		result, _, _ := waitMessages.Call(2, uintptr(unsafe.Pointer(&handles[0])), uintptr(observerWait.Milliseconds()), allInput, inputAvailable)
+		select {
+		case <-l.stopped:
+			return
+		default:
+		}
+		if result == uintptr(windows.WAIT_TIMEOUT) {
+			continue
+		}
 		if result != 1 && result != 2 {
 			return
 		}
@@ -198,8 +256,13 @@ func (l *Lifetime) run(process windows.Handle, ready chan<- struct{}) {
 			}
 		}
 		if result == 1 {
-			request, ok := <-l.request
-			if !ok || !running(process) {
+			var request stampRequest
+			select {
+			case <-l.stopped:
+				return
+			case request = <-l.request:
+			}
+			if !running(process) {
 				return
 			}
 			s := l.events[request.hwnd]
@@ -207,7 +270,7 @@ func (l *Lifetime) run(process windows.Handle, ready chan<- struct{}) {
 				s = &stamp{owner: l}
 				l.events[request.hwnd] = s
 			}
-			l.reply <- s
+			request.reply <- s
 		}
 	}
 }
