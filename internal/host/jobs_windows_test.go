@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
@@ -27,6 +28,20 @@ func TestWorker(t *testing.T) {
 	fmt.Fprintln(f, "once")
 	f.Close()
 	switch os.Args[3] {
+	case "spawn":
+		cmd := exec.Command(os.Args[0], "-test.run=^TestWorker$", "--", "descendant")
+		if cmd.Start() != nil {
+			os.Exit(97)
+		}
+		os.Exit(0)
+	case "descendant":
+		for range 500 {
+			if _, err := os.Stat("release"); err == nil {
+				os.Exit(0)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		os.Exit(96)
 	case "wait":
 		time.Sleep(25 * time.Second)
 		os.Exit(99)

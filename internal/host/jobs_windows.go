@@ -80,7 +80,8 @@ func (h *Host) check(who access.Principal, k contract.Key, fn func() error) erro
 	return h.Policy.Admit(who, fn)
 }
 
-func (in Input) apply(t *tree.Tree, id string) error {
+func (in Input) prepare(t *tree.Tree, id string, existing bool, pin *func()) error {
+	sizes := make(map[string]int64)
 	if workspace.InputID(in.Files) != id {
 		return errors.New("manifest differs from requested input")
 	}
@@ -98,12 +99,20 @@ func (in Input) apply(t *tree.Tree, id string) error {
 				return errors.New("incomplete file")
 			}
 		}
+		sizes[f.Path] = f.Size
 		files = append(files, tree.File{Name: f.Path, Digest: [32]byte(digest), Data: data})
 	}
 	if sent != len(in.Payload) {
 		return errors.New("unexpected payload")
 	}
-	return t.Resolve(files, in.Reviewed...)
+	if !existing {
+		if err := t.Resolve(files, in.Reviewed...); err != nil {
+			return err
+		}
+	}
+	var err error
+	*pin, err = t.Pin(files, sizes)
+	return err
 }
 
 // Start holds a cross-process workspace lease from transfer through Wait.
@@ -147,6 +156,12 @@ func (h *Host) Start(who access.Principal, req contract.Request, in Input, opts 
 	if _, err = os.Lstat(fence); !errors.Is(err, os.ErrNotExist) {
 		return nil, res, ErrBusy
 	}
+	var release func()
+	defer func() {
+		if release != nil {
+			release()
+		}
+	}()
 	var dir string
 	err = h.check(who, req.Key, func() error {
 		res.State, res.Reason = contract.TransferFailed, "Verify workspace input and resolve conflicts."
@@ -163,7 +178,7 @@ func (h *Host) Start(who access.Principal, req contract.Request, in Input, opts 
 				return err
 			}
 		}
-		if err = in.apply(t, req.InputID); err != nil {
+		if err = in.prepare(t, req.InputID, opts.Existing, &release); err != nil {
 			return err
 		}
 		if !opts.Existing {
@@ -224,6 +239,7 @@ func (h *Host) finish(j *Job, base string, lease *os.File, r contract.Result, no
 	j.err = err
 	defer func() { j.result = r }()
 	if p.State == nil {
+		j.child.WaitFamily()
 		return
 	}
 	r.State, r.Reason = contract.Exited, ""
@@ -245,6 +261,11 @@ func (h *Host) finish(j *Job, base string, lease *os.File, r contract.Result, no
 	}
 	saved.Exit = &exit
 	if err = local.Write(receipt(base, j.key), saved); err != nil {
+		j.err = errors.Join(j.err, err)
+		j.child.WaitFamily()
+		return
+	}
+	if err = j.child.WaitFamily(); err != nil {
 		j.err = errors.Join(j.err, err)
 		return
 	}

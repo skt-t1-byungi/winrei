@@ -58,6 +58,12 @@ func backend(args []string) (hostui.Backend, error) {
 		return nil, json.NewEncoder(os.Stdout).Encode(state)
 	case "--install":
 		err = c.Install()
+		if err == nil {
+			cmd := exec.Command(s.Executable(), "--tray")
+			if err = cmd.Start(); err == nil {
+				err = cmd.Process.Release()
+			}
+		}
 	case "--uninstall":
 		if s.IsInstalledCopy(exe) {
 			return nil, errors.New("use-external-installer")

@@ -86,6 +86,15 @@ func (s Setup) Status() (bool, string, error) {
 	if hash, e := digest(s.exe()); e != nil || hash != r.Digest {
 		return false, "", ErrConflict
 	}
+	key, err := registry.OpenKey(registry.CURRENT_USER, s.runKey, registry.QUERY_VALUE)
+	if err != nil {
+		return false, "", ErrConflict
+	}
+	defer key.Close()
+	got, typ, err := key.GetStringValue(value)
+	if err != nil || typ != registry.SZ || got != s.command() {
+		return false, "", ErrConflict
+	}
 	return true, r.Language, nil
 }
 func (s Setup) change(fn func(*record, bool) error) error {
@@ -204,9 +213,7 @@ func (s Setup) Uninstall() error {
 		if !missing && (err != nil || hash != r.Digest) {
 			return ErrConflict
 		}
-		if err = s.Policy().Pause(true); err != nil {
-			return err
-		}
+		registered := false
 		key, err := registry.OpenKey(registry.CURRENT_USER, s.runKey, registry.QUERY_VALUE|registry.SET_VALUE)
 		if err == nil {
 			defer key.Close()
@@ -215,9 +222,7 @@ func (s Setup) Uninstall() error {
 				if e != nil || typ != registry.SZ || got != s.command() {
 					return ErrConflict
 				}
-				if err = key.DeleteValue(value); err != nil {
-					return err
-				}
+				registered = true
 			}
 		} else if !errors.Is(err, registry.ErrNotExist) {
 			return err
@@ -227,8 +232,17 @@ func (s Setup) Uninstall() error {
 				return err
 			}
 		}
+		if registered {
+			if err = key.DeleteValue(value); err != nil {
+				return err
+			}
+		}
+		if err = s.Policy().Pause(true); err != nil {
+			return err
+		}
 		return os.Remove(s.receipt())
 	})
 }
 
+func (s Setup) Executable() string               { return s.exe() }
 func (s Setup) IsInstalledCopy(path string) bool { return strings.EqualFold(path, s.exe()) }

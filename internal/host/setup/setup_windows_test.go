@@ -41,6 +41,29 @@ func TestPerUserInstall(t *testing.T) {
 	if got, _, err := key.GetStringValue(value); err != nil || got != s.command() {
 		t.Fatal("startup registration")
 	}
+	if key.DeleteValue(value) != nil {
+		t.Fatal("remove test registration")
+	}
+	if ok, _, e := s.Status(); ok || e == nil {
+		t.Fatal("missing registration hidden")
+	}
+	if err = s.Install(src, "ko"); err != nil {
+		t.Fatal("registration repair", err)
+	}
+	locked, e := os.Open(s.exe())
+	if e != nil {
+		t.Fatal(e)
+	}
+	if s.Uninstall() == nil {
+		t.Error("removed busy app")
+	}
+	locked.Close()
+	if ok, _, e := s.Status(); !ok || e != nil {
+		t.Fatal("lost registration after failed removal")
+	}
+	if state, e := s.Policy().Snapshot(); e != nil || state.Paused {
+		t.Fatal("changed policy after failed removal")
+	}
 	if s.Language("en") != nil || os.Remove(s.exe()) != nil || s.Install(src, "ko") != nil {
 		t.Fatal("repair")
 	}

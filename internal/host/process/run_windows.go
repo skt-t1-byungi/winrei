@@ -4,11 +4,13 @@ package process
 import (
 	"errors"
 	"fmt"
+	"golang.org/x/sys/windows"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -39,7 +41,7 @@ type Result struct {
 // no launch. After launch, wait and capture errors accompany the available
 // evidence. A nonzero exit alone is a completed command, not a Run error.
 func Run(dir, program string, args ...string) (*Result, error) {
-	child, err := Start(dir, program, false, args...)
+	child, err := startChild(dir, program, false, false, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -49,6 +51,7 @@ func Run(dir, program string, args ...string) (*Result, error) {
 // Child owns the original process handle until Wait. Operations on Process
 // must use WithHandle or Kill to avoid targeting a recycled PID.
 type Child struct {
+	family         family
 	cmd            *exec.Cmd
 	start          time.Time
 	out, errOut    *os.File
@@ -58,8 +61,11 @@ type Child struct {
 func (c *Child) Process() *os.Process { return c.cmd.Process }
 
 // Start is the asynchronous form of Run. Its caller must arrange exactly
-// one Wait even when the initiating client disconnects.
+// one Wait followed by WaitFamily even when the initiating client disconnects.
 func Start(dir, program string, retain bool, args ...string) (*Child, error) {
+	return startChild(dir, program, retain, true, args...)
+}
+func startChild(dir, program string, retain, managed bool, args ...string) (*Child, error) {
 	if !filepath.IsAbs(dir) {
 		return nil, errors.New("working directory must be absolute")
 	}
@@ -69,6 +75,9 @@ func Start(dir, program string, retain bool, args ...string) (*Child, error) {
 	}
 	cmd := exec.Command(path, args...)
 	cmd.Dir = dir
+	if managed {
+		cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_SUSPENDED}
+	}
 
 	// Own the pipes so a nonzero exit cannot mask a capture failure in Cmd.Wait.
 	out, outW, err := os.Pipe()
@@ -99,7 +108,16 @@ func Start(dir, program string, retain bool, args ...string) (*Child, error) {
 		return nil, fmt.Errorf("start process: %w", err)
 	}
 
-	return &Child{cmd, start, out, errOut, capture(out, retain), capture(errOut, retain)}, nil
+	var group family
+	if managed {
+		group, err = track(cmd.Process)
+		if err != nil {
+			cmd.Process.Kill()
+			cmd.Wait()
+			return nil, err
+		}
+	}
+	return &Child{group, cmd, start, out, errOut, capture(out, retain), capture(errOut, retain)}, nil
 }
 
 func (c *Child) Wait() (*Result, error) {

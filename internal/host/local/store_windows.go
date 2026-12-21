@@ -51,7 +51,14 @@ func protect(path string, data []byte, seal bool) ([]byte, error) {
 	return append([]byte(nil), unsafe.Slice(out.Data, out.Size)...), nil
 }
 
+// Serialize readers and replacement across processes. MoveFileEx may
+// reject replacement even with FILE_SHARE_DELETE on an open destination.
 func Read(path string, v any) error {
+	l, err := Lock(filepath.Join(filepath.Dir(path), "records.lock"), true)
+	if err != nil {
+		return err
+	}
+	defer l.Close()
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return err
@@ -92,5 +99,10 @@ func Write(path string, v any) error {
 	if err != nil {
 		return err
 	}
+	l, err := Lock(filepath.Join(filepath.Dir(path), "records.lock"), true)
+	if err != nil {
+		return err
+	}
+	defer l.Close()
 	return windows.MoveFileEx(from, to, windows.MOVEFILE_REPLACE_EXISTING|windows.MOVEFILE_WRITE_THROUGH)
 }
