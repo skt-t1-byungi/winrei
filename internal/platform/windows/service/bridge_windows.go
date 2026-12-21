@@ -45,29 +45,7 @@ func (b *Bridge) Bind(helper *os.Process, session uint32, account *windows.SID) 
 		return nil, ErrHelper
 	}
 	binding, err := b.bind(func() error {
-		matched := false
-		err := helper.WithHandle(func(h uintptr) {
-			process := windows.Handle(h)
-			var token windows.Token
-			if windows.OpenProcessToken(process, windows.TOKEN_QUERY, &token) != nil {
-				return
-			}
-			defer token.Close()
-			user, err := token.GetTokenUser()
-			if err != nil || !user.User.Sid.Equals(owner) {
-				return
-			}
-			var id, elevated, n uint32
-			if windows.GetTokenInformation(token, windows.TokenSessionId, (*byte)(unsafe.Pointer(&id)), 4, &n) != nil || n != 4 || id != session {
-				return
-			}
-			if windows.GetTokenInformation(token, windows.TokenElevation, (*byte)(unsafe.Pointer(&elevated)), 4, &n) != nil || n != 4 || elevated != 0 {
-				return
-			}
-			state, err := windows.WaitForSingleObject(process, 0)
-			matched = err == nil && state == uint32(windows.WAIT_TIMEOUT)
-		})
-		if err != nil || !matched {
+		if !matchesProcess(helper, 0, session, owner) {
 			return ErrHelper
 		}
 		return desktop.SessionReady(session)
@@ -76,17 +54,17 @@ func (b *Bridge) Bind(helper *os.Process, session uint32, account *windows.SID) 
 		windows.CloseHandle(event)
 		return nil, err
 	}
-	go binding.watch(helper, event)
+	go watchProcess(binding.lifetime, binding.cancel, helper, event)
 	return binding, nil
 }
 
 // Cancel waiting operations on helper death without polling or owning Wait.
 // Keep the wake handle until any concurrent cancellation has finished.
-func (b *Binding) watch(helper *os.Process, event windows.Handle) {
+func watchProcess(ctx context.Context, cancel context.CancelFunc, helper *os.Process, event windows.Handle) {
 	defer windows.CloseHandle(event)
-	defer b.Close()
+	defer cancel()
 	done := make(chan struct{})
-	stop := context.AfterFunc(b.lifetime, func() { windows.SetEvent(event); close(done) })
+	stop := context.AfterFunc(ctx, func() { windows.SetEvent(event); close(done) })
 	_ = helper.WithHandle(func(h uintptr) {
 		// Any signal or wait failure invalidates this binding.
 		windows.WaitForMultipleObjects([]windows.Handle{windows.Handle(h), event}, false, windows.INFINITE)
@@ -176,4 +154,42 @@ func Observe[T any](ctx context.Context, b *Binding, call func(context.Context) 
 		return zero, err
 	}
 	return result, nil
+}
+
+// Never reopen a peer from a numeric PID. The caller keeps the original
+// process handle from a trusted launch until its channel is closed.
+func matchesProcess(helper *os.Process, pid, session uint32, owner *windows.SID) bool {
+	if helper == nil || owner == nil {
+		return false
+	}
+	matched := false
+	err := helper.WithHandle(func(h uintptr) {
+		process := windows.Handle(h)
+		if pid != 0 {
+			id, err := windows.GetProcessId(process)
+			if err != nil || id != pid {
+				return
+			}
+		}
+		var token windows.Token
+		if windows.OpenProcessToken(process, windows.TOKEN_QUERY, &token) != nil {
+			return
+		}
+		defer token.Close()
+		user, err := token.GetTokenUser()
+		if err != nil || !user.User.Sid.Equals(owner) {
+			return
+		}
+		var id, elevated, n uint32
+		if windows.GetTokenInformation(token, windows.TokenSessionId, (*byte)(unsafe.Pointer(&id)), 4, &n) != nil || n != 4 || id != session {
+			return
+		}
+		if windows.GetTokenInformation(token, windows.TokenElevation, (*byte)(unsafe.Pointer(&elevated)), 4, &n) != nil || n != 4 || elevated != 0 {
+			return
+		}
+		state, err := windows.WaitForSingleObject(process, 0)
+		matched = err == nil && state == uint32(windows.WAIT_TIMEOUT)
+	})
+
+	return err == nil && matched
 }
