@@ -39,6 +39,14 @@ type Dispatch func(context.Context, access.Principal, io.ReadWriteCloser, io.Rea
 // the service. The trusted launcher supplies the SID, private workspace and
 // fresh authenticated pipe triplets. Keep one worker per workspace store.
 func OpenWorker(dir string, account *windows.SID, b Budget) (func(context.Context, WorkerPipes) error, error) {
+	gate, err := openWorker(dir, account, b)
+	if err != nil {
+		return nil, err
+	}
+	return gate.runPipes, nil
+}
+
+func openWorker(dir string, account *windows.SID, b Budget) (*Gateway, error) {
 	if account == nil || !account.IsValid() || !filepath.IsAbs(dir) || filepath.Clean(dir) != dir || !prereq.StandardWorker(account) {
 		return nil, access.ErrDenied
 	}
@@ -50,7 +58,7 @@ func OpenWorker(dir string, account *windows.SID, b Budget) (func(context.Contex
 	if err != nil {
 		return nil, err
 	}
-	return worker.runPipes, nil
+	return worker, nil
 }
 
 // ServeApproved owns a route-checked SSH listener and opens only an existing

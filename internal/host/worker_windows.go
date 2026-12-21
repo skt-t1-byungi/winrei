@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"time"
 
 	"github.com/skt-t1-byungi/winrei/internal/platform/windows/service"
 	"golang.org/x/sys/windows"
@@ -24,7 +25,7 @@ func AttachWorker(account *windows.SID, worker service.Peer, session uint32, not
 	if err != nil {
 		return nil, service.ErrHelper
 	}
-	return func(ctx context.Context) (WorkerPipes, error) {
+	return boundAttach(10*time.Second, func(ctx context.Context) (WorkerPipes, error) {
 		var listeners [3]*service.HelperPipe
 		for i := range listeners {
 			if err := ctx.Err(); err != nil {
@@ -42,8 +43,32 @@ func AttachWorker(account *windows.SID, worker service.Peer, session uint32, not
 			return WorkerPipes{}, err
 		}
 		return connectTriplet(ctx, func(i int) (io.ReadWriteCloser, error) { return listeners[i].Accept(ctx, worker, session) })
-	}, nil
+	}), nil
 }
+
+// Apply a deadline only until all three handles are established. The
+// authenticated streams live until their owning connection closes.
+func boundAttach(limit time.Duration, open Attach) Attach {
+	return func(parent context.Context) (WorkerPipes, error) {
+		ctx, cancel := context.WithCancel(parent)
+		timer := time.AfterFunc(limit, cancel)
+		pipes, err := open(ctx)
+		if !timer.Stop() || ctx.Err() != nil || err != nil || !pipes.valid() {
+			cancel()
+			pipes.close()
+			return WorkerPipes{}, errors.Join(err, service.ErrHelper)
+		}
+		pipes.Grants = &attachedGrant{pipes.Grants, cancel}
+		return pipes, nil
+	}
+}
+
+type attachedGrant struct {
+	io.ReadWriteCloser
+	cancel context.CancelFunc
+}
+
+func (g *attachedGrant) Close() error { g.cancel(); return g.ReadWriteCloser.Close() }
 
 // ConnectService runs in the worker. Its caller must independently retain
 // the original verified service handle. The pipe names convey no authority.

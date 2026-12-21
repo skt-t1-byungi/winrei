@@ -71,6 +71,16 @@ func (w *Worker) Wait(ctx context.Context) error {
 // hold the authenticated broker handle and trusted install digest. Success
 // means that the thread resumed, never that its pipe is authenticated.
 func LaunchWorker(ctx context.Context, account *windows.SID, session uint32, digest [sha256.Size]byte, bootstrap string, broker Peer) (*Worker, error) {
+	return launchHelper(ctx, account, session, digest, bootstrap, broker, "--worker")
+}
+
+// LaunchPanel starts a separate interactive process. Never give the
+// command worker a handle to the consent channel.
+func LaunchPanel(ctx context.Context, account *windows.SID, session uint32, digest [sha256.Size]byte, bootstrap string, broker Peer) (*Worker, error) {
+	return launchHelper(ctx, account, session, digest, bootstrap, broker, "--service-panel")
+}
+
+func launchHelper(ctx context.Context, account *windows.SID, session uint32, digest [sha256.Size]byte, bootstrap string, broker Peer, mode string) (*Worker, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -98,7 +108,7 @@ func LaunchWorker(ctx context.Context, account *windows.SID, session uint32, dig
 		return nil, err
 	}
 	defer release()
-	return startWorker(ctx, path, []string{"--worker", bootstrap}, broker, func(p PinnedPeer) bool {
+	return startWorker(ctx, path, []string{mode, bootstrap}, broker, func(p PinnedPeer) bool {
 		return matchesProcess(p, 0, session, owner) && matchesProcess(broker, 0, 0, sid)
 	})
 }

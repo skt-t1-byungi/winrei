@@ -115,7 +115,16 @@ func (p Policy) Snapshot() (s State, err error) {
 }
 
 func (p Policy) Pause(paused bool) error {
+	return p.PauseContext(context.Background(), paused)
+}
+
+// Recheck after waiting for the service ledger. A UI disconnect or session
+// change must not revive an earlier resume request.
+func (p Policy) PauseContext(ctx context.Context, paused bool) error {
 	return p.with(true, func(s *State) error {
+		if ctx.Err() != nil {
+			return ErrDenied
+		}
 		if paused && !s.Paused {
 			s.PauseGeneration = rand.Text()
 		}
