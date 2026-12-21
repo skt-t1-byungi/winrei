@@ -78,6 +78,7 @@ type mode int
 const (
 	directory mode = iota
 	read
+	primaryStream // Legacy local diagnostic Read never moves or transfers metadata.
 	move
 )
 
@@ -117,8 +118,8 @@ func at(root *os.File, name string, kind mode, create bool) (*os.File, error) {
 	var info windows.ByHandleFileInformation
 	if err = windows.GetFileInformationByHandle(h, &info); err != nil ||
 		info.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 ||
-		kind != directory && info.NumberOfLinks != 1 ||
-		kind == move && (info.FileAttributes&windows.FILE_ATTRIBUTE_READONLY != 0 || !local.SingleStream(h)) ||
+		kind != directory && (info.NumberOfLinks != 1 || kind != primaryStream && !local.SingleStream(h)) ||
+		kind == move && info.FileAttributes&windows.FILE_ATTRIBUTE_READONLY != 0 ||
 		!exactName(h, name) {
 		f.Close()
 		return nil, errPath
@@ -145,24 +146,33 @@ func workPath(name string) string {
 }
 
 func (t *Tree) Dir(name string) (string, error) {
+	dir, release, err := t.PinDir(name)
+	if err == nil {
+		release()
+	}
+	return dir, err
+}
+
+// PinDir keeps the verified working directory in place until CreateProcess.
+func (t *Tree) PinDir(name string) (string, func(), error) {
 	if name != "." && !valid(name) {
-		return "", errPath
+		return "", nil, errPath
 	}
 	root, err := t.root()
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	defer root.Close()
 	s, err := load(root)
 	if err != nil || len(s.Pending) != 0 {
-		return "", errPending
+		return "", nil, errPending
 	}
 	d, err := at(root, workPath(name), directory, false)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
-	defer d.Close()
-	return filepath.Join(t.base, workPath(name)), nil
+
+	return filepath.Join(t.base, workPath(name)), func() { d.Close() }, nil
 }
 
 // Read retrieves a selected artifact, never a whole tree.
@@ -175,7 +185,7 @@ func (t *Tree) Read(name string) ([]byte, error) {
 		return nil, err
 	}
 	defer root.Close()
-	f, err := at(root, workPath(name), read, false)
+	f, err := at(root, workPath(name), primaryStream, false)
 	if err != nil {
 		return nil, err
 	}

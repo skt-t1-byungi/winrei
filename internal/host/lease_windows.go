@@ -1,0 +1,434 @@
+package host
+
+import (
+	"context"
+	"crypto/rand"
+	"debug/pe"
+	"encoding/base64"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"sync"
+	"sync/atomic"
+
+	"github.com/skt-t1-byungi/winrei/internal/contract"
+	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
+	"github.com/skt-t1-byungi/winrei/internal/host/access"
+	"github.com/skt-t1-byungi/winrei/internal/host/local"
+	"github.com/skt-t1-byungi/winrei/internal/host/tree"
+	"github.com/skt-t1-byungi/winrei/internal/workspace"
+	"golang.org/x/sys/windows"
+)
+
+var (
+	ErrConflict = errors.New("workspace changed or ownership conflict")
+	ErrStale    = errors.New("lease or snapshot is no longer current")
+	ErrTransfer = errors.New("incomplete or unexpected transfer")
+)
+
+// Lease is scoped to one authenticated control channel. The dispatcher
+// owns all open slots and cancels their I/O before closing the lease.
+// writer reserves the workspace through staging and replacement. lock is
+// the same workspace.lock handle later transferred to the job.
+type Lease struct {
+	ID                     string
+	h                      *Host
+	who                    access.Principal
+	epoch, workspace, base string
+
+	mu           sync.Mutex
+	closed       atomic.Bool
+	writer, lock *os.File
+	tree         *tree.Tree
+	replace      *v1.Replacement
+	incumbent    *Job
+
+	proposal           v1.Inspect
+	view               *tree.View
+	snapshot, verified string
+}
+
+func opaqueID() string {
+	var b [16]byte
+	rand.Read(b[:])
+	return base64.RawURLEncoding.EncodeToString(b[:])
+}
+
+func (h *Host) Acquire(who access.Principal, q v1.Acquire) (*Lease, error) {
+	if q.DeviceID != who.Device || q.WorkspaceID == "" {
+		return nil, access.ErrDenied
+	}
+	s, err := h.Policy.Snapshot()
+	if err != nil {
+		return nil, err
+	}
+	k := contract.Key{DeviceID: q.DeviceID, WorkspaceID: q.WorkspaceID}
+	l := &Lease{ID: opaqueID(), h: h, who: who, epoch: s.PauseGeneration, workspace: q.WorkspaceID, base: h.base(who, k)}
+	err = l.admit(func() error {
+		if err := os.MkdirAll(l.base, 0700); err != nil {
+			return err
+		}
+		writer, err := local.Lock(filepath.Join(l.base, "writer.lock"), false)
+		if err != nil {
+			return ErrBusy
+		}
+		l.writer = writer
+		if q.Replace != nil {
+			r := *q.Replace
+			active, ok := h.active.Load(l.base)
+			if !ok {
+				return ErrInstance
+			}
+			j := active.(*Job)
+			if !j.gui || j.who != who || j.key != r.Incumbent.Key || j.id != r.Incumbent.RunID {
+				return ErrInstance
+			}
+			l.incumbent, l.replace = j, &r
+			if err := h.matchReplacement(j, j, l.intent()); err != nil {
+				return err
+			}
+		} else if err := l.takeLock(); err != nil {
+			return err
+		}
+		l.tree, err = tree.Open(l.base)
+		return err
+	})
+	if err != nil {
+		return nil, errors.Join(err, l.Close())
+	}
+	return l, nil
+}
+
+func (l *Lease) intent() contract.Request {
+	return contract.Request{Key: l.incumbent.key, Dir: l.replace.Dir, Program: l.replace.Program}
+}
+
+func (l *Lease) takeLock() error {
+	f, err := local.Lock(filepath.Join(l.base, "workspace.lock"), false)
+	if err != nil {
+		return ErrBusy
+	}
+	if _, err = os.Lstat(filepath.Join(l.base, "active")); !errors.Is(err, os.ErrNotExist) {
+		f.Close()
+		return ErrBusy
+	}
+	l.lock = f
+	return nil
+}
+
+func (l *Lease) admit(op func() error) error {
+	if l.closed.Load() {
+		return ErrStale
+	}
+	return l.h.Policy.AdmitGeneration(l.who, l.epoch, func() error {
+		if l.closed.Load() {
+			return ErrStale
+		}
+		return op()
+	})
+}
+
+// Check may also run while Commit reads a private upload.
+func (l *Lease) Check() error { return l.admit(func() error { return nil }) }
+
+func (l *Lease) Close() error {
+	l.closed.Store(true)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	var err error
+	if l.lock != nil {
+		err = l.lock.Close()
+		l.lock = nil
+	}
+	if l.writer != nil {
+		err = errors.Join(err, l.writer.Close())
+		l.writer = nil
+	}
+	l.forget()
+	return err
+}
+
+func (l *Lease) forget() {
+	l.view = nil
+	l.proposal = v1.Inspect{}
+	l.snapshot = ""
+}
+
+func (l *Lease) Inspect(q v1.Inspect) (v1.Inventory, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.forget()
+	var empty v1.Inventory
+	if q.LeaseID != l.ID {
+		return empty, ErrStale
+	}
+	if err := l.Check(); err != nil {
+		return empty, err
+	}
+	id := workspace.InputID(q.Files)
+	if err := v1.CheckManifest(q.Files, id); err != nil {
+		return empty, err
+	}
+	files, _, err := (Input{Files: q.Files}).plan(id)
+	if err != nil {
+		return empty, v1.ErrFrame
+	}
+	v, err := l.tree.Observe(files, l.lock != nil)
+	if errors.Is(err, tree.ErrLimit) {
+		return empty, ErrCapacity
+	}
+	if err != nil {
+		return empty, errors.Join(ErrConflict, err)
+	}
+	reply := v1.Inventory{SnapshotID: opaqueID(), Owned: slices.Clone(v.Owned), Current: slices.Clone(v.Current)}
+	request := v1.Frame{Version: v1.Version, Seq: ^uint32(0), Op: "inspect", Body: &q}
+	response := v1.Frame{Version: v1.Version, Seq: request.Seq, Op: request.Op, Reply: true, Body: &reply}
+	if !request.Match(response) {
+		return empty, ErrCapacity
+	}
+	if _, err := v1.Encode(response); err != nil {
+		return empty, ErrCapacity
+	}
+	if err := l.Check(); err != nil {
+		return empty, err
+	}
+	q.Files = slices.Clone(q.Files)
+	l.proposal, l.snapshot, l.view = q, reply.SnapshotID, v
+	return reply, nil
+}
+
+func (l *Lease) Read(q v1.Transfer) (io.ReadCloser, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if q.LeaseID != l.ID || l.view == nil || q.SnapshotID != l.snapshot || !slices.Contains(l.view.Current, q.File) {
+		return nil, ErrStale
+	}
+	r, file, err := l.open(q.File.Path)
+	if err != nil {
+		return nil, err
+	}
+	if file != q.File {
+		return nil, errors.Join(ErrConflict, r.Close())
+	}
+	return r, nil
+}
+
+func (l *Lease) Pull(path string) (io.ReadCloser, workspace.File, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.open(path)
+}
+
+func (l *Lease) open(path string) (io.ReadCloser, workspace.File, error) {
+	if err := l.Check(); err != nil {
+		return nil, workspace.File{}, err
+	}
+	r, file, err := l.tree.OpenRead(path)
+	if errors.Is(err, tree.ErrLimit) {
+		return nil, workspace.File{}, ErrCapacity
+	}
+	if err != nil {
+		return nil, workspace.File{}, err
+	}
+	if err := l.Check(); err != nil {
+		return nil, workspace.File{}, errors.Join(err, r.Close())
+	}
+	return r, file, nil
+}
+
+func requiredUploads(desired, current []workspace.File, uploads map[string]io.Reader) bool {
+	seen := make(map[string]workspace.File, len(current))
+	for _, f := range current {
+		seen[f.Path] = f
+	}
+	required := 0
+	for _, f := range desired {
+		if seen[f.Path] != f {
+			if uploads[f.Path] == nil {
+				return false
+			}
+			required++
+		}
+	}
+	return required == len(uploads)
+}
+
+// Commit consumes a snapshot exactly once. Even for a zero-byte change the
+// slot must have been supplied and closed. No remote reads under policy lock.
+func (l *Lease) Commit(ctx context.Context, q v1.Commit, uploads map[string]io.Reader) (v1.Verified, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	var empty v1.Verified
+	if q.LeaseID != l.ID || l.view == nil || q.SnapshotID != l.snapshot {
+		return empty, ErrStale
+	}
+	defer l.forget()
+	l.verified = ""
+	if err := l.Check(); err != nil {
+		return empty, err
+	}
+	if err := ctx.Err(); err != nil {
+		return empty, err
+	}
+	if l.replace != nil && l.lock != nil {
+		return empty, ErrStale
+	}
+	// Only commits need room for a later verification. A postcommit
+	// inspect may itself include many retired paths that no longer exist.
+	if l.proposal.Preflight(l.view.Owned) != nil {
+		return empty, ErrCapacity
+	}
+	files, sizes, err := (Input{Files: l.proposal.Files}).plan(q.InputID)
+	if err != nil {
+		return empty, ErrConflict
+	}
+	if !requiredUploads(l.proposal.Files, l.view.Current, uploads) {
+		return empty, ErrTransfer
+	}
+	tr, err := l.tree.Stage(files, sizes, uploads)
+	if err != nil {
+		return empty, errors.Join(ErrTransfer, err)
+	}
+	approved, err := tr.Match(l.view, q.UseMac)
+	if err != nil {
+		return empty, errors.Join(ErrConflict, err, tr.Close())
+	}
+	if l.replace != nil {
+		opts := Options{Replace: l.incumbent, GUI: true}
+		if err := l.h.replace(ctx, l.who, l.intent(), opts, tr, approved, &l.epoch); err != nil {
+			return empty, errors.Join(err, tr.Close())
+		}
+		if err := l.takeLock(); err != nil {
+			return empty, errors.Join(err, tr.Close())
+		}
+	}
+	err = l.admit(func() error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if err := tr.Resolve(approved...); err != nil {
+			return errors.Join(ErrConflict, err)
+		}
+		release, err := l.tree.Pin(files, sizes)
+		if err != nil {
+			return errors.Join(ErrConflict, err)
+		}
+		defer release()
+		return l.h.write(filepath.Join(l.base, "accepted.dat"), l.proposal.Files)
+	})
+	if err = errors.Join(err, tr.Close()); err != nil {
+		return empty, err
+	}
+	l.verified = q.InputID
+	return v1.Verified{InputID: q.InputID}, nil
+}
+
+func (l *Lease) pinAccepted(expected string) (string, func(), error) {
+	var in Input
+	if err := local.Read(filepath.Join(l.base, "accepted.dat"), &in.Files); err != nil {
+		return "", nil, err
+	}
+	id := workspace.InputID(in.Files)
+	if expected != "" && expected != id || v1.CheckManifest(in.Files, id) != nil {
+		return "", nil, ErrConflict
+	}
+	files, sizes, err := in.plan(id)
+	if err != nil {
+		return "", nil, ErrConflict
+	}
+	release, err := l.tree.Pin(files, sizes)
+	if err != nil {
+		return "", nil, errors.Join(ErrConflict, err)
+	}
+	return id, release, nil
+}
+
+func (l *Lease) Current() (v1.Verified, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.verified = ""
+	l.forget()
+	if l.replace != nil {
+		return v1.Verified{}, ErrStale
+	}
+	if err := l.Check(); err != nil {
+		return v1.Verified{}, err
+	}
+	id, release, err := l.pinAccepted("")
+	if err != nil {
+		return v1.Verified{}, err
+	}
+	defer release()
+	if err := l.Check(); err != nil {
+		return v1.Verified{}, err
+	}
+	l.verified = id
+	return v1.Verified{InputID: id}, nil
+}
+
+func compatibleArchitecture(arch string) bool {
+	if arch == "" {
+		return true
+	}
+	var process, native uint16
+	return windows.IsWow64Process2(windows.CurrentProcess(), &process, &native) == nil &&
+		(arch == "x64" && native == pe.IMAGE_FILE_MACHINE_AMD64 || arch == "arm64" && native == pe.IMAGE_FILE_MACHINE_ARM64)
+}
+
+func (l *Lease) Start(ctx context.Context, q v1.Start) (*Job, contract.Result, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	req := q.Request
+	var res contract.Result
+	if q.LeaseID != l.ID || l.lock == nil || l.verified == "" || req.InputID != l.verified {
+		return nil, res, ErrStale
+	}
+	if req.DeviceID != l.who.Device || req.WorkspaceID != l.workspace || req.RequestID == "" {
+		return nil, res, access.ErrDenied
+	}
+	if !compatibleArchitecture(q.Architecture) || q.Mode != "foreground" && q.Mode != "background" && q.Mode != "gui" {
+		return nil, res, v1.ErrFrame
+	}
+	if r := l.replace; r != nil && (q.Mode != "gui" || req.RequestID == r.Incumbent.Key.RequestID || req.Dir != r.Dir || req.Program != r.Program) {
+		return nil, res, ErrInstance
+	}
+	if err := l.Check(); err != nil {
+		return nil, res, err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, res, err
+	}
+	_, unpin, err := l.pinAccepted(req.InputID)
+	if err != nil {
+		return nil, res, err
+	}
+	dir, unpinDir, err := l.tree.PinDir(req.Dir)
+	if err != nil {
+		unpin()
+		return nil, res, err
+	}
+	release := sync.OnceFunc(func() { unpin(); unpinDir() })
+	defer release()
+	var j *Job
+	err = l.admit(func() error {
+		if _, err := os.Lstat(receipt(l.base, req.Key)); !errors.Is(err, os.ErrNotExist) {
+			return ErrLookup
+		}
+		opts := Options{GUI: q.Mode == "gui", NoRetain: q.NoRetain}
+		j, res, err = l.h.launch(ctx, l.who, req, opts, dir, l.lock, release)
+		return err
+	})
+	// An uncertain submission may already have written an execution fence.
+	// Do not let this lease bypass it by issuing another start.
+	if j != nil || res.State == contract.Unknown || res.State == contract.LaunchFailed {
+		l.closed.Store(true)
+		if j != nil {
+			l.lock = nil
+			l.writer.Close()
+			l.writer = nil
+		}
+	}
+	return j, res, err
+}

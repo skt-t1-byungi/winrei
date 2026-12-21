@@ -251,7 +251,7 @@ func (h *Host) start(ctx context.Context, who access.Principal, req contract.Req
 		return nil, res, err
 	}
 	if opts.Replace != nil {
-		err = h.replace(ctx, who, req, opts, transfer, in.Reviewed)
+		err = h.replace(ctx, who, req, opts, transfer, in.Reviewed, nil)
 		if err == nil {
 			err = acquire()
 		}
@@ -292,8 +292,25 @@ func (h *Host) start(ctx context.Context, who access.Principal, req contract.Req
 	if err != nil {
 		return nil, res, err
 	}
+	release = sync.OnceFunc(release)
 	res.State, res.Reason = contract.Denied, "Access denied."
 	err = h.check(who, req.Key, func() error {
+		var e error
+		job, res, e = h.launch(ctx, who, req, opts, dir, lease, release)
+		return e
+	})
+	return job, res, err
+}
+
+// launch runs under the caller's current policy check. The workspace lock
+// is transferred directly to the job. The caller releases it on failure.
+func (h *Host) launch(ctx context.Context, who access.Principal, req contract.Request, opts Options, dir string, lease *os.File, release func()) (*Job, contract.Result, error) {
+	base := h.base(who, req.Key)
+	path := receipt(base, req.Key)
+	fence := filepath.Join(base, "active")
+	res := contract.Result{Key: req.Key, State: contract.Denied, Reason: "Access denied."}
+	var job *Job
+	err := func() error {
 		if opts.GUI {
 			if err := desktop.Ready(); err != nil {
 				return err
@@ -335,7 +352,7 @@ func (h *Host) start(ctx context.Context, who access.Principal, req contract.Req
 		job.err = h.write(path, res)
 		go h.finish(job, base, lease, res, opts.NoRetain)
 		return nil
-	})
+	}()
 	return job, res, err
 }
 

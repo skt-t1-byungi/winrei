@@ -14,7 +14,11 @@ import (
 )
 
 func (h *Host) managed(who access.Principal, k contract.Key, id string, op func(*Job) error) error {
-	return h.check(who, k, func() error {
+	return h.managedAt(who, k, id, nil, op)
+}
+
+func (h *Host) managedAt(who access.Principal, k contract.Key, id string, epoch *string, op func(*Job) error) error {
+	run := func() error {
 		v, ok := h.active.Load(h.base(who, k))
 		if !ok {
 			return ErrInstance
@@ -24,7 +28,11 @@ func (h *Host) managed(who access.Principal, k contract.Key, id string, op func(
 			return ErrInstance
 		}
 		return op(j)
-	})
+	}
+	if epoch != nil {
+		return h.Policy.AdmitGeneration(who, *epoch, run)
+	}
+	return h.check(who, k, run)
 }
 
 func (h *Host) instance(who access.Principal, k contract.Key, id string, op func(*Job, windows.Handle) error) error {
@@ -73,7 +81,7 @@ func (h *Host) Capture(who access.Principal, k contract.Key, id string, w deskto
 // Cancel requests a graceful close first. A console process without an
 // addressable window needs explicit force approval. Never rediscover by PID.
 func (h *Host) Cancel(who access.Principal, k contract.Key, id string, force bool) error {
-	return h.cancel(who, k, id, force, nil)
+	return h.cancel(who, k, id, force, nil, nil)
 }
 
 // Check the incumbent before consuming any replacement input. Repeat the
@@ -110,7 +118,7 @@ func (h *Host) matchReplacement(active, old *Job, req contract.Request) error {
 	return nil
 }
 
-func (h *Host) replace(ctx context.Context, who access.Principal, req contract.Request, opts Options, tr *tree.Transfer, reviewed []tree.Conflict) error {
+func (h *Host) replace(ctx context.Context, who access.Principal, req contract.Request, opts Options, tr *tree.Transfer, reviewed []tree.Conflict, epoch *string) error {
 	old := opts.Replace
 	var release func()
 	defer func() {
@@ -118,7 +126,7 @@ func (h *Host) replace(ctx context.Context, who access.Principal, req contract.R
 			release()
 		}
 	}()
-	return h.cancel(who, old.key, old.id, false, func(active *Job) error {
+	return h.cancel(who, old.key, old.id, false, epoch, func(active *Job) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -133,10 +141,10 @@ func (h *Host) replace(ctx context.Context, who access.Principal, req contract.R
 	})
 }
 
-func (h *Host) cancel(who access.Principal, k contract.Key, id string, force bool, check func(*Job) error) error {
+func (h *Host) cancel(who access.Principal, k contract.Key, id string, force bool, epoch *string, check func(*Job) error) error {
 	var j *Job
 	var closeErr error
-	err := h.managed(who, k, id, func(active *Job) error {
+	err := h.managedAt(who, k, id, epoch, func(active *Job) error {
 		if check != nil {
 			if err := check(active); err != nil {
 				return err

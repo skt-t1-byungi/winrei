@@ -162,6 +162,17 @@ func (p Policy) Admit(who Principal, op func() error) error {
 	})
 }
 
+// AdmitGeneration invalidates transfers that outlive a pause, including
+// when the user has already resumed before the next operation arrives.
+func (p Policy) AdmitGeneration(who Principal, pauseGeneration string, op func() error) error {
+	return p.with(false, func(s *State) error {
+		if s.Paused || !s.matches(who) || s.PauseGeneration != pauseGeneration {
+			return ErrDenied
+		}
+		return op()
+	})
+}
+
 // Enrollment models local expiry, attempt and consent limits around a future
 // authenticated exchange. The exchange owns the code, proof and host-key
 // binding. No digits, secrets or peer-supplied verification flags enter here.

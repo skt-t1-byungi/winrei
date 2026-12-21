@@ -25,6 +25,7 @@ import (
 // overwrites a file and never removes an unrecognized version.
 type state struct {
 	Owned   inventory
+	Sizes   map[string]int64 `json:",omitempty"`
 	Pending []change
 }
 
@@ -88,13 +89,14 @@ type Transfer struct {
 	files  []File
 	sizes  map[string]int64
 	staged map[string]change
+	before *View
 }
 
 // Stage consumes one EOF-delimited reader per supplied path in manifest order.
 // Never wait on these readers under the global policy lock. Call Resolve only
 // after rechecking authorization. The caller retains ownership of the readers.
 func (t *Tree) Stage(files []File, sizes map[string]int64, streams map[string]io.Reader) (*Transfer, error) {
-	tr := &Transfer{t, files, sizes, make(map[string]change)}
+	tr := &Transfer{tree: t, files: files, sizes: sizes, staged: make(map[string]change)}
 	for _, f := range files {
 		size, ok := sizes[f.Name]
 		if !ok || size < 0 || size == math.MaxInt64 || (f.Data != nil && int64(len(f.Data)) != size) {
@@ -310,7 +312,7 @@ func (t *Tree) rollback(root *os.File, s state) error {
 			}
 		}
 	}
-	if err := t.save(state{Owned: s.Owned}); err != nil {
+	if err := t.save(state{Owned: s.Owned, Sizes: s.Sizes}); err != nil {
 		return err
 	}
 	return t.cleanupStaged(s.Pending)

@@ -206,7 +206,7 @@ func (tr *Transfer) resolve(check bool, approved ...Conflict) error {
 		return err
 	}
 	if len(s.Pending) > 0 {
-		if check {
+		if check || tr.before != nil {
 			return errPending
 		}
 		if err := t.rollback(root, s); err != nil {
@@ -218,6 +218,13 @@ func (tr *Transfer) resolve(check bool, approved ...Conflict) error {
 	if err != nil {
 		return err
 	}
+	if tr.before != nil && !maps.Equal(tr.before.owned, s.Owned) {
+		return errStale
+	}
+	approvals := map[Conflict]bool{}
+	for _, c := range approved {
+		approvals[c] = true
+	}
 	changes := []change{}
 	consumed := 0
 	for _, name := range paths {
@@ -225,10 +232,13 @@ func (tr *Transfer) resolve(check bool, approved ...Conflict) error {
 		if err != nil {
 			return err
 		}
+		if tr.before != nil && tr.before.current.version(name) != current {
+			return errStale
+		}
 		owned, want := s.Owned.version(name), desired.version(name)
 		if owned != current && (want.Present || current.Present) {
 			c := Conflict{name, t.base, name, owned, current, want}
-			if !owned.Present || !slices.Contains(approved, c) {
+			if !owned.Present || !approvals[c] {
 				return &c
 			}
 			consumed++
@@ -282,7 +292,7 @@ func (tr *Transfer) resolve(check bool, approved ...Conflict) error {
 		}
 	}
 	if err == nil {
-		err = t.save(state{Owned: desired})
+		err = t.save(state{Owned: desired, Sizes: tr.sizes})
 	}
 	if err != nil {
 		return errors.Join(err, t.rollback(root, s))
