@@ -2,3 +2,4 @@
 *.md text eol=lf
 LICENSE text eol=lf
 .agents/skills symlink=dir
+testdata/phase1/*.jsonl text eol=lf

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"unicode/utf16"
@@ -88,7 +89,7 @@ func (n names) add(name string) error {
 	if !fs.ValidPath(name) || name == "." || !utf8.ValidString(name) {
 		return fmt.Errorf("invalid relative source path %q", name)
 	}
-	for p := name; p != "."; p = filepath.ToSlash(filepath.Dir(p)) {
+	for p := name; p != "."; p = path.Dir(p) {
 		key := strings.ToUpper(norm.NFC.String(p))
 		if prev, ok := n[key]; ok {
 			if prev != p {
@@ -96,7 +97,7 @@ func (n names) add(name string) error {
 			}
 			break
 		}
-		part := filepath.Base(p)
+		part := path.Base(p)
 		base, _, _ := strings.Cut(strings.ToUpper(part), ".")
 		base = strings.TrimRight(base, " ")
 		reserved := base == "NUL" || base == "AUX" || base == "PRN" || base == "CON" || base == "CONIN$" || base == "CONOUT$"
@@ -107,6 +108,29 @@ func (n names) add(name string) error {
 			return fmt.Errorf("path %q cannot be represented on Windows", name)
 		}
 		n[key] = p
+	}
+	return nil
+}
+
+// CheckFilePaths applies the source name rules to a complete wire manifest.
+// Reject duplicate entries and paths that are simultaneously files and parents.
+func CheckFilePaths(files []File) error {
+	seen, leaves := names{}, map[string]bool{}
+	for _, f := range files {
+		if leaves[f.Path] {
+			return errors.New("duplicate file")
+		}
+		if err := seen.add(f.Path); err != nil {
+			return err
+		}
+		leaves[f.Path] = true
+	}
+	for name := range leaves {
+		for p := path.Dir(name); p != "."; p = path.Dir(p) {
+			if leaves[p] {
+				return errors.New("file is also a directory")
+			}
+		}
 	}
 	return nil
 }

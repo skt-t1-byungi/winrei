@@ -3,8 +3,8 @@
 [Map](README.md) · [Product contract](spec/product.md) · [Acceptance](acceptance.md)
 
 **Design baseline.** The diagrams describe responsibilities and evidence flow.
-The exact process layout, wire format, CLI grammar and storage
-formats remain open.
+The [v1 adapter contract](wire-v1.md) pins the control format for joint review.
+Process layout and storage implementation remain platform concerns.
 
 For source ownership and integration, see [parallel development](development.md).
 For how the client and Host agree on observable outcomes, see

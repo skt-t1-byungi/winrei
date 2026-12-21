@@ -4,7 +4,8 @@
 
 **Baseline 0** covers Q1 through Q105, including the final answers to
 revised questions. The [Phase 0 examples](contracts.md#phase-0-go-draft)
-cover agreed foreground outcomes. The [private Mac preview](development.md#mac-preview)
+cover agreed foreground outcomes. The [v1 control contract](wire-v1.md)
+and [common test exchange](../testdata/phase1/control.jsonl) are ready for adapter review. The [private Mac preview](development.md#mac-preview)
 supports local setup and source review. Simulated Host results cover client
 behavior only. See [Windows #5](https://github.com/skt-t1-byungi/winrei/issues/5) for native results. Paired validation remains open.
 
