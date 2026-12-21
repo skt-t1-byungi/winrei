@@ -1,6 +1,5 @@
 // Package discovery scopes Windows Host advertisements to a selected link.
-// Discovery grants no access. Enrollment, service records, and publication
-// are provided separately by the reviewed transport.
+// Discovery grants no access. Enrollment is owned by the transport.
 package discovery
 
 import (
