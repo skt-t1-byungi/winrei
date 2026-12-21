@@ -20,6 +20,9 @@ type State struct {
 	Device string
 	Paused bool
 	Macs   map[string]Grant
+	// A pause invalidates pending approvals even across a quick resume.
+	// Existing policy files start with the empty generation.
+	PauseGeneration string
 }
 
 type Grant struct {
@@ -53,6 +56,9 @@ func (p Policy) Initialize() error {
 }
 
 func (p Policy) with(write bool, fn func(*State) error) error {
+	if !filepath.IsAbs(p.Dir) {
+		return ErrDenied
+	}
 	lock, err := local.Lock(filepath.Join(p.Dir, "access.lock"), true)
 	if err != nil {
 		return ErrDenied
@@ -77,7 +83,13 @@ func (p Policy) Snapshot() (s State, err error) {
 }
 
 func (p Policy) Pause(paused bool) error {
-	return p.with(true, func(s *State) error { s.Paused = paused; return nil })
+	return p.with(true, func(s *State) error {
+		if paused && !s.Paused {
+			s.PauseGeneration = rand.Text()
+		}
+		s.Paused = paused
+		return nil
+	})
 }
 
 func (p Policy) Revoke(mac string) error {
@@ -106,11 +118,12 @@ func (p Policy) Admit(who Principal, op func() error) error {
 // authenticated exchange. The exchange owns the code, proof and host-key
 // binding. No digits, secrets or peer-supplied verification flags enter here.
 type Enrollment struct {
-	policy   Policy
-	device   string
-	expires  time.Time
-	attempts int
-	pending  *Principal
+	policy          Policy
+	device          string
+	pauseGeneration string
+	expires         time.Time
+	attempts        int
+	pending         *Principal
 }
 
 func (p Policy) Begin() (*Enrollment, error) {
@@ -118,7 +131,14 @@ func (p Policy) Begin() (*Enrollment, error) {
 	if err != nil || state.Paused {
 		return nil, ErrDenied
 	}
-	return &Enrollment{policy: p, device: state.Device, expires: time.Now().Add(2 * time.Minute), attempts: 5}, nil
+	return &Enrollment{
+		policy: p, device: state.Device, pauseGeneration: state.PauseGeneration,
+		expires: time.Now().Add(2 * time.Minute), attempts: 5,
+	}, nil
+}
+
+func (e *Enrollment) validFor(s State) bool {
+	return !s.Paused && s.Device == e.device && s.PauseGeneration == e.pauseGeneration
 }
 
 // Call serially from the local enrollment controller. A failed exchange
@@ -145,7 +165,7 @@ func (e *Enrollment) Decide(name string, approve bool) (Principal, error) {
 		return Principal{}, ErrDenied
 	}
 	err := e.policy.with(true, func(s *State) error {
-		if s.Paused || s.Device != who.Device || time.Now().After(e.expires) {
+		if !e.validFor(*s) || time.Now().After(e.expires) {
 			return ErrDenied
 		}
 		if _, ok := s.Macs[who.Mac]; ok {
