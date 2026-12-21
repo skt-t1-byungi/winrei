@@ -56,12 +56,36 @@ type Child struct {
 	mu             sync.Mutex
 	family         family
 	cmd            *exec.Cmd
+	program        string
+	image, cwd     os.FileInfo
 	start          time.Time
 	out, errOut    *os.File
 	stdout, stderr <-chan Output
 }
 
 func (c *Child) Process() *os.Process { return c.cmd.Process }
+
+// File.Stat records the Windows file ID immediately. os.Stat can defer that
+// lookup until SameFile, by which point the path may refer to another file.
+func fileIdentity(path string) os.FileInfo {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	info, _ := f.Stat()
+	return info
+}
+
+// MatchesLaunch checks the requested command and its current resolution.
+// Arguments may change. A missing launch identity disables replacement only.
+func (c *Child) MatchesLaunch(dir, program string) bool {
+	if program != c.program || dir != c.cmd.Dir || c.image == nil || c.cwd == nil {
+		return false
+	}
+	path, err := executable(dir, program)
+	return err == nil && path == c.cmd.Path && os.SameFile(c.image, fileIdentity(path)) && os.SameFile(c.cwd, fileIdentity(dir))
+}
 
 // Start is the asynchronous form of Run. Its caller must arrange exactly
 // one Wait followed by WaitFamily even when the initiating client disconnects.
@@ -113,7 +137,10 @@ func startChild(dir, program string, retain, managed bool, args ...string) (*Chi
 	}
 
 	var group family
+	var image, cwd os.FileInfo
 	if managed {
+		// Record the targets while the new process is still suspended.
+		image, cwd = fileIdentity(path), fileIdentity(dir)
 		group, err = track(cmd.Process)
 		if err != nil {
 			cmd.Process.Kill()
@@ -121,7 +148,8 @@ func startChild(dir, program string, retain, managed bool, args ...string) (*Chi
 			return nil, err
 		}
 	}
-	return &Child{family: group, cmd: cmd, start: start, out: out, errOut: errOut, stdout: capture(out, retain), stderr: capture(errOut, retain)}, nil
+	return &Child{family: group, cmd: cmd, program: program, image: image, cwd: cwd,
+		start: start, out: out, errOut: errOut, stdout: capture(out, retain), stderr: capture(errOut, retain)}, nil
 }
 
 func (c *Child) Wait() (*Result, error) {
