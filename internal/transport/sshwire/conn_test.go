@@ -417,3 +417,21 @@ func TestBoundedObjectResponse(t *testing.T) {
 		})
 	}
 }
+
+func TestUnresponsiveRoute(t *testing.T) {
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	cfg := Config{Address: ln.Addr().String(), User: "sample", HostKey: signer(t).PublicKey().Marshal(), Signer: signer(t), DeviceID: "pc"}
+	// The TCP backlog accepts but no SSH server answers.
+	if _, err = dial(t.Context(), cfg, nil, 80*time.Millisecond); !errors.Is(err, ErrConnection) {
+		t.Fatalf("internal timeout must permit route discovery: %v", err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 80*time.Millisecond)
+	defer cancel()
+	if _, err = Dial(ctx, cfg, nil); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("caller timeout must stop discovery: %v", err)
+	}
+}

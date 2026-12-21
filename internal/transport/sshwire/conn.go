@@ -61,6 +61,10 @@ func (c *Conn) Close() error {
 }
 
 func Dial(ctx context.Context, cfg Config, capabilities []string) (*Conn, error) {
+	return dial(ctx, cfg, capabilities, 10*time.Second)
+}
+
+func dial(parent context.Context, cfg Config, capabilities []string, timeout time.Duration) (*Conn, error) {
 	hello := v1.Hello{DeviceID: cfg.DeviceID, Capabilities: slices.Clone(capabilities)}
 	if hello.Accept(hello) != nil {
 		return nil, v1.ErrFrame
@@ -72,12 +76,12 @@ func Dial(ctx context.Context, cfg Config, capabilities []string) (*Conn, error)
 	if cfg.User == "" || cfg.Signer == nil || cfg.Signer.PublicKey().Type() != ssh.KeyAlgoED25519 || bytes.Equal(cfg.HostKey, cfg.Signer.PublicKey().Marshal()) {
 		return nil, ErrDenied
 	}
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	raw, err := (&net.Dialer{}).DialContext(ctx, "tcp", cfg.Address)
 	if err != nil {
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
+		if parent.Err() != nil {
+			return nil, parent.Err()
 		}
 		return nil, ErrConnection
 	}
@@ -86,8 +90,13 @@ func Dial(ctx context.Context, cfg Config, capabilities []string) (*Conn, error)
 	defer stop()
 	if err = c.connect(cfg, pin); err != nil || !stop() {
 		c.Close()
+		if parent.Err() != nil {
+			return nil, parent.Err()
+		}
+		// Only the caller can cancel discovery. A stalled route may have
+		// moved, so report an internal handshake deadline as offline.
 		if ctx.Err() != nil {
-			return nil, ctx.Err()
+			return nil, ErrConnection
 		}
 		return nil, err
 	}

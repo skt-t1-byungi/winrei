@@ -1,0 +1,260 @@
+//go:build unix
+
+package client
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"github.com/skt-t1-byungi/winrei/internal/contract"
+	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
+	"github.com/skt-t1-byungi/winrei/internal/devices"
+	"github.com/skt-t1-byungi/winrei/internal/transport/sshwire"
+	"github.com/skt-t1-byungi/winrei/internal/workspace"
+)
+
+// Exercise the production orchestration above the independently tested SSH
+// codec. Each connection gets a new sequence, lease and set of capabilities.
+type scriptedPC struct {
+	t                              *testing.T
+	input                          []workspace.File
+	result                         contract.Result
+	starts, lookups, opens, closes int
+	paused, lose, missing          bool
+	replacement                    *v1.Replacement
+	uploads                        [][]byte
+}
+type scriptedChannel struct {
+	*scriptedPC
+	hello        v1.Hello
+	seq          uint32
+	proposal     []workspace.File
+	held, closed bool
+}
+
+func (pc *scriptedPC) open(_ context.Context, k contract.Key, caps []string) (channel, error) {
+	pc.opens++
+	return &scriptedChannel{scriptedPC: pc, seq: 1, hello: v1.Hello{DeviceID: k.DeviceID, Capabilities: caps}}, nil
+}
+func (s *scriptedChannel) Close() error {
+	if s.closed {
+		s.t.Fatal("closed twice")
+	}
+	s.closed = true
+	s.closes++
+	return nil
+}
+func (s *scriptedChannel) Upload(_ context.Context, slot v1.Slot, r io.Reader) error {
+	b, err := io.ReadAll(r)
+	if err != nil {
+		return err
+	}
+	s.uploads = append(s.uploads, b)
+	return slot.Verify(bytes.NewReader(b))
+}
+func (s *scriptedChannel) Download(_ context.Context, slot v1.Slot, w io.Writer) error {
+	if err := slot.Verify(bytes.NewReader([]byte("data"))); err != nil {
+		return err
+	}
+	_, err := io.WriteString(w, "data")
+	return err
+}
+
+const token = "AAAAAAAAAAAAAAAAAAAAAA"
+
+func (s *scriptedChannel) Call(_ context.Context, op string, req, res any) error {
+	s.t.Helper()
+	s.seq++
+	q := v1.Frame{Version: 1, Seq: s.seq, Op: op, Body: req}
+	if s.closed || s.hello.CheckRequest(q, s.seq) != nil {
+		s.t.Fatalf("bad request %s, caps %v", op, s.hello.Capabilities)
+	}
+	switch op {
+	case "acquire":
+		if s.held {
+			s.t.Fatal("double acquire")
+		}
+		s.held = true
+		s.replacement = req.(*v1.Acquire).Replace
+		res.(*v1.Lease).LeaseID = "lease"
+	case "close":
+		if !s.held {
+			s.t.Fatal("not held")
+		}
+		s.held = false
+	case "status":
+		access := "allowed"
+		if s.paused {
+			access = "paused"
+		}
+		*res.(*v1.Status) = v1.Status{Access: access, Desktop: "ready", RDP: "unknown"}
+	case "inspect":
+		s.proposal = req.(*v1.Inspect).Files
+		reverse := slices.Clone(s.input)
+		slices.Reverse(reverse)
+		*res.(*v1.Inventory) = v1.Inventory{SnapshotID: token, Owned: reverse, Current: reverse}
+	case "stage":
+		f := req.(*v1.Transfer).File
+		if !slices.Contains(s.proposal, f) {
+			s.t.Fatal("stage outside proposal")
+		}
+		*res.(*v1.Slot) = v1.Slot{Token: token, Size: f.Size, SHA256: f.SHA256}
+	case "commit":
+		if req.(*v1.Commit).InputID != workspace.InputID(s.proposal) {
+			s.t.Fatal("commit changed order")
+		}
+		s.input = s.proposal
+		res.(*v1.Verified).InputID = workspace.InputID(s.input)
+	case "current":
+		res.(*v1.Verified).InputID = workspace.InputID(s.input)
+	case "start":
+		s.starts++
+		start := req.(*v1.Start)
+		if !s.held || start.LeaseID != "lease" || start.Request.InputID != workspace.InputID(s.input) {
+			s.t.Fatal("launch without verified lease")
+		}
+		s.result = contract.Result{Key: start.Request.Key, VerifiedInputID: start.Request.InputID, RunID: fmt.Sprintf("run-%d", s.starts), State: Running}
+		if start.Mode == "foreground" {
+			s.result.State = contract.Exited
+			s.result.Exit = &contract.Exit{Code: 7, LogRef: "log-id"}
+		}
+		if s.lose {
+			return sshwire.ErrConnection
+		}
+		*res.(*contract.Result) = s.result
+	case "lookup":
+		s.lookups++
+		l := req.(*v1.Lookup)
+		if s.missing {
+			return sshwire.Fault("not-found")
+		}
+		if l.Key != s.result.Key || l.InputID != s.result.VerifiedInputID || l.RunID != "" && l.RunID != s.result.RunID {
+			s.t.Fatal("lookup changed identity")
+		}
+		if s.result.State == Running && !slices.Contains(s.hello.Capabilities, "live") {
+			s.t.Fatal("live not negotiated")
+		}
+		*res.(*contract.Result) = s.result
+	case "logs":
+		if req.(*v1.Log).LogRef != "log-id" {
+			s.t.Fatal("invented log reference")
+		}
+		res.(*v1.Logs).Stderr.Bytes = []byte("실패")
+	case "pull":
+		*res.(*v1.Slot) = v1.Slot{Token: token, Size: 4, SHA256: fmt.Sprintf("%x", sha256.Sum256([]byte("data")))}
+	case "windows":
+		*res.(*v1.List) = v1.List{Target: *req.(*v1.Target), Windows: []v1.Window{{ID: "stable", Bounds: v1.Rect{Width: 100, Height: 123}}}}
+	case "cancel":
+		*res.(*contract.Result) = s.result
+	case "place":
+		if req.(*v1.Placement).Selection.WindowID != "stable" {
+			s.t.Fatal("wrong window")
+		}
+	default:
+		s.t.Fatal(op)
+	}
+	if !q.Match(v1.Frame{Version: 1, Seq: s.seq, Reply: true, Op: op, Body: res}) {
+		s.t.Fatal("invalid reply", op)
+	}
+	return nil
+}
+
+func scripted(t *testing.T) (Client, *scriptedPC) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", home)
+	root := t.TempDir()
+	writeSource(t, root, "한글.txt", "data")
+	writeSource(t, root, "empty", "")
+	pc := &scriptedPC{t: t}
+	t.Cleanup(func() {
+		if pc.opens != pc.closes {
+			t.Error("unreleased channels", pc.opens, pc.closes)
+		}
+	})
+	registry := &reviewHost{device: devices.Device{ID: "lab", Enrollment: "generation", State: "ready", Desktop: "ready", Arch: "x64"}}
+	return Client{Root: root, Registry: registry, Host: &remote{open: pc.open}}, pc
+}
+
+func TestRemoteRoundTrip(t *testing.T) {
+	c, pc := scripted(t)
+	ctx := t.Context()
+	pc.lose = true
+	o, err := c.Run(ctx, Options{Program: "test", Dir: "."})
+	if err != nil || o.Exit == nil || o.Exit.Code != 7 || o.Sent != 2 || len(pc.uploads) != 2 || len(pc.uploads[0]) != 0 || string(pc.uploads[1]) != "data" || pc.starts != 1 || pc.lookups != 1 {
+		t.Fatal(o, err, pc)
+	}
+	var b bytes.Buffer
+	if err = c.Logs(ctx, o.RequestID, &b); err != nil || b.String() != "실패" {
+		t.Fatal(err, b.String())
+	}
+	dest := filepath.Join(t.TempDir(), "artifact")
+	if err = c.Pull(ctx, "a", dest); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(dest); err != nil || string(data) != "data" {
+		t.Fatal(err)
+	}
+	pc.lose = false
+	another, err := c.Run(ctx, Options{Program: "test", Dir: ".", Exec: true})
+	if err != nil || another.Sent != 0 || pc.starts != 2 || another.RequestID == o.RequestID || len(pc.uploads) != 2 {
+		t.Fatal(err, another)
+	}
+}
+
+func TestRemoteLaunchBoundaries(t *testing.T) {
+	for _, mode := range []string{"paused", "unknown", "gui"} {
+		t.Run(mode, func(t *testing.T) {
+			c, pc := scripted(t)
+			pc.paused = mode == "paused"
+			pc.lose, pc.missing = mode == "unknown", mode == "unknown"
+			opt := Options{Program: "app", Dir: ".", GUI: mode == "gui"}
+			ctx := t.Context()
+			o, err := c.Run(ctx, opt)
+			switch mode {
+			case "paused":
+				if !errors.Is(err, devices.ErrPaused) || pc.starts != 0 || len(pc.uploads) > 0 {
+					t.Fatal(err)
+				}
+			case "unknown":
+				if !errors.Is(err, ErrUnknown) || o.State != contract.Unknown || pc.starts != 1 || pc.lookups != 1 {
+					t.Fatal(err, o)
+				}
+			case "gui":
+				if err != nil || o.State != Running {
+					t.Fatal(err, o)
+				}
+				if err = c.WindowAction(ctx, o.RunID, "stable", "", &Rect{-1, 1, 640, 480}); err != nil {
+					t.Fatal(err)
+				}
+				if err = c.WindowAction(ctx, o.RunID, "stable", "", &Rect{0, 0, 1 << 33, 480}); !errors.Is(err, ErrScope) {
+					t.Fatal("integer overflow", err)
+				}
+				opt.Replace = true
+				next, err := c.Run(ctx, opt)
+				if err != nil || next.Sent != 0 || pc.replacement == nil || pc.replacement.Incumbent.Key != o.Key || pc.replacement.Incumbent.RunID != o.RunID {
+					t.Fatal(err, pc.replacement)
+				}
+				if err = c.Cancel(ctx, next.RunID); err != nil {
+					t.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
+func TestRemotePartialReviewDoesNotUpload(t *testing.T) {
+	l := &wireLease{} // must stop before any I/O
+	changes := workspace.ChangeSet{UseMac: []string{"a"}, Before: workspace.Inventory{Owned: map[string]workspace.File{"a": {Path: "a"}, "b": {Path: "b"}}, Current: map[string]workspace.File{"a": {Path: "a", Size: 1}, "b": {Path: "b", Size: 2}}}}
+	if err := l.PrepareReview(t.Context(), changes); !errors.Is(err, ErrReviewIncomplete) {
+		t.Fatal(err)
+	}
+}
