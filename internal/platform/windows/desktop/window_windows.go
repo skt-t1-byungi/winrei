@@ -29,6 +29,7 @@ type Window struct {
 	Minimized           bool
 	original            windows.HWND
 	pid, tid            uint32
+	stamp               *stamp
 }
 
 type enumeration struct {
@@ -105,6 +106,12 @@ func (w Window) current(h windows.Handle) (Window, error) {
 	now, ok := inspect(w.Handle, pid)
 	if !ok || now.tid != w.tid || !running(h) {
 		return Window{}, errStale
+	}
+	if w.stamp != nil {
+		if w.stamp.owner.lookup(w.Handle, false) != w.stamp {
+			return Window{}, errStale
+		}
+		now.stamp = w.stamp
 	}
 	return now, nil
 }

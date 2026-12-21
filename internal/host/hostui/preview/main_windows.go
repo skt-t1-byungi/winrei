@@ -65,11 +65,12 @@ func (f *fixture) SetPaused(p bool) error {
 	return nil
 }
 
-func (f *fixture) Revoke(id string) error {
+func (f *fixture) Revoke(mac hostui.Mac) error {
+	id := mac.ID
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.pair != nil {
-		if err := f.pair.Policy.Revoke(id); err != nil {
+		if err := f.pair.Policy.RevokeEnrollment(mac.Enrollment); err != nil {
 			return err
 		}
 	}
@@ -84,7 +85,7 @@ func (f *fixture) DecidePairing(ticket string, approve bool) error {
 	v := f.pair.View()
 	who, err := f.pair.Decide(ticket, approve)
 	if err == nil && approve {
-		f.state.Macs = append(slices.Clone(f.state.Macs), hostui.Mac{ID: who.Mac, Name: v.Name})
+		f.state.Macs = append(slices.Clone(f.state.Macs), hostui.Mac{ID: who.Mac, Name: v.Name, Enrollment: who})
 	}
 	return err
 }

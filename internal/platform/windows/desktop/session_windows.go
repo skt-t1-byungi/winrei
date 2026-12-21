@@ -60,21 +60,11 @@ func Status() string {
 func Ready() error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
-	var session, size uint32
+	var session uint32
 	if windows.ProcessIdToSessionId(windows.GetCurrentProcessId(), &session) != nil {
 		return errSession
 	}
-	var info *sessionInfo
-	const sessionInfoEx = 25
-	ok, _, _ := querySession.Call(0, uintptr(session), sessionInfoEx, uintptr(unsafe.Pointer(&info)), uintptr(unsafe.Pointer(&size)))
-	if ok == 0 || info == nil {
-		return errSession
-	}
-	defer windows.WTSFreeMemory(uintptr(unsafe.Pointer(info)))
-	if size < uint32(unsafe.Sizeof(*info)) {
-		return errSession
-	}
-	if err := info.check(session); err != nil {
+	if err := SessionReady(session); err != nil {
 		return err
 	}
 	station, _, _ := windowStation.Call()
@@ -91,6 +81,27 @@ func Ready() error {
 		return errLocked
 	}
 	return nil
+}
+
+// SessionReady checks only WTS state. Session zero can query an already
+// selected helper's session, but the helper must also call Ready on its own
+// interactive desktop before touching a window.
+func SessionReady(session uint32) error {
+	if session == 0 {
+		return errSession
+	}
+	var size uint32
+	var info *sessionInfo
+	const sessionInfoEx = 25
+	ok, _, _ := querySession.Call(0, uintptr(session), sessionInfoEx, uintptr(unsafe.Pointer(&info)), uintptr(unsafe.Pointer(&size)))
+	if ok == 0 || info == nil {
+		return errSession
+	}
+	defer windows.WTSFreeMemory(uintptr(unsafe.Pointer(info)))
+	if size < uint32(unsafe.Sizeof(*info)) {
+		return errSession
+	}
+	return info.check(session)
 }
 
 func named(handle uintptr, want string) bool {

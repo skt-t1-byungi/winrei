@@ -17,6 +17,7 @@ type Report struct {
 	Arch                       string
 	SSH, SFTP, PowerShell, Git bool // local executable files only
 	SSHService                 string
+	OpenSSH                    SSHReview
 	RDPKnown, RDPEnabled       bool   // local configuration only
 	Identity                   string // process token classification, never an SSH authorization
 	Plan                       []Action
@@ -30,8 +31,9 @@ func Inspect() Report {
 	r := Report{
 		Arch: "unknown", SSH: Binary("sshd"), SFTP: Binary("sftp-server"),
 		PowerShell: Binary("powershell") || Binary("pwsh"), Git: Binary("git"),
-		SSHService: sshService(), Identity: identity(),
+		Identity: identity(),
 	}
+	r.SSHService, r.OpenSSH = inspectSSH()
 	var process, native uint16
 	if windows.IsWow64Process2(windows.CurrentProcess(), &process, &native) == nil {
 		switch native {
@@ -74,23 +76,6 @@ func Binary(name string) bool {
 		}
 	}
 	return false
-}
-
-func sshService() string {
-	scm, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
-	if err != nil {
-		return "unknown"
-	}
-	defer windows.CloseServiceHandle(scm)
-	name, _ := windows.UTF16PtrFromString("sshd")
-	service, err := windows.OpenService(scm, name, windows.SERVICE_QUERY_STATUS)
-	if err != nil {
-		return serviceState(0, err)
-	}
-	defer windows.CloseServiceHandle(service)
-	var status windows.SERVICE_STATUS
-	err = windows.QueryServiceStatus(service, &status)
-	return serviceState(status.CurrentState, err)
 }
 
 func serviceState(state uint32, err error) string {
@@ -184,7 +169,7 @@ func plan(r Report) []Action {
 	}
 	switch r.Identity {
 	case "standard":
-		add("identity-unverified", "Verify the SSH account and per-user key scope before enrollment. A local sign-in alone cannot authorize access.")
+		add("identity-unverified", "Verify the selected account and isolated WinRei endpoint before enrollment.")
 	case "administrator":
 		add("administrator-account", "Use an eligible standard account. Do not register a key in an administrator-wide file.")
 	default:
@@ -193,19 +178,35 @@ func plan(r Report) []Action {
 	switch r.SSHService {
 	case "running":
 	case "missing":
-		add("sshd-missing", "Check existing SSH installations before requesting OpenSSH Server setup. A download may be required.")
+		add("sshd-missing", "WinRei uses a separate SSH endpoint. No system OpenSSH Server installation is required.")
 	case "stopped", "paused":
-		add("sshd-"+r.SSHService, "Ask the administrator to review the existing service and network scope before approving startup.")
+		add("sshd-"+r.SSHService, "Leave the existing SSH service in its current state. WinRei uses a separate endpoint.")
 	case "pending":
 		add("sshd-pending", "Recheck after the SSH service finishes changing state.")
 	default:
 		add("sshd-unknown", "Ask the administrator to check the SSH service status and query permissions.")
 	}
+	if r.SSHService != "missing" && r.SSHService != "unknown" {
+		switch r.OpenSSH.Image {
+		case "unknown", "custom":
+			add("sshd-config-review", "Preserve the existing SSH service. Ask its administrator to verify the configured program, account and key scope.")
+		case "system-path":
+			if r.OpenSSH.Account != "local-system" || !r.OpenSSH.SystemSSHD {
+				add("sshd-config-review", "Check the service account and the configured Windows OpenSSH binary. Do not substitute another executable from PATH.")
+			}
+		}
+		if r.OpenSSH.Startup == "disabled" {
+			add("sshd-disabled", "The system SSH service is disabled. Leave it disabled for WinRei.")
+		}
+	}
 	if !r.SSH && r.SSHService != "missing" {
-		add("sshd-not-detected", "Check the service executable location before requesting any installation.")
+		add("sshd-not-detected", "Preserve the existing service configuration. WinRei uses a separate endpoint.")
+	}
+	if r.SFTP && !r.OpenSSH.SystemSFTP && r.OpenSSH.Image == "system-path" {
+		add("sftp-path-only", "Verify the actual SFTP subsystem. A file on PATH does not establish which subsystem the SSH service uses.")
 	}
 	if !r.SFTP {
-		add("sftp-not-detected", "Check the configured SFTP subsystem. An internal subsystem may work without sftp-server.exe.")
+		add("sftp-not-detected", "WinRei handles scoped transfers internally. No system SFTP server is required.")
 	}
 	if !r.PowerShell {
 		add("powershell-not-detected", "Check the local PowerShell installation and PATH before running scripts.")
@@ -217,4 +218,19 @@ func plan(r Report) []Action {
 		add("rdp-unknown", "For optional Remote Desktop, check Windows edition and policy in Settings.")
 	}
 	return actions
+}
+
+// StandardWorker requires the selected, non-administrative interactive
+// account. Session zero, UAC-filtered administrators and unknowns fail.
+func StandardWorker(sid *windows.SID) bool {
+	if sid == nil || !sid.IsValid() || identity() != "standard" {
+		return false
+	}
+	var session uint32
+	if windows.ProcessIdToSessionId(windows.GetCurrentProcessId(), &session) != nil || session == 0 || session == ^uint32(0) {
+		return false
+	}
+	t := windows.GetCurrentProcessToken()
+	user, err := t.GetTokenUser()
+	return err == nil && user.User.Sid.Equals(sid) && !t.IsElevated()
 }

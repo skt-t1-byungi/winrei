@@ -1,8 +1,10 @@
-// Package host coordinates authorized local Windows operations. It has no
-// listener. Only a trusted caller can supply a principal and selected inputs.
+// Package host coordinates authorized Windows operations. No endpoint is
+// enabled by default. Derive each principal from a verified local grant.
 package host
 
 import (
+	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -10,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -32,9 +35,11 @@ var (
 )
 
 type Host struct {
-	Policy access.Policy
-	active sync.Map                // workspace directory -> *Job, one per workspace
-	record func(string, any) error // internal persistence seam for crash tests
+	shared    *sync.Map // same worker, distinct authenticated observers
+	authority Authority // service-backed checks in a delegated worker
+	Policy    access.Policy
+	active    sync.Map                // workspace directory -> *Job, one per workspace
+	record    func(string, any) error // internal persistence seam for crash tests
 }
 
 func (h *Host) write(path string, value any) error {
@@ -63,6 +68,7 @@ type Options struct {
 }
 
 type Job struct {
+	targets    *windowSet
 	child      *process.Child
 	key        contract.Key
 	id         string
@@ -98,7 +104,7 @@ func (h *Host) check(who access.Principal, k contract.Key, fn func() error) erro
 	if who.Device != k.DeviceID || k.WorkspaceID == "" || k.RequestID == "" {
 		return access.ErrDenied
 	}
-	return h.Policy.Admit(who, fn)
+	return h.grants().Admit(who, fn)
 }
 
 // plan checks the manifest and inline bytes without consuming any streams.
@@ -137,6 +143,10 @@ func (in Input) plan(id string) ([]tree.File, map[string]int64, error) {
 // An accepted but unconfirmed start leaves a durable fence. After a Host
 // crash the operator must reconcile that workspace before reuse.
 func (h *Host) Start(who access.Principal, req contract.Request, in Input, opts Options) (*Job, contract.Result, error) {
+	return h.start(context.Background(), who, req, in, opts)
+}
+
+func (h *Host) start(ctx context.Context, who access.Principal, req contract.Request, in Input, opts Options) (*Job, contract.Result, error) {
 	res := contract.Result{Key: req.Key, State: contract.Denied, Reason: "Access denied."}
 	if err := res.Validate(req); err != nil {
 		return nil, res, err
@@ -149,33 +159,49 @@ func (h *Host) Start(who access.Principal, req contract.Request, in Input, opts 
 	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
 		return nil, contract.Result{}, ErrLookup
 	}
-	if opts.Replace != nil {
-		// A one-shot source cannot be consumed twice. Require an inline or
-		// already staged manifest for a combined graceful replacement.
-		if len(in.Streams) != 0 {
-			return nil, res, ErrInstance
-		}
-		if err := h.replace(who, req, opts, in); err != nil {
-			return nil, res, err
-		}
-	}
-	lease, err := local.Lock(filepath.Join(base, "workspace.lock"), false)
+	// Serialize all writers, including a replacement staging privately
+	// while the exact incumbent still holds workspace.lock. The reservation
+	// remains held across graceful shutdown and acquisition of that lock.
+	writer, err := local.Lock(filepath.Join(base, "writer.lock"), false)
 	if err != nil {
 		return nil, res, ErrBusy
 	}
-	var job *Job
-	defer func() {
-		if job == nil {
-			lease.Close()
-		}
-	}()
+	defer writer.Close()
 	if _, err = os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
 		return nil, contract.Result{}, ErrLookup
 	}
-	fence := filepath.Join(base, "active")
-	if _, err = os.Lstat(fence); !errors.Is(err, os.ErrNotExist) {
-		return nil, res, ErrBusy
+	if err := ctx.Err(); err != nil {
+		res.State, res.Reason = contract.TransportFailed, "Disconnected before submission."
+		return nil, res, err
 	}
+
+	var lease *os.File
+	var job *Job
+	defer func() {
+		if job == nil && lease != nil {
+			lease.Close()
+		}
+	}()
+	fence := filepath.Join(base, "active")
+	acquire := func() error {
+		var err error
+		lease, err = local.Lock(filepath.Join(base, "workspace.lock"), false)
+		if err != nil {
+			return ErrBusy
+		}
+		if _, err = os.Lstat(fence); !errors.Is(err, os.ErrNotExist) {
+			return ErrBusy
+		}
+		return nil
+	}
+	if opts.Replace != nil {
+		if err := h.checkReplacement(who, req, opts); err != nil {
+			return nil, res, err
+		}
+	} else if err := acquire(); err != nil {
+		return nil, res, err
+	}
+
 	var release func()
 	defer func() {
 		if release != nil {
@@ -205,14 +231,46 @@ func (h *Host) Start(who access.Principal, req contract.Request, in Input, opts 
 	if err != nil {
 		return nil, res, err
 	}
-	transfer, err := t.Stage(files, sizes, in.Streams)
+	streams := in.Streams
+	if opts.Replace != nil && len(in.Payload) != 0 {
+		// Flush inline edits privately too. No source is consumed twice or
+		// trusted to remain readable after the incumbent receives WM_CLOSE.
+		streams = make(map[string]io.Reader, len(in.Streams)+len(in.Payload))
+		maps.Copy(streams, in.Streams)
+		for i, f := range files {
+			if f.Data == nil {
+				continue
+			}
+			if _, dup := streams[f.Name]; dup {
+				return nil, res, errors.New("duplicate file payload")
+			}
+			streams[f.Name] = bytes.NewReader(f.Data)
+			files[i].Data = nil
+		}
+	}
+	transfer, err := t.Stage(files, sizes, streams)
 	if err != nil {
 		return nil, res, err
+	}
+	if opts.Replace != nil {
+		err = h.replace(ctx, who, req, opts, transfer, in.Reviewed, nil)
+		if err == nil {
+			err = acquire()
+		}
+		if err != nil {
+			if errors.Is(err, access.ErrDenied) {
+				res.State, res.Reason = contract.Denied, "Access denied."
+			}
+			return nil, res, errors.Join(err, transfer.Close())
+		}
 	}
 	var dir string
 	res.State, res.Reason = contract.Denied, "Access denied."
 	err = h.check(who, req.Key, func() error {
 		res.State, res.Reason = contract.TransferFailed, "Verify workspace input and resolve conflicts."
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if !opts.Existing {
 			if err = transfer.Resolve(in.Reviewed...); err != nil {
 				return err
@@ -236,12 +294,35 @@ func (h *Host) Start(who access.Principal, req contract.Request, in Input, opts 
 	if err != nil {
 		return nil, res, err
 	}
+	release = sync.OnceFunc(release)
 	res.State, res.Reason = contract.Denied, "Access denied."
 	err = h.check(who, req.Key, func() error {
+		var e error
+		job, res, e = h.launch(ctx, who, req, opts, dir, lease, release)
+		return e
+	})
+	return job, res, err
+}
+
+// launch runs under the caller's current policy check. The workspace lock
+// is transferred directly to the job. The caller releases it on failure.
+func (h *Host) launch(ctx context.Context, who access.Principal, req contract.Request, opts Options, dir string, lease *os.File, release func()) (*Job, contract.Result, error) {
+	base := h.base(who, req.Key)
+	path := receipt(base, req.Key)
+	fence := filepath.Join(base, "active")
+	res := contract.Result{Key: req.Key, State: contract.Denied, Reason: "Access denied."}
+	var job *Job
+	err := func() error {
 		if opts.GUI {
 			if err := desktop.Ready(); err != nil {
 				return err
 			}
+		}
+		// A disconnect before admission must not turn a completed upload into
+		// an unattended launch. Once intent is committed, only lookup is safe.
+		if err := ctx.Err(); err != nil {
+			res.State, res.Reason = contract.TransportFailed, "Disconnected before submission."
+			return err
 		}
 		// Commit intent before CreateProcess. Losing the acknowledgement can
 		// never turn this request into a second launch.
@@ -263,14 +344,17 @@ func (h *Host) Start(who access.Principal, req contract.Request, in Input, opts 
 			return errors.Join(err, h.write(path, pendingReceipt{res, id}), os.Remove(fence))
 		}
 		job = &Job{child: child, key: req.Key, id: id, who: who, gui: opts.GUI, done: make(chan struct{}), directDone: make(chan struct{})}
-		h.active.Store(base, job)
+		if job.gui {
+			job.targets = &windowSet{}
+		}
+		h.registry().Store(base, job)
 		res.RunID = id
 		// Persist the live identity before acknowledging it. Even if this
 		// write fails, keep supervising the child and report the error at Wait.
 		job.err = h.write(path, res)
 		go h.finish(job, base, lease, res, opts.NoRetain)
 		return nil
-	})
+	}()
 	return job, res, err
 }
 
@@ -290,8 +374,11 @@ func (h *Host) finish(j *Job, base string, lease *os.File, r contract.Result, no
 	defer close(j.done)
 	defer publish()
 	defer lease.Close()
-	defer h.active.Delete(base)
+	defer h.registry().Delete(base)
 	p, err := j.child.Wait()
+	if j.targets != nil {
+		j.targets.close()
+	}
 	j.err = errors.Join(j.err, err)
 
 	if p.State == nil {
@@ -406,7 +493,7 @@ func (h *Host) Lookup(who access.Principal, k contract.Key) (r contract.Result, 
 			return ErrLookup
 		}
 		// A confirmed direct exit can coexist with a leased process family.
-		if v, ok := h.active.Load(base); ok && v.(*Job).key == k {
+		if v, ok := h.registry().Load(base); ok && v.(*Job).key == k {
 			live = v.(*Job)
 			r.RunID = live.id
 		}
@@ -443,4 +530,11 @@ func (h *Host) Pull(who access.Principal, k contract.Key, name string) (out []by
 		return e
 	})
 	return
+}
+
+func (h *Host) registry() *sync.Map {
+	if h.shared != nil {
+		return h.shared
+	}
+	return &h.active
 }

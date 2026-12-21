@@ -1,6 +1,6 @@
 # Windows Host · private preview
 
-[Current Windows design](design.md) · [Local handoff](handoff.md) · [English and Korean quick start](guide.txt) · [Windows UI and Mac comparison](ux.md) · [Initial native evidence](verification.md) · [MyGo QA](../../internal/host/hostui/README.md) · [Issue #5](https://github.com/skt-t1-byungi/winrei/issues/5)
+[Windows v1 connection evidence](connection.md) · [Current Windows design](design.md) · [Local handoff](handoff.md) · [English and Korean quick start](guide.txt) · [Windows UI and Mac comparison](ux.md) · [Initial native evidence](verification.md) · [MyGo QA](../../internal/host/hostui/README.md) · [Issue #5](https://github.com/skt-t1-byungi/winrei/issues/5)
 
 The EXE installs a per-user tray and settings app. Mac pairing and network
 access are unavailable. Local tests exercise the Windows job and desktop
@@ -23,7 +23,9 @@ Get-FileHash -LiteralPath $exe -Algorithm SHA256
 
 The build runs a fixed local self-check against the packaged binary before
 writing checksums. It uses a temporary policy, the two-file proposal from
-Mac #9 and a child running only `--help`. No remote readiness is implied.
+Mac #9 and a child running only `--help`. It checks the v1 workspace lease,
+verified readback, duplicate refusal, retirement, pause and revocation.
+It makes no network connection.
 `--inspect` reports the local session, service and account category with
 suggested next checks. It neither starts a service nor authorizes access.
 
@@ -59,10 +61,10 @@ removal of the old build. No automatic rollback or migration is claimed.
 ## Local execution boundary
 
 The harness accepts a principal and selected manifest. It reuses the
-repository input calculation and foreground examples. Tests use synthetic
-authentication. A future adapter must bind an authenticated Mac, approved
-source scope and Windows identity. Approved programs run with the signed-in
-user's permissions. Workspaces are not a sandbox.
+repository input calculation and foreground examples. The v1 adapter tests
+use ephemeral SSH keys, approved synthetic identities and an isolated Windows worker.
+Machine setup, real enrollment and trusted worker launch are still pending.
+Approved programs run with the signed-in user's permissions. Workspaces are not a sandbox.
 
 - Policy, accepted manifests, receipts and logs use per-user DPAPI. New
   operations check pause and revocation. The local enrollment controller

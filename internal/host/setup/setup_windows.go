@@ -1,5 +1,5 @@
-// Package setup owns one per-user EXE and one sign-in entry. It never edits
-// SSH, firewall, services, machine-wide settings, or project directories.
+// Package setup separates the per-user EXE and sign-in entry from explicit
+// disabled-service staging. Neither path modifies personal SSH or firewall rules.
 package setup
 
 import (

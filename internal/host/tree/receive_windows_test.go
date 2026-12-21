@@ -206,3 +206,57 @@ func TestReplacementPreflightDoesNotRetireProtectedFiles(t *testing.T) {
 		})
 	}
 }
+
+func TestReviewRejectsChangedStaging(t *testing.T) {
+	for _, event := range []string{"content", "identity", "stream"} {
+		t.Run(event, func(t *testing.T) {
+			tr, dir := workspace(t)
+			syncFiles(t, tr, file("a", "old"))
+			a := file("a", "new")
+			a.Data = nil
+			stage, err := tr.Stage([]File{a}, map[string]int64{"a": 3}, map[string]io.Reader{"a": strings.NewReader("new")})
+			if err != nil {
+				t.Fatal(err)
+			}
+			release, err := stage.PinReplacement()
+			if err != nil {
+				t.Fatal("valid staging rejected", err)
+			}
+			name := stage.staged["a"].incoming()
+			if err := os.WriteFile(filepath.Join(tr.base, name), []byte("bad"), 0600); err == nil {
+				release()
+				t.Fatal("staged bytes writable during graceful close")
+			}
+			release()
+			switch event {
+			case "identity":
+				if err = os.Rename(filepath.Join(tr.base, name), filepath.Join(tr.base, "earlier")); err != nil {
+					t.Fatal(err)
+				}
+				put(t, tr.base, name, []byte("new"))
+			case "content":
+				put(t, tr.base, name, []byte("bad"))
+			case "stream":
+				put(t, tr.base, name+":note", []byte("keep"))
+			}
+			if err = stage.Check(); err == nil {
+				t.Fatal("would close an app before discovering invalid staging")
+			}
+			err = stage.Close()
+			if event != "content" {
+				if err == nil {
+					t.Fatal("silently removed unowned staging")
+				}
+				if _, e := os.Stat(filepath.Join(tr.base, name)); e != nil {
+					t.Fatal("lost foreign entry", e)
+				}
+			} else if err != nil {
+				t.Fatal(err)
+			}
+			check(t, tr, "a", "old")
+			if path, err := tr.Dir("."); err != nil || path != dir {
+				t.Fatal("modified live workspace")
+			}
+		})
+	}
+}

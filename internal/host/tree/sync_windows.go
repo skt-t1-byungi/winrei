@@ -10,6 +10,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"sync"
 
 	"golang.org/x/text/unicode/norm"
 )
@@ -57,9 +58,25 @@ func (c *Conflict) Error() string {
 	return "Windows source changed; review or recover the Windows version"
 }
 
+// Reuse one bounded scratch buffer across staging and each independent
+// verification pass. Never return project bytes to the pool.
+type copyBuffer [64 << 10]byte
+
+var scratch = sync.Pool{New: func() any { return new(copyBuffer) }}
+
+func copyBytes(dst io.Writer, src io.Reader) (int64, error) {
+	buf := scratch.Get().(*copyBuffer)
+	defer func() {
+		clear(buf[:])
+		scratch.Put(buf)
+	}()
+	return io.CopyBuffer(dst, src, buf[:])
+}
+
 func hash(f *os.File) (digest, int64, error) {
 	h := sha256.New()
-	n, err := io.Copy(h, f)
+	// Hide File.WriteTo to keep it from bypassing the shared buffer.
+	n, err := copyBytes(h, struct{ io.Reader }{f})
 	return digest(h.Sum(nil)), n, err
 }
 
@@ -135,7 +152,53 @@ func (tr *Transfer) Resolve(approved ...Conflict) error {
 // Check tests a proposed replacement against the live workspace without
 // recovery or writes. Always repeat verification under the new launch lease.
 func (tr *Transfer) Check(approved ...Conflict) error {
-	return tr.resolve(true, approved...)
+	release, err := tr.PinReplacement(approved...)
+	if err == nil {
+		release()
+	}
+	return err
+}
+
+// PinReplacement checks live ownership and keeps every verified staged file
+// protected against writers and renames through the graceful close request.
+// Release these handles before Resolve or Close.
+func (tr *Transfer) PinReplacement(approved ...Conflict) (func(), error) {
+	if err := tr.resolve(true, approved...); err != nil {
+		return nil, err
+	}
+	root, err := tr.tree.root()
+	if err != nil {
+		return nil, err
+	}
+	held := []*os.File{root}
+	release := func() {
+		for _, f := range held {
+			f.Close()
+		}
+	}
+	for _, c := range tr.staged {
+		if c.pin != nil {
+			if _, err = c.pin.Seek(0, io.SeekStart); err == nil {
+				err = verifySource(c.pin, c.After.Digest, c.StagedID)
+			}
+			if err != nil {
+				release()
+				return nil, err
+			}
+			continue
+		}
+		f, err := at(root, c.incoming(), move, false)
+		if err != nil {
+			release()
+			return nil, err
+		}
+		held = append(held, f)
+		if err = verifySource(f, c.After.Digest, c.StagedID); err != nil {
+			release()
+			return nil, err
+		}
+	}
+	return release, nil
 }
 
 func (tr *Transfer) resolve(check bool, approved ...Conflict) error {
@@ -153,17 +216,25 @@ func (tr *Transfer) resolve(check bool, approved ...Conflict) error {
 		return err
 	}
 	if len(s.Pending) > 0 {
-		if check {
+		if check || tr.before != nil {
 			return errPending
 		}
 		if err := t.rollback(root, s); err != nil {
 			return errors.Join(errPending, err)
 		}
 		s.Pending = nil
+		s.Phase = ""
 	}
 	desired, payload, paths, err := manifest(tr.files, s.Owned)
 	if err != nil {
 		return err
+	}
+	if tr.before != nil && !maps.Equal(tr.before.owned, s.Owned) {
+		return errStale
+	}
+	approvals := map[Conflict]bool{}
+	for _, c := range approved {
+		approvals[c] = true
 	}
 	changes := []change{}
 	consumed := 0
@@ -172,10 +243,13 @@ func (tr *Transfer) resolve(check bool, approved ...Conflict) error {
 		if err != nil {
 			return err
 		}
+		if tr.before != nil && tr.before.current.version(name) != current {
+			return errStale
+		}
 		owned, want := s.Owned.version(name), desired.version(name)
 		if owned != current && (want.Present || current.Present) {
 			c := Conflict{name, t.base, name, owned, current, want}
-			if !owned.Present || !slices.Contains(approved, c) {
+			if !owned.Present || !approvals[c] {
 				return &c
 			}
 			consumed++
@@ -212,9 +286,24 @@ func (tr *Transfer) resolve(check bool, approved ...Conflict) error {
 		return err
 	}
 	s.Pending = changes
+	if tr.before != nil && len(changes) != 0 {
+		s.Phase = "apply"
+	}
+	if slices.ContainsFunc(changes, func(c change) bool { return c.pin != nil }) {
+		s.Phase = "incoming"
+	}
 	if err = t.save(s); err != nil {
-		t.cleanup(changes)
-		return err
+		return errors.Join(err, t.cleanupStaged(changes))
+	}
+	if s.Phase == "incoming" {
+		if err = publishStages(changes); err != nil {
+			return errors.Join(err, t.rollback(root, s))
+		}
+		s.Phase = "apply"
+		if err = t.save(s); err != nil {
+			s.Phase = "incoming"
+			return errors.Join(err, t.rollback(root, s))
+		}
 	}
 	if err = apply(root, changes); err == nil {
 		for _, name := range paths {
@@ -229,12 +318,18 @@ func (tr *Transfer) resolve(check bool, approved ...Conflict) error {
 			}
 		}
 	}
+	committed := state{Owned: desired, Sizes: tr.sizes}
+	if tr.before != nil && slices.ContainsFunc(changes, func(c change) bool { return c.Before.Present }) {
+		committed.Pending, committed.Phase = changes, "retired"
+	}
 	if err == nil {
-		err = t.save(state{Owned: desired})
+		err = t.save(committed)
 	}
 	if err != nil {
 		return errors.Join(err, t.rollback(root, s))
 	}
-	t.cleanup(changes)
-	return nil
+	if committed.Phase != "" {
+		return t.finishCleanup(committed)
+	}
+	return t.cleanupRetired(changes)
 }

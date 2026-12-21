@@ -3,6 +3,7 @@
 package access
 
 import (
+	"context"
 	"crypto/rand"
 	"errors"
 	"os"
@@ -55,7 +56,20 @@ func (p Policy) Initialize() error {
 	return local.Write(p.path(), State{Device: rand.Text(), Macs: map[string]Grant{}})
 }
 
+// The private payload never enters snapshots or diagnostics. Keep it in
+// the same user-protected transaction as the grants so revocation is atomic.
+// An older Host that discards this optional field loses the credential and
+// must refuse the connection.
+type policyRecord struct {
+	State
+	Credentials map[string][]byte `json:",omitempty"`
+}
+
 func (p Policy) with(write bool, fn func(*State) error) error {
+	return p.record(write, func(r *policyRecord) error { return fn(&r.State) })
+}
+
+func (p Policy) record(write bool, fn func(*policyRecord) error) error {
 	if !filepath.IsAbs(p.Dir) {
 		return ErrDenied
 	}
@@ -64,7 +78,12 @@ func (p Policy) with(write bool, fn func(*State) error) error {
 		return ErrDenied
 	}
 	defer lock.Close()
-	var state State
+	var state policyRecord
+	defer func() {
+		for _, v := range state.Credentials {
+			clear(v)
+		}
+	}()
 	if local.Read(p.path(), &state) != nil || state.Device == "" || state.Macs == nil {
 		return ErrDenied
 	}
@@ -72,6 +91,19 @@ func (p Policy) with(write bool, fn func(*State) error) error {
 		return err
 	}
 	if write {
+		for generation, data := range state.Credentials {
+			keep := false
+			for _, grant := range state.Macs {
+				if generation != "" && generation == grant.Generation {
+					keep = true
+					break
+				}
+			}
+			if !keep {
+				clear(data)
+				delete(state.Credentials, generation)
+			}
+		}
 		return local.Write(p.path(), state)
 	}
 	return nil
@@ -83,7 +115,16 @@ func (p Policy) Snapshot() (s State, err error) {
 }
 
 func (p Policy) Pause(paused bool) error {
+	return p.PauseContext(context.Background(), paused)
+}
+
+// Recheck after waiting for the service ledger. A UI disconnect or session
+// change must not revive an earlier resume request.
+func (p Policy) PauseContext(ctx context.Context, paused bool) error {
 	return p.with(true, func(s *State) error {
+		if ctx.Err() != nil {
+			return ErrDenied
+		}
 		if paused && !s.Paused {
 			s.PauseGeneration = rand.Text()
 		}
@@ -102,12 +143,40 @@ func (p Policy) Revoke(mac string) error {
 	})
 }
 
+// RevokeEnrollment is for actions against a specific approved relationship.
+// A delayed request must never remove a replacement with the same Mac ID.
+// Pausing blocks new remote work but still permits local revocation.
+func (p Policy) RevokeEnrollment(who Principal) error {
+	return p.with(true, func(s *State) error {
+		if !s.matches(who) {
+			return ErrDenied
+		}
+		delete(s.Macs, who.Mac)
+		return nil
+	})
+}
+
+func (s *State) matches(who Principal) bool {
+	g, ok := s.Macs[who.Mac]
+	return ok && who.Device == s.Device && who.Generation != "" && who.Generation == g.Generation && who.Fingerprint != "" && who.Fingerprint == g.Fingerprint
+}
+
 // Admit serializes a new operation with pause and revocation. Never hold the
 // policy lock while waiting for a process or remote client.
 func (p Policy) Admit(who Principal, op func() error) error {
 	return p.with(false, func(s *State) error {
-		g, ok := s.Macs[who.Mac]
-		if s.Paused || s.Device != who.Device || !ok || who.Generation == "" || who.Generation != g.Generation || who.Fingerprint != g.Fingerprint {
+		if s.Paused || !s.matches(who) {
+			return ErrDenied
+		}
+		return op()
+	})
+}
+
+// AdmitGeneration invalidates transfers that outlive a pause, including
+// when the user has already resumed before the next operation arrives.
+func (p Policy) AdmitGeneration(who Principal, pauseGeneration string, op func() error) error {
+	return p.with(false, func(s *State) error {
+		if s.Paused || !s.matches(who) || s.PauseGeneration != pauseGeneration {
 			return ErrDenied
 		}
 		return op()
@@ -124,6 +193,7 @@ type Enrollment struct {
 	expires         time.Time
 	attempts        int
 	pending         *Principal
+	credential      []byte // only the verified service path, never a request field
 }
 
 // EnrollmentLifetime is also the scale of the local code countdown.
@@ -147,12 +217,12 @@ func (e *Enrollment) validFor(s State) bool {
 // Call serially from the local enrollment controller. A failed exchange
 // returns an error. A successful one supplies a verified Mac and fingerprint.
 func (e *Enrollment) Attempt(exchange func() (mac, fingerprint string, err error)) error {
-	if e.attempts <= 0 || time.Now().After(e.expires) || e.pending != nil {
+	if e.attempts <= 0 || !time.Now().Before(e.expires) || e.pending != nil {
 		return ErrDenied
 	}
 	e.attempts--
 	id, key, err := exchange()
-	if err != nil || id == "" || key == "" || time.Now().After(e.expires) {
+	if err != nil || id == "" || key == "" || !time.Now().Before(e.expires) {
 		return ErrDenied
 	}
 	e.pending = &Principal{e.device, id, key, rand.Text()}
@@ -161,29 +231,80 @@ func (e *Enrollment) Attempt(exchange func() (mac, fingerprint string, err error
 }
 
 func (e *Enrollment) Decide(name string, approve bool) (Principal, error) {
-	who := e.pending
+	return e.decide(context.Background(), context.Background(), name, approve)
+}
+
+func (e *Enrollment) decide(helper, peer context.Context, name string, approve bool) (Principal, error) {
+	who, key := e.pending, e.credential
 	e.pending = nil
+	e.credential = nil
 	e.attempts = 0
-	if !approve || who == nil || name == "" || time.Now().After(e.expires) {
+	if !approve || who == nil || name == "" || !time.Now().Before(e.expires) {
 		return Principal{}, ErrDenied
 	}
-	err := e.policy.with(true, func(s *State) error {
-		if !e.validFor(*s) || time.Now().After(e.expires) {
+	err := e.policy.record(true, func(r *policyRecord) error {
+		if !e.validFor(r.State) {
 			return ErrDenied
 		}
-		if _, ok := s.Macs[who.Mac]; ok {
+		if _, ok := r.Macs[who.Mac]; ok {
 			return ErrDenied
 		}
-		for _, g := range s.Macs {
-			if g.Fingerprint == who.Fingerprint {
+		for _, g := range r.Macs {
+			if g.Fingerprint == who.Fingerprint || g.Generation == who.Generation {
 				return ErrDenied
 			}
 		}
-		s.Macs[who.Mac] = Grant{name, who.Fingerprint, who.Generation}
+		// Either endpoint can disappear while waiting for the ledger.
+		if helper.Err() != nil || peer.Err() != nil || !time.Now().Before(e.expires) {
+			return ErrDenied
+		}
+		// Publish both halves of a service approval in one protected
+		// replacement. Preview-only grants carry no credential.
+		if key != nil {
+			if r.Credentials == nil {
+				r.Credentials = make(map[string][]byte)
+			}
+			r.Credentials[who.Generation] = key
+		}
+		r.Macs[who.Mac] = Grant{name, who.Fingerprint, who.Generation}
 		return nil
 	})
 	if err != nil {
 		return Principal{}, err
 	}
 	return *who, nil
+}
+
+// StoreCredential associates an opaque local credential with an already
+// approved relationship. Never import personal SSH material or accept a
+// credential directly from a request. Rotation requires fresh enrollment.
+func (p Policy) StoreCredential(who Principal, value []byte) error {
+	if len(value) == 0 || len(value) > 64<<10 {
+		return ErrDenied
+	}
+	return p.record(true, func(r *policyRecord) error {
+		if r.Paused || !r.matches(who) || r.Credentials[who.Generation] != nil {
+			return ErrDenied
+		}
+		if r.Credentials == nil {
+			r.Credentials = make(map[string][]byte)
+		}
+		r.Credentials[who.Generation] = append([]byte(nil), value...)
+		return nil
+	})
+}
+
+// UseCredential is for a short local verification step. The callback must
+// neither retain the slice nor perform network I/O or reenter the policy.
+func (p Policy) UseCredential(who Principal, verify func([]byte) bool) error {
+	return p.record(false, func(r *policyRecord) error {
+		if verify == nil || r.Paused || !r.matches(who) {
+			return ErrDenied
+		}
+		data := r.Credentials[who.Generation]
+		if len(data) == 0 || !verify(data) {
+			return ErrDenied
+		}
+		return nil
+	})
 }

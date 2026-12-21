@@ -527,7 +527,7 @@ func (a *app) macs(d screen) {
 			label := func(name string) string { return fmt.Sprintf("%s · %s · %s", name, mac.Name, mac.ID) }
 			ui.Show(confirm, func() {
 				a.button(m.Revoke, true, func() {
-					a.apply(m.RevokeFailure, func() error { return a.backend.Revoke(mac.ID) })
+					a.apply(m.RevokeFailure, func() error { return a.backend.Revoke(mac) })
 					confirm.Set(false)
 				}).Label(label(m.Revoke))
 			})

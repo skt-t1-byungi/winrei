@@ -81,6 +81,11 @@ func (h *Host) ReconcileAfterRestart(who access.Principal, k contract.Key, id st
 func (h *Host) withFence(who access.Principal, k contract.Key, fn func(string, executionFence) error) error {
 	return h.check(who, k, func() error {
 		base := h.base(who, k)
+		writer, err := local.Lock(filepath.Join(base, "writer.lock"), false)
+		if err != nil {
+			return ErrBusy
+		}
+		defer writer.Close()
 		lease, err := local.Lock(filepath.Join(base, "workspace.lock"), false)
 		if err != nil {
 			return ErrBusy

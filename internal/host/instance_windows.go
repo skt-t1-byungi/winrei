@@ -1,6 +1,7 @@
 package host
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"time"
@@ -13,8 +14,12 @@ import (
 )
 
 func (h *Host) managed(who access.Principal, k contract.Key, id string, op func(*Job) error) error {
-	return h.check(who, k, func() error {
-		v, ok := h.active.Load(h.base(who, k))
+	return h.managedAt(who, k, id, nil, op)
+}
+
+func (h *Host) managedAt(who access.Principal, k contract.Key, id string, epoch *string, op func(*Job) error) error {
+	run := func() error {
+		v, ok := h.registry().Load(h.base(who, k))
 		if !ok {
 			return ErrInstance
 		}
@@ -23,7 +28,11 @@ func (h *Host) managed(who access.Principal, k contract.Key, id string, op func(
 			return ErrInstance
 		}
 		return op(j)
-	})
+	}
+	if epoch != nil {
+		return h.grants().AdmitGeneration(who, *epoch, run)
+	}
+	return h.check(who, k, run)
 }
 
 func (h *Host) instance(who access.Principal, k contract.Key, id string, op func(*Job, windows.Handle) error) error {
@@ -72,12 +81,12 @@ func (h *Host) Capture(who access.Principal, k contract.Key, id string, w deskto
 // Cancel requests a graceful close first. A console process without an
 // addressable window needs explicit force approval. Never rediscover by PID.
 func (h *Host) Cancel(who access.Principal, k contract.Key, id string, force bool) error {
-	return h.cancel(who, k, id, force, nil)
+	return h.cancel(who, k, id, force, nil, nil)
 }
 
-// replace authorizes only a graceful close. Check the active object in the
-// same admission as the close request, before the caller attempts any sync.
-func (h *Host) replace(who access.Principal, req contract.Request, opts Options, in Input) error {
+// Check the incumbent before consuming any replacement input. Repeat the
+// check under the policy lock immediately before requesting a graceful close.
+func (h *Host) checkReplacement(who access.Principal, req contract.Request, opts Options) error {
 	old := opts.Replace
 	if old == nil || !opts.GUI || opts.Existing || !old.gui || old.who != who ||
 		old.key.DeviceID != req.DeviceID || old.key.WorkspaceID != req.WorkspaceID ||
@@ -89,35 +98,53 @@ func (h *Host) replace(who access.Principal, req contract.Request, opts Options,
 			return ErrInstance
 		}
 	}
-	return h.cancel(who, old.key, old.id, false, func(active *Job) error {
-		if active != old {
-			return ErrInstance
-		}
-		t, err := tree.Open(h.base(who, req.Key))
-		if err != nil {
-			return err
-		}
-		dir, err := t.Dir(req.Dir)
-		if err != nil || !active.child.MatchesLaunch(dir, req.Program) {
-			return ErrInstance
-		}
-		files, sizes, err := in.plan(req.InputID)
-		if err != nil {
-			return err
-		}
-		tr, err := t.Stage(files, sizes, nil)
-		if err != nil {
-			return err
-		}
-		defer tr.Close()
-		return tr.Check(in.Reviewed...)
+	return h.managed(who, old.key, old.id, func(active *Job) error {
+		return h.matchReplacement(active, old, req)
 	})
 }
 
-func (h *Host) cancel(who access.Principal, k contract.Key, id string, force bool, check func(*Job) error) error {
+func (h *Host) matchReplacement(active, old *Job, req contract.Request) error {
+	if active != old {
+		return ErrInstance
+	}
+	t, err := tree.Open(h.base(old.who, req.Key))
+	if err != nil {
+		return err
+	}
+	dir, err := t.Dir(req.Dir)
+	if err != nil || !active.child.MatchesLaunch(dir, req.Program) {
+		return ErrInstance
+	}
+	return nil
+}
+
+func (h *Host) replace(ctx context.Context, who access.Principal, req contract.Request, opts Options, tr *tree.Transfer, reviewed []tree.Conflict, epoch *string) error {
+	old := opts.Replace
+	var release func()
+	defer func() {
+		if release != nil {
+			release()
+		}
+	}()
+	return h.cancel(who, old.key, old.id, false, epoch, func(active *Job) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		var err error
+		if release, err = tr.PinReplacement(reviewed...); err != nil {
+			return errors.Join(ErrConflict, err)
+		}
+		if err := h.matchReplacement(active, old, req); err != nil {
+			return err
+		}
+		return ctx.Err()
+	})
+}
+
+func (h *Host) cancel(who access.Principal, k contract.Key, id string, force bool, epoch *string, check func(*Job) error) error {
 	var j *Job
 	var closeErr error
-	err := h.managed(who, k, id, func(active *Job) error {
+	err := h.managedAt(who, k, id, epoch, func(active *Job) error {
 		if check != nil {
 			if err := check(active); err != nil {
 				return err

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/skt-t1-byungi/winrei/internal/host/access"
 	"github.com/skt-t1-byungi/winrei/internal/host/hostui"
 	"github.com/skt-t1-byungi/winrei/internal/host/locale"
 	"github.com/skt-t1-byungi/winrei/internal/host/prereq"
@@ -25,6 +26,9 @@ type controls struct {
 }
 
 func backend(args []string) (hostui.Backend, error) {
+	if len(args) == 1 && args[0] == "--pair-check" {
+		return nil, checkPair(os.Stdout)
+	}
 	if len(args) == 1 && args[0] == "--self-check" {
 		if selfCheck(os.Stdout) != nil {
 			return nil, errors.New("local-check-failed")
@@ -74,7 +78,7 @@ func backend(args []string) (hostui.Backend, error) {
 		}
 		err = s.Uninstall()
 	case "--help":
-		fmt.Println("WinRei Host [--inspect | --self-check | --install | --uninstall]\nPer-user preview. Install includes startup at sign-in. Quit the Host before removal. Workspaces and retained results remain. Display language resets.")
+		fmt.Println("WinRei Host [--inspect | --pair-check | --self-check | --install | --uninstall]\nPer-user preview. Install includes startup at sign-in. Quit the Host before removal. Workspaces and retained results remain. Display language resets.")
 	default:
 		return nil, errors.New("invalid-options")
 	}
@@ -125,13 +129,16 @@ func (c *controls) SetPaused(paused bool) error {
 	return c.setup.Policy().Pause(paused)
 }
 
-func (c *controls) Revoke(id string) error {
+func (c *controls) Revoke(mac hostui.Mac) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if ok, _, e := c.setup.Status(); e != nil || !ok {
 		return setup.ErrConflict
 	}
-	return c.setup.Policy().Revoke(id)
+	if mac.ID != mac.Enrollment.Mac {
+		return access.ErrDenied
+	}
+	return c.setup.Policy().RevokeEnrollment(mac.Enrollment)
 }
 
 func (c *controls) Snapshot() (hostui.State, error) {
@@ -173,10 +180,14 @@ func (c *controls) snapshot(inspect bool) (hostui.State, error) {
 	if err != nil {
 		return hostui.State{}, err
 	}
+	return withGrants(d, state), nil
+}
+
+func withGrants(d hostui.State, state access.State) hostui.State {
 	d.Paused = state.Paused
 	for id, g := range state.Macs {
-		d.Macs = append(d.Macs, hostui.Mac{ID: id, Name: g.Name})
+		d.Macs = append(d.Macs, hostui.Mac{ID: id, Name: g.Name, Enrollment: access.Principal{Device: state.Device, Mac: id, Fingerprint: g.Fingerprint, Generation: g.Generation}})
 	}
 	slices.SortFunc(d.Macs, func(a, b hostui.Mac) int { return strings.Compare(a.ID, b.ID) })
-	return d, nil
+	return d
 }

@@ -46,7 +46,7 @@ try {
     $check = ConvertFrom-Json -InputObject $report
     if ($check.Scope -ne 'local-only' -or $check.Exit -ne 0 -or
         $check.InputID -ne '8f86eb2161c9b83f388937b7f29596fc0bf46d3a31a4e51a39a99a5e53921c3c' -or
-        !$check.Readback -or !$check.Lookup -or !$check.DuplicateBlocked -or !$check.Pause -or !$check.Revocation) {
+        !$check.Lease -or !$check.Retired -or !$check.Readback -or !$check.Lookup -or !$check.DuplicateBlocked -or !$check.Pause -or !$check.Revocation) {
         throw 'Incomplete local Host evidence.'
     }
     Get-ChildItem -File -LiteralPath $out | Sort-Object Name | ForEach-Object {

@@ -8,21 +8,21 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/contract"
 	"github.com/skt-t1-byungi/winrei/internal/host/access"
 	"github.com/skt-t1-byungi/winrei/internal/platform/windows/desktop"
+	"golang.org/x/sys/windows"
 )
 
 // Session binds operations to an already authenticated principal. The caller
 // must get that principal from trusted enrollment state, never a request.
 type Session struct {
-	h       *Host
-	who     access.Principal
-	mu      sync.Mutex
-	key     contract.Key
-	run     string
-	windows map[string]desktop.Window
+	h   *Host
+	who access.Principal
+	mu  sync.Mutex
+	key contract.Key
+	run string
 }
 
 func (h *Host) Bind(who access.Principal) (*Session, error) {
-	if err := h.Policy.Admit(who, func() error { return nil }); err != nil {
+	if err := h.grants().Admit(who, func() error { return nil }); err != nil {
 		return nil, err
 	}
 	return &Session{h: h, who: who}, nil
@@ -34,7 +34,7 @@ func (s *Session) Foreground(ctx context.Context, req contract.Request, input In
 	if err := ctx.Err(); err != nil {
 		return contract.Result{Key: req.Key, State: contract.TransportFailed, Reason: "Submission cancelled before dispatch."}, err
 	}
-	j, ack, err := s.h.Start(s.who, req, input, Options{})
+	j, ack, err := s.h.start(ctx, s.who, req, input, Options{})
 	if err != nil {
 		return ack, err
 	}
@@ -61,49 +61,141 @@ func (s *Session) Lookup(k contract.Key) (contract.Result, error) {
 	return r, err
 }
 
-// Target is a snapshot for local selection. A reference is valid only on the
-// session that listed it, until the next list (even a failed one). Native
-// process, desktop and window checks are repeated on each use.
+// Target is an opaque selection scoped to a live managed run. A fresh
+// authenticated session can list the same run without changing its refs.
 type Target struct {
 	Ref, Title          string
 	X, Y, Width, Height int
 	Minimized           bool
 }
 
-func (s *Session) List(k contract.Key, run string) ([]Target, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.windows = nil
-	list, err := s.h.Windows(s.who, k, run)
+// The helper owns one set per GUI job. No numeric handles or cross-process
+// identifiers are accepted from the caller. Forget disappeared windows even
+// if the next window happens to have the same handle and title.
+type windowSet struct {
+	mu     sync.Mutex
+	closed bool
+	watch  *desktop.Lifetime
+	refs   map[string]desktop.Window
+}
+
+func (v *windowSet) reset() {
+	if v.watch != nil {
+		v.watch.Close()
+	}
+	v.watch = nil
+	v.refs = nil
+}
+
+func (v *windowSet) close() {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.closed = true
+	v.reset()
+}
+
+func (v *windowSet) list(handle windows.Handle) (result []Target, err error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.closed {
+		return nil, ErrInstance
+	}
+	defer func() {
+		if err != nil {
+			v.reset()
+		}
+	}()
+	if v.watch == nil {
+		v.watch, err = desktop.Watch(handle)
+		if err != nil {
+			return nil, err
+		}
+	}
+	list, err := desktop.List(handle)
 	if err != nil {
 		return nil, err
 	}
-	s.key, s.run, s.windows = k, run, make(map[string]desktop.Window, len(list))
-	out := make([]Target, 0, len(list))
-	for _, w := range list {
-		ref := rand.Text()
-		s.windows[ref] = w
-		out = append(out, Target{ref, w.Title, w.X, w.Y, w.Width, w.Height, w.Minimized})
+	byHandle := make(map[windows.HWND]string, len(v.refs))
+	for ref, w := range v.refs {
+		byHandle[w.Handle] = ref
 	}
-	return out, nil
+	next := make(map[string]desktop.Window, len(list))
+	result = make([]Target, 0, len(list))
+	for _, fresh := range list {
+		w, e := v.watch.Bind(fresh)
+		if e != nil {
+			return nil, e
+		}
+		ref := byHandle[w.Handle]
+		if ref == "" || !w.SameLifetime(v.refs[ref]) {
+			ref = rand.Text()
+		}
+		next[ref] = w
+		result = append(result, Target{ref, w.Title, w.X, w.Y, w.Width, w.Height, w.Minimized})
+	}
+	v.refs = next
+	return result, nil
+}
+
+func (s *Session) List(k contract.Key, run string) (out []Target, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.run = ""
+	err = s.h.instance(s.who, k, run, func(j *Job, h windows.Handle) error {
+		if j.targets == nil {
+			return ErrInstance
+		}
+		var e error
+		out, e = j.targets.list(h)
+		return e
+	})
+	if err == nil {
+		s.key, s.run = k, run
+	}
+	return
+}
+
+func (s *Session) selected(ref string, act func(windows.Handle, desktop.Window) error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if ref == "" || s.run == "" {
+		return ErrInstance
+	}
+	return s.h.instance(s.who, s.key, s.run, func(j *Job, h windows.Handle) error {
+		v := j.targets
+		if v == nil {
+			return ErrInstance
+		}
+		v.mu.Lock()
+		defer v.mu.Unlock()
+		w, ok := v.refs[ref]
+		if !ok || v.closed {
+			return ErrInstance
+		}
+		if err := act(h, w); err != nil {
+			// Fail closed on an ambiguous native result.
+			delete(v.refs, ref)
+			return err
+		}
+		return nil
+	})
 }
 
 func (s *Session) Capture(ref string) ([]byte, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	w, ok := s.windows[ref]
-	if !ok {
-		return nil, ErrInstance
+	var data []byte
+	err := s.selected(ref, func(h windows.Handle, w desktop.Window) error {
+		var e error
+		data, e = desktop.Capture(h, w)
+		return e
+	})
+	if err != nil {
+		return nil, err
 	}
-	return s.h.Capture(s.who, s.key, s.run, w)
+	return data, nil
 }
 
 func (s *Session) Move(ref string, x, y, width, height int) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	w, ok := s.windows[ref]
-	if !ok {
-		return ErrInstance
-	}
-	return s.h.Move(s.who, s.key, s.run, w, x, y, width, height)
+	return s.selected(ref, func(h windows.Handle, w desktop.Window) error {
+		return desktop.Move(h, w, x, y, width, height)
+	})
 }

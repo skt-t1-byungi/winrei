@@ -1,6 +1,7 @@
 package access
 
 import (
+	"context"
 	"crypto/rand"
 	"strings"
 	"sync"
@@ -26,9 +27,15 @@ type Pairing struct {
 	active     *Enrollment
 	view       PairView
 	exchanging bool
+	link       *confirmation
+	panel      bool
 }
 
 func (p *Pairing) clear(expired bool) {
+	if p.link != nil {
+		p.link.cancel()
+		p.link = nil
+	}
 	p.active = nil
 	p.view = PairView{Expired: expired}
 	p.exchanging = false
@@ -45,11 +52,19 @@ func (p *Pairing) current() *Enrollment {
 		p.clear(false)
 	} else if !time.Now().Before(e.expires) {
 		p.clear(true)
+	} else if p.link != nil && p.link.ctx.Err() != nil {
+		p.clear(false)
 	}
 	return p.active
 }
 
 func (p *Pairing) Start(code string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.start(code)
+}
+
+func (p *Pairing) start(code string) error {
 	if len(code) != 6 {
 		return ErrDenied
 	}
@@ -58,8 +73,6 @@ func (p *Pairing) Start(code string) error {
 			return ErrDenied
 		}
 	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
 	if p.current() != nil {
 		return ErrDenied
 	}
@@ -98,6 +111,15 @@ func validLabel(s string) bool {
 }
 
 func (p *Pairing) Attempt(ticket string, exchange func() (name, mac, fingerprint string, err error)) error {
+	if exchange == nil {
+		return ErrDenied
+	}
+	return p.attempt(ticket, nil, func(*Enrollment, string) (string, string, string, error) {
+		return exchange()
+	})
+}
+
+func (p *Pairing) attempt(ticket string, link *confirmation, exchange func(*Enrollment, string) (name, mac, fingerprint string, err error)) error {
 	p.mu.Lock()
 	e := p.current()
 	if e == nil || ticket != p.view.Ticket || exchange == nil || p.exchanging || e.pending != nil {
@@ -107,6 +129,8 @@ func (p *Pairing) Attempt(ticket string, exchange func() (name, mac, fingerprint
 	// Work on a private copy. Cancellation can discard the original while
 	// the exchange is blocked, and its result can never revive that prompt.
 	trial := *e
+	code := p.view.Code
+	p.link = link
 	p.exchanging = true
 	p.mu.Unlock()
 
@@ -114,7 +138,7 @@ func (p *Pairing) Attempt(ticket string, exchange func() (name, mac, fingerprint
 	err := trial.Attempt(func() (string, string, error) {
 		var mac, key string
 		var err error
-		name, mac, key, err = exchange()
+		name, mac, key, err = exchange(&trial, code)
 		if err != nil || !validLabel(name) || !validLabel(mac) || !validLabel(key) {
 			return "", "", ErrDenied
 		}
@@ -129,16 +153,21 @@ func (p *Pairing) Attempt(ticket string, exchange func() (name, mac, fingerprint
 	p.exchanging = false
 	p.active = &trial
 	if err != nil {
+		p.link = nil
 		if trial.attempts <= 0 {
 			p.clear(true)
 		}
 		return ErrDenied
 	}
-	p.view = PairView{Ticket: rand.Text(), Name: name, Fingerprint: trial.pending.Fingerprint}
+	p.view = PairView{Ticket: rand.Text(), Name: name, Fingerprint: trial.pending.Fingerprint, Expires: trial.expires}
 	return nil
 }
 
 func (p *Pairing) Decide(ticket string, approve bool) (Principal, error) {
+	return p.decide(context.Background(), ticket, approve)
+}
+
+func (p *Pairing) decide(helper context.Context, ticket string, approve bool) (Principal, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	e := p.current()
@@ -146,9 +175,21 @@ func (p *Pairing) Decide(ticket string, approve bool) (Principal, error) {
 		return Principal{}, ErrDenied
 	}
 	name := p.view.Name
-	p.clear(false)
 	if !approve {
+		p.clear(false)
 		return Principal{}, nil
 	}
-	return e.Decide(name, true)
+	defer p.clear(false)
+	ctx := context.Background()
+	if p.link != nil {
+		ctx = p.link.ctx
+	}
+	who, err := e.decide(helper, ctx, name, true)
+	if err == nil && p.link != nil {
+		// The durable grant survives a lost completion. Hand only the
+		// original connection back to its owner and never retry the grant.
+		close(p.link.approved)
+		p.link = nil
+	}
+	return who, err
 }

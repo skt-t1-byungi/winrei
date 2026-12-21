@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"image/png"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -29,25 +30,7 @@ func TestSelfHost(t *testing.T) {
 	t.Setenv("MYGO_AUTOMATION", "")
 	h, who, r, _ := fixture(t, "build")
 	r.Dir = "."
-	root := filepath.Join("..", "..")
-	list := exec.Command("git", "ls-files", "-z", "--", "go.mod", "go.sum", "cmd/winrei-host", "internal/host", "internal/platform/windows/desktop", "internal/workspace", "internal/projectpath", "internal/contract")
-	list.Dir = root
-	paths, err := list.Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	in := Input{Payload: map[string][]byte{}}
-	for _, name := range strings.Split(string(paths), "\x00") {
-		if name == "" || strings.HasSuffix(name, "_test.go") {
-			continue
-		}
-		b, err := os.ReadFile(filepath.Join(root, name))
-		if err != nil {
-			t.Fatal(err)
-		}
-		in.Files = append(in.Files, workspace.File{Path: name, Size: int64(len(b)), SHA256: fmt.Sprintf("%x", sha256.Sum256(b))})
-		in.Payload[name] = b
-	}
+	in := trackedHostInput(t)
 	r.InputID = workspace.InputID(in.Files)
 	run := func(id, prog string, args ...string) {
 		t.Helper()
@@ -60,6 +43,9 @@ func TestSelfHost(t *testing.T) {
 		if err != nil || result.Validate(r) != nil || result.Exit == nil || result.Exit.Code != 0 {
 			t.Fatal(id, err, result.State)
 		}
+		if id == "pair-check" && (!bytes.Contains(result.Exit.Stdout.Bytes, []byte(`"Ready":false`)) || !bytes.Contains(result.Exit.Stdout.Bytes, []byte(`"Enrollment":"unsupported"`))) {
+			t.Fatal("unverified pair marked ready")
+		}
 		if id == "inspect" && !bytes.Contains(result.Exit.Stdout.Bytes, []byte("Desktop")) {
 			t.Fatal("missing inspection")
 		}
@@ -71,6 +57,7 @@ func TestSelfHost(t *testing.T) {
 	}
 	run("build", "go", "build", "-mod=readonly", "-tags", "mygo_noinspector", "-ldflags", "-H windowsgui", "-o", "candidate.exe", "./cmd/winrei-host")
 	run("inspect", ".\\candidate.exe", "--inspect")
+	run("pair-check", ".\\candidate.exe", "--pair-check")
 	run("check", ".\\candidate.exe", "--self-check")
 	run("view-build", "go", "build", "-mod=readonly", "-tags", "e2e", "-ldflags", "-H windowsgui", "-o", "preview.exe", "./internal/host/hostui/preview")
 	r.RequestID, r.Program, r.Args = "view", ".\\preview.exe", []string{"setup", "en"}
@@ -120,25 +107,34 @@ func TestSelfHost(t *testing.T) {
 	if err = session.Move(ref, 88, 100, 600, 720); err != nil {
 		t.Fatal(err)
 	}
-	// Reproduce the Mac client's list -> select -> list -> act sequence.
-	// Until the cross-call lifetime is agreed, never silently retarget.
-	again, err := session.List(j.key, j.id)
-	if err != nil || len(again) != 1 || again[0].Ref == "" || again[0].Ref == ref {
-		t.Fatal("expected a fresh selection after relist", err)
+	// Mac lists once to select, then again (possibly on a fresh connection)
+	// before acting. The lifetime and authenticated enrollment must still match.
+	for _, current := range []*Session{session, other} {
+		again, e := current.List(j.key, j.id)
+		if e != nil || len(again) != 1 || again[0].Ref != ref {
+			t.Fatal("lost selected window on relist", e)
+		}
+		if e = current.Move(ref, 88, 100, 600, 720); e != nil {
+			t.Fatal("move after relist", e)
+		}
+		if _, e = current.Capture(ref); e != nil {
+			t.Fatal("capture after relist", e)
+		}
 	}
-	if _, err = session.Capture(ref); err == nil {
-		t.Fatal("reference survived relist")
+	stranger, e := h.Bind(approve(t, h, "different-mac"))
+	if e != nil {
+		t.Fatal(e)
 	}
-	if err = session.Move(ref, 88, 100, 600, 720); err == nil {
-		t.Fatal("moved using an expired selection")
+	if _, e = stranger.List(j.key, j.id); e == nil {
+		t.Fatal("listed another enrollment's windows")
 	}
-	if _, err = session.Capture(again[0].Ref); err != nil {
-		t.Fatal("current selection unavailable", err)
+	if _, e = stranger.Capture(ref); e == nil {
+		t.Fatal("captured using another enrollment's selection")
 	}
 	if _, err = session.List(j.key, "wrong-run"); err == nil {
 		t.Fatal("listed an unrelated run")
 	}
-	if _, err = session.Capture(again[0].Ref); err == nil {
+	if _, err = session.Capture(ref); err == nil {
 		t.Fatal("reference survived failed relist")
 	}
 	if err = h.Policy.Pause(true); err != nil {
@@ -175,7 +171,25 @@ func TestSelfHost(t *testing.T) {
 	}
 	capture(j, w, "self-en")
 	r.RequestID, r.Args = "replacement", []string{"setup", "ko"}
+	// An additional streamed edit exercises staged one-shot replacement.
+	edit := []byte("updated")
+	in.Files = append(in.Files, workspace.File{Path: "updated.txt", Size: int64(len(edit)), SHA256: fmt.Sprintf("%x", sha256.Sum256(edit))})
+	in.Streams = map[string]io.Reader{"updated.txt": bytes.NewReader(edit)}
+	r.InputID = workspace.InputID(in.Files)
 	next, nw := launch(j)
+	if got, e := h.Pull(who, next.key, "updated.txt"); e != nil || !bytes.Equal(got, edit) {
+		t.Fatal("replacement stream", e)
+	}
+	if _, e := other.Capture(ref); e == nil {
+		t.Fatal("captured replacement with prior selection")
+	}
+	updated, e := other.List(next.key, next.id)
+	if e != nil || len(updated) != 1 || updated[0].Ref == ref {
+		t.Fatal("replacement reused reference", e)
+	}
+	if e = other.Move(ref, 88, 100, 600, 720); e == nil {
+		t.Fatal("moved replacement via stale ref")
+	}
 	if _, err = h.Capture(who, j.key, j.id, w); err == nil {
 		t.Fatal("stale target")
 	}
@@ -189,4 +203,28 @@ func TestSelfHost(t *testing.T) {
 			t.Fatal("graceful shutdown", e)
 		}
 	}
+}
+
+func trackedHostInput(t *testing.T) Input {
+	t.Helper()
+	root := filepath.Join("..", "..")
+	list := exec.Command("git", "ls-files", "-z", "--", "go.mod", "go.sum", "cmd/winrei-host", "internal/host", "internal/platform/windows", "internal/workspace", "internal/projectpath", "internal/contract")
+	list.Dir = root
+	paths, err := list.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := Input{Payload: map[string][]byte{}}
+	for _, name := range strings.Split(string(paths), "\x00") {
+		if name == "" || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(root, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		in.Files = append(in.Files, workspace.File{Path: name, Size: int64(len(b)), SHA256: fmt.Sprintf("%x", sha256.Sum256(b))})
+		in.Payload[name] = b
+	}
+	return in
 }
