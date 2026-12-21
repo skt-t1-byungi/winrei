@@ -2,6 +2,7 @@ package hostui
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -317,7 +318,7 @@ func TestRefreshIsInformational(t *testing.T) {
 func TestCheckRowsFit(t *testing.T) {
 	for _, lang := range []string{"en", "ko"} {
 		f := &fake{State: State{Language: lang, Installed: true, Paused: true, Macs: []Mac{{ID: "lab-01", Name: "studio-mac"}, {ID: "lab-02", Name: "work-mac"}}}}
-		a, tt := render(t, f, 624, 735)
+		a, tt := render(t, f, width-16, height-9)
 		d := a.data.Peek()
 		rdp, ok := tt.Find(d.words.RDP)
 		if !ok {
@@ -326,6 +327,10 @@ func TestCheckRowsFit(t *testing.T) {
 		footer, ok := tt.Find(d.toggle())
 		if !ok || rdp.Y+rdp.H+24 > footer.Y {
 			t.Fatal("RDP clipped by footer", rdp, footer)
+		}
+		last, ok := tt.Find(d.words.SFTP)
+		if !ok || last.Y+last.H+32 > footer.Y || !tt.HasText(d.words.Commands) || !tt.HasText(d.words.Unlock) {
+			t.Fatal("missing status or clipped environment", last, footer, tt.Texts())
 		}
 	}
 }
@@ -353,7 +358,7 @@ func TestRetryCannotAuthorizeNextAction(t *testing.T) {
 
 func TestEnvironmentReflows(t *testing.T) {
 	for _, lang := range []string{"ko", "en"} {
-		a, tt := render(t, &fake{State: State{Language: lang, RDPEnabled: true}}, 624, 735)
+		a, tt := render(t, &fake{State: State{Language: lang, RDPEnabled: true}}, width-16, height-9)
 		m := a.data.Peek().words
 		rect := func(label string) ui.Rect {
 			t.Helper()
@@ -373,6 +378,48 @@ func TestEnvironmentReflows(t *testing.T) {
 		tt.Advance(400 * time.Millisecond)
 		if rect("PowerShell").Y >= rect("Git").Y || rect(m.RDP).Center().Y+24 > before.Y || before != rect(m.Install) || rect(m.Language).Intersect(rect(m.Cancel)).W > 0 {
 			t.Fatal("narrow", rect("PowerShell"), rect("Git"), rect(m.RDP), before, rect(m.Language), rect(m.Cancel))
+		}
+	}
+}
+
+func TestScrollAndTabAtScale(t *testing.T) {
+	for _, lang := range []string{"en", "ko"} {
+		for _, scale := range []float32{1, 1.5} {
+			for _, installed := range []bool{false, true} {
+				f := &fake{State: State{Language: lang, Installed: installed, RDPEnabled: true}}
+				for i := range 6 {
+					f.Macs = append(f.Macs, Mac{ID: fmt.Sprintf("lab-%d", i), Name: strings.Repeat("mac", 30)})
+				}
+				a, tt := render(t, f, 484, 411)
+				tt.SetScale(scale)
+				d := a.data.Peek()
+				m := d.words
+				last, button := m.RDP, m.Install
+				if installed {
+					last, button = m.SFTP, d.toggle()
+				}
+				assertVisible := func(method string) {
+					t.Helper()
+					tt.Advance(400 * time.Millisecond)
+					row, ok := tt.Find(last)
+					footer, exists := tt.Find(button)
+					if !ok || !exists || row.Y < 44 || row.Y+row.H+24 > footer.Y || footer.Y+footer.H > 411 {
+						t.Fatal(lang, scale, method, last, row, footer)
+					}
+				}
+				if err := tt.Focus(m.Refresh); err != nil {
+					t.Fatal(err)
+				}
+				tt.Key(0, ui.KeyTab)
+				assertVisible("Tab")
+				if !tt.Focused(m.Language) {
+					t.Fatal("Tab missed language")
+				}
+				tt.Scroll(ui.Point{X: 100, Y: 205}, 0, -2000)
+				tt.Advance(400 * time.Millisecond)
+				tt.Scroll(ui.Point{X: 100, Y: 205}, 0, 2000)
+				assertVisible("wheel")
+			}
 		}
 	}
 }

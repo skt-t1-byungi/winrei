@@ -185,7 +185,7 @@ func (a *app) menu(d screen) *mygo.Menu {
 	return mygo.NewMenu(items)
 }
 
-const width, height = 640, 744
+const width, height = 640, 784
 
 func Run(b Backend, title string) error {
 	mygo.App.SetName(title)
@@ -206,9 +206,13 @@ func Run(b Backend, title string) error {
 	mygo.App.WhenReady(func() {
 		tray, err := mygo.NewTray(mygo.TrayOptions{ID: "winrei-host", Icon: asset("glyph-16-attention.png"), IconIsTemplate: true, ToolTip: title})
 		d := a.data.Peek()
+		h := height
+		if available := mygo.Screen.PrimaryDisplay().WorkArea.Height; available > 0 {
+			h = min(h, max(420, available-24))
+		}
 		w := mygo.NewWindow(mygo.WindowOptions{
 			Title: title, TitleBarStyle: mygo.TitleBarHidden,
-			Width: width, Height: height, MinWidth: 500, MinHeight: 420,
+			Width: width, Height: h, MinWidth: 500, MinHeight: 420,
 			Hidden:  d.Installed && d.StartHidden && err == nil,
 			Content: ui.View(a.view),
 		})

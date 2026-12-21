@@ -9,6 +9,7 @@ type Text struct {
 	ThisPC, SetupTitle, SetupDetail, SettingsTitle, Preview, PausedTitle, PausedDetail                 string
 	Changes, Scope, User, Login, Startup, Preserved                                                    string
 	Environment, InstallHint, Refresh, Refreshed                                                       string
+	Commands, Unsupported                                                                              string
 	SSH, SFTP, Detected, Undetected, Desktop, Available, Unlock, RDP, Verified, Unverified, Enabled    string
 	Macs, NoMacs, Revoke, Review, PauseHint, ResumeHint                                                string
 	Install, Cancel, Pause, Resume, Open, Quit, Working, Retry                                         string
@@ -59,9 +60,10 @@ var english = Text{
 	Preserved:   "SSH and firewall settings stay unchanged. Mac connections are unavailable in this preview.",
 	Environment: "PC environment", InstallHint: "You can install the Host regardless of these results.",
 	Refresh: "Refresh", Refreshed: "Updated",
+	Commands: "Commands and files", Unsupported: "Not supported yet",
 	SSH: "OpenSSH server", SFTP: "SFTP server", Detected: "Detected", Undetected: "Not detected",
 	Desktop: "Desktop session", Available: "Available", Unlock: "Sign in or unlock",
-	RDP: "Remote Desktop (RDP host)", Verified: "Connection verified", Unverified: "Connection untested", Enabled: "Enabled · connection untested",
+	RDP: "Remote Desktop", Verified: "Connection verified", Unverified: "Connection untested", Enabled: "Enabled · untested",
 	Macs: "Registered Macs", NoMacs: "No Macs registered.", Review: "Revoke…", Revoke: "Revoke",
 	PauseHint:  "Pausing allows running jobs to finish. Personal SSH stays available.",
 	ResumeHint: "Access stays paused after restart. Resume it on this PC.",
@@ -82,9 +84,10 @@ var korean = Text{
 	Preserved:   "SSH와 방화벽 설정은 유지됩니다. 이 버전에서는 Mac 연결을 지원하지 않습니다.",
 	Environment: "PC 환경", InstallHint: "아래 항목의 상태와 관계없이 설치할 수 있습니다.",
 	Refresh: "새로 고침", Refreshed: "확인 완료",
+	Commands: "명령과 파일 전송", Unsupported: "이 버전에서 미지원",
 	SSH: "OpenSSH 서버", SFTP: "SFTP 서버", Detected: "감지됨", Undetected: "감지되지 않음",
 	Desktop: "데스크톱 세션", Available: "사용 가능", Unlock: "로그인 또는 잠금 해제 필요",
-	RDP: "원격 데스크톱 (RDP 호스트)", Verified: "연결 확인됨", Unverified: "연결 미확인", Enabled: "켜짐 · 연결 미확인",
+	RDP: "원격 데스크톱", Verified: "연결 확인됨", Unverified: "연결 미확인", Enabled: "켜짐 · 연결 미확인",
 	Macs: "등록된 Mac", NoMacs: "등록된 Mac이 없습니다.", Review: "권한 해제…", Revoke: "권한 해제",
 	PauseHint:  "일시 중지해도 실행 중인 작업은 계속되고 개인 SSH는 사용할 수 있습니다.",
 	ResumeHint: "다시 시작해도 일시 중지 상태가 유지됩니다. 이 PC에서 접근을 재개하세요.",

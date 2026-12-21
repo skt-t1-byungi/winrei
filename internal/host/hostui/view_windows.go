@@ -30,9 +30,10 @@ var (
 	paper     = s.Hex("#FFFFFF")
 	panel     = s.Hex("#F2F6F9")
 	rule      = s.Hex("#E2E8ED")
-	slate     = s.Hex("#586878")
+	slate     = s.Hex("#626F7C")
+	faint     = s.Hex("#8594A2")
 	red       = s.Hex("#C8323C")
-	row       = s.Of(s.Width(s.Fill), s.Align(s.Center), s.Gap(8))
+	row       = s.Of(s.Width(s.Fill), s.Align(s.Center), s.Gap(10))
 	grow      = s.Of(s.Width(0), s.Grow(1))
 	bottom    = s.Of(s.BorderWidth(0, 0, 1, 0), s.BorderColor(rule))
 	small     = s.Of(s.FontSize(12), s.TextColor(slate))
@@ -62,10 +63,10 @@ func (a *app) button(label string, primary bool, action func()) ui.Element {
 	fg := ink
 	if primary {
 		fg = paper
-		el.Style(s.MinWidth(112), s.Background(ink), s.BorderWidth(0), s.Hover(s.Background(slate)), s.Pressed(s.Background(s.Hex("#384859"))), s.Focused(s.BorderWidth(2), s.BorderColor(slate))).DrawOver(func(p *ui.Painter, r ui.Rect) {
+		el.Style(s.MinWidth(112), s.Background(ink), s.BorderWidth(0), s.Radius(2), s.Hover(s.Background(s.Hex("#354353"))), s.Pressed(s.Background(slate)), s.Focused(s.BorderWidth(2), s.BorderColor(faint))).DrawOver(func(p *ui.Painter, r ui.Rect) {
 			var path ui.Path
-			path.MoveTo(r.X+r.W-8, r.Y).LineTo(r.X+r.W, r.Y).LineTo(r.X+r.W, r.Y+8).Close()
-			p.FillPath(&path, panel)
+			path.MoveTo(r.X+r.W-7, r.Y).LineTo(r.X+r.W, r.Y).LineTo(r.X+r.W, r.Y+7).Close()
+			p.FillPath(&path, paper)
 		})
 	}
 	return el.Children(func() { ui.Text(label).Style(s.TextColor(fg), s.SingleLine(true)) })
@@ -76,6 +77,7 @@ func (a *app) view() {
 	t := ui.LightTheme().WithAccent(ink)
 	t.Background = paper
 	t.Text = ink
+	t.TextMuted = slate
 	ui.Current().SetTheme(t)
 	ui.Current().Root().Style(s.Background(paper), s.FontSize(13), s.TextColor(ink))
 	// Avoid flashing a busy indicator on the usual short read.
@@ -89,8 +91,8 @@ func (a *app) view() {
 	})
 	guard := ui.NewSignal(false)
 	ui.Row().DragWindow().Style(row, bottom, s.Height(44), s.PaddingX(32)).Children(func() {
-		icon("mark-color")
-		ui.Image(wordmark).Label("win:rei").Style(s.Size(58, 18))
+		ui.Image(icons["mark-color"]).Style(s.Size(20))
+		ui.Image(wordmark).Label("win:rei").Style(s.Size(61, 18))
 		ui.Text("Windows "+strings.TrimPrefix(a.title, "WinRei ")).Style(small, s.MarginLeft(4))
 		ui.Show(slow, func() {
 			ui.Text(func() string { return a.data.Get().words.Working }).Style(small)
@@ -99,8 +101,9 @@ func (a *app) view() {
 	ui.Dynamic(func() {
 		d := a.data.Get()
 		ui.ScrollView().Style(s.Height(0), s.Grow(1), s.Width(s.Fill)).Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.Padding(24, 32, 20)).Children(func() {
-				header(d)
+			ui.Column().Style(s.Width(s.Fill), s.Padding(24, 32, 0)).Children(func() { header(d) })
+			ui.Box().Style(s.Height(1), s.Width(s.Fill), s.Background(rule), s.NoShrink(true))
+			ui.Column().Style(s.Width(s.Fill), s.PaddingX(32)).Children(func() {
 				if d.failed {
 					// Recovery must not share a double-click target with
 					// Install or Resume when a fast retry succeeds.
@@ -111,6 +114,7 @@ func (a *app) view() {
 					return
 				}
 				if d.Installed {
+					readiness(d)
 					a.macs(d)
 				} else {
 					changes(d)
@@ -129,51 +133,57 @@ func header(d screen) {
 		color = red
 	}
 	ui.Row().Style(row, s.Gap(0)).Children(func() {
-		ui.Box().Style(s.Size(28, 3), s.Background(color))
-		ui.Box().Style(s.Size(6, 3), s.Background(red))
+		ui.Box().Style(s.Size(30, 3), s.Background(color))
+		ui.Box().Style(s.Size(6, 3)).Draw(func(p *ui.Painter, r ui.Rect) {
+			var path ui.Path
+			path.MoveTo(r.X, r.Y).LineTo(r.X+6, r.Y).LineTo(r.X+3, r.Y+3).LineTo(r.X, r.Y+3).Close()
+			p.FillPath(&path, red)
+		})
 		ui.Box().Style(grow, s.Height(1), s.Background(color))
 	})
-	titlePanel := ui.Column().Style(s.Width(s.Fill), s.PaddingTop(16), s.Gap(8))
+	titlePanel := ui.Column().Style(s.Width(s.Fill), s.Padding(16, 0, 28), s.Gap(6))
 	if d.Installed {
 		titlePanel.Draw(cells(d.Paused))
 	}
 	titlePanel.Children(func() {
 		ui.Row().Style(row).Children(func() {
 			ui.Text(d.words.ThisPC).Style(small, grow)
-			ui.Text(strings.ToUpper(d.Arch)).Style(small, s.FontSize(11), s.LetterSpacing(1.5))
+			ui.Text(strings.ToUpper(d.Arch)).Style(small, s.Font("monospace"), s.FontSize(10), s.LetterSpacing(1.6))
 		})
-		ui.Text(title).Style(s.Font(face), s.FontSize(32), s.FontWeight(s.Black), s.ScaleX(.84), s.Origin(0, .5), s.LetterSpacing(-.45))
-		ui.Text(detail).Style(s.TextColor(slate))
+		ui.Text(title).Style(s.Font(face), s.FontSize(32), s.FontWeight(s.Black), s.ScaleX(.84), s.Origin(0, .5), s.LetterSpacing(-.45), s.MaxLines(2), s.Ellipsis("…"))
+		ui.Text(detail).Style(small)
 	})
 }
 
-// Keep the cell field behind the right edge of the Host title, away from
-// the descriptive text. Match the slate state of the paused tray glyph.
+// Keep the Host title treatment in sync with the Mac device view.
 func cells(paused bool) func(*ui.Painter, ui.Rect) {
-	tint := s.Hex("#91ABBF")
+	tint := s.Hex("#7F9AB3")
 	if paused {
-		tint = slate
+		tint = s.Hex("#3E5266")
 	}
 	return func(p *ui.Painter, r ui.Rect) {
-		r.H = 72
 		p.Clip(r, 0, func() {
-			for i := range 14 {
+			for i := range 16 {
 				x := r.X + r.W - float32(i+1)*14
 				var outline ui.Path
 				for y := r.Y; y < r.Y+r.H; y += 24 {
 					outline.MoveTo(x, y+4).LineTo(x+7, y).LineTo(x+14, y+4).LineTo(x+14, y+12).LineTo(x+7, y+16).LineTo(x, y+12)
 					outline.MoveTo(x+7, y+16).LineTo(x+7, y+24)
 				}
-				p.StrokePath(&outline, .8, tint.Alpha(.22*float32(14-i)/14))
+				p.StrokePath(&outline, .8, tint.Alpha(.25*float32(16-i)/16))
 			}
 		})
 	}
 }
 
 func section(number, title string, action func()) {
-	ui.Row().Style(row, bottom, s.MarginTop(28), s.MinHeight(36), s.Gap(12)).Children(func() {
-		ui.Text(number).Style(s.Font(face), s.FontSize(14), s.TextColor(s.Hex("#7A8A99")))
-		ui.Text(title).Style(grow, s.FontSize(14))
+	gap := float32(28)
+	if number == "01" {
+		gap = 20
+	}
+	ui.Row().Style(row, bottom, s.MarginTop(gap), s.PaddingBottom(10)).Children(func() {
+		ui.Text(number).Style(s.Font(face), s.FontSize(12), s.TextColor(faint))
+		ui.Text(title).Style(grow, s.FontSize(13), s.FontWeight(s.Semibold))
 		if action != nil {
 			action()
 		}
@@ -181,7 +191,7 @@ func section(number, title string, action func()) {
 }
 
 func item(iconID, label string, content func()) {
-	ui.Row().Style(row, bottom, s.MinHeight(44), s.PaddingY(8), s.Gap(12)).Children(func() {
+	ui.Row().Style(row, bottom, s.MinHeight(48), s.PaddingY(12)).Children(func() {
 		icon(iconID)
 		ui.Text(label).Style(grow)
 		content()
@@ -189,10 +199,17 @@ func item(iconID, label string, content func()) {
 }
 
 func status(value string, yes bool) {
-	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-		marker := ui.Box().Style(s.Size(8), s.Radius(4), s.BorderColor(slate), s.BorderWidth(1))
+	badge(value, yes, false)
+}
+
+func badge(value string, yes, hold bool) {
+	ui.Row().Style(s.Gap(7), s.Align(s.Center)).Children(func() {
+		marker := ui.Box().Style(s.Size(8), s.NoShrink(true), s.BorderColor(faint), s.BorderWidth(1))
 		color := slate
-		if yes {
+		if hold {
+			marker.Style(s.BorderColor(ink)).Draw(stripes(ink, 3))
+			color = ink
+		} else if yes {
 			marker.Style(s.Background(ink), s.BorderColor(ink))
 			color = ink
 		}
@@ -202,13 +219,21 @@ func status(value string, yes bool) {
 
 func (a *app) checks(d screen) {
 	m := d.words
+	var end ui.Element
 	section("02", m.Environment, func() {
 		refresh := ui.ButtonBase().Label(m.Refresh).Disabled(a.busy)
+		refresh.OnKey(func(e ui.KeyEvent) bool {
+			// Reveal the last read-only row as Tab moves to the fixed footer.
+			if e.Key == ui.KeyTab && e.Mods == 0 {
+				end.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.End})
+			}
+			return false
+		})
 		refresh.OnClick(func() {
 			a.restoreRefresh = refresh.Focused()
 			a.refresh()
 		}).Style(
-			s.MinHeight(32), s.MinWidth(96), s.PaddingX(8), s.MarginRight(-8), s.Align(s.Center), s.Justify(s.End), s.Radius(4),
+			s.MinHeight(32), s.MarginY(-7), s.MinWidth(96), s.PaddingX(8), s.MarginRight(-8), s.Align(s.Center), s.Justify(s.End), s.Radius(4),
 			s.Hover(s.Background(panel)), s.Pressed(s.Background(rule)), s.Focused(s.BorderColor(ink), s.BorderWidth(1))).Children(func() {
 			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 				icon("refresh")
@@ -257,12 +282,12 @@ func (a *app) checks(d screen) {
 			return
 		}
 		for pair := range slices.Chunk(tools, 2) {
-			ui.Row().Style(row, bottom, s.MinHeight(44), s.Gap(24), s.PaddingY(8)).Children(func() {
+			ui.Row().Style(row, bottom, s.MinHeight(48), s.Gap(24), s.PaddingY(12)).Children(func() {
 				for j, t := range pair {
 					if j != 0 {
 						ui.Box().Style(s.Width(1), s.Height(20), s.Background(rule))
 					}
-					ui.Row().Style(grow, s.Align(s.Center), s.Gap(12)).Children(func() {
+					ui.Row().Style(grow, s.Align(s.Center), s.Gap(10)).Children(func() {
 						icon(t.pic)
 						ui.Text(t.name).Style(grow)
 						report(t)
@@ -271,23 +296,87 @@ func (a *app) checks(d screen) {
 			})
 		}
 	})
-	item("window", m.Desktop, func() {
-		value := m.Unlock
-		if d.Desktop {
-			value = m.Available
+	if !d.Installed {
+		item("display", m.Desktop, func() { status(d.desktopStatus(), d.Desktop) })
+		item("window", m.RDP, func() { status(d.rdpStatus(), d.RDP) })
+	}
+	end = ui.Box().Style(s.Height(16))
+}
+
+func (d screen) desktopStatus() string {
+	if d.Desktop {
+		return d.words.Available
+	}
+	return d.words.Unlock
+}
+
+func (d screen) rdpStatus() string {
+	switch {
+	case d.RDP:
+		return d.words.Verified
+	case d.RDPEnabled:
+		return d.words.Enabled
+	default:
+		return d.words.Unverified
+	}
+}
+
+// Binary discovery cannot establish command access. Show each capability
+// separately, as in the Mac device pane, even while the Host is paused.
+func readiness(d screen) {
+	m := d.words
+	command := m.Unsupported
+	if d.Paused {
+		command = m.PausedTitle
+	}
+	checks := []struct {
+		pic, title, value string
+		ready, hold       bool
+	}{
+		{"terminal", m.Commands, command, false, d.Paused},
+		{"display", m.Desktop, d.desktopStatus(), d.Desktop, !d.Desktop},
+		{"window", m.RDP, d.rdpStatus(), d.RDP, false},
+	}
+	size := ui.Current().Size()
+	narrow := ui.NewMemo(func() bool { return size.Get().Width < 580 })
+	ui.Dynamic(func() {
+		if narrow.Get() {
+			for _, c := range checks {
+				item(c.pic, c.title, func() { badge(c.value, c.ready, c.hold) })
+			}
+			return
 		}
-		status(value, d.Desktop)
+		ui.Row().Style(s.Width(s.Fill), s.MarginTop(16), s.BorderWidth(1, 0), s.BorderColor(rule), s.Align(s.Stretch)).Children(func() {
+			for i, c := range checks {
+				cell := ui.Column().Style(grow, s.Gap(7), s.Padding(14, 12))
+				if i > 0 {
+					cell.Style(s.BorderWidth(0, 0, 0, 1), s.BorderColor(rule))
+				}
+				if c.hold {
+					cell.Draw(stripes(rule, 8))
+				}
+				cell.Children(func() {
+					ui.Row().Style(row, s.Gap(6)).Children(func() {
+						ui.Image(icons[c.pic]).Style(s.Size(14), s.NoShrink(true))
+						ui.Text(c.title).Style(small, grow)
+					})
+					badge(c.value, c.ready, c.hold)
+				})
+			}
+		})
 	})
-	item("display", m.RDP, func() {
-		value := m.Unverified
-		if d.RDPEnabled {
-			value = m.Enabled
-		}
-		if d.RDP {
-			value = m.Verified
-		}
-		status(value, d.RDP)
-	})
+}
+
+func stripes(color s.Color, step float32) func(*ui.Painter, ui.Rect) {
+	return func(p *ui.Painter, r ui.Rect) {
+		p.Clip(r, 0, func() {
+			var path ui.Path
+			for x := r.X - r.H; x < r.X+r.W; x += step {
+				path.MoveTo(x, r.Y+r.H).LineTo(x+r.H, r.Y)
+			}
+			p.StrokePath(&path, .8, color)
+		})
+	}
 }
 
 func changes(d screen) {
@@ -307,7 +396,7 @@ func (a *app) macs(d screen) {
 	for _, mac := range d.Macs {
 		var toggle ui.Element
 		confirm := ui.NewSignal(false)
-		ui.Row().Style(row, bottom, s.PaddingY(8), s.Gap(12)).OnKey(func(e ui.KeyEvent) bool {
+		ui.Row().Style(row, bottom, s.PaddingY(12)).OnKey(func(e ui.KeyEvent) bool {
 			if e.Key != ui.KeyEscape || !confirm.Peek() {
 				return false
 			}
@@ -316,7 +405,7 @@ func (a *app) macs(d screen) {
 			return true
 		}).Children(func() {
 			icon("mac")
-			ui.Column().Style(grow, s.Gap(4)).Children(func() {
+			ui.Column().Style(grow, s.Gap(5)).Children(func() {
 				ui.Text(mac.Name).Style(s.SingleLine(true), s.Ellipsis("…"))
 				ui.Text(mac.ID).Style(small, s.SingleLine(true), s.Ellipsis("…"))
 			})
@@ -331,7 +420,7 @@ func (a *app) macs(d screen) {
 			}
 			label := func(name string) string { return fmt.Sprintf("%s · %s · %s", name, mac.Name, mac.ID) }
 			ui.Show(confirm, func() {
-				a.button(m.Revoke, false, func() {
+				a.button(m.Revoke, true, func() {
 					a.apply(m.RevokeFailure, func() error { return a.backend.Revoke(mac.ID) })
 					confirm.Set(false)
 				}).Label(label(m.Revoke))
@@ -366,8 +455,8 @@ func (a *app) language() {
 		}
 		return locale.For(tag).Name
 	}).Label(func() string { return a.data.Get().words.Language }).Disabled(a.busy).Style(
-		s.MinWidth(144), s.MinHeight(36), s.PaddingX(8), s.Gap(12), s.Radius(4), s.BorderWidth(1), s.BorderColor(panel),
-		s.Background(panel), s.Hover(s.Background(rule)), s.Focused(s.BorderWidth(1), s.BorderColor(ink)))
+		s.MinWidth(144), s.MinHeight(36), s.PaddingX(8), s.Gap(12), s.Radius(4), s.BorderWidth(1), s.BorderColor(paper),
+		s.Background(paper), s.Hover(s.Background(panel)), s.Focused(s.BorderWidth(1), s.BorderColor(ink)))
 	ui.Watch(a.busy.Get, func(busy, _ bool) {
 		if !busy && restore {
 			restore = false
@@ -380,7 +469,7 @@ func (a *app) footer(guard *ui.Signal[bool]) {
 	ui.Show(func() bool { return a.failure.Get() != "" }, func() {
 		ui.Text(a.failure).Style(small, s.Padding(8, 32))
 	})
-	ui.Row().Style(row, s.Gap(8), s.Background(panel), s.Padding(16, 32), s.BorderColor(rule), s.BorderWidth(1, 0, 0, 0)).Children(func() {
+	ui.Row().Style(row, s.Background(paper), s.Padding(16, 32, 24)).Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() { icon("language"); a.language() })
 		ui.Spacer()
 		ui.Dynamic(func() {
