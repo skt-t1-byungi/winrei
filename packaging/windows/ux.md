@@ -2,7 +2,7 @@
 
 ## Current setup · PKG-02, PKG-04, PKG-05
 
-Captured on Windows 11 Pro x64 at `c0315d2dac82ab456b1971ba8ef8ef854821b888`.
+Captured on Windows 11 Pro x64 at `88b6285723e3d5b06466314ec4833d0ead8f6fa5`.
 The first window is the unsigned packaged EXE, closed before approval.
 The other five are native Windows views with a synthetic in-memory backend.
 The previous design is [archived below](#previous-mac-alignment-review).
@@ -15,12 +15,15 @@ The previous design is [archived below](#previous-mac-alignment-review).
 | English completion | Narrow window · scrolled |
 | ![Optional tray navigation](evidence/setup-done-en.png) | ![One column and fixed footer](evidence/setup-small-en.png) |
 
-The 640 × 536 setup window shows user scope, sign-in behavior and preview
+The 640 × 504 setup window shows user scope, sign-in behavior and preview
 limitations. The GUI checks local tools, desktop availability, architecture
 and RDP configuration after installation. The explicit `--inspect` command
 still works before installation. No service, tool or firewall change was added.
 
-This build has no Mac transport. Completion asks for no additional software.
+The unsigned build warning and Mac connection limitation appear before
+approval. Technical details about unchanged SSH and firewall settings
+stay in the [setup notes](README.md). Completion shows Host status and
+how to reopen settings, without another list of prerequisites.
 An existing pause survives reinstall. Done hides to the tray when available.
 If tray creation fails, the only completion action opens settings. The
 settings summary separates command access, desktop and RDP. Expanding PC
