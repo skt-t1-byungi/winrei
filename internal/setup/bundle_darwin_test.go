@@ -74,7 +74,13 @@ func TestBundleUpgradeAndUnlink(t *testing.T) {
 	if err != nil || json.Unmarshal(data, &s) != nil || !s.OnPath || !s.CLI || !s.Codex || !s.Claude {
 		t.Fatal("upgraded CLI setup inspection", err, string(data))
 	}
-	s, err = Uninstall(true, true, true)
+	unlink := exec.Command(l.cli(), "unlink", "--codex", "--json")
+	unlink.Dir, unlink.Env = cmd.Dir, cmd.Env
+	data, err = unlink.Output()
+	if err != nil || json.Unmarshal(data, &s) != nil || s.CodexState != Missing || !s.CLI || !s.Claude {
+		t.Fatal("packaged CLI failed selective unlink", err, string(data))
+	}
+	s, err = Uninstall(true, false, true)
 	if err != nil || s.CLIState != Missing || s.CodexState != Missing || s.ClaudeState != Missing || s.OnPath {
 		t.Fatal("unlink failed", s, err)
 	}

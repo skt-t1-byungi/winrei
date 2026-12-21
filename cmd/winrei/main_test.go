@@ -612,3 +612,11 @@ func TestRunIdentityCheckpoint(t *testing.T) {
 		t.Fatal("repeated start or missing lookup")
 	}
 }
+
+func TestUnlinkRequiresSelection(t *testing.T) {
+	r := newRig(t)
+	r.call(2, "unlink")
+	r.call(2, "unlink", "--all")
+	r.call(2, "unlink", "--cli", "--project", r.root)
+	r.call(0, "unlink", "--codex")
+}
