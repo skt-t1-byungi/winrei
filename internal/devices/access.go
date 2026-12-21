@@ -16,7 +16,7 @@ var (
 	ErrAddress  = errors.New("enter a hostname or IP address without a scheme, port or account")
 	ErrCode     = errors.New("enter the six digits displayed by the Windows Host")
 	ErrExpired  = errors.New("pairing expired; request a new code on Windows")
-	ErrProtocol = errors.New("authenticated Host enrollment and transport are unavailable in this build")
+	ErrProtocol = errors.New("new PC pairing is unavailable in this build")
 	ErrDenied   = errors.New("access denied; check approval and account permissions on Windows")
 	ErrIdentity = errors.New("PC identity or route conflict; verify the existing pairing before reconnecting")
 	ErrPaused   = errors.New("WinRei is paused; resume on Windows")
@@ -55,8 +55,7 @@ func routeKey(address string) string {
 	return strings.ToLower(strings.TrimSuffix(address, "."))
 }
 
-// This is the local client seam, not a protocol. Open leaves host nil until
-// the approved enrollment and SSH implementation is available. Enrollment
+// The synthetic enrollment backend is injected only in tests. Enrollment
 // must bind one protected credential to one approved SSH host key, enforce
 // attempt limits, expiry and replay protection, and never log the code.
 // Reconnection, including rediscovery, must pin that key before authentication.
@@ -91,13 +90,16 @@ type status struct {
 // Never surface arbitrary backend errors: enrollment diagnostics in particular
 // can contain secrets. Only return known recovery actions.
 func safeError(err, fallback error) error {
-	for _, known := range []error{context.Canceled, context.DeadlineExceeded, ErrCode, ErrExpired, ErrLocalNetwork, ErrIdentity, ErrPaused, ErrOffline, ErrDenied} {
+	for _, known := range []error{context.Canceled, context.DeadlineExceeded, ErrCode, ErrExpired, ErrLocalNetwork, ErrIdentity, ErrPaused, ErrOffline, ErrDenied, ErrPending, ErrCleanup} {
 		if errors.Is(err, known) {
 			return known
 		}
 	}
 	return fallback
 }
+
+// PairingAvailable remains false until the enrollment provider is reviewed.
+func (s *Store) PairingAvailable() bool { return s.host != nil }
 
 func (s *Store) Pair(ctx context.Context, address, code string) (Device, error) {
 	if !validAddress(address) {
@@ -106,7 +108,7 @@ func (s *Store) Pair(ctx context.Context, address, code string) (Device, error) 
 	if !sixDigits.MatchString(code) {
 		return Device{}, ErrCode
 	}
-	if s.host == nil {
+	if !s.PairingAvailable() {
 		return Device{}, ErrProtocol
 	}
 	if err := ctx.Err(); err != nil {
@@ -161,11 +163,17 @@ func (s *Store) Pair(ctx context.Context, address, code string) (Device, error) 
 	return s.Check(ctx, a.ID)
 }
 
-func (s *Store) connect(ctx context.Context, p pairing) (session, status, error) {
-	if s.host == nil {
+func (s *Store) connect(ctx context.Context, p pairing, capabilities ...string) (session, status, error) {
+	var conn session
+	var err error
+	switch {
+	case s.host != nil:
+		conn, err = s.host.connect(ctx, p)
+	case s.credential != nil:
+		conn, err = s.connectSSH(ctx, p, capabilities)
+	default:
 		return nil, status{}, ErrProtocol
 	}
-	conn, err := s.host.connect(ctx, p)
 	if err != nil {
 		return nil, status{}, safeError(err, ErrUnknown)
 	}
@@ -215,7 +223,7 @@ func capability(value string) string {
 
 func (s *Store) readiness(ctx context.Context, p *pairing) error {
 	p.Desktop, p.RDP = "unknown", "unknown"
-	conn, st, err := s.connect(ctx, *p)
+	conn, st, err := s.connect(ctx, *p, "workspace", "foreground")
 	if err != nil {
 		return err
 	}
@@ -231,26 +239,49 @@ func (s *Store) readiness(ctx context.Context, p *pairing) error {
 // starting commands or transferring probe files. Each operation must still
 // enforce the same access and identity checks at the Host.
 func (s *Store) Authorize(ctx context.Context, d Device) error {
-	cfg, err := s.read()
-	if err != nil {
-		return err
-	}
-	p, err := cfg.find(d.ID)
-	if err != nil {
-		return err
-	}
-	if p.Enrollment != d.Enrollment {
+	if d.Enrollment == "" {
 		return ErrIdentity
 	}
+	_, err := s.live(ctx, d.ID, d.Enrollment)
+	return err
+}
+
+// Live refreshes access and desktop status without a command, file write or
+// settings change. A status response alone never promotes a PC to ready.
+func (s *Store) Live(ctx context.Context, id string) (Device, error) {
+	return s.live(ctx, id, "")
+}
+
+func (s *Store) live(ctx context.Context, id, enrollment string) (Device, error) {
+	cfg, err := s.read()
+	if err != nil {
+		return Device{}, err
+	}
+	p, err := cfg.find(id)
+	if err != nil {
+		return Device{}, err
+	}
+	if enrollment != "" && p.Enrollment != enrollment {
+		return Device{}, ErrIdentity
+	}
 	if p.State == "revocation-pending" {
-		return ErrPending
+		return p.Device, ErrPending
 	}
 	conn, st, err := s.connect(ctx, *p)
 	if err != nil {
-		return err
+		return Device{}, err
 	}
 	defer conn.close()
-	return st.authorized()
+	if err := s.checkBinding(*p, st.address); err != nil {
+		return Device{}, err
+	}
+	d := p.Device
+	d.Address, d.Desktop, d.RDP = st.address, capability(st.desktop), capability(st.rdp)
+	err = st.authorized()
+	if err != nil {
+		d.State = state(err)
+	}
+	return d, err
 }
 
 func (st status) authorized() error {
@@ -310,6 +341,9 @@ func (s *Store) Check(ctx context.Context, id string) (Device, error) {
 		}
 		if *current != before || c.MacID != cfg.MacID {
 			return ErrUnknown
+		}
+		if err := c.routeAvailable(id, p.Address); err != nil {
+			return err
 		}
 		*current = *p
 		return nil

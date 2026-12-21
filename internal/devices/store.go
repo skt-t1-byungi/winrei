@@ -38,8 +38,9 @@ type Device struct {
 // Store keeps private keys and pairing codes out of settings. Credential is
 // an opaque local key reference, never an SSH identity file or account login.
 type Store struct {
-	dir  string
-	host backend
+	dir        string
+	host       backend
+	credential func(string) ([]byte, error)
 }
 
 type pairing struct {
@@ -59,7 +60,8 @@ type settings struct {
 // Open takes a private settings directory outside the project. Pass "" for
 // the current user's WinRei directory. Never infer dir from repository data.
 func Open(dir string) (*Store, error) {
-	if dir == "" {
+	system := dir == ""
+	if system {
 		root, err := os.UserConfigDir()
 		if err != nil {
 			return nil, err
@@ -77,7 +79,11 @@ func Open(dir string) (*Store, error) {
 	if err != nil || !info.IsDir() || info.Mode().Perm()&0022 != 0 {
 		return nil, errSettings
 	}
-	return &Store{dir: dir}, nil
+	s := &Store{dir: dir}
+	if system {
+		s.credential = keychainCredential
+	}
+	return s, nil
 }
 
 func (s *Store) read() (settings, error) {

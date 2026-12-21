@@ -4,6 +4,7 @@ package devices
 
 /*
 #include <dns_sd.h>
+#include <arpa/inet.h>
 #include <poll.h>
 #include <stdlib.h>
 #include <string.h>
@@ -37,10 +38,15 @@ static void textField(char *dst, size_t capacity, const unsigned char *txt, uint
 static void resolved(DNSServiceRef ref, DNSServiceFlags flags, uint32_t iface, DNSServiceErrorType error,
     const char *fullname, const char *host, uint16_t port, uint16_t len, const unsigned char *txt, void *context) {
     candidate *c = context;
-    if (error || !port || !c->present) return;
-    strlcpy(c->host, host, sizeof(c->host));
+    c->host[0] = 0;
+    if (error || ntohs(port) != 49731 || !c->present) return;
+    char version[2];
+    textField(version, sizeof(version), txt, len, "v");
+    if (strcmp(version, "1")) return;
     textField(c->os, sizeof(c->os), txt, len, "os");
     textField(c->arch, sizeof(c->arch), txt, len, "arch");
+    if (strcmp(c->os, "Windows 11") || (strcmp(c->arch, "x64") && strcmp(c->arch, "arm64"))) return;
+    strlcpy(c->host, host, sizeof(c->host));
 }
 
 static void found(DNSServiceRef ref, DNSServiceFlags flags, uint32_t iface, DNSServiceErrorType error,
@@ -68,7 +74,7 @@ static int startBrowse(browser *b) {
     DNSServiceErrorType err = DNSServiceCreateConnection(&b->shared);
     if (err) { b->shared = NULL; return err; }
     DNSServiceRef query = b->shared;
-    // Provisional discovery filter. Neither TXT fields nor SRV confer trust.
+    // Neither TXT fields nor SRV confer trust.
     return DNSServiceBrowse(&query, kDNSServiceFlagsShareConnection, 0,
         "_winrei._tcp", "local.", found, b);
 }
