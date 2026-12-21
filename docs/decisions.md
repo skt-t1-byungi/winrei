@@ -8,6 +8,8 @@
 
 **후속 결정 [D-001](changes.md#subsequent-decisions)** — Mac 앱과 Windows Host의 화면은 [MyGo Native UI](architecture.md#mygo-native-ui)로 구현합니다. 사용자가 빌드하는 프로젝트의 기술 선택은 그대로 유지합니다.
 
+**후속 결정 [D-002](changes.md#subsequent-decisions)** — 사용성을 위해 Windows에서 [현재 로그인한 계정](wire-v1.md#account-selection)을 기본으로 사용합니다. 관리자 계정도 별도 동의 없이 허용하되 설치와 승인 화면에서 위험을 알립니다. 관리자 계정에서는 승인한 Mac이 PC 전체를 제어할 수 있습니다.
+
 ## 1. 제품의 목적과 원칙
 
 | 번호 | 결정 | 관련 사양 |

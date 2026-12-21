@@ -350,7 +350,7 @@ func (a *app) code() {
 			ui.Text(q.fingerprint).Style(mono, s.Width(s.Fill), s.PaddingTop(10))
 		})
 		section(2, t("이 Mac에 허용하는 작업", "What this Mac can do"))
-		item("terminal", t("명령 실행", "Run commands"), t("작업 폴더 밖에서도 Windows 계정 권한으로 명령을 실행합니다.", "Use the Windows account’s privileges, even outside the workspace."), nil)
+		item("terminal", t("명령 실행", "Run commands"), t("작업 폴더 밖에서도 Windows 계정 권한으로 실행합니다. 관리자 계정이면 PC 전체를 제어할 수 있습니다.", "Use the Windows account’s privileges, even outside the workspace. An administrator account can control the whole PC."), nil)
 		item("transfer", t("파일 전송", "Transfer files"), t("프로젝트를 보내고 결과를 받습니다.", "Send project files and retrieve results."), nil)
 		item("window", t("화면 캡처", "Capture windows"), t("지정한 앱의 창을 캡처합니다.", "Inspect the requested app window."), nil)
 	})

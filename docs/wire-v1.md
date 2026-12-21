@@ -41,8 +41,9 @@ Mac owns route selection, client credentials and the approved PC pin.
    vectors require independent security review before enabling enrollment.
    Until then return unsupported. Neither side may invent a fallback.
 4. Windows provisions an isolated SSH endpoint on TCP 49732 for an eligible
-   existing standard Windows account with explicit consent. Use the account
-   chosen during setup only. No new login, global administrator key file,
+   existing Windows account with explicit consent. Setup selects the
+   signed-in account, [standard or administrator](#account-selection).
+   Use that account only. No new login, global administrator key file,
    personal SSH configuration, general shell, forwarding, agent or password
    fallback. Reuse compatible OpenSSH facilities only with equivalent isolation.
    The endpoint admits only the [SSH subsystems](https://www.rfc-editor.org/rfc/rfc4254#section-6.5)
@@ -72,6 +73,28 @@ Mac owns route selection, client credentials and the approved PC pin.
    the approved user token. If policy or a token is unavailable before login,
    report unavailable. Do not execute as the service, save passwords or log in
    automatically. Closing the UI leaves the service policy in force.
+
+## Account selection
+
+CON-03 · [D-002](changes.md#subsequent-decisions). Setup defaults to the
+account signed in to the interactive session that starts it, standard or
+administrator. If another administrator approves elevation, the selection
+stays with the signed-in account. Show the account before the one setup
+approval and store it with the machine selection. A Mac, helper or later
+login never changes it. Changing it needs setup again and clears its grants.
+
+For an administrator, the service accepts only the account's ordinary
+interactive token from User Account Control (UAC): not elevated, elevation
+type limited, medium integrity. Refuse a full or elevated token, which also
+excludes a disabled UAC and usually the built-in Administrator. Never request,
+pass on or store the linked full token, and never answer an elevation prompt.
+
+UAC is [not a security boundary](https://learn.microsoft.com/en-us/windows/win32/secauthz/user-account-control).
+Commands from an approved Mac may gain full control of the PC, including the
+WinRei service and its ledger. Pause and revoke then stop an honest Mac but
+cannot contain a hostile one. For an administrator, state this in the setup
+approval and on each Mac approval, without a separate opt-in step. No wire
+field changes, so Mac shows the general warning.
 
 ## Enrollment review
 
