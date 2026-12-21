@@ -167,7 +167,7 @@ const idle = 120 * time.Second
 
 func (c *Conn) run(ctx context.Context, fn func() error) error {
 	if !c.mu.TryLock() {
-		return Fault("busy")
+		return errors.New("a WinRei request is already in progress")
 	}
 	defer c.mu.Unlock()
 	if err := ctx.Err(); err != nil {
@@ -176,10 +176,12 @@ func (c *Conn) run(ctx context.Context, fn func() error) error {
 	stop := context.AfterFunc(ctx, func() { c.Close() })
 	defer stop()
 	if c.raw.SetDeadline(time.Now().Add(idle)) != nil {
+		c.Close()
 		return ErrConnection
 	}
 	err := fn()
-	if !stop() || (err != nil && !isFault(err)) {
+	_, fault := err.(Fault)
+	if !stop() || (err != nil && !fault) {
 		c.Close()
 		if ctx.Err() != nil && err != nil {
 			return ctx.Err()
@@ -187,8 +189,6 @@ func (c *Conn) run(ctx context.Context, fn func() error) error {
 	}
 	return err
 }
-
-func isFault(err error) bool { _, ok := err.(Fault); return ok }
 
 // Call requires pointers to the matching v1 records. A successful slot reply
 // must be consumed on this same connection before the next control request.
