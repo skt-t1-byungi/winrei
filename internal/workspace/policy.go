@@ -115,6 +115,15 @@ func (d *detector) Write(b []byte) (int, error) {
 	if !d.sensitive && (bytes.IndexByte(data, ':') >= 0 || bytes.IndexByte(data, '=') >= 0) {
 		d.sensitive = secretAssignment.Match(data) || credentialURL.Match(data)
 	}
-	d.tail = append(data[:0], data[max(0, len(data)-256):]...)
+	// URL limits count runes, so the 180 user/password characters alone
+	// can take 720 bytes. Keep an entire possible match. Only authorization
+	// allows arbitrary trailing whitespace. Keep 65 bytes of that run so it
+	// cannot turn into a match for a different, bounded (<=64) separator.
+	const overlap = 1024
+	if len(data) > overlap {
+		end := len(bytes.TrimRight(data, " \t\r\n\f"))
+		data = data[:min(len(data), end+65)]
+	}
+	d.tail = append(data[:0], data[max(0, len(data)-overlap):]...)
 	return len(b), nil
 }

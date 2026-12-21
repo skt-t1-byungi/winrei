@@ -261,3 +261,12 @@ func TestParallelScanOrderAndIsolation(t *testing.T) {
 		want = m
 	}
 }
+
+func TestSplitCredentials(t *testing.T) {
+	opts := Options{Root: t.TempDir()}
+	prefix := strings.Repeat(" ", (32<<10)-268)
+	write(t, opts.Root, "url", prefix+"https://"+strings.Repeat("가", 80)+":"+strings.Repeat("x", 30)+"@sample.invalid")
+	write(t, opts.Root, "header", prefix+"Authorization: Bearer"+strings.Repeat(" ", 64<<10)+"X")
+	write(t, opts.Root, "empty", prefix+"Authorization: Bearer"+strings.Repeat(" ", 64<<10))
+	checkFiles(t, preview(t, opts), "empty")
+}

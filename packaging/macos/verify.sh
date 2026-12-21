@@ -7,7 +7,7 @@ set -euo pipefail
 }
 image=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 cd "$(dirname "$0")/../.."
-hdiutil verify -quiet "$image"
+hdiutil verify "$image"
 mount=$(mktemp -d)
 attached=false
 cleanup() {
@@ -15,7 +15,7 @@ cleanup() {
   if [[ -d "$mount" ]]; then rmdir "$mount"; fi
 }
 trap cleanup EXIT
-hdiutil attach -quiet -readonly -nobrowse -noautoopen -mountpoint "$mount" "$image"
+hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$mount" "$image"
 attached=true
 app="$mount/WinRei.app"
 resources="$app/Contents/Resources"

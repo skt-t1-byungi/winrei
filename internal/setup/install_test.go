@@ -243,6 +243,17 @@ func TestInstalledCommandShadowed(t *testing.T) {
 	if s := l.inspect(); s.CLIState != Installed || !s.CLI || !s.OnPath {
 		t.Fatal(s)
 	}
+	t.Setenv("PATH", other+string(os.PathListSeparator)+filepath.Dir(l.cli()))
+	if _, err := Uninstall(true, false, false); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(filepath.Join(other, "winrei")); err != nil || string(b) != "other" {
+		t.Fatal("foreign tool changed")
+	}
+	if _, err := os.Lstat(l.cli()); !os.IsNotExist(err) {
+		t.Fatal("managed link remains", err)
+	}
+
 }
 
 func TestHardlinkCannotChangeOriginalPermissions(t *testing.T) {

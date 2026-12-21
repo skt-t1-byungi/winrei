@@ -191,8 +191,7 @@ func (l layout) inspect() Status {
 
 type item struct{ link, name, state string }
 
-func (l layout) selection(cli, codex, claude bool) ([]item, error) {
-	st := l.inspect()
+func (l layout) selection(st Status, cli, codex, claude bool) ([]item, error) {
 	var selected []item
 	if cli {
 		selected = append(selected, item{l.cli(), "winrei", st.CLIState})
@@ -221,7 +220,13 @@ func Uninstall(cli, codex, claude bool) (Status, error) {
 	if !cli && !codex && !claude {
 		return l.inspect(), errors.New("select at least one tool to unlink")
 	}
-	selected, err := l.selection(cli, codex, claude)
+	// A different executable earlier on PATH blocks installation, but
+	// cannot take ownership of the managed link at its exact location.
+	st := l.inspect()
+	if cli {
+		st.CLIState = l.state(l.cli(), "winrei")
+	}
+	selected, err := l.selection(st, cli, codex, claude)
 	if err != nil {
 		return l.inspect(), err
 	}
@@ -269,7 +274,7 @@ func (l layout) install(cli, codex, claude bool) error {
 	if l.resources == "" {
 		return errors.New("run setup from the installed WinRei app")
 	}
-	selected, err := l.selection(cli, codex, claude)
+	selected, err := l.selection(l.inspect(), cli, codex, claude)
 	if err != nil {
 		return err
 	}

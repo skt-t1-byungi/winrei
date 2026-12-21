@@ -19,12 +19,35 @@ paired() {
     winrei "$op" --project "$project" --target "$target" "$@"
 }
 
+build_sample() {
+    receipt="$out/$1.json"
+    paired run --json -- go build -o console.exe main.go > "$receipt" || {
+        echo "Inspect $receipt before continuing." >&2
+        return 1
+    }
+    field() { /usr/bin/plutil -extract "$1" raw -o - "$receipt"; }
+    workspace=$(field workspace)
+    input=$(field input)
+    if [ "$(field device)" != "$target" ] || [ "$(field state)" != exited ] ||
+       [ "$(field exitCode)" != 0 ] || [ -z "$workspace" ] || [ -z "$input" ] ||
+       [ -z "$(field request)" ] || [ -z "$(field run)" ]; then
+        echo "Unexpected target or result in $receipt" >&2
+        return 1
+    fi
+}
+
 # A fresh source copy, one equal-length edit, then an unchanged run.
-paired run --json -- go build -o console.exe main.go
+build_sample first
+first_workspace=$workspace
+first_input=$input
 paired pull --out "$out/returned.go" main.go
 cmp "$project/main.go" "$out/returned.go"
 sed 's/console-A/console-B/' console/main.go > "$project/main.go"
-paired run --json -- go build -o console.exe main.go
+build_sample edited
+if [ "$workspace" != "$first_workspace" ] || [ "$input" = "$first_input" ]; then
+    echo "Expected a new verified input in the same workspace." >&2
+    exit 1
+fi
 printf '%s\n' 'console-B ["한 글" "" "\"quoted\""]' > "$out/want"
 paired run --raw -- '.\console.exe' '한 글' '' '"quoted"' > "$out/stdout" 2> "$out/stderr" || {
     echo "inspect $out/stderr before taking further action" >&2
