@@ -183,6 +183,7 @@ type Enrollment struct {
 	expires         time.Time
 	attempts        int
 	pending         *Principal
+	credential      []byte // only the verified service path, never a request field
 }
 
 // EnrollmentLifetime is also the scale of the local code countdown.
@@ -206,12 +207,12 @@ func (e *Enrollment) validFor(s State) bool {
 // Call serially from the local enrollment controller. A failed exchange
 // returns an error. A successful one supplies a verified Mac and fingerprint.
 func (e *Enrollment) Attempt(exchange func() (mac, fingerprint string, err error)) error {
-	if e.attempts <= 0 || time.Now().After(e.expires) || e.pending != nil {
+	if e.attempts <= 0 || !time.Now().Before(e.expires) || e.pending != nil {
 		return ErrDenied
 	}
 	e.attempts--
 	id, key, err := exchange()
-	if err != nil || id == "" || key == "" || time.Now().After(e.expires) {
+	if err != nil || id == "" || key == "" || !time.Now().Before(e.expires) {
 		return ErrDenied
 	}
 	e.pending = &Principal{e.device, id, key, rand.Text()}
@@ -220,25 +221,34 @@ func (e *Enrollment) Attempt(exchange func() (mac, fingerprint string, err error
 }
 
 func (e *Enrollment) Decide(name string, approve bool) (Principal, error) {
-	who := e.pending
+	who, key := e.pending, e.credential
 	e.pending = nil
+	e.credential = nil
 	e.attempts = 0
-	if !approve || who == nil || name == "" || time.Now().After(e.expires) {
+	if !approve || who == nil || name == "" || !time.Now().Before(e.expires) {
 		return Principal{}, ErrDenied
 	}
-	err := e.policy.with(true, func(s *State) error {
-		if !e.validFor(*s) || time.Now().After(e.expires) {
+	err := e.policy.record(true, func(r *policyRecord) error {
+		if !e.validFor(r.State) || !time.Now().Before(e.expires) {
 			return ErrDenied
 		}
-		if _, ok := s.Macs[who.Mac]; ok {
+		if _, ok := r.Macs[who.Mac]; ok {
 			return ErrDenied
 		}
-		for _, g := range s.Macs {
-			if g.Fingerprint == who.Fingerprint {
+		for _, g := range r.Macs {
+			if g.Fingerprint == who.Fingerprint || g.Generation == who.Generation {
 				return ErrDenied
 			}
 		}
-		s.Macs[who.Mac] = Grant{name, who.Fingerprint, who.Generation}
+		// Publish both halves of a service approval in one protected
+		// replacement. Preview-only grants carry no credential.
+		if key != nil {
+			if r.Credentials == nil {
+				r.Credentials = make(map[string][]byte)
+			}
+			r.Credentials[who.Generation] = key
+		}
+		r.Macs[who.Mac] = Grant{name, who.Fingerprint, who.Generation}
 		return nil
 	})
 	if err != nil {

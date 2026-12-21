@@ -23,9 +23,11 @@ type ServiceLedger struct {
 	HostKey ssh.Signer
 	root    *os.File
 	secret  ed25519.PrivateKey
+	consent *Consent
 }
 
 func (l *ServiceLedger) Close() error {
+	l.consent.close()
 	clear(l.secret)
 	l.HostKey = nil
 	return l.root.Close()
@@ -111,7 +113,8 @@ func serviceLedger(dir string, owner *windows.SID, create bool) (*ServiceLedger,
 		return nil, ErrDenied
 	}
 	keep = true
-	return &ServiceLedger{Policy: policy, HostKey: signer, root: root, secret: private}, nil
+	prompt := &Consent{pair: &Pairing{Policy: policy}, device: state.Device, host: signer.PublicKey().Marshal()}
+	return &ServiceLedger{Policy: policy, HostKey: signer, root: root, secret: private, consent: prompt}, nil
 }
 
 // Open a local directory or one fixed leaf without following reparse points.

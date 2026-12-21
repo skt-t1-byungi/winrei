@@ -50,6 +50,12 @@ func (p *Pairing) current() *Enrollment {
 }
 
 func (p *Pairing) Start(code string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.start(code)
+}
+
+func (p *Pairing) start(code string) error {
 	if len(code) != 6 {
 		return ErrDenied
 	}
@@ -58,8 +64,6 @@ func (p *Pairing) Start(code string) error {
 			return ErrDenied
 		}
 	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
 	if p.current() != nil {
 		return ErrDenied
 	}
@@ -98,6 +102,15 @@ func validLabel(s string) bool {
 }
 
 func (p *Pairing) Attempt(ticket string, exchange func() (name, mac, fingerprint string, err error)) error {
+	if exchange == nil {
+		return ErrDenied
+	}
+	return p.attempt(ticket, func(*Enrollment, string) (string, string, string, error) {
+		return exchange()
+	})
+}
+
+func (p *Pairing) attempt(ticket string, exchange func(*Enrollment, string) (name, mac, fingerprint string, err error)) error {
 	p.mu.Lock()
 	e := p.current()
 	if e == nil || ticket != p.view.Ticket || exchange == nil || p.exchanging || e.pending != nil {
@@ -107,6 +120,7 @@ func (p *Pairing) Attempt(ticket string, exchange func() (name, mac, fingerprint
 	// Work on a private copy. Cancellation can discard the original while
 	// the exchange is blocked, and its result can never revive that prompt.
 	trial := *e
+	code := p.view.Code
 	p.exchanging = true
 	p.mu.Unlock()
 
@@ -114,7 +128,7 @@ func (p *Pairing) Attempt(ticket string, exchange func() (name, mac, fingerprint
 	err := trial.Attempt(func() (string, string, error) {
 		var mac, key string
 		var err error
-		name, mac, key, err = exchange()
+		name, mac, key, err = exchange(&trial, code)
 		if err != nil || !validLabel(name) || !validLabel(mac) || !validLabel(key) {
 			return "", "", ErrDenied
 		}
@@ -134,7 +148,7 @@ func (p *Pairing) Attempt(ticket string, exchange func() (name, mac, fingerprint
 		}
 		return ErrDenied
 	}
-	p.view = PairView{Ticket: rand.Text(), Name: name, Fingerprint: trial.pending.Fingerprint}
+	p.view = PairView{Ticket: rand.Text(), Name: name, Fingerprint: trial.pending.Fingerprint, Expires: trial.expires}
 	return nil
 }
 
