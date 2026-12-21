@@ -6,8 +6,8 @@ No runtime, installer or passing test is implied by a document.
 
 ## Working in parallel
 
-- Use the assigned issue, phase and role, regardless of whether you are Claude
-  Code or Codex. Start from the latest `origin/main` in a clean, independent
+- Use the assigned issue, phase and role, regardless of the agent in use.
+  Start from the latest `origin/main` in a clean, independent
   checkout. Use one short-lived branch per task. Never share a live checkout.
 - **Mac** owns the client, CLI, Mac GUI, end-user skill and shared interfaces,
   fixtures and module files. **Windows** owns the Host, native processes,
