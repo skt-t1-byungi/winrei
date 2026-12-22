@@ -1,6 +1,7 @@
 package hostui
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 	"time"
@@ -137,7 +138,7 @@ func (a *app) macDetails(d screen, mac Mac) {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
 				ui.Text(m.Alias).Style(design.Small)
 				ui.Row().Style(design.Row).Children(func() {
-					ui.TextInputBase(a.draft).Placeholder(fallback(mac)).MaxLength(64).OnSubmit(save).Label(m.Alias).
+					ui.TextInputBase(a.draft).Placeholder(cmp.Or(mac.Label, mac.Name)).MaxLength(64).OnSubmit(save).Label(m.Alias).
 						Style(design.Grow, s.MinHeight(36), s.PaddingX(10), s.Background(design.Paper), s.BorderWidth(1), s.BorderColor(design.Faint), s.Radius(2), s.Focused(s.BorderColor(design.Ink), s.BorderWidth(2)))
 					a.guardedButton(m.Save, false, func() bool { return wrong() || strings.TrimSpace(a.draft.Get()) == mac.Alias }, save)
 				})
@@ -155,16 +156,9 @@ func (a *app) macDetails(d screen, mac Mac) {
 		}
 		detail(m.Registered, mac.Name)
 		// The Mac shows the same fingerprint. Wrap it, never shorten it.
-		if key := mac.Enrollment.Fingerprint; key != "" {
-			detail(m.Key, key)
-		} else {
-			detail(m.Key, mac.ID)
-		}
+		detail(m.Key, cmp.Or(mac.Enrollment.Fingerprint, mac.ID))
 	})
 }
-
-// fallback is what the list shows while the owner gives no name.
-func fallback(mac Mac) string { mac.Alias = ""; return mac.title() }
 
 // countdown follows a deadline in whole seconds and stops at zero.
 func countdown(end time.Time) *ui.Signal[int] {

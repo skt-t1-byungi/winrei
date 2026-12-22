@@ -48,6 +48,15 @@ func click(t *testing.T, tt *ui.Tester, label string) {
 	}
 }
 
+// codeEntered is an app whose user only has to request approval.
+func codeEntered() *app {
+	a := newApp(false, snapshot{})
+	a.screen.Set(code)
+	a.address.Set("pc.local")
+	a.pin.Set("012345")
+	return a
+}
+
 func TestSetupAndManualAddress(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		d := snapshot{setup: setup.Status{ClaudeDetected: true, CLIState: setup.Missing, CodexState: setup.Missing, ClaudeState: setup.Missing}}
@@ -70,14 +79,12 @@ func TestSetupAndManualAddress(t *testing.T) {
 		}}
 		tt := render(t, a.window)
 		click(t, tt, "Install selected")
-		synctest.Wait()
-		tt.Frame()
+		settle(tt)
 		if !tt.HasText("If your terminal") {
 			t.Fatalf("missing PATH recovery: %v", tt.Texts())
 		}
 		click(t, tt, "Continue")
-		synctest.Wait()
-		tt.Frame()
+		settle(tt)
 		if !tt.HasText("Allow Local Network") {
 			t.Error("permission recovery missing")
 		}
@@ -87,8 +94,7 @@ func TestSetupAndManualAddress(t *testing.T) {
 		click(t, tt, "Pairing code")
 		tt.Type("012345")
 		click(t, tt, "Request approval")
-		synctest.Wait()
-		tt.Frame()
+		settle(tt)
 		if a.screen.Peek() != code || a.pin.Peek() != "" || !tt.HasText("can’t connect to a Windows PC") {
 			t.Fatalf("unsupported pairing advanced or retained input: %v", tt.Texts())
 		}
@@ -97,10 +103,7 @@ func TestSetupAndManualAddress(t *testing.T) {
 
 func TestLateApprovalDoesNotReplaceNewSearch(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		a := newApp(false, snapshot{})
-		a.screen.Set(code)
-		a.address.Set("pc.local")
-		a.pin.Set("012345")
+		a := codeEntered()
 		release := make(chan struct{})
 		a.store = testStore{pair: func(context.Context, string, string, devices.Confirm) (devices.Device, error) {
 			<-release
@@ -114,11 +117,9 @@ func TestLateApprovalDoesNotReplaceNewSearch(t *testing.T) {
 		click(t, tt, "Request approval")
 		synctest.Wait()
 		click(t, tt, "Cancel")
-		synctest.Wait()
-		tt.Frame()
+		settle(tt)
 		close(release)
-		synctest.Wait()
-		tt.Frame()
+		settle(tt)
 		if a.screen.Peek() != pick || a.selected.Peek() != "" || len(a.nearby.Peek()) != 1 {
 			t.Fatal("late result replaced the new screen")
 		}
@@ -364,8 +365,7 @@ func TestCheckFailureDoesNotReuseCachedReady(t *testing.T) {
 		a.screen.Set(ready)
 		tt := render(t, a.window)
 		click(t, tt, "Check again")
-		synctest.Wait()
-		tt.Frame()
+		settle(tt)
 		a.refresh(d)
 		tt.Frame()
 		if b, ok := tt.AccessByRole(ui.RoleButton, "Done"); !ok || !b.Disabled || tt.HasText("Ready to develop") || a.data.Peek().find("pc").Desktop != "unknown" {
@@ -376,8 +376,7 @@ func TestCheckFailureDoesNotReuseCachedReady(t *testing.T) {
 		}
 		store.result, store.err = pc, nil
 		click(t, tt, "Check again")
-		synctest.Wait()
-		tt.Frame()
+		settle(tt)
 		if b, ok := tt.AccessByRole(ui.RoleButton, "Done"); !ok || b.Disabled || !tt.HasText("Ready to develop") {
 			t.Fatal(tt.Texts())
 		}
@@ -392,10 +391,7 @@ func TestRequestKeyWhileWaiting(t *testing.T) {
 	for _, end := range []string{"approved", "failed", "other device", "canceled"} {
 		t.Run(end, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				a := newApp(false, snapshot{})
-				a.screen.Set(code)
-				a.address.Set("pc.local")
-				a.pin.Set("012345")
+				a := codeEntered()
 				a.browse = func(context.Context) ([]devices.Candidate, error) { return nil, nil }
 				d := snapshot{}
 				a.load = func() (snapshot, error) { return d, nil }
@@ -420,8 +416,7 @@ func TestRequestKeyWhileWaiting(t *testing.T) {
 				}}
 				tt := render(t, a.window)
 				click(t, tt, "Request approval")
-				synctest.Wait()
-				tt.Frame()
+				settle(tt)
 				if !tt.HasText("Mac ABCD") || !tt.HasText(check) {
 					t.Fatalf("nothing to compare: %v", tt.Texts())
 				}
@@ -431,8 +426,7 @@ func TestRequestKeyWhileWaiting(t *testing.T) {
 				if end != "canceled" {
 					click(t, tt, "Same on PC")
 					a.same() // a double click
-					synctest.Wait()
-					tt.Frame()
+					settle(tt)
 					if !compared || !tt.HasText(check) || !tt.HasText("Waiting for PC approval") {
 						t.Fatal("comparison ignored", tt.Texts())
 					}
@@ -441,8 +435,7 @@ func TestRequestKeyWhileWaiting(t *testing.T) {
 					click(t, tt, "Cancel")
 				}
 				close(release)
-				synctest.Wait()
-				tt.Frame()
+				settle(tt)
 				if tt.HasText(check) || a.request.Peek() != (request{}) {
 					t.Fatal("stale key")
 				}
@@ -468,10 +461,7 @@ func TestStalePairingResult(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				a := newApp(false, snapshot{})
-				a.screen.Set(code)
-				a.address.Set("pc.local")
-				a.pin.Set("012345")
+				a := codeEntered()
 				a.browse = func(context.Context) ([]devices.Candidate, error) { return nil, nil }
 				a.load = func() (snapshot, error) { return snapshot{}, nil }
 				release := make(chan struct{})
@@ -486,12 +476,10 @@ func TestStalePairingResult(t *testing.T) {
 				click(t, tt, "Request approval")
 				synctest.Wait()
 				click(t, tt, "Cancel")
-				synctest.Wait()
-				tt.Frame()
+				settle(tt)
 				a.screen.Set(tc.screen)
 				close(release)
-				synctest.Wait()
-				tt.Frame()
+				settle(tt)
 				if a.request.Peek() != (request{}) || (a.note.Peek() != "") != tc.warn {
 					t.Fatalf("request=%v note=%q", a.request.Peek(), a.note.Peek())
 				}
@@ -502,10 +490,7 @@ func TestStalePairingResult(t *testing.T) {
 
 func TestComparisonEnds(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		a := newApp(false, snapshot{})
-		a.screen.Set(code)
-		a.address.Set("pc.local")
-		a.pin.Set("012345")
+		a := codeEntered()
 		a.load = func() (snapshot, error) { return snapshot{}, nil }
 		start := time.Now()
 		a.store = testStore{pair: func(ctx context.Context, _, _ string, confirm devices.Confirm) (devices.Device, error) {
@@ -516,8 +501,7 @@ func TestComparisonEnds(t *testing.T) {
 		tt := render(t, a.window)
 		click(t, tt, "Request approval")
 		time.Sleep(2*time.Minute + time.Second)
-		synctest.Wait()
-		tt.Frame()
+		settle(tt)
 		if a.working() || tt.HasText("KMR-TWX") || a.note.Peek() == "" {
 			t.Fatal("comparison outlived the attempt", time.Since(start))
 		}

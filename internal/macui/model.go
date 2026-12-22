@@ -79,7 +79,7 @@ func newApp(ko bool, data snapshot) *app {
 		}),
 		nearby:  ui.NewSignalFunc([]devices.Candidate(nil), slices.Equal[[]devices.Candidate]),
 		address: ui.NewSignal(""), pin: ui.NewSignal(""), note: ui.NewSignal(""), busy: ui.NewSignal(""), job: ui.NewSignal(""), request: ui.NewSignal(request{}),
-		hide: func() {}, quit: func() {}}
+		failedChecks: map[string]string{}, hide: func() {}, quit: func() {}}
 	if len(data.pcs) > 0 {
 		a.screen.Set(settings)
 		if data.defaultID == "" {
@@ -278,10 +278,9 @@ func (a *app) pair() {
 			})
 			select {
 			case <-same:
-				return attempt.Err()
 			case <-attempt.Done():
-				return attempt.Err()
 			}
+			return attempt.Err()
 		})
 		return func() {
 			a.request.Set(request{})
@@ -333,9 +332,6 @@ func (a *app) check(id string) {
 				return
 			}
 			if err != nil || checked.ID != id || checked.State != "ready" || checked.Enrollment != generation {
-				if a.failedChecks == nil {
-					a.failedChecks = map[string]string{}
-				}
 				a.failedChecks[id] = generation
 			} else {
 				delete(a.failedChecks, id)

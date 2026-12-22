@@ -30,7 +30,7 @@ func (p *pairTest) DecidePairing(ticket string, allow bool) error {
 
 func TestLocalConsent(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		f := &pairTest{fake: &fake{State: State{Installed: true, Pair: &access.PairView{}}}}
+		f := &pairTest{fake: &fake{Installed: true, Pair: &access.PairView{}}}
 		a, tt := render(t, f, width, height)
 		click(t, tt, "Connect a new Mac")
 		if !tt.HasText("000 000") || tt.HasText("Allow access") {
@@ -55,8 +55,7 @@ func TestLocalConsent(t *testing.T) {
 		}
 		f.Pair = &access.PairView{Name: "Studio", Check: "sample-only", Ticket: "review"}
 		a.poll()
-		synctest.Wait()
-		tt.Frame()
+		settle(tt)
 		if tt.HasText("000 000") || !tt.HasText("sample-only") || !tt.HasText("run commands") || !tt.HasText("File transfer") || !tt.HasText("Window capture") || !tt.Focused("Decline") {
 			t.Fatal(tt.Texts())
 		}
@@ -76,15 +75,13 @@ func TestLocalConsent(t *testing.T) {
 		}
 		f.Pair = &access.PairView{Expired: true}
 		a.poll()
-		synctest.Wait()
-		tt.Frame()
+		settle(tt)
 		if !tt.HasText("Code expired") || tt.HasText("sample-only") {
 			t.Fatal(tt.Texts())
 		}
 		f.Pair = &access.PairView{Exhausted: true}
 		a.poll()
-		synctest.Wait()
-		tt.Frame()
+		settle(tt)
 		if !tt.HasText("Too many incorrect attempts") || tt.HasText("Code expired") {
 			t.Fatal(tt.Texts())
 		}
@@ -92,7 +89,7 @@ func TestLocalConsent(t *testing.T) {
 }
 
 func TestConsentRequiresExchange(t *testing.T) {
-	f := &fake{State: State{Installed: true, Pair: &access.PairView{Code: "000000", Ticket: "sample"}}}
+	f := &fake{Installed: true, Pair: &access.PairView{Code: "000000", Ticket: "sample"}}
 	_, tt := render(t, f, 500, 420)
 	if tt.HasText("000 000") || tt.HasText("Connect a new Mac") {
 		t.Fatal(tt.Texts())
@@ -101,7 +98,7 @@ func TestConsentRequiresExchange(t *testing.T) {
 
 func TestCodeDeadlineHidesDigitsWithoutPoll(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		f := &pairTest{fake: &fake{State: State{Installed: true, Pair: &access.PairView{Ticket: "only", Code: "012345", Expires: time.Now().Add(2 * time.Second)}}}}
+		f := &pairTest{fake: &fake{Installed: true, Pair: &access.PairView{Ticket: "only", Code: "012345", Expires: time.Now().Add(2 * time.Second)}}}
 		_, tt := render(t, f, 484, 411)
 		if !tt.HasText("012 345") {
 			t.Fatal("leading zero missing", tt.Texts())
@@ -119,9 +116,9 @@ func request(lang string) *pairTest {
 	if lang == "ko" {
 		name = strings.Repeat("워크스테이션", 10)
 	}
-	return &pairTest{fake: &fake{State: State{Installed: true, Language: lang, Pair: &access.PairView{
+	return &pairTest{fake: &fake{Installed: true, Language: lang, Pair: &access.PairView{
 		Name: name, Ticket: "review", Check: "HKT-RWX",
-	}}}}
+	}}}
 }
 
 func TestReviewAtMinimumSize(t *testing.T) {
@@ -168,8 +165,7 @@ func TestConsentTransitions(t *testing.T) {
 				case "read-error":
 					f.readErr = errors.New("read failure")
 					a.poll()
-					synctest.Wait()
-					tt.Frame()
+					settle(tt)
 					if !tt.HasText("Try again") {
 						t.Fatal("expected recovery view")
 					}
@@ -182,15 +178,13 @@ func TestConsentTransitions(t *testing.T) {
 					f.Paused = true
 					a.poll()
 				}
-				synctest.Wait()
-				tt.Frame()
+				settle(tt)
 				if event == "repeated" {
 					tt.Advance(300 * time.Millisecond)
 					f.Paused = false
 					f.Pair = &access.PairView{}
 					a.poll()
-					synctest.Wait()
-					tt.Frame()
+					settle(tt)
 					tt.Advance(300 * time.Millisecond)
 				}
 				if event == "expiry" || event == "read-error" {
@@ -204,8 +198,7 @@ func TestConsentTransitions(t *testing.T) {
 				}
 				for range 2 {
 					tt.ClickAt(center)
-					synctest.Wait()
-					tt.Frame()
+					settle(tt)
 					if f.Paused != (event == "pause") {
 						t.Fatal("access changed after transition", f.Paused)
 					}
@@ -247,8 +240,7 @@ func TestReviewKeyboardOverflow(t *testing.T) {
 			t.Fatal("approval unreachable")
 		}
 		tt.Key(0, ui.KeySpace)
-		synctest.Wait()
-		tt.Frame()
+		settle(tt)
 		if !f.allow {
 			t.Fatal("approval failed")
 		}
@@ -262,11 +254,9 @@ func TestReplacementTicketResetsConsent(t *testing.T) {
 		tt.Advance(time.Second)
 		f.Pair = &access.PairView{Ticket: "other", Name: "Other", Check: strings.Repeat("W", 256)}
 		a.poll()
-		synctest.Wait()
-		tt.Frame()
+		settle(tt)
 		tt.ClickAt(ui.Point{X: 420, Y: 377})
-		synctest.Wait()
-		tt.Frame()
+		settle(tt)
 		if f.ticket != "" || !tt.HasText("Other") {
 			t.Fatal("dismissed new ticket")
 		}

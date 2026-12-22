@@ -72,13 +72,17 @@ func render(t *testing.T, f Backend, w, h float32) (*app, *ui.Tester) {
 	return a, tt
 }
 
+func settle(tt *ui.Tester) {
+	synctest.Wait()
+	tt.Frame()
+}
+
 func click(t *testing.T, tt *ui.Tester, label string) {
 	t.Helper()
 	if err := tt.Click(label); err != nil {
 		t.Fatalf("click %q: %v, %v", label, err, tt.Texts())
 	}
-	synctest.Wait()
-	tt.Frame()
+	settle(tt)
 }
 
 func TestInstallationAndPause(t *testing.T) {
@@ -115,8 +119,7 @@ func TestInstallationAndPause(t *testing.T) {
 			t.Fatal(toggle.Label)
 		}
 		toggle.Click(toggle, nil)
-		synctest.Wait()
-		tt.Frame()
+		settle(tt)
 		if f.Paused || !tt.HasText("Pause access") {
 			t.Fatal(tt.Texts())
 		}
@@ -125,7 +128,7 @@ func TestInstallationAndPause(t *testing.T) {
 
 func TestRevokeByIdentity(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		f := &fake{State: State{Installed: true, Macs: []Mac{{ID: "one", Name: "first"}, {ID: "two", Name: "second", Enrollment: access.Principal{Mac: "two", Generation: "displayed"}}}}}
+		f := &fake{Installed: true, Macs: []Mac{{ID: "one", Name: "first"}, {ID: "two", Name: "second", Enrollment: access.Principal{Mac: "two", Generation: "displayed"}}}}
 		_, tt := render(t, f, width, height)
 		r, ok := tt.Find("Revoke… · second · two")
 		if !ok {
@@ -165,7 +168,7 @@ func TestRegisteredFingerprint(t *testing.T) {
 		return Mac{ID: id, Name: name, Enrollment: access.Principal{Mac: id, Fingerprint: print, Generation: "g"}}
 	}
 	for _, size := range [][2]float32{{width, height}, {484, 411}} {
-		f := &fake{State: State{Installed: true, Macs: []Mac{mac("internal-id", "Mac ABCD")}}}
+		f := &fake{Installed: true, Macs: []Mac{mac("internal-id", "Mac ABCD")}}
 		_, tt := render(t, f, size[0], size[1])
 		if tt.HasText(print) {
 			t.Fatal("fingerprint belongs in the details")
@@ -188,7 +191,7 @@ func TestRegisteredFingerprint(t *testing.T) {
 
 func TestErrors(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		f := &fake{State: State{Installed: true}, readErr: errors.New("private path")}
+		f := &fake{Installed: true, readErr: errors.New("private path")}
 		a, tt := render(t, f, width, height)
 		if tt.HasText("private") || tt.HasText("Pause access") || tt.HasText("Install") || !tt.HasText("Can’t read Host settings") {
 			t.Fatal(tt.Texts())
@@ -209,7 +212,7 @@ func TestErrors(t *testing.T) {
 
 func TestFooterAndLongNames(t *testing.T) {
 	for _, lang := range []string{"ko", "en"} {
-		f := &fake{State: State{Language: lang, RDPEnabled: true}}
+		f := &fake{Language: lang, RDPEnabled: true}
 		a, tt := render(t, f, 500, 420)
 		check := func(name string) ui.Rect {
 			t.Helper()
@@ -237,7 +240,7 @@ func TestFooterAndLongNames(t *testing.T) {
 
 func TestPauseTwiceAndDelayedSnapshot(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		f := &fake{State: State{Installed: true}}
+		f := &fake{Installed: true}
 		a, tt := render(t, f, width, height)
 		// Hold an old poll until after the user's action completes.
 		post := a.post
@@ -254,8 +257,7 @@ func TestPauseTwiceAndDelayedSnapshot(t *testing.T) {
 		post(stale)
 		tt.Frame()
 		tt.ClickAt(r.Center())
-		synctest.Wait()
-		tt.Frame()
+		settle(tt)
 		if !f.Paused || !tt.HasText("Resume access") {
 			t.Fatal("unintended resume or stale status")
 		}
@@ -269,7 +271,7 @@ func TestPauseTwiceAndDelayedSnapshot(t *testing.T) {
 
 func TestProgressOnlyDuringSlowAction(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		f := &fake{State: State{Installed: true}}
+		f := &fake{Installed: true}
 		a, tt := render(t, f, width, height)
 		wait := make(chan struct{})
 		a.apply("test", func() error { <-wait; return nil })
@@ -283,8 +285,7 @@ func TestProgressOnlyDuringSlowAction(t *testing.T) {
 			t.Fatal(tt.Texts())
 		}
 		close(wait)
-		synctest.Wait()
-		tt.Frame()
+		settle(tt)
 		if tt.HasText("Working…") {
 			t.Fatal("stale indicator")
 		}
@@ -293,7 +294,7 @@ func TestProgressOnlyDuringSlowAction(t *testing.T) {
 
 func TestLanguageKeyboard(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		f := &fake{State: State{Language: "ko"}}
+		f := &fake{Language: "ko"}
 		a, tt := render(t, f, width, height)
 		if err := tt.Focus("표시 언어"); err != nil {
 			t.Fatal(err)
@@ -302,8 +303,7 @@ func TestLanguageKeyboard(t *testing.T) {
 			for _, k := range keys {
 				tt.Key(0, k)
 			}
-			synctest.Wait()
-			tt.Frame()
+			settle(tt)
 		}
 		keys(ui.KeySpace, ui.KeyHome, ui.KeyEscape)
 		if !tt.Focused("표시 언어") || f.Language != "ko" {
@@ -328,7 +328,7 @@ func TestLanguageKeyboard(t *testing.T) {
 
 func TestRefreshIsInformational(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		f := &fake{State: State{Language: "ko"}}
+		f := &fake{Language: "ko"}
 		a, tt := render(t, f, width, height)
 		m := a.data.Peek().words
 		click(t, tt, m.Install)
@@ -340,8 +340,7 @@ func TestRefreshIsInformational(t *testing.T) {
 			t.Fatal(err)
 		}
 		tt.Key(0, ui.KeySpace)
-		synctest.Wait()
-		tt.Frame()
+		settle(tt)
 		if !tt.Focused(m.Refresh) || !slices.Contains(tt.Announcements(), m.Refreshed) {
 			t.Fatal("refresh focus or announcement", tt.Focused(m.Refresh), tt.Announcements())
 		}
@@ -367,7 +366,7 @@ func TestRefreshIsInformational(t *testing.T) {
 
 func TestCheckRowsFit(t *testing.T) {
 	for _, lang := range []string{"en", "ko"} {
-		f := &fake{State: State{Language: lang, Installed: true, Paused: true, Macs: []Mac{{ID: "lab-01", Name: "studio-mac"}, {ID: "lab-02", Name: "work-mac"}}}}
+		f := &fake{Language: lang, Installed: true, Paused: true, Macs: []Mac{{ID: "lab-01", Name: "studio-mac"}, {ID: "lab-02", Name: "work-mac"}}}
 		a, tt := render(t, f, width-16, height-9)
 		d := a.data.Peek()
 		rdp, ok := tt.Find(d.words.RDP)
@@ -395,7 +394,7 @@ func TestCheckRowsFit(t *testing.T) {
 func TestRetryCannotAuthorizeNextAction(t *testing.T) {
 	for _, installed := range []bool{false, true} {
 		synctest.Test(t, func(t *testing.T) {
-			f := &fake{State: State{Installed: installed, Paused: installed}, readErr: errors.New("unavailable")}
+			f := &fake{Installed: installed, Paused: installed, readErr: errors.New("unavailable")}
 			_, tt := render(t, f, 484, 411)
 			retry, ok := tt.Find("Try again")
 			if !ok {
@@ -404,8 +403,7 @@ func TestRetryCannotAuthorizeNextAction(t *testing.T) {
 			f.readErr = nil
 			click(t, tt, "Try again")
 			tt.ClickAt(retry.Center())
-			synctest.Wait()
-			tt.Frame()
+			settle(tt)
 			if f.installs != 0 || f.Paused != installed || tt.HasText("Try again") {
 				t.Fatal("second click", tt.Texts())
 			}
@@ -415,7 +413,7 @@ func TestRetryCannotAuthorizeNextAction(t *testing.T) {
 
 func TestEnvironmentReflows(t *testing.T) {
 	for _, lang := range []string{"ko", "en"} {
-		a, tt := render(t, &fake{State: State{Language: lang, Installed: true, RDPEnabled: true}}, width-16, height-9)
+		a, tt := render(t, &fake{Language: lang, Installed: true, RDPEnabled: true}, width-16, height-9)
 		m := a.data.Peek().words
 		if err := tt.Click(m.Environment); err != nil {
 			t.Fatal(err)
@@ -447,7 +445,7 @@ func TestScrollAndTabAtScale(t *testing.T) {
 	for _, lang := range []string{"en", "ko"} {
 		for _, scale := range []float32{1, 1.5} {
 			for _, installed := range []bool{false, true} {
-				f := &fake{State: State{Language: lang, Installed: installed, RDPEnabled: true}}
+				f := &fake{Language: lang, Installed: installed, RDPEnabled: true}
 				for i := range 6 {
 					f.Macs = append(f.Macs, Mac{ID: fmt.Sprintf("lab-%d", i), Name: strings.Repeat("mac", 30)})
 				}
@@ -494,7 +492,7 @@ func TestScrollAndTabAtScale(t *testing.T) {
 func TestCompletionAndDetails(t *testing.T) {
 	for _, lang := range []string{"en", "ko"} {
 		synctest.Test(t, func(t *testing.T) {
-			f := &fake{State: State{Language: lang, PowerShell: true, Git: true, SSH: true, SFTP: true}}
+			f := &fake{Language: lang, PowerShell: true, Git: true, SSH: true, SFTP: true}
 			a, tt := render(t, f, width-16, setupHeight-9)
 			m := a.data.Peek().words
 			hidden := false
@@ -556,8 +554,7 @@ func TestInstallFailureAndPausedReinstall(t *testing.T) {
 		}
 		click(t, tt, m.Settings)
 		tt.ClickAt(button.Center())
-		synctest.Wait()
-		tt.Frame()
+		settle(tt)
 		if !f.Paused || !tt.HasText(m.Resume) {
 			t.Fatal(tt.Texts())
 		}
@@ -566,7 +563,7 @@ func TestInstallFailureAndPausedReinstall(t *testing.T) {
 
 func TestTrayPauseDuringWrite(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		f := &fake{State: State{Installed: true}}
+		f := &fake{Installed: true}
 		a, tt := render(t, f, width, height)
 		wait := make(chan struct{})
 		a.apply("Save failed", func() error { <-wait; return errors.New("private") })
@@ -574,8 +571,7 @@ func TestTrayPauseDuringWrite(t *testing.T) {
 		toggle.Click(toggle, nil)
 		close(wait)
 		for range 2 {
-			synctest.Wait()
-			tt.Frame()
+			settle(tt)
 		}
 		if !tt.HasText("Save failed") {
 			t.Fatal("lost earlier write failure", tt.Texts())
@@ -592,7 +588,7 @@ func (f repairFake) Repair() error { f.Repairable = false; f.Installed = true; r
 
 func TestRepairOnly(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		f := repairFake{&fake{State: State{Repairable: true}}}
+		f := repairFake{&fake{Repairable: true}}
 		_, tt := render(t, f, width, setupHeight)
 		if !tt.HasText("Repair WinRei Host") || tt.HasText("Install WinRei Host") {
 			t.Fatal(tt.Texts())
@@ -606,7 +602,7 @@ func TestRepairOnly(t *testing.T) {
 
 func TestSmallSetupShowsScopeBeforeApproval(t *testing.T) {
 	for _, lang := range []string{"ko", "en"} {
-		a, tt := render(t, &fake{State: State{Language: lang}}, 484, 411)
+		a, tt := render(t, &fake{Language: lang}, 484, 411)
 		m := a.data.Peek().words
 		for _, scale := range []float32{1, 1.5} {
 			tt.SetScale(scale)

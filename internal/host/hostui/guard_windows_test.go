@@ -35,8 +35,7 @@ func TestReviewSurvivesLanguageWriteFailure(t *testing.T) {
 			t.Fatal("approval missing")
 		}
 		tt.ClickAt(button.Center())
-		synctest.Wait()
-		tt.Frame()
+		settle(tt)
 		for range 5 {
 			tt.Key(0, ui.KeyTab)
 			if tt.Focused(m.Approve) {
@@ -51,7 +50,7 @@ func TestReviewSurvivesLanguageWriteFailure(t *testing.T) {
 
 func TestPauseGuardSurvivesLanguageWriteFailure(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		f := &fake{State: State{Language: "en", Installed: true}}
+		f := &fake{Language: "en", Installed: true}
 		a, tt := render(t, f, 484, 411)
 		m := a.data.Peek().words
 		tt.Advance(time.Second)
@@ -72,8 +71,7 @@ func TestPauseGuardSurvivesLanguageWriteFailure(t *testing.T) {
 			t.Fatal("resume missing")
 		}
 		tt.ClickAt(button.Center())
-		synctest.Wait()
-		tt.Frame()
+		settle(tt)
 		if !f.Paused || !b.Disabled {
 			t.Errorf("disabled=%v, resumed before 500ms=%v", b.Disabled, !f.Paused)
 		}

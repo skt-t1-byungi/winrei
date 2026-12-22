@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"errors"
 	"reflect"
+	"slices"
 	"sync/atomic"
 	"time"
 
@@ -102,11 +103,10 @@ type app struct {
 }
 
 func newApp(b Backend, lang string) *app {
-	a := &app{title: "WinRei Host", backend: b, defaultLanguage: lang, busy: ui.NewSignal(false), failure: ui.NewSignal(""), refreshed: ui.NewSignal(false)}
-	a.opened, a.draft, a.lapsed = ui.NewSignal(""), ui.NewSignal(""), ui.NewSignal("")
+	a := &app{title: "WinRei Host", backend: b, defaultLanguage: lang,
+		busy: ui.NewSignal(false), refreshed: ui.NewSignal(false), complete: ui.NewSignal(false), expanded: ui.NewSignal(false),
+		failure: ui.NewSignal(""), opened: ui.NewSignal(""), draft: ui.NewSignal(""), lapsed: ui.NewSignal("")}
 	first := a.read("")
-	a.complete = ui.NewSignal(false)
-	a.expanded = ui.NewSignal(false)
 	a.choice = ui.NewSignal(first.Language)
 	a.data = ui.NewSignalFunc(first, func(x, y screen) bool { return reflect.DeepEqual(x, y) })
 	return a
@@ -130,11 +130,7 @@ func (a *app) read(previous string) screen {
 	if !locale.Valid(d.Language) {
 		d.Language = ""
 	}
-	tag := d.Language
-	if tag == "" {
-		tag = a.defaultLanguage
-	}
-	return screen{State: d, failed: err != nil, words: locale.For(tag)}
+	return screen{State: d, failed: err != nil, words: locale.For(cmp.Or(d.Language, a.defaultLanguage))}
 }
 
 func (a *app) publish(d screen) {
@@ -175,12 +171,9 @@ func (a *app) noteLapse(old, now screen) {
 	if m == nil || time.Now().Before(m.Waiting) {
 		return
 	}
-	for _, still := range now.Macs {
-		if still.Enrollment == m.Enrollment {
-			return
-		}
+	if !slices.ContainsFunc(now.Macs, func(still Mac) bool { return still.Enrollment == m.Enrollment }) {
+		a.lapsed.Set(m.Name)
 	}
-	a.lapsed.Set(m.Name)
 }
 
 // Poll results that predate an action must never undo its displayed outcome.
@@ -328,6 +321,7 @@ func (d screen) status() (glyph, title, detail string) {
 		return "attention", m.SettingsTitle, ""
 	}
 }
+
 func (d screen) toggle() string {
 	if d.Paused {
 		return d.words.Resume
