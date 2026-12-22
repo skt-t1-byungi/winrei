@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"image"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -12,13 +13,11 @@ import (
 	"time"
 
 	"github.com/skt-t1-byungi/winrei/internal/contract"
-	"github.com/skt-t1-byungi/winrei/internal/host/access"
-	"github.com/skt-t1-byungi/winrei/internal/platform/windows/desktop"
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
 )
 
 // TestNativeSamples runs only the reviewed project blobs from b6ca2f3.
-// See packaging/windows/samples.md. Keep the client fixtures out of this branch.
+// See packaging/windows/verification.md#native-samples. Keep the client fixtures out of this branch.
 func TestNativeSamples(t *testing.T) {
 	dir := os.Getenv("WINREI_TEST_PROJECTS")
 	if dir == "" {
@@ -119,8 +118,8 @@ func testSample(t *testing.T, dir, name, source, title string, build []string, e
 		t.Logf("%s exit=%d", r.RequestID, res.Exit.Code)
 		return res.Exit
 	}
-	var previous *Job
-	var last desktop.Window
+	var previous *Session
+	var last Target
 	for _, suffix := range []string{"A", "B"} {
 		marker := name + "-" + suffix
 		old := r.InputID
@@ -150,16 +149,20 @@ func testSample(t *testing.T, dir, name, source, title string, build []string, e
 			continue
 		}
 		j := start(marker, Options{GUI: true}, exe)
-		w := inspectSample(t, h, who, j, title, marker, name == "wpf")
+		s, err := h.Bind(who)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w := inspectSample(t, s, j, title, marker, name == "wpf")
 		if previous != nil {
-			denySampleCapture(t, h, who, previous, last)
+			denySampleCapture(t, previous, last)
 		}
 		if err := h.Cancel(who, j.key, j.ID(), false); err != nil {
 			t.Fatal(err)
 		}
 		wait(j, 0)
-		denySampleCapture(t, h, who, j, w)
-		previous, last = j, w
+		denySampleCapture(t, s, w)
+		previous, last = s, w
 	}
 	if name == "console" {
 		in = Input{}
@@ -180,65 +183,79 @@ func checkSampleOutput(t *testing.T, out *contract.Exit, stdout, stderr string) 
 	check("stderr", out.Stderr, stderr)
 }
 
-func denySampleCapture(t *testing.T, h *Host, who access.Principal, j *Job, w desktop.Window) {
+func denySampleCapture(t *testing.T, s *Session, w Target) {
 	t.Helper()
-	if img, err := h.Capture(who, j.key, j.ID(), w); !errors.Is(err, ErrInstance) || len(img) != 0 {
+	if img, err := s.Capture(w.Ref); !errors.Is(err, ErrInstance) || len(img) != 0 {
 		t.Fatal("stale capture", err)
 	}
-	t.Logf("%s stale capture denied", j.key.RequestID)
+	t.Logf("%s stale capture denied", s.key.RequestID)
 }
 
-func inspectSample(t *testing.T, h *Host, who access.Principal, j *Job, title, marker string, resize bool) desktop.Window {
-	window := func() desktop.Window {
+func inspectSample(t *testing.T, s *Session, j *Job, title, marker string, resize bool) Target {
+	window := func() Target {
 		t.Helper()
+		var last error
 		for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); {
-			list, err := h.Windows(who, j.key, j.ID())
-			if err != nil {
-				t.Fatal(err)
-			}
-			if len(list) == 1 && list[0].Title == title {
+			var list []Target
+			// A window can still change while it opens.
+			if list, last = s.List(j.key, j.ID()); last == nil && len(list) == 1 && list[0].Title == title {
 				return list[0]
 			}
 			time.Sleep(50 * time.Millisecond)
 		}
-		t.Fatal("missing window", title)
-		return desktop.Window{}
+		t.Fatal("missing window", title, last)
+		return Target{}
 	}
-	capture := func(w desktop.Window, label string) {
+	capture := func(w Target, label string) {
 		t.Helper()
 		// Allow the initial paint and any asynchronous layout to settle.
 		time.Sleep(400 * time.Millisecond)
-		pngBytes, err := h.Capture(who, j.key, j.ID(), w)
-		if err != nil {
-			t.Fatal(err)
-		}
-		img, err := png.Decode(bytes.NewReader(pngBytes))
-		if err != nil || img.Bounds().Dx() != w.Width || img.Bounds().Dy() != w.Height {
-			t.Fatal("capture dimensions", err)
-		}
-		t.Logf("%s %dx%d sha256=%x", label, w.Width, w.Height, sha256.Sum256(pngBytes))
-		if out := os.Getenv("WINREI_TEST_EVIDENCE"); out != "" {
-			f, err := os.OpenFile(filepath.Join(out, label+".png"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-			if err != nil {
-				t.Fatal(err)
-			}
-			_, err = f.Write(pngBytes)
-			if e := errors.Join(err, f.Close()); e != nil {
-				t.Fatal(e)
-			}
+		shot := captureWindow(t, s, w.Ref, label)
+		if size := shot.Bounds().Size(); size.X != w.Width || size.Y != w.Height {
+			t.Fatal("capture dimensions", size)
 		}
 	}
 	w := window()
 	capture(w, marker)
 	if resize {
-		if err := h.Move(who, j.key, j.ID(), w, 80, 80, 640, 360); err != nil {
+		if err := s.Move(w.Ref, 80, 80, 640, 360); err != nil {
 			t.Fatal(err)
 		}
 		moved := window()
-		if moved.Handle != w.Handle || moved.X != 80 || moved.Y != 80 || moved.Width != 640 || moved.Height != 360 {
+		if moved.Ref != w.Ref || moved.X != 80 || moved.Y != 80 || moved.Width != 640 || moved.Height != 360 {
 			t.Fatal("incorrect placement")
 		}
 		capture(moved, marker+"-resized")
 	}
 	return w
+}
+
+// captureWindow decodes one capture and keeps it if evidence is wanted.
+func captureWindow(t *testing.T, s *Session, ref, label string) image.Image {
+	t.Helper()
+	data, err := s.Capture(ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return checkPNG(t, data, label)
+}
+
+func checkPNG(t *testing.T, data []byte, label string) image.Image {
+	t.Helper()
+	img, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("%s %v, %d bytes, sha256=%x", label, img.Bounds().Size(), len(data), sha256.Sum256(data))
+	if dir := os.Getenv("WINREI_TEST_EVIDENCE"); dir != "" {
+		f, err := os.OpenFile(filepath.Join(dir, label+".png"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = f.Write(data)
+		if err = errors.Join(err, f.Close()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return img
 }
