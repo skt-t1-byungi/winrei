@@ -2,11 +2,13 @@ package main
 
 import (
 	"encoding/json"
+	"io"
+
 	"github.com/skt-t1-byungi/winrei/internal/host/prereq"
 	"github.com/skt-t1-byungi/winrei/internal/host/setup"
 	"github.com/skt-t1-byungi/winrei/internal/platform/windows/desktop"
+	"github.com/skt-t1-byungi/winrei/internal/platform/windows/service"
 	"golang.org/x/sys/windows"
-	"io"
 )
 
 // Deliberately omit account names, interface IDs, hostnames, addresses,
@@ -19,20 +21,14 @@ type pairReport struct {
 }
 
 func servicePresence() string {
-	m, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
-	if err != nil {
+	present, err := service.Present()
+	switch {
+	case present:
+		return "present-unverified"
+	case err != nil:
 		return "unknown"
 	}
-	defer windows.CloseServiceHandle(m)
-	h, err := windows.OpenService(m, windows.StringToUTF16Ptr("WinReiHost"), windows.SERVICE_QUERY_STATUS)
-	if err == windows.ERROR_SERVICE_DOES_NOT_EXIST {
-		return "absent"
-	}
-	if err != nil {
-		return "unknown"
-	}
-	windows.CloseServiceHandle(h)
-	return "present-unverified"
+	return "absent"
 }
 
 func checkPair(w io.Writer) error {

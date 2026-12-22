@@ -35,7 +35,7 @@ func exposeToService(process windows.Handle, owner *windows.SID, session uint32)
 }
 
 func serviceIdentity() (*windows.SID, error) {
-	sid, _, _, err := windows.LookupSID("", "NT SERVICE\\"+serviceName)
+	sid, _, _, err := windows.LookupSID("", "NT SERVICE\\"+Name)
 	return sid, err
 }
 
@@ -118,20 +118,15 @@ func PinService() (PinnedPeer, error) {
 	if err != nil {
 		return nil, ErrHelper
 	}
-	m, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
+	h, err := open(windows.SERVICE_QUERY_STATUS)
 	if err != nil {
 		return nil, ErrHelper
 	}
-	defer windows.CloseServiceHandle(m)
-	h, err := windows.OpenService(m, windows.StringToUTF16Ptr(serviceName), windows.SERVICE_QUERY_STATUS)
-	if err != nil {
-		return nil, ErrHelper
-	}
-	defer windows.CloseServiceHandle(h)
+	defer h.Close()
 	return pinRunning(func() (uint32, error) {
 		var s windows.SERVICE_STATUS_PROCESS
 		var n uint32
-		if err := windows.QueryServiceStatusEx(h, windows.SC_STATUS_PROCESS_INFO, (*byte)(unsafe.Pointer(&s)), uint32(unsafe.Sizeof(s)), &n); err != nil {
+		if err := windows.QueryServiceStatusEx(h.Handle, windows.SC_STATUS_PROCESS_INFO, (*byte)(unsafe.Pointer(&s)), uint32(unsafe.Sizeof(s)), &n); err != nil {
 			return 0, err
 		}
 		if s.CurrentState != windows.SERVICE_RUNNING || s.ServiceType != windows.SERVICE_WIN32_OWN_PROCESS {

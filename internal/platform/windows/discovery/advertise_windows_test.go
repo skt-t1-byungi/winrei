@@ -47,7 +47,7 @@ func TestCandidateSelection(t *testing.T) {
 		u := windows.IpAdapterUnicastAddress{DadState: windows.IpDadStatePreferred, Address: windows.SocketAddress{Sockaddr: &raw, SockaddrLength: int32(unsafe.Sizeof(raw))}}
 		a := adapter
 		a.FirstUnicastAddress = &u
-		got := candidates(&a)
+		got := collect(&a, false)
 		var want []Link
 		if sample.index != 0 {
 			want = []Link{{Index: sample.index, LUID: 11, Address: addr}}
@@ -64,7 +64,7 @@ func TestCandidateSelection(t *testing.T) {
 		} {
 			b := a
 			change(&b)
-			if len(candidates(&b)) != 0 {
+			if len(collect(&b, false)) != 0 {
 				t.Fatal("ineligible link")
 			}
 		}

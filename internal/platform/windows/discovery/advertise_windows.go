@@ -52,8 +52,6 @@ func inventory(routes bool) ([]Link, error) {
 	return nil, ErrUnavailable
 }
 
-func candidates(first *windows.IpAdapterAddresses) []Link { return collect(first, false) }
-
 func collect(first *windows.IpAdapterAddresses, routes bool) []Link {
 	var links []Link
 	const noMulticast = 0x10 // IP_ADAPTER_NO_MULTICAST
