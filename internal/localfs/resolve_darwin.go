@@ -1,6 +1,4 @@
-// Package projectpath maps path aliases to the same on-disk spelling for
-// both device routing and workspace identity.
-package projectpath
+package localfs
 
 import (
 	"bytes"
@@ -9,8 +7,10 @@ import (
 	"unsafe"
 )
 
-// Resolve uses the open descriptor, since EvalSymlinks alone preserves the
-// caller's casing and Unicode composition on case-insensitive APFS.
+// Resolve maps every alias of a directory to its on-disk spelling, so that
+// device routing and workspace identity agree. It asks the open descriptor,
+// since EvalSymlinks alone preserves the caller's casing and Unicode
+// composition on case-insensitive APFS.
 func Resolve(path string) (string, error) {
 	f, e := os.OpenFile(path, os.O_RDONLY|syscall.O_DIRECTORY, 0)
 	if e != nil {

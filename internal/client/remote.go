@@ -17,17 +17,11 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
 )
 
-// Credentials supplies a key only for the exact, still-approved generation.
-type Credentials interface {
-	Registry
-	SSHConfig(context.Context, string, string) (sshwire.Config, error)
-}
-
 // New binds the CLI and GUI to the same route and checkout checks. No network
 // access occurs until the client requests an authenticated operation.
-func New(store Credentials, root, target string) Client {
+func New(store *devices.Store, root, target string) Client {
 	c := Client{Registry: store, Root: root, Target: target}
-	h := &remote{open: func(ctx context.Context, k contract.Key, caps []string) (channel, error) {
+	c.Host = &remote{open: func(ctx context.Context, k contract.Key, caps []string) (channel, error) {
 		d, err := store.Resolve(target, root)
 		if err != nil {
 			return nil, err
@@ -39,6 +33,7 @@ func New(store Credentials, root, target string) Client {
 		if k.DeviceID != scope.DeviceID || k.WorkspaceID != scope.WorkspaceID {
 			return nil, devices.ErrIdentity
 		}
+		// The key is only for the exact, still-approved generation.
 		cfg, err := store.SSHConfig(ctx, d.ID, d.Enrollment)
 		if err != nil {
 			return nil, err
@@ -46,10 +41,8 @@ func New(store Credentials, root, target string) Client {
 		if cfg.DeviceID != k.DeviceID {
 			return nil, devices.ErrIdentity
 		}
-		conn, err := sshwire.Dial(ctx, cfg, caps)
-		return conn, err
+		return sshwire.Dial(ctx, cfg, caps)
 	}}
-	c.Host = h
 	return c
 }
 
@@ -212,14 +205,7 @@ func (l *wireLease) Inspect(ctx context.Context, files []workspace.File) (worksp
 		return workspace.Inventory{}, err
 	}
 	l.snapshot, l.proposal, l.owned = inv.SnapshotID, slices.Clone(files), inv.Owned
-	index := func(files []workspace.File) map[string]workspace.File {
-		set := make(map[string]workspace.File, len(files))
-		for _, f := range files {
-			set[f.Path] = f
-		}
-		return set
-	}
-	return workspace.Inventory{Owned: index(inv.Owned), Current: index(inv.Current)}, nil
+	return workspace.Inventory{Owned: workspace.Index(inv.Owned), Current: workspace.Index(inv.Current)}, nil
 }
 
 func (l *wireLease) transfer(ctx context.Context, op string, f workspace.File) (v1.Slot, error) {

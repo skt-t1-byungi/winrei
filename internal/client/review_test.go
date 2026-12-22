@@ -15,6 +15,7 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/devices"
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
 	"github.com/skt-t1-byungi/winrei/internal/workspace/workspacetest"
+	"github.com/skt-t1-byungi/winrei/testdata/phase0"
 )
 
 // Only a lease is available. An accidental command launch fails the test.
@@ -39,30 +40,18 @@ func (h *reviewHost) Resolve(string, string) (devices.Device, error) { return h.
 func (h *reviewHost) Check(context.Context, string) (devices.Device, error) {
 	return h.device, h.liveErr
 }
-
-func writeSource(t *testing.T, dir, name, body string) {
-	t.Helper()
-	if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0600); err != nil {
-		t.Fatal(err)
-	}
+func (h *reviewHost) Live(context.Context, string) (devices.Device, error) {
+	return h.device, h.liveErr
 }
-func assertSource(t *testing.T, dir, name, body string) {
-	t.Helper()
-	b, err := os.ReadFile(filepath.Join(dir, name))
-	if err != nil || string(b) != body {
-		t.Errorf("%s changed: %v", name, err)
-	}
-}
+func (h *reviewHost) Authorize(context.Context, devices.Device) error { return h.liveErr }
 
 func reviewPair(t *testing.T) (Client, string) {
 	t.Helper()
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", home)
+	workspacetest.Home(t)
 	h := &reviewHost{peer: workspacetest.New(t, "lab"), device: devices.Device{ID: "lab", Enrollment: "pair", State: "ready"}}
 	c := Client{Registry: h, Host: h, Root: t.TempDir(), Target: "lab"}
 	for _, p := range []string{"a", "b", "other"} {
-		writeSource(t, c.Root, p, "initial")
+		workspacetest.Write(t, c.Root, p, "initial")
 	}
 	opts, k, err := c.scope()
 	if err != nil {
@@ -95,11 +84,11 @@ func findConflicts(t *testing.T, c Client, n int) activity.Entry {
 func TestReviewAndResolveSelection(t *testing.T) {
 	ctx := t.Context()
 	c, pc := reviewPair(t)
-	writeSource(t, pc, "a", "PC\r\n")
-	writeSource(t, c.Root, "a", "맥\n")
-	writeSource(t, pc, "b", "manual")
-	writeSource(t, c.Root, "other", "unrelated")
-	writeSource(t, c.Root, "new", "unrelated")
+	workspacetest.Write(t, pc, "a", "PC\r\n")
+	workspacetest.Write(t, c.Root, "a", "맥\n")
+	workspacetest.Write(t, pc, "b", "manual")
+	workspacetest.Write(t, c.Root, "other", "unrelated")
+	workspacetest.Write(t, c.Root, "new", "unrelated")
 	r := findConflicts(t, c, 2)
 	id := r.RequestID
 	if r.Conflicts[0].Path != "a" || r.Conflicts[1].Path != "b" {
@@ -114,7 +103,7 @@ func TestReviewAndResolveSelection(t *testing.T) {
 	if err = c.SaveCopy(ctx, id, 0, output); err != nil {
 		t.Fatal(err)
 	}
-	assertSource(t, dest, "a.copy", "PC\r\n")
+	workspacetest.Check(t, dest, "a.copy", "PC\r\n")
 	if err = c.SaveCopy(ctx, id, 1, output); err == nil {
 		t.Fatal("overwrote copy")
 	}
@@ -126,13 +115,13 @@ func TestReviewAndResolveSelection(t *testing.T) {
 			t.Fatal("accepted", indices)
 		}
 	}
-	assertSource(t, pc, "a", "PC\r\n")
+	workspacetest.Check(t, pc, "a", "PC\r\n")
 	if err = c.ApplyMac(ctx, id, []int{1}); err != nil {
 		t.Fatal(err)
 	}
-	assertSource(t, pc, "a", "PC\r\n")
-	assertSource(t, pc, "b", "initial")
-	assertSource(t, pc, "other", "initial")
+	workspacetest.Check(t, pc, "a", "PC\r\n")
+	workspacetest.Check(t, pc, "b", "initial")
+	workspacetest.Check(t, pc, "other", "initial")
 	if _, err = os.Stat(filepath.Join(pc, "new")); !os.IsNotExist(err) {
 		t.Fatal("unrelated upload")
 	}
@@ -146,7 +135,7 @@ func TestReviewAndResolveSelection(t *testing.T) {
 	if err = c.ApplyMac(ctx, id, []int{0}); err != nil {
 		t.Fatal(err)
 	}
-	assertSource(t, pc, "a", "맥\n")
+	workspacetest.Check(t, pc, "a", "맥\n")
 	rs, _ = activity.Recent()
 	if rs[0].State != "resolved" || len(rs[0].Resolved) != 2 {
 		t.Fatal("missing completed progress", rs)
@@ -159,22 +148,22 @@ func TestReviewAndResolveSelection(t *testing.T) {
 func TestReviewStaleAndForeign(t *testing.T) {
 	ctx := t.Context()
 	c, pc := reviewPair(t)
-	writeSource(t, pc, "a", "pc")
-	writeSource(t, pc, "b", "pc")
-	writeSource(t, pc, "foreign", "cache")
-	writeSource(t, c.Root, "foreign", "source")
+	workspacetest.Write(t, pc, "a", "pc")
+	workspacetest.Write(t, pc, "b", "pc")
+	workspacetest.Write(t, pc, "foreign", "cache")
+	workspacetest.Write(t, c.Root, "foreign", "source")
 	id := findConflicts(t, c, 3).RequestID
 	if c.ApplyMac(ctx, id, []int{0, 2}) == nil {
 		t.Fatal("foreign ownership accepted")
 	}
-	writeSource(t, c.Root, "b", "new Mac edit")
+	workspacetest.Write(t, c.Root, "b", "new Mac edit")
 	if _, err := c.Review(ctx, id, 1); !errors.Is(err, ErrConflictChanged) {
 		t.Fatal("stale Mac", err)
 	}
 	if !errors.Is(c.ApplyMac(ctx, id, []int{0, 1}), ErrConflictChanged) {
 		t.Fatal("accepted stale selection")
 	}
-	writeSource(t, pc, "b", "new PC edit")
+	workspacetest.Write(t, pc, "b", "new PC edit")
 	if c.SaveCopy(ctx, id, 1, filepath.Join(t.TempDir(), "b")) == nil {
 		t.Fatal("recovered stale version")
 	}
@@ -182,20 +171,20 @@ func TestReviewStaleAndForeign(t *testing.T) {
 	if c.ApplyMac(ctx, id, []int{0}) == nil {
 		t.Fatal("reused approval")
 	}
-	assertSource(t, pc, "a", "pc")
-	assertSource(t, pc, "b", "new PC edit")
-	assertSource(t, pc, "foreign", "cache")
+	workspacetest.Check(t, pc, "a", "pc")
+	workspacetest.Check(t, pc, "b", "new PC edit")
+	workspacetest.Check(t, pc, "foreign", "cache")
 }
 
 func TestReviewMissingAndNonText(t *testing.T) {
 	ctx := t.Context()
 	c, pc := reviewPair(t)
-	writeSource(t, pc, "a", "\x00hidden")
-	writeSource(t, pc, "b", strings.Repeat("z", 256<<10+1))
+	workspacetest.Write(t, pc, "a", "\x00hidden")
+	workspacetest.Write(t, pc, "b", strings.Repeat("z", 256<<10+1))
 	if err := os.Remove(filepath.Join(c.Root, "other")); err != nil {
 		t.Fatal(err)
 	}
-	writeSource(t, pc, "other", "preserved")
+	workspacetest.Write(t, pc, "other", "preserved")
 	id := findConflicts(t, c, 3).RequestID
 	for index, want := range []Comparison{{Binary: true}, {TooLarge: true}, {Windows: "preserved"}} {
 		got, err := c.Review(ctx, id, index)
@@ -206,12 +195,12 @@ func TestReviewMissingAndNonText(t *testing.T) {
 	if c.ApplyMac(ctx, id, []int{2}) == nil {
 		t.Fatal("deleted PC edit")
 	}
-	assertSource(t, pc, "other", "preserved")
+	workspacetest.Check(t, pc, "other", "preserved")
 	if err := c.ApplyMac(ctx, id, []int{0, 1}); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range []string{"a", "b"} {
-		assertSource(t, pc, p, "initial")
+		workspacetest.Check(t, pc, p, "initial")
 	}
 }
 
@@ -247,7 +236,7 @@ func TestReviewRechecksAccess(t *testing.T) {
 				}
 				t.Run(operation+"/"+state+"/"+when, func(t *testing.T) {
 					c, pc := reviewPair(t)
-					writeSource(t, pc, "a", "manual")
+					workspacetest.Write(t, pc, "a", "manual")
 					id := findConflicts(t, c, 1).RequestID
 					h := c.Registry.(*reviewHost)
 					revoked := false
@@ -284,7 +273,7 @@ func TestReviewRechecksAccess(t *testing.T) {
 					if _, err = os.Stat(dest); !os.IsNotExist(err) {
 						t.Fatal("saved after authorization loss")
 					}
-					assertSource(t, pc, "a", "manual")
+					workspacetest.Check(t, pc, "a", "manual")
 				})
 			}
 		}
@@ -295,23 +284,32 @@ func TestReviewVersionChangesBeforeApply(t *testing.T) {
 	for _, side := range []string{"Mac", "Windows", "both"} {
 		t.Run(side, func(t *testing.T) {
 			c, pc := reviewPair(t)
-			writeSource(t, pc, "a", "manual")
+			workspacetest.Write(t, pc, "a", "manual")
 			id := findConflicts(t, c, 1).RequestID
 			if _, err := c.Review(t.Context(), id, 0); err != nil {
 				t.Fatal(err)
 			}
 			remote := "manual"
 			if side != "Windows" {
-				writeSource(t, c.Root, "a", "changed")
+				workspacetest.Write(t, c.Root, "a", "changed")
 			}
 			if side != "Mac" {
 				remote = "edited"
-				writeSource(t, pc, "a", remote)
+				workspacetest.Write(t, pc, "a", remote)
 			}
 			if err := c.ApplyMac(t.Context(), id, []int{0}); !errors.Is(err, ErrConflictChanged) {
 				t.Fatal("accepted stale review", err)
 			}
-			assertSource(t, pc, "a", remote)
+			workspacetest.Check(t, pc, "a", remote)
 		})
+	}
+}
+
+func TestObservationCompatibility(t *testing.T) {
+	for name, x := range phase0.Cases() {
+		entry := activity.Entry{DeviceID: x.Request.DeviceID, WorkspaceID: x.Request.WorkspaceID, RequestID: x.Request.RequestID, InputID: x.Request.InputID}
+		if !valid(x.Want, entry) {
+			t.Errorf("rejected %s", name)
+		}
 	}
 }

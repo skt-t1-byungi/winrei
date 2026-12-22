@@ -49,7 +49,7 @@ func (c Client) replacement(ctx context.Context, k contract.Key, dir, program st
 			if err != nil {
 				return "", ErrReplace
 			}
-			if latest.State == Running {
+			if latest.State == contract.Running {
 				if live != "" {
 					return "", ErrReplace
 				}
@@ -68,7 +68,7 @@ func (c Client) windows(ctx context.Context, id string) (contract.Result, []Wind
 	if e != nil {
 		return job, nil, e
 	}
-	if job.State != Running {
+	if job.State != contract.Running {
 		return job, nil, ErrDesktop
 	}
 	if _, e = c.ready(ctx, job.Key, true); e != nil {

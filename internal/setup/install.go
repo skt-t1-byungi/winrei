@@ -11,6 +11,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/skt-t1-byungi/winrei/internal/localfs"
 )
 
 // Update indicates a different payload in the running app bundle. It
@@ -93,7 +95,7 @@ func (l layout) safeDir(path string) bool {
 		return false
 	}
 	dir := l.home
-	for _, part := range strings.Split(rel, string(os.PathSeparator)) {
+	for part := range strings.SplitSeq(rel, string(os.PathSeparator)) {
 		dir = filepath.Join(dir, part)
 		info, err := os.Lstat(dir)
 		if errors.Is(err, os.ErrNotExist) {
@@ -151,7 +153,7 @@ func (l layout) state(link, name string) string {
 		return Blocked
 	}
 	if name == "winrei" && info.Mode()&0100 == 0 {
-		if !singleLink(info) {
+		if !localfs.SingleLink(info) {
 			return Blocked
 		}
 		return Repair
@@ -360,25 +362,28 @@ func publish(path string, data []byte, executable bool) error {
 	if err != nil {
 		return err
 	}
-	if err = os.Link(f.Name(), path); errors.Is(err, os.ErrExist) {
-		fi, e := os.Lstat(path)
-		if e == nil && fi.Mode().IsRegular() {
-			if b, e := os.ReadFile(path); e == nil && bytes.Equal(b, data) {
-				if executable && fi.Mode().Perm() != 0700 {
-					owned, e := os.Open(path)
-					if e != nil {
-						return e
-					}
-					defer owned.Close()
-					if now, e := owned.Stat(); e != nil || !os.SameFile(fi, now) || !singleLink(now) {
-						return errors.New("cannot verify exclusive ownership for permission repair")
-					}
-					return owned.Chmod(0700)
-				}
-				return nil
-			}
-		}
-		return errors.New("installed component was modified; kept existing file")
+	if err = os.Link(f.Name(), path); !errors.Is(err, os.ErrExist) {
+		return err
 	}
-	return err
+	// Keep an identical copy from an earlier installation.
+	modified := errors.New("installed component was modified; kept existing file")
+	existing, err := os.Lstat(path)
+	if err != nil || !existing.Mode().IsRegular() {
+		return modified
+	}
+	if b, err := os.ReadFile(path); err != nil || !bytes.Equal(b, data) {
+		return modified
+	}
+	if !executable || existing.Mode().Perm() == 0700 {
+		return nil
+	}
+	owned, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer owned.Close()
+	if now, err := owned.Stat(); err != nil || !os.SameFile(existing, now) || !localfs.SingleLink(now) {
+		return errors.New("cannot verify exclusive ownership for permission repair")
+	}
+	return owned.Chmod(0700)
 }

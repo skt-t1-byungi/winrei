@@ -33,6 +33,10 @@ var (
 	ErrUntracked     = errors.New("registration incomplete. Check Windows and remove any unused approval before trying again")
 	ErrLocalRemoval  = errors.New("Windows confirmed removal. Restore access to the original Keychain and retry revoke on this Mac")
 	ErrCleanup       = errors.New("test file cleanup failed; check the Host temporary directory")
+
+	// Only reported when the user's unlocked default keychain has no matching
+	// item. This local result never proves remote revocation.
+	errKeychainMissing = errors.New("approved credential not found in current keychain")
 )
 
 var (
@@ -48,7 +52,7 @@ func validAddress(address string) bool {
 	if len(host) > 253 || strings.Trim(host, "0123456789.") == "" {
 		return false
 	}
-	for _, part := range strings.Split(host, ".") {
+	for part := range strings.SplitSeq(host, ".") {
 		if !dnsLabel.MatchString(part) {
 			return false
 		}

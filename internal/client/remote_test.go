@@ -20,6 +20,7 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/devices"
 	"github.com/skt-t1-byungi/winrei/internal/transport/sshwire"
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
+	"github.com/skt-t1-byungi/winrei/internal/workspace/workspacetest"
 )
 
 // Exercise the production orchestration above the independently tested SSH
@@ -128,7 +129,7 @@ func (s *scriptedChannel) Call(_ context.Context, op string, req, res any) error
 		if !s.held || start.LeaseID != "lease" || start.Request.InputID != workspace.InputID(s.input) {
 			s.t.Fatal("launch without verified lease")
 		}
-		s.result = contract.Result{Key: start.Request.Key, VerifiedInputID: start.Request.InputID, RunID: fmt.Sprintf("run-%d", s.starts), State: Running}
+		s.result = contract.Result{Key: start.Request.Key, VerifiedInputID: start.Request.InputID, RunID: fmt.Sprintf("run-%d", s.starts), State: contract.Running}
 		if start.Mode == "foreground" && !s.outlive {
 			s.result.State = contract.Exited
 			s.result.Exit = &contract.Exit{Code: 7, LogRef: "log-id"}
@@ -146,7 +147,7 @@ func (s *scriptedChannel) Call(_ context.Context, op string, req, res any) error
 		if l.Key != s.result.Key || l.InputID != s.result.VerifiedInputID || l.RunID != "" && l.RunID != s.result.RunID {
 			s.t.Fatal("lookup changed identity")
 		}
-		if s.result.State == Running && !slices.Contains(s.hello.Capabilities, "live") {
+		if s.result.State == contract.Running && !slices.Contains(s.hello.Capabilities, "live") {
 			s.t.Fatal("live not negotiated")
 		}
 		*res.(*contract.Result) = s.result
@@ -191,12 +192,10 @@ func (s *scriptedChannel) Call(_ context.Context, op string, req, res any) error
 }
 
 func scripted(t *testing.T) (Client, *scriptedPC) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", home)
+	workspacetest.Home(t)
 	root := t.TempDir()
-	writeSource(t, root, "한글.txt", "data")
-	writeSource(t, root, "empty", "")
+	workspacetest.Write(t, root, "한글.txt", "data")
+	workspacetest.Write(t, root, "empty", "")
 	pc := &scriptedPC{t: t}
 	t.Cleanup(func() {
 		if pc.opens != pc.closes {
@@ -252,7 +251,7 @@ func TestRemoteLaunchBoundaries(t *testing.T) {
 					t.Fatal(err, o)
 				}
 			case "gui":
-				if err != nil || o.State != Running {
+				if err != nil || o.State != contract.Running {
 					t.Fatal(err, o)
 				}
 				if err = c.WindowAction(ctx, o.RunID, "stable", "", &Rect{-1, 1, 640, 480}); err != nil {
@@ -266,7 +265,7 @@ func TestRemoteLaunchBoundaries(t *testing.T) {
 				if err != nil || next.Sent != 0 || pc.replacement == nil || pc.replacement.Incumbent.Key != o.Key || pc.replacement.Incumbent.RunID != o.RunID {
 					t.Fatal(err, pc.replacement)
 				}
-				if observed, err := c.Cancel(ctx, next.RunID, false); err != nil || observed.State != Running {
+				if observed, err := c.Cancel(ctx, next.RunID, false); err != nil || observed.State != contract.Running {
 					t.Fatal(err)
 				}
 			}
@@ -295,7 +294,7 @@ func TestPreflightBeforeRemoteMutation(t *testing.T) {
 		}
 	}
 	c, pc := scripted(t)
-	writeSource(t, c.Root, "winrei.yaml", "architecture: arm64\n")
+	workspacetest.Write(t, c.Root, "winrei.yaml", "architecture: arm64\n")
 	if _, err := c.Run(t.Context(), Options{Program: "app", Dir: "."}); err == nil || pc.starts != 0 || len(pc.uploads) != 0 || len(pc.input) != 0 {
 		t.Fatal("incompatible input reached Host", err)
 	}
@@ -333,7 +332,7 @@ func TestForcedCancel(t *testing.T) {
 		{"lost reply", false, func() (contract.State, error) { return "", sshwire.ErrConnection }, ErrNotStopped, 0},
 		{"lost reply for children", true, func() (contract.State, error) { return "", sshwire.ErrConnection }, ErrNotStopped, 0},
 		{"other run", false, nil, ErrNotStopped, 0},
-		{"still running", false, func() (contract.State, error) { return Running, nil }, ErrNotStopped, 0},
+		{"still running", false, func() (contract.State, error) { return contract.Running, nil }, ErrNotStopped, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, pc := scripted(t)
@@ -379,7 +378,7 @@ func TestForcedCancelAfterLostForegroundRun(t *testing.T) {
 	if !errors.Is(err, ErrUnknown) || o.State != contract.Unknown || o.RunID == "" {
 		t.Fatal("an unobserved command must not look successful", o, err)
 	}
-	if r, err := c.Status(t.Context(), o.RequestID); err != nil || r.State != Running {
+	if r, err := c.Status(t.Context(), o.RequestID); err != nil || r.State != contract.Running {
 		t.Fatal(r, err)
 	}
 	if r, err := c.Cancel(t.Context(), o.RequestID, true); err != nil || r.State != contract.Exited {
@@ -394,7 +393,7 @@ func TestPlainCancelIgnoresForceErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	pc.refuseCancel = true
-	if r, err := c.Cancel(t.Context(), o.RunID, false); err != nil || r.State != Running {
+	if r, err := c.Cancel(t.Context(), o.RunID, false); err != nil || r.State != contract.Running {
 		t.Fatal(r, err)
 	}
 }

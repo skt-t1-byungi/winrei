@@ -12,7 +12,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
-	"github.com/skt-t1-byungi/winrei/internal/projectpath"
+	"github.com/skt-t1-byungi/winrei/internal/localfs"
 
 	"golang.org/x/text/unicode/norm"
 )
@@ -35,7 +35,7 @@ func identity(root, mac, device string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("%x", sha256.Sum256(fmt.Appendf(nil, "%q %q %q %q", root, checkout(info), mac, device))), nil
+	return fmt.Sprintf("%x", sha256.Sum256(fmt.Appendf(nil, "%q %q %q %q", root, localfs.Identity(info), mac, device))), nil
 }
 
 func project(name string) (string, error) {
@@ -46,7 +46,7 @@ func project(name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	root, err := projectpath.Resolve(abs)
+	root, err := localfs.Resolve(abs)
 	if err != nil {
 		return "", err
 	}
@@ -73,7 +73,7 @@ func project(name string) (string, error) {
 	if strings.Contains("/"+strings.ToLower(filepath.ToSlash(root))+"/", "/.config/gcloud/") {
 		return "", errors.New("cannot select a credential directory as the source")
 	}
-	for _, part := range strings.Split(filepath.ToSlash(root), "/") {
+	for part := range strings.SplitSeq(filepath.ToSlash(root), "/") {
 		if privateDir(strings.ToLower(part)) {
 			return "", errors.New("cannot select metadata or a credential directory as the source")
 		}

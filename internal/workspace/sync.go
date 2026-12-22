@@ -85,7 +85,8 @@ func (c Conflict) matches(d Conflict) bool {
 	return c.WorkspaceID == d.WorkspaceID && c.Path == d.Path && same(c.Owned, d.Owned) && same(c.Mac, d.Mac) && same(c.Windows, d.Windows)
 }
 
-func index(files []File) map[string]File {
+// Index keys files by their path.
+func Index(files []File) map[string]File {
 	set := make(map[string]File, len(files))
 	for _, f := range files {
 		set[f.Path] = f
@@ -109,7 +110,7 @@ func validateInventory(desired map[string]File, inv Inventory) error {
 }
 
 func plan(m Manifest, inv Inventory, approved []Conflict) (ChangeSet, error) {
-	desired := index(m.Files)
+	desired := Index(m.Files)
 	paths := maps.Clone(desired)
 	maps.Copy(paths, inv.Owned)
 	if err := validateInventory(desired, inv); err != nil {
@@ -153,7 +154,7 @@ func stage(ctx context.Context, root *os.Root, lease Lease, want File, check fun
 	if err := os.Remove(tmp.Name()); err != nil {
 		return err
 	}
-	got, err := fingerprint(ctx, root, want.Path, tmp)
+	got, err := fingerprint(ctx, root, want.Path, tmp, nil)
 	if err != nil {
 		return err
 	}
@@ -203,10 +204,8 @@ func withLease(ctx context.Context, opts Options, peer Peer, work func(*os.Root,
 	if m.WorkspaceID != id {
 		return errors.New("project identity changed")
 	}
-	if opts.CheckAccess != nil {
-		if err = opts.CheckAccess(); err != nil {
-			return err
-		}
+	if err = opts.checkAccess(); err != nil {
+		return err
 	}
 	return work(root, lease, m)
 }
@@ -222,7 +221,7 @@ func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error
 			}
 		}
 		if len(opts.Grants) > 0 {
-			selected := index(m.Files)
+			selected := Index(m.Files)
 			for _, g := range opts.Grants {
 				if _, ok := selected[g.Path]; !ok || g.WorkspaceID != m.WorkspaceID {
 					return errors.New("permitted input missing or excluded; review preview and the exact path")
@@ -249,10 +248,8 @@ func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error
 		if err = ctx.Err(); err != nil {
 			return err
 		}
-		if opts.CheckAccess != nil {
-			if err := opts.CheckAccess(); err != nil {
-				return err
-			}
+		if err := opts.checkAccess(); err != nil {
+			return err
 		}
 		verifySource := func() error {
 			latest, err := Preview(ctx, opts)
@@ -270,10 +267,8 @@ func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error
 			if err := verifySource(); err != nil {
 				return err
 			}
-			if opts.CheckAccess != nil {
-				if err := opts.CheckAccess(); err != nil {
-					return err
-				}
+			if err := opts.checkAccess(); err != nil {
+				return err
 			}
 		}
 		if err = lease.Commit(ctx, changes); err != nil {
@@ -293,17 +288,15 @@ func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error
 		if err != nil {
 			return err
 		}
-		expected := index(m.Files)
+		expected := Index(m.Files)
 		if !maps.Equal(actual.Current, expected) || !maps.Equal(actual.Owned, expected) {
 			return errors.New("workspace failed input verification")
 		}
 		if err := verifySource(); err != nil {
 			return err
 		}
-		if opts.CheckAccess != nil {
-			if err := opts.CheckAccess(); err != nil {
-				return err
-			}
+		if err := opts.checkAccess(); err != nil {
+			return err
 		}
 		if run == nil {
 			return nil
@@ -330,10 +323,8 @@ func Recover(ctx context.Context, opts Options, peer Peer, c Conflict, dest stri
 		if !c.matches(current) {
 			return ErrConflictChanged
 		}
-		if opts.CheckAccess != nil {
-			if err = opts.CheckAccess(); err != nil {
-				return err
-			}
+		if err = opts.checkAccess(); err != nil {
+			return err
 		}
 		f, err := os.CreateTemp(filepath.Dir(dest), ".winrei-recovery-*")
 		if err != nil {
@@ -352,10 +343,8 @@ func Recover(ctx context.Context, opts Options, peer Peer, c Conflict, dest stri
 		if fmt.Sprintf("%x", h.Sum(nil)) != c.Windows.SHA256 {
 			return errors.New("recovered file failed verification")
 		}
-		if opts.CheckAccess != nil {
-			if err = opts.CheckAccess(); err != nil {
-				return err
-			}
+		if err = opts.checkAccess(); err != nil {
+			return err
 		}
 		if err = ctx.Err(); err != nil {
 			return err
@@ -389,7 +378,7 @@ func Diff(ctx context.Context, opts Options, peer Peer, c Conflict, out io.Write
 	if err != nil {
 		return err
 	}
-	got, err := fingerprint(ctx, root, c.Path, f)
+	got, err := fingerprint(ctx, root, c.Path, f, nil)
 	closeErr := f.Close()
 	if err != nil || got != *c.Mac {
 		return errChanged

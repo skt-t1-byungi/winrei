@@ -1,6 +1,6 @@
 //go:build !darwin
 
-package projectpath
+package localfs
 
 import "path/filepath"
 

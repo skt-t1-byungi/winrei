@@ -143,7 +143,7 @@ func eligibleAllowances(ctx context.Context, opts Options, id string, selected f
 	if checked.WorkspaceID != id {
 		return nil, errors.New("workspace changed while checking allowances")
 	}
-	files := index(checked.Files)
+	files := Index(checked.Files)
 	grants = slices.DeleteFunc(grants, func(g Grant) bool { _, ok := files[g.Path]; return !ok })
 	return grants, nil
 }
