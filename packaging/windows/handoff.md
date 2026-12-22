@@ -6,12 +6,12 @@
 
 | On the owner's PC | Value on 2026-12-23 |
 |---|---|
-| Installed Host | `0d08bf3` from `main` |
-| SHA-256 of the setup EXE and of `C:\Program Files\WinRei\WinReiHost.exe` | `E96122726EEE49129CE22BF44C0AA70FD5A523E7FE1DE3EE3B468FB9880EB3CB` |
+| Installed Host | `aee471d` from `codex/lean-repo`, removed and installed again that day |
+| SHA-256 of the setup EXE and of `C:\Program Files\WinRei\WinReiHost.exe` | `B9FED51476D606BFDDE2BDBFFD2229FED7700DA7B789709C96A538F40FCC5B0D` |
 | Service | `WinReiHost`, manual start, no recovery actions |
 | Ports | TCP 49731 for pairing, TCP 49732 for SSH |
-| Paired | One Mac, with a CLI from the same commit |
-| Setup folders | `C:\github\winrei-trial-setup\<commit>`. Only `0d08bf3` is current |
+| Paired | None since the new installation. It starts paused and has a new PC identity |
+| Setup folder | `C:\github\winrei-local-qa\lean-aee471d\package`. Older ones are in `C:\github\winrei-trial-setup` |
 
 Leave the installation, the pairing and the workspaces as they are. The owner
 approves every install, update and removal, starts every pairing and

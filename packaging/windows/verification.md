@@ -34,6 +34,16 @@ Two builds of `7be83a5` from separate clean checkouts on this PC and one on
 the Mac were identical with CRLF files. With LF files the Mac saw a difference
 only in the Go build ID.
 
+On 2026-12-23 the same PC ran the setup EXE built from `aee471d`:
+
+| Check | Result on Windows |
+|---|---|
+| Update in place from `0d08bf3` | Pass at the first try. Same service registration and firewall rules, window and worker reopened |
+| Pairing across that update | Not tested. The list was empty afterwards, but the ledger had last changed four hours before the update |
+| Service stop, then start | Pass. Process ID 0 right after `Stopped`, nothing left while stopped. The window opened again from Explorer |
+| Removal | Pass. The window closed together with the service. Service, both rules, program folder and processes gone. Workspaces, other rules and the network label unchanged. Windows kept the profile folder of the service account |
+| New installation from the same file | Pass. Same registration and rules as before, started paused with an empty list |
+
 ## Before the first pair
 
 Local runs on the same PC with synthetic identities, temporary stores and
@@ -65,11 +75,12 @@ sample windows.
 go mod verify
 go vet -mod=readonly ./...
 go -C tools/mygo tool mygo vet ../../internal/host/hostui
+go -C tools/mygo tool mygo vet ../../internal/design
 $env:WINREI_TEST_INSTALLER = $exe
 $env:WINREI_TEST_EVIDENCE = (New-Item -ItemType Directory -Path "$out/evidence").FullName
 $env:WINREI_TEST_DESKTOP = '1'
 $env:WINREI_TEST_SELF = '1'
-go test -mod=readonly -p 1 -count=1 -v ./internal/contract/... ./cmd/winrei-host ./internal/host/... ./internal/platform/windows/...
+go test -mod=readonly -p 1 -count=1 -v ./internal/design ./internal/contract/... ./cmd/winrei-host ./internal/host/... ./internal/platform/windows/...
 ```
 
 - For the race run use a separate shell without the variables above and an
@@ -77,6 +88,9 @@ go test -mod=readonly -p 1 -count=1 -v ./internal/contract/... ./cmd/winrei-host
   `GORACE=atexit_sleep_ms=0`, then add `-race -shuffle=on`.
 - `WINREI_TEST_INSTALLED=1` with `-run TestInstalledRegistration` compares the
   real service with the one setup creates. It only reads.
+- On a PC without the Host, `WINREI_TEST_PROFILES=1` with
+  `-run 'TestNativePlan|TestPinIDChanges'` covers two tests that fail or skip
+  while it is installed.
 - `go test -run '^$' -bench . -benchmem ./internal/host/tree` measures local
   staging and journal reads without a network.
 - `cmd/winrei` and `internal/activity`, `client`, `macui` and `setup` are for
