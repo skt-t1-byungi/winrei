@@ -5,16 +5,16 @@
 **The first physical connection works.** On 2026-12-22 an Apple Silicon Mac
 paired with the owner's Windows 11 x64 PC, ran commands and moved
 byte-identical files in both directions. See the
-[evidence](#evidence-from-the-physical-pair). Registration of new PCs stays
-disabled on `main`. Only the trial branches enable it.
+[evidence](#evidence-from-the-physical-pair). All of it used trial builds.
+`main` can pair since [D-006](changes.md#subsequent-decisions), but builds
+from `main` have not paired two devices yet.
 
 ## Current state
 
 | Branch | Purpose |
 |---|---|
-| `main` | Both sides since [#17](https://github.com/skt-t1-byungi/winrei/pull/17) and [#16](https://github.com/skt-t1-byungi/winrei/pull/16). Enrollment off |
-| `codex/first-pair-trial` | The Mac side, an early Windows candidate and one line in [store.go](../internal/devices/store.go) that enables enrollment on the Mac. **Never merge it** |
-| `codex/first-pair-trial-windows` | Both sides together, as installed on the PC. **Never merge it** |
+| `main` | Both sides since [#17](https://github.com/skt-t1-byungi/winrei/pull/17) and [#16](https://github.com/skt-t1-byungi/winrei/pull/16). Enrollment on for private use |
+| `codex/first-pair-trial-windows` | The source of the Host on the PC and of the paired CLI. Delete it once the PC and the Mac run builds from `main` |
 
 The PC runs the Host from `7be83a5`, setup EXE SHA-256 `66946B65…FFF416E8`.
 The paired CLI comes from trial commit `3a741c7`. One pairing exists.
@@ -33,7 +33,7 @@ The paired CLI comes from trial commit `3a741c7`. One pairing exists.
 
 Read [AGENTS.md](../AGENTS.md), [#14](https://github.com/skt-t1-byungi/winrei/issues/14)
 and the issue of your task. Work in a clean worktree on a new branch from
-`origin/main`. Merge `main` into the trial branches, never the other way.
+`origin/main`. The trial branch takes no new work.
 
 ```sh
 git fetch origin
@@ -46,10 +46,10 @@ Each side tests natively. Preserve the Host that serves the active pairing.
 
 [#14](https://github.com/skt-t1-byungi/winrei/issues/14) keeps the order.
 
-1. **Activate enrollment on `main`** (#14). The exchange and the check value
-   have [AI reviews with conditions](wire-v1.md#enrollment-review) only. The
-   owner decides whether that satisfies the independent review. Until then
-   keep enrollment off.
+1. **Pair with builds from `main`** (#14). Update the Host in place, which
+   keeps the present pairing. Then pair the Mac once with a CLI from `main`
+   and repeat the checks. A change to the exchange or its pins needs a new
+   review.
 2. **Keep pairings across Mac builds** ([#18](https://github.com/skt-t1-byungi/winrei/issues/18)).
 3. **Start at sign-in on Windows** and finish update recovery ([#19](https://github.com/skt-t1-byungi/winrei/issues/19)).
 4. **Agent loop with a real window** ([#20](https://github.com/skt-t1-byungi/winrei/issues/20)).

@@ -115,10 +115,10 @@ func TestSendLabel(t *testing.T) {
 	}
 }
 
-func TestOpenSendsTheName(t *testing.T) {
+func TestOpenPairsAndSendsTheName(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	if s, err := Open(""); err != nil || s.introduce == nil {
+	if s, err := Open(""); err != nil || !s.PairingAvailable() || s.introduce == nil {
 		t.Fatal(err)
 	}
 }

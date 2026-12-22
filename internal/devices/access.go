@@ -106,7 +106,8 @@ func safeError(err, fallback error) error {
 	return fallback
 }
 
-// PairingAvailable remains false until the enrollment provider is reviewed.
+// PairingAvailable reports whether this store can enroll a PC. Only the store
+// of the current user can, because the key belongs in its Keychain.
 func (s *Store) PairingAvailable() bool { return s.host != nil || s.exchange != nil }
 
 // Confirm shows the requesting name and the check value of one exchange. It

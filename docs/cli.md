@@ -10,10 +10,9 @@ candidates. Installation is in the Mac app. Use `winrei unlink --codex`,
 `--claude` or `--cli` to remove selected managed links. Flags can be combined.
 If another tool comes first on PATH, use the installed CLI by its absolute
 path. Unlinking preserves version caches, shell profiles and device data. The CLI and app share the
-[authenticated v1 client](wire-v1.md). New pairing is unavailable pending
-review of the enrollment provider and bootstrap profile. A fresh install
-cannot run remote tasks yet. Never import a test key or personal SSH identity.
-For a previously approved PC, `inspect` checks a disposable command and a
+[authenticated v1 client](wire-v1.md). Pairing has AI
+reviews only, [accepted for private use](wire-v1.md#review-status).
+Never import a test key or personal SSH identity. For an approved PC, `inspect` checks a disposable command and a
 temporary file round trip including removal. A successful connection alone
 does not mark the PC ready.
 

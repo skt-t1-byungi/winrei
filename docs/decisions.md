@@ -16,6 +16,8 @@
 
 **후속 결정 [D-005](changes.md#subsequent-decisions)** — 정상 종료 요청으로 멈추지 않는 작업은 `cancel --force`로 그 작업과 자식 프로세스만 강제로 끝냅니다. 페어링이 끝난 뒤 Mac의 실제 이름을 승인한 PC에만 보내며, [표시용](wire-v1.md#mac-name)으로만 씁니다.
 
+**후속 결정 [D-006](changes.md#subsequent-decisions)** — 비공개로 쓰는 동안은 AI 보안 검토를 인정하고 `main`에서 새 기기 페어링을 켭니다. 페어링에 쓰는 암호 라이브러리는 외부 감사를 받은 적이 없습니다. 공개 배포 전에는 [사람의 보안 검토](wire-v1.md#review-status)를 반드시 받습니다.
+
 ## 1. 제품의 목적과 원칙
 
 | 번호 | 결정 | 관련 사양 |

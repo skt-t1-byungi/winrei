@@ -46,7 +46,9 @@ Mac owns route selection, client credentials and the approved PC pin.
    trust a bare approval reply, or implement primitives in an adapter.
    Provider selection, the provider's password parameters and bootstrap byte
    vectors require independent security review before enabling enrollment.
-   Until then return unsupported. Neither side may invent a fallback.
+   [D-006](changes.md#subsequent-decisions) accepts the recorded AI reviews
+   for private builds only. A change to any of them needs a new review.
+   Neither side may invent a fallback.
 4. Windows provisions an isolated SSH endpoint on TCP 49732 for an eligible
    existing Windows account with explicit consent. Setup selects the
    signed-in account, [standard or administrator](#account-selection).
@@ -120,10 +122,9 @@ Discovery may fail on a Public network. A manual address still works.
 ## Enrollment review
 
 CON-02/03 · AT-04/05. [Candidate](../internal/transport/enroll/exchange.go)
-for independent review only. Do not activate either product adapter before
-the provider, password profile and byte examples have been reviewed and
-both sides have agreed on the exact revision. This adds no alternate
-login or fallback to an older peer. Check the
+for private builds. A person must review the provider, password profile and
+byte examples before any public release. Both sides must use the same exact
+revision. This adds no alternate login or fallback to an older peer. Check the
 [provider notice](https://pkg.go.dev/github.com/backkem/spake2-go@v0.0.1#readme)
 and [RFC 9382](https://www.rfc-editor.org/rfc/rfc9382). Successful fixtures
 are evidence of interoperability only. No external audit is claimed.
@@ -209,8 +210,9 @@ CLI ignored type-ahead, which it now does. That is not a formal audit either.
 
 Two separate AI reviews of the
 version 1 profile at `426f885` on 2026-12-22 accepted it
-with conditions. They are not a formal audit, and the owner has not yet
-accepted them as the independent review. The exchange bytes matched a second
+with conditions. They are not a formal audit. On 2026-12-22 the owner accepted
+these reviews for private use ([D-006](changes.md#subsequent-decisions)).
+The review by a person stays a [release gate](https://github.com/skt-t1-byungi/winrei/issues/24). The exchange bytes matched a second
 implementation and the RFC vectors. Keep the provider and its dependencies
 at their exact pins and keep the [reference peer](../internal/transport/enroll/reference_test.go)
 passing on both platforms. Before activation Windows still needs uniform

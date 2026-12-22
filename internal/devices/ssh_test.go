@@ -39,7 +39,7 @@ func TestApprovedCredential(t *testing.T) {
 	d := enroll(t, s, h)
 	s.host = nil
 	if s.PairingAvailable() {
-		t.Fatal("unaudited enrollment available")
+		t.Fatal("custom settings directory can enroll")
 	}
 	lookup := func(scope string) (sshwire.Config, error) { return s.SSHConfig(t.Context(), d.ID, scope) }
 	if _, err := lookup(d.Enrollment); err != ErrProtocol {
