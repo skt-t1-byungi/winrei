@@ -64,7 +64,11 @@ func TestRecheckReusedAndExisting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = tr.Resolve(files); err != nil {
+	batch, err := tr.Stage(files, sizes, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = errors.Join(batch.Resolve(), batch.Close()); err != nil {
 		t.Fatal(err)
 	}
 	release, err := tr.Pin(files, sizes)

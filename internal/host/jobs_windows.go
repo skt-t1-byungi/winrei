@@ -139,13 +139,10 @@ func (in Input) plan(id string) ([]tree.File, map[string]int64, error) {
 	return files, sizes, nil
 }
 
-// Start holds a cross-process workspace lease from transfer through Wait.
+// start holds a cross-process workspace lease from transfer through Wait.
 // An accepted but unconfirmed start leaves a durable fence. After a Host
-// crash the operator must reconcile that workspace before reuse.
-func (h *Host) Start(who access.Principal, req contract.Request, in Input, opts Options) (*Job, contract.Result, error) {
-	return h.start(context.Background(), who, req, in, opts)
-}
-
+// crash the operator must reconcile that workspace before reuse. A Mac's
+// requests go through a Lease instead. Both end in launch.
 func (h *Host) start(ctx context.Context, who access.Principal, req contract.Request, in Input, opts Options) (*Job, contract.Result, error) {
 	res := contract.Result{Key: req.Key, State: contract.Denied, Reason: "Access denied."}
 	if err := res.Validate(req); err != nil {

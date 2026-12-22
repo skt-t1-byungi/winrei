@@ -134,34 +134,18 @@ func CheckManifest(files []File) error {
 	return err
 }
 
-// Sync accepts no input until the final contents have been read back.
-// The caller keeps the lease through process launch and completion.
-func (t *Tree) Sync(files []File) error { return t.Resolve(files) }
-
-// Resolve rechecks each explicitly reviewed conflict and refuses stale choices.
-// As with Sync, files is the complete selected source set for this workspace.
-func (t *Tree) Resolve(files []File, approved ...Conflict) error {
-	return (&Transfer{tree: t, files: files}).Resolve(approved...)
-}
-
-// Resolve rechecks ownership and applies only complete, reviewed changes.
+// Resolve rechecks ownership and applies only complete, reviewed changes. It
+// refuses stale choices and accepts no input until the final contents have been
+// read back. The caller keeps the lease through process launch and completion.
 func (tr *Transfer) Resolve(approved ...Conflict) error {
 	return tr.resolve(false, approved...)
 }
 
-// Check tests a proposed replacement against the live workspace without
-// recovery or writes. Always repeat verification under the new launch lease.
-func (tr *Transfer) Check(approved ...Conflict) error {
-	release, err := tr.PinReplacement(approved...)
-	if err == nil {
-		release()
-	}
-	return err
-}
-
-// PinReplacement checks live ownership and keeps every verified staged file
-// protected against writers and renames through the graceful close request.
-// Release these handles before Resolve or Close.
+// PinReplacement tests a proposed replacement against the live workspace
+// without recovery or writes. It keeps every verified staged file protected
+// against writers and renames through the graceful close request. Release these
+// handles before Resolve or Close. Always repeat verification under the new
+// launch lease.
 func (tr *Transfer) PinReplacement(approved ...Conflict) (func(), error) {
 	if err := tr.resolve(true, approved...); err != nil {
 		return nil, err

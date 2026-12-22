@@ -2,6 +2,7 @@ package host
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -113,6 +114,10 @@ func fixture(t *testing.T, mode string) (*Host, access.Principal, contract.Reque
 	}
 	r.InputID = workspace.InputID(in.Files)
 	return h, who, r, in
+}
+
+func (h *Host) Start(who access.Principal, req contract.Request, in Input, opts Options) (*Job, contract.Result, error) {
+	return h.start(context.Background(), who, req, in, opts)
 }
 
 func TestRoundTrip(t *testing.T) {
