@@ -1,6 +1,42 @@
 # Windows Host · native evidence
 
-This is the initial baseline. See the [updated Host screens and test results](ux.md)
+[Current state](handoff.md#current-state) · [What the Mac saw](../../docs/first-pair.md#evidence-from-the-physical-pair)
+
+## On the real PC
+
+On 2026-12-22, Windows 11 Pro 26300 x64, signed in and unlocked. The Host came
+from the trial branch, with enrollment on. These checks belong to parts of
+PKG-02, PKG-05, CON-02, CON-03, CON-05 and RUN-05.
+
+| Check | Result on Windows |
+|---|---|
+| Update in place from `a16202a` to `7be83a5` | Pass at the first try, exit 0. The installed file has the approved SHA-256 |
+| Service after the update | Running, both ports listening, not paused, as before |
+| Window and worker | New processes, opened without a further step |
+| Leftovers | None in the program folder. The folder that only the service may read was not checked |
+| Firewall rules and worker files | Same as before the update |
+| Service registration | Equal to the one setup creates, compared before the update with the service running |
+| Pairing after the update | One Mac listed before the update and after it |
+| Removal from the Mac | The list became empty. The open window followed a few seconds later |
+| New pairing | One request ended without a grant and stored nothing. The next one worked. The notice to confirm on the Mac appeared and went away |
+| Mac name | The Mac's own name is in the list with the generated one under it |
+| During the Mac's tests | Same service, worker and window processes throughout. No error or warning about WinRei in the Windows logs |
+
+Two samples of `ping.exe` during the forced stops belonged to the worker, and
+none was left at the end. No foreign `ping.exe` ran, so this doesn't show that
+one would survive.
+
+**Not tested here:** the way back after a failed update on a real
+installation, a start with Windows, a second Mac, and a removal while a
+command runs.
+
+Two builds of `7be83a5` from separate clean checkouts on this PC and one on
+the Mac were identical with CRLF files. With LF files the Mac saw a difference
+only in the Go build ID.
+
+## Initial baseline
+
+See the [updated Host screens and test results](ux.md)
 and [Mac confirmation of the ten foreground examples](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7908014000).
 
 **Private candidate for [#5](https://github.com/skt-t1-byungi/winrei/issues/5).** Local checks passed. Mac acceptance remains open.

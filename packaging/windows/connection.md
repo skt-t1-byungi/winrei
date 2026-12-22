@@ -1,5 +1,7 @@
 # Windows v1 integration handoff
 
+This report predates the first physical pair. See the [current state](handoff.md#current-state).
+
 [Issue #5](https://github.com/skt-t1-byungi/winrei/issues/5) · [Shared contract](../../docs/wire-v1.md) · [Consent and expiry before/after](review.md) · [Native reproduction](handoff.md#reproduction)
 
 Windows 11 Pro 26300 x64, Go 1.27.3. Base `08668d06d34ea8ec4ea2da30f0cf5be4201c7eec` includes #8, #9 and #10. Agreed wire revision `7a9e832233e1ed9b9fd0131a55be77b452186094`. The following screenshots and tests use synthetic identities, temporary stores and isolated loopback connections. No real device was enrolled. The installer remains a local preview.

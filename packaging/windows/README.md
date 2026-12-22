@@ -1,11 +1,17 @@
 # Windows Host · private preview
 
-[Windows v1 connection evidence](connection.md) · [Current Windows design](design.md) · [Local handoff](handoff.md) · [English and Korean quick start](guide.txt) · [Windows UI and Mac comparison](ux.md) · [Initial native evidence](verification.md) · [MyGo QA](../../internal/host/hostui/README.md) · [First physical connection](../../docs/first-pair.md)
+[Continue here](handoff.md#current-state) · [Evidence](verification.md) · [Windows v1 connection evidence](connection.md) · [Current Windows design](design.md) · [English and Korean quick start](guide.txt) · [Windows UI and Mac comparison](ux.md) · [MyGo QA](../../internal/host/hostui/README.md) · [First physical connection](../../docs/first-pair.md)
 
-The EXE installs a per-user tray and settings app. Mac pairing and network
-access are unavailable. Local tests exercise the Windows job and desktop
-workflows. This preview leaves OpenSSH, personal credentials, firewall
-rules, services and RDP policy untouched.
+One EXE holds two separate installations. Opened normally it installs a
+per-user tray and settings preview, which leaves firewall rules and services
+untouched. The [machine setup](#machine-setup-for-the-first-trial) installs
+the service that a Mac connects to. Neither changes OpenSSH, personal
+credentials or RDP policy.
+
+**A build from this source accepts no new Mac.** Enrollment is on only in the
+[trial branches](../../docs/first-pair.md#current-state). A Mac approved
+earlier keeps working with such a build, but once removed it can't be paired
+again.
 
 ## Build
 
@@ -24,7 +30,7 @@ Get-FileHash -LiteralPath $exe -Algorithm SHA256
 
 The read-only `--pair-check` reports local prerequisites. Check `Ready`
 and `Blockers`. A successful probe alone grants no access. See the
-[Windows handoff](../../docs/first-pair.md#work-that-can-start-in-parallel).
+[next work](../../docs/first-pair.md#next-work).
 
 The build runs a fixed local self-check against the packaged binary before
 writing checksums. It uses a temporary policy, the two-file proposal from
@@ -189,18 +195,24 @@ Remove-Item -Recurse 'C:\Program Files\WinRei'
 - The service keeps the default privileges of a virtual account, including
   impersonation. `RequiredPrivileges` is not set, because its exact stored
   form is unproven and a mismatch would strand a first install.
-- Seen on one real install: service start, DPAPI, process access, network
-  lookup, both listeners, the firewall rules, the worker and the window.
-- Not proven yet: an update of a real install. Its steps are tested with real
-  files in a temporary folder and a replaced service manager.
+- Seen on one real PC: install, removal, one update in place, service start,
+  DPAPI, process access, network lookup, both listeners, the firewall rules,
+  the worker and the window. See the [evidence](verification.md#on-the-real-pc).
+- The way back after a failed update has run only with real files in a
+  temporary folder and a replaced service manager.
+- An update expects process ID 0 as soon as Windows reports the service as
+  stopped. If a healthy update ends with the previous version restored, look
+  there first.
+- Nothing prevents two updates at the same time.
+- The EXE is unsigned, so Windows shows an unknown publisher.
+- The service code had reviews by AI only.
 
 ## Local execution boundary
 
 The harness accepts a principal and selected manifest. It reuses the
 repository input calculation and foreground examples. The v1 adapter tests
 use ephemeral SSH keys, approved synthetic identities and an isolated Windows worker.
-The first paired trial uses [machine setup](#machine-setup-for-the-first-trial). No real
-enrollment has run yet.
+A real Mac uses the [machine setup](#machine-setup-for-the-first-trial).
 Approved programs run with the signed-in user's permissions. Workspaces are not a sandbox.
 
 - Policy, accepted manifests, receipts and logs use per-user DPAPI. New

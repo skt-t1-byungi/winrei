@@ -5,7 +5,7 @@ Left-click the tray icon for a status summary and choose Open settings.
 Escape or a click outside dismisses the panel. Right-click for the native
 menu with pause, resume and quit. Ctrl+Q quits the main app. Closing
 installed settings hides the window. Closing setup cancels it before approval.
-Installation is per user, and Mac access remains unavailable in this preview.
+Installation is per user in this preview. A Mac connects only to the [machine setup](../../../packaging/windows/README.md#machine-setup-for-the-first-trial).
 
 The backend owns all changes. A tool found on disk indicates presence only.
 An RDP configuration flag does not prove a working connection. Keep display
