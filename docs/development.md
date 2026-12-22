@@ -40,6 +40,7 @@ Build in a private directory outside your checkout.
 go mod verify
 go vet ./...
 go -C tools/mygo tool mygo vet ../../internal/macui
+go -C tools/mygo tool mygo vet ../../internal/design
 go test -race -shuffle=on ./...
 go run ./cmd/winrei preview
 out=$(mktemp -d)
