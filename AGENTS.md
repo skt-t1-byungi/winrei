@@ -24,7 +24,7 @@ No runtime, installer or passing test is implied by a document.
 
 | Task | Read first |
 |---|---|
-| Resume the first physical Mac and Windows connection | [First pair](docs/first-pair.md), [joint task #14](https://github.com/skt-t1-byungi/winrei/issues/14) |
+| Current state, next work and evidence of the first physical pair | [First pair](docs/first-pair.md), [joint task #14](https://github.com/skt-t1-byungi/winrei/issues/14) |
 | Pick a task, resolve ownership or hand off | [Development](docs/development.md), [phase plan](docs/roadmap.md) |
 | Change a shared interface or test double | [Contracts](docs/contracts.md) |
 | Scope, client support, release boundary | [Product](docs/spec/product.md), [roadmap](docs/roadmap.md) |
