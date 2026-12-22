@@ -12,9 +12,8 @@ disabled on `main`. Only the trial branches enable it.
 
 | Branch | Purpose |
 |---|---|
-| `codex/first-pair-mac` | Mac client, CLI, contract and docs for `main`. Enrollment off |
-| `codex/first-pair-windows`, [PR #16](https://github.com/skt-t1-byungi/winrei/pull/16) | Windows Host for `main`. Merge after the Mac side |
-| `codex/first-pair-trial` | The Mac branch, an early Windows candidate and one line in [store.go](../internal/devices/store.go) that enables enrollment on the Mac. **Never merge it** |
+| `main` | Both sides since [#17](https://github.com/skt-t1-byungi/winrei/pull/17) and [#16](https://github.com/skt-t1-byungi/winrei/pull/16). Enrollment off |
+| `codex/first-pair-trial` | The Mac side, an early Windows candidate and one line in [store.go](../internal/devices/store.go) that enables enrollment on the Mac. **Never merge it** |
 | `codex/first-pair-trial-windows` | Both sides together, as installed on the PC. **Never merge it** |
 
 The PC runs the Host from `7be83a5`, setup EXE SHA-256 `66946B65…FFF416E8`.
@@ -32,35 +31,33 @@ The paired CLI comes from trial commit `3a741c7`. One pairing exists.
 
 ## Resume
 
-Read [AGENTS.md](../AGENTS.md), the open pull requests and the latest comments
-on #14. Work in a clean worktree from the branch of your side, or from
-`origin/main` once both are merged. Bring every change into the trial
-branches by merging, never the other way.
+Read [AGENTS.md](../AGENTS.md), [#14](https://github.com/skt-t1-byungi/winrei/issues/14)
+and the issue of your task. Work in a clean worktree on a new branch from
+`origin/main`. Merge `main` into the trial branches, never the other way.
 
 ```sh
 git fetch origin
-git worktree add ../winrei-pair-mac codex/first-pair-mac
-go test -race ./...
+git worktree add -b codex/my-task ../winrei-my-task origin/main
 ```
 
-Windows uses `codex/first-pair-windows` in the same way and tests natively.
-Preserve the Host that serves the active pairing.
+Each side tests natively. Preserve the Host that serves the active pairing.
 
 ## Next work
 
-1. **Merge.** Review the Mac pull request, then PR #16. Test the merged tree
-   natively. The owner decides about every merge to `main`.
-2. **Activate enrollment on `main`.** The exchange and the check value have
-   [AI reviews with conditions](wire-v1.md#enrollment-review) only. The owner
-   decides whether that satisfies the independent review. Until then keep
-   enrollment off.
-3. **Keep pairings across Mac builds.** Sign the CLI and app with a stable
-   identity, then prove shared Keychain access (PKG-01, PKG-05).
-4. **Windows start-up.** Decide whether the service and window start at sign-in.
-5. **A PC that was reinstalled or lost.** Its revocation stays pending on the
-   Mac forever. Forgetting it locally needs a change to CON-03.
-6. **Remaining checks** below, and the Go 1.27.5 security update on both
-   sides together.
+[#14](https://github.com/skt-t1-byungi/winrei/issues/14) keeps the order.
+
+1. **Activate enrollment on `main`** (#14). The exchange and the check value
+   have [AI reviews with conditions](wire-v1.md#enrollment-review) only. The
+   owner decides whether that satisfies the independent review. Until then
+   keep enrollment off.
+2. **Keep pairings across Mac builds** ([#18](https://github.com/skt-t1-byungi/winrei/issues/18)).
+3. **Start at sign-in on Windows** and finish update recovery ([#19](https://github.com/skt-t1-byungi/winrei/issues/19)).
+4. **Agent loop with a real window** ([#20](https://github.com/skt-t1-byungi/winrei/issues/20)).
+5. **Remaining checks** below ([#21](https://github.com/skt-t1-byungi/winrei/issues/21)).
+6. **Go 1.27.5** on both sides together ([#23](https://github.com/skt-t1-byungi/winrei/issues/23)).
+7. **A PC that was reinstalled or lost** needs an owner decision about CON-03
+   ([#22](https://github.com/skt-t1-byungi/winrei/issues/22)).
+8. **Public alpha readiness** ([#24](https://github.com/skt-t1-byungi/winrei/issues/24)).
 
 ## Remaining checks
 
