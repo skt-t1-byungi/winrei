@@ -29,6 +29,9 @@ func exchangeOver(ctx context.Context, c net.Conn, code, macID string, publicKey
 		if ctx.Err() != nil {
 			return verifiedPC{}, ctx.Err()
 		}
+		if errors.Is(err, bootstrap.ErrSilent) {
+			return verifiedPC{}, ErrOffline
+		}
 		// A wrong code and a closed prompt look the same from here.
 		return verifiedPC{}, ErrCode
 	}

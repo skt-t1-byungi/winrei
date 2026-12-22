@@ -76,7 +76,7 @@ func (s *Store) register(ctx context.Context, macID, address, code string, confi
 		if err := confirm(attempt, macName(macID), check); err != nil {
 			return errors.Join(err, ErrUntracked)
 		}
-		return attempt.Err()
+		return nil
 	})
 	if err != nil {
 		safe := safeError(err, ErrDenied)

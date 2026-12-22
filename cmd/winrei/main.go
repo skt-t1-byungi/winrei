@@ -310,10 +310,12 @@ func validDir(dir string) bool {
 	return filepath.IsLocal(dir) && !strings.Contains(dir, ":") && !slices.Contains(strings.Split(dir, "/"), "..")
 }
 
-// A producer can keep stdin open indefinitely. The CLI process must still
-// exit on interrupt without submitting any digits or logging the input.
 // compare asks on the terminal whether the PC shows the same letters.
-func compare(ctx context.Context, tty io.ReadWriter, name, check string) error {
+// Anything typed before they appear is no answer.
+func compare(ctx context.Context, tty *os.File, name, check string) error {
+	if err := discardInput(tty); err != nil {
+		return err
+	}
 	if _, err := fmt.Fprintf(tty, "\n  %s  ·  %s\n\nDoes the PC show the same letters? Type yes, then approve there: ", check, name); err != nil {
 		return err
 	}
@@ -333,6 +335,8 @@ func compare(ctx context.Context, tty io.ReadWriter, name, check string) error {
 	}
 }
 
+// A producer can keep stdin open indefinitely. The CLI process must still
+// exit on interrupt without submitting any digits or logging the input.
 func readCode(ctx context.Context, in io.Reader) ([]byte, error) {
 	type input struct {
 		code []byte

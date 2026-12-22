@@ -430,6 +430,7 @@ func TestRequestKeyWhileWaiting(t *testing.T) {
 				}
 				if end != "canceled" {
 					click(t, tt, "Same on PC")
+					a.same() // a double click
 					synctest.Wait()
 					tt.Frame()
 					if !compared || !tt.HasText(check) || !tt.HasText("Waiting for PC approval") {
@@ -497,4 +498,29 @@ func TestStalePairingResult(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestComparisonEnds(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := newApp(false, snapshot{})
+		a.screen.Set(code)
+		a.address.Set("pc.local")
+		a.pin.Set("012345")
+		a.load = func() (snapshot, error) { return snapshot{}, nil }
+		start := time.Now()
+		a.store = testStore{pair: func(ctx context.Context, _, _ string, confirm devices.Confirm) (devices.Device, error) {
+			attempt, cancel := context.WithTimeout(ctx, 2*time.Minute)
+			defer cancel()
+			return devices.Device{}, confirm(attempt, "Mac ABCD", "KMR-TWX")
+		}}
+		tt := render(t, a.window)
+		click(t, tt, "Request approval")
+		time.Sleep(2*time.Minute + time.Second)
+		synctest.Wait()
+		tt.Frame()
+		if a.working() || tt.HasText("KMR-TWX") || a.note.Peek() == "" {
+			t.Fatal("comparison outlived the attempt", time.Since(start))
+		}
+		a.same() // a late click has nothing to confirm
+	})
 }

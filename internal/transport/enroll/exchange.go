@@ -18,6 +18,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -71,7 +72,10 @@ var (
 	// ErrVerified is an ErrExchange after the Mac proved the code to the Host.
 	// The code is used up although there is nobody to approve.
 	ErrVerified = fmt.Errorf("%w after a verified code", ErrExchange)
-	digits      = regexp.MustCompile(`^[0-9]{6}$`)
+	// ErrSilent is an ErrExchange after the Host stopped answering. It says
+	// nothing about the code.
+	ErrSilent = fmt.Errorf("%w: no answer in time", ErrExchange)
+	digits    = regexp.MustCompile(`^[0-9]{6}$`)
 	// Opaque Windows selector pinned to Go 1.27's rand.Text wire shape.
 	account = regexp.MustCompile(`^[A-Z2-7]{26}$`)
 	// A name that crosses before authentication must not carry a sentence, a
@@ -326,9 +330,10 @@ func Host(ctx context.Context, c net.Conn, code string, pc PC, begin func() erro
 // check with the fresh Mac key can establish an active grant.
 func Client(ctx context.Context, c net.Conn, code string, mac Mac) (PC, string, error) {
 	var check string
+	var silent atomic.Bool
 	pc, err := exchange(ctx, c, code, func(ctx context.Context) (PC, error) {
 		// The Host may hold back PB while it serializes attempts.
-		idle := time.AfterFunc(step, func() { c.Close() })
+		idle := time.AfterFunc(step, func() { silent.Store(true); c.Close() })
 		defer idle.Stop()
 		a := request{bind("A"), mac}
 		var b offer
@@ -366,6 +371,9 @@ func Client(ctx context.Context, c net.Conn, code string, mac Mac) (PC, string, 
 		check = checkValue(ids, na, nb.NB)
 		return b.PC, nil
 	})
+	if err == ErrExchange && silent.Load() {
+		err = ErrSilent
+	}
 	if err != nil {
 		return PC{}, "", err
 	}

@@ -4,15 +4,18 @@ package devices
 
 import (
 	"context"
+	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
 	"net"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	bootstrap "github.com/skt-t1-byungi/winrei/internal/transport/enroll"
 	"github.com/skt-t1-byungi/winrei/internal/transport/sshwire"
+	"golang.org/x/crypto/ssh"
 )
 
 // Every failure stops before SSH. After mutual confirmation Windows may
@@ -168,5 +171,36 @@ func TestCompareBeforeTrust(t *testing.T) {
 				t.Fatal("trusted an impostor", err)
 			}
 		})
+	}
+}
+
+// Silence is no reason to ask the user for the digits again.
+func TestSilentPC(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a, b := net.Pipe()
+		defer b.Close()
+		_, private, _ := ed25519.GenerateKey(nil)
+		signer, _ := ssh.NewSignerFromKey(private)
+		_, err := exchangeOver(t.Context(), a, "012345", rand.Text(), signer.PublicKey().Marshal(), func(verifiedPC, string) error { return nil })
+		if err != ErrOffline {
+			t.Fatal(err)
+		}
+	})
+}
+
+func TestExpiredComparison(t *testing.T) {
+	s, h, vault, identity := enrollmentFixture(t)
+	id, err := s.MacID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	s.exchange = func(_ context.Context, _, _, _ string, _ []byte, known func(verifiedPC, string) error) (verifiedPC, error) {
+		return identity, known(identity, "KMR-TWX")
+	}
+	_, err = s.register(ctx, id, h.Address, "012345", func(context.Context, string, string) error { cancel(); return nil },
+		func(context.Context, sshwire.Config) error { t.Error("proved after the end"); return nil })
+	if !errors.Is(err, context.Canceled) || !errors.Is(err, ErrUntracked) || len(vault) != 0 {
+		t.Fatal(err)
 	}
 }

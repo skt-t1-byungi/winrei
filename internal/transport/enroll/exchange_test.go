@@ -678,6 +678,7 @@ func TestSilentCheck(t *testing.T) {
 				want = ErrVerified
 			} else {
 				middleHost(t, a, p)
+				want = ErrSilent
 			}
 			start := time.Now()
 			if err := <-done; err != want || time.Since(start) != step {
@@ -690,8 +691,37 @@ func TestSilentCheck(t *testing.T) {
 		a, b := net.Pipe()
 		defer a.Close()
 		start := time.Now()
-		if _, _, err := Client(t.Context(), b, "012345", m); err != ErrExchange || time.Since(start) != step {
+		if _, _, err := Client(t.Context(), b, "012345", m); err != ErrSilent || time.Since(start) != step {
 			t.Fatal("silent Host", err, time.Since(start))
+		}
+	})
+}
+
+// The Host serializes attempts by holding PB back. That is not silence.
+func TestSlowPoint(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m, p := fixture(t)
+		a, c := net.Pipe()
+		defer c.Close()
+		done := make(chan error, 1)
+		go func() { _, _, err := Client(t.Context(), a, "012345", m); done <- err }()
+		b := offer{bind("B"), p, make([]byte, 16)}
+		var pa pointA
+		if write(c, b) != nil || read(c, &request{}) != nil || read(c, &pa) != nil {
+			t.Fatal("no request")
+		}
+		s, _, err := provider(t.Context(), "012345", request{bind("A"), m}, b, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pb, err := s.Exchange(pa.PA)
+		time.Sleep(time.Minute)
+		if err != nil || write(c, pointB{pb}) != nil || read(c, &confirmA{}) != nil {
+			t.Fatal("gave up while the Host was busy", err)
+		}
+		c.Close()
+		if err := <-done; err != ErrExchange {
+			t.Fatal(err)
 		}
 	})
 }

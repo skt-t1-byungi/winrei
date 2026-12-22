@@ -37,11 +37,13 @@ Mac owns route selection, client credentials and the approved PC pin.
    Both use a single reviewed provider for the password profile and exchange.
    Bind A to the Mac's per-PC public key and displayed name, B to the stable
    DeviceID, service address port, account and full SSH host public key.
-   Bind version and protocol purpose to the exchange. The user confirms the same
-   [check value](#check-value) on Mac and approves the exact pending
-   identity once on Windows, in either order. Pins, grants and SSH keep the complete keys.
-   A new approval creates a fresh generation. Never use a code as an SSH
-   password, trust a bare approval reply, or implement primitives in an adapter.
+   Bind version and protocol purpose to the exchange. The user confirms the
+   same [check value](#check-value) on Mac and approves the exact pending
+   identity once on Windows, in either order. Pins, grants and SSH keep the
+   complete keys. A new approval creates a fresh generation. It lapses at the
+   end of the enrollment window unless a verified SSH login with that key came
+   first, also across a service restart. Never use a code as an SSH password,
+   trust a bare approval reply, or implement primitives in an adapter.
    Provider selection, the provider's password parameters and bootstrap byte
    vectors require independent security review before enabling enrollment.
    Until then return unsupported. Neither side may invent a fallback.
@@ -187,7 +189,8 @@ and accept any key. Mac therefore authenticates and stores nothing until the
 user has said that the PC shows the same letters. The CLI asks on the
 terminal, never through the pipe that carries the code. A refusal, a closed
 prompt or expiry on Mac closes the connection and reports a possibly unused
-approval on Windows.
+approval on Windows, which lapses by itself. The CLI discards anything typed
+before the letters appear.
 
 Show the value only with its own approval and only after the last frame
 succeeded. Never store, log or send it. The ten-second limit for the peer
@@ -201,7 +204,8 @@ reads, before an attempt is charged. There is no fallback.
 A separate AI review of version 2 at `8e67aba` on 2026-12-22 found the
 commitment sound and accepted it with conditions. It showed a fake PC paired
 before the user could compare. The confirmation on Mac, ErrVerified and tests
-for each reported gap followed. That is not a formal audit either.
+for each reported gap followed. The same reviewer accepted `092e2dd` once the
+CLI ignored type-ahead, which it now does. That is not a formal audit either.
 
 Two separate AI reviews of the
 version 1 profile at `426f885` on 2026-12-22 accepted it
