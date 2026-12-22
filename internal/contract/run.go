@@ -1,5 +1,5 @@
-// Package contract describes one synchronized foreground run. These Go values
-// define example semantics only. They are not a wire or storage format.
+// Package contract describes one run and the evidence of its outcome. The v1
+// control channel embeds these values, so their JSON is part of its format.
 package contract
 
 import (
