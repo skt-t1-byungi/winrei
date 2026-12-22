@@ -70,8 +70,7 @@ func Update(ctx context.Context, approve func(old, next service.Installation) bo
 func (in installer) update(ctx context.Context, old, next service.Installation, source string) (err error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	machine := filepath.Join(filepath.Dir(old.Path), "Machine")
-	receipt := filepath.Join(machine, stageReceipt)
+	machine, receipt := machinePaths(old.Path)
 	sid, err := in.identity()
 	if err != nil {
 		return err
@@ -97,19 +96,21 @@ func (in installer) update(ctx context.Context, old, next service.Installation, 
 			return err
 		}
 	}
+	unprepare := func() error {
+		clean := context.WithoutCancel(ctx)
+		return errors.Join(discard(clean, old.Path+incoming), discard(clean, receipt+incoming))
+	}
 	// Prepare both files completely before anything stops.
 	err = deploy(source, service.Installation{Path: old.Path + incoming, Digest: next.Digest}, imageFileACL(in.owner))
 	if err == nil {
 		err = writeRecord(machine, stageReceipt+incoming, next.Digest[:], recordACL(in.owner, sid))
 	}
 	if err != nil {
-		clean := context.WithoutCancel(ctx)
-		return errors.Join(err, discard(clean, old.Path+incoming), discard(clean, receipt+incoming))
+		return errors.Join(err, unprepare())
 	}
 	if err = control.Stop(ctx); err != nil {
 		if running, e := control.Running(); e == nil && running && intact {
-			clean := context.WithoutCancel(ctx)
-			return errors.Join(err, ErrKept, discard(clean, old.Path+incoming), discard(clean, receipt+incoming))
+			return errors.Join(err, ErrKept, unprepare())
 		}
 	} else {
 		if intact {
@@ -169,8 +170,7 @@ func (in installer) restore(ctx context.Context, control controls, old service.I
 	if err := control.Stop(ctx); err != nil {
 		return err
 	}
-	machine := filepath.Join(filepath.Dir(old.Path), "Machine")
-	receipt := filepath.Join(machine, stageReceipt)
+	machine, receipt := machinePaths(old.Path)
 	// The receipt goes first. From here on it names the copy, and the same
 	// command can continue if any later step fails.
 	if inspectReceipt(machine, old.Digest) != nil {
@@ -219,7 +219,7 @@ func setAside(ctx context.Context, path string) error {
 // cleanUp is best effort. A program that is still closing keeps its file,
 // and the next update or removal deletes it.
 func cleanUp(ctx context.Context, path string) {
-	receipt := filepath.Join(filepath.Dir(path), "Machine", stageReceipt)
+	_, receipt := machinePaths(path)
 	discard(ctx, receipt+incoming)
 	for _, name := range updateCopies(path) {
 		discard(ctx, name)

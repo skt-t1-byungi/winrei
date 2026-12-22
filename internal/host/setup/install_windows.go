@@ -145,6 +145,7 @@ func (in installer) install(ctx context.Context, p Plan, source string) (err err
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	image := service.Installation{Path: p.Image(), Digest: p.Digest}
+	machine, receipt := machinePaths(image.Path)
 	acl := "O:" + in.owner + "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;" + in.owner + ")(A;OICI;FRFX;;;BU)"
 	dir, err := machineFile(p.Dir, acl, true)
 	if err != nil {
@@ -155,7 +156,7 @@ func (in installer) install(ctx context.Context, p Plan, source string) (err err
 	defer func() {
 		dir.Close()
 		if err != nil {
-			_, unrecorded := os.Lstat(filepath.Join(p.Dir, "Machine", stageReceipt))
+			_, unrecorded := os.Lstat(receipt)
 			undo := in.remove(context.WithoutCancel(ctx), image)
 			switch {
 			case undo == nil:
@@ -170,7 +171,7 @@ func (in installer) install(ctx context.Context, p Plan, source string) (err err
 	if err = deploy(source, image, imageFileACL(in.owner)); err != nil {
 		return err
 	}
-	if err = stageMachine(ctx, filepath.Join(p.Dir, "Machine"), p.Digest, p.Selection, func() bool { return true }, in.stage, in.identity, in.owner); err != nil {
+	if err = stageMachine(ctx, machine, p.Digest, p.Selection, func() bool { return true }, in.stage, in.identity, in.owner); err != nil {
 		return err
 	}
 	if err = addFirewall(ctx, in.run, p.Rules); err != nil {
@@ -264,13 +265,12 @@ func (in installer) remove(ctx context.Context, image service.Installation) erro
 		return errors.Join(err, ErrLeftover)
 	}
 	defer done()
-	dir := filepath.Dir(image.Path)
-	machine := filepath.Join(dir, "Machine")
+	machine, receipt := machinePaths(image.Path)
 	ledger := filepath.Join(machine, "Ledger")
 	for _, name := range slices.Concat(updateCopies(image.Path), []string{
 		filepath.Join(ledger, access.HostKeyFile), filepath.Join(ledger, "access.dat"), filepath.Join(ledger, "access.lock"), filepath.Join(ledger, "records.lock"), ledger,
-		filepath.Join(machine, stageReceipt+incoming), // from an interrupted update
-		image.Path, filepath.Join(machine, selectionFile), filepath.Join(machine, stageReceipt), machine, dir,
+		receipt + incoming, // from an interrupted update
+		image.Path, filepath.Join(machine, selectionFile), receipt, machine, filepath.Dir(image.Path),
 	}) {
 		if err := discard(ctx, name); err != nil {
 			if errors.Is(err, windows.ERROR_DIR_NOT_EMPTY) {

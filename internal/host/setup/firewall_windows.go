@@ -24,7 +24,11 @@ var (
 	ErrFirewallRule    = errors.New("firewall rule missing, changed or already present")
 )
 
-const ruleGroup = "WinRei Host"
+const (
+	ruleGroup      = "WinRei Host"
+	enrollmentRule = "WinReiHost-Enrollment"
+	sshRule        = "WinReiHost-SSH"
+)
 
 // Rule is one inbound allowance for the service alone. Peers are limited to
 // the local subnet of one adapter. The Host also checks the network and the
@@ -40,8 +44,8 @@ func firewallRules(n Network, alias, image string) [2]Rule {
 		profile = "Public"
 	}
 	return [2]Rule{
-		{"WinReiHost-Enrollment", "WinRei Host (pairing)", alias, profile, image, 49731},
-		{"WinReiHost-SSH", "WinRei Host (connection)", alias, profile, image, 49732},
+		{enrollmentRule, "WinRei Host (pairing)", alias, profile, image, 49731},
+		{sshRule, "WinRei Host (connection)", alias, profile, image, 49732},
 	}
 }
 
@@ -100,7 +104,7 @@ func addFirewall(ctx context.Context, run powershell, rules [2]Rule) error {
 
 // removeFirewall deletes only rules with both our name and our group.
 func removeFirewall(ctx context.Context, run powershell) error {
-	names := quote("WinReiHost-Enrollment") + "," + quote("WinReiHost-SSH")
+	names := quote(enrollmentRule) + "," + quote(sshRule)
 	return firewall(ctx, run, "$r = @(Get-NetFirewallRule -Name "+names+" -ErrorAction SilentlyContinue)\n"+
 		"if ($r | Where-Object Group -ne "+quote(ruleGroup)+") { exit "+strconv.Itoa(codeRule)+" }\n"+
 		"$r | Remove-NetFirewallRule\n"+

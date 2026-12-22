@@ -142,6 +142,12 @@ func machineFile(path, acl string, directory bool) (*os.File, error) {
 // authorize automatic adoption, repair, or creation of a replacement key.
 const stageReceipt = "disabled-service.dat"
 
+// machinePaths returns the machine directory next to a program and its receipt.
+func machinePaths(image string) (machine, receipt string) {
+	machine = filepath.Join(filepath.Dir(image), "Machine")
+	return machine, filepath.Join(machine, stageReceipt)
+}
+
 func writeRecord(root, name string, data []byte, acl string) error {
 	f, err := machineFile(filepath.Join(root, name), acl, false)
 	if err != nil {
