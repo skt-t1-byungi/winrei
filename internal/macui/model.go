@@ -82,8 +82,8 @@ func newApp(ko bool, data snapshot) *app {
 		hide: func() {}, quit: func() {}}
 	if len(data.pcs) > 0 {
 		a.screen.Set(settings)
-		if data.defaultID == "" && len(data.pcs) == 1 {
-			a.selected.Set(data.pcs[0].ID)
+		if data.defaultID == "" {
+			a.selected.Set(data.target().ID)
 		}
 	}
 	a.open = a.navigate
@@ -128,6 +128,15 @@ func (d snapshot) find(id string) devices.Device {
 		}
 	}
 	return devices.Device{}
+}
+
+// target is the PC the menu speaks for: the default, or the only one while no
+// default is set. A default that is missing never falls back to another PC.
+func (d snapshot) target() devices.Device {
+	if d.defaultID == "" && len(d.pcs) == 1 {
+		return d.pcs[0]
+	}
+	return d.find(d.defaultID)
 }
 
 func (a *app) message(err error) string {

@@ -32,7 +32,7 @@ build=(go build -mod=readonly -tags mygo_noinspector -trimpath -ldflags '-s -w')
 go list -mod=readonly -tags mygo_noinspector -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}} {{.Dir}}{{end}}{{end}}' ./cmd/winrei ./cmd/winrei-app | sort -u > "$out/modules.txt"
 {
   cat LICENSE
-  cat internal/macui/assets/OFL.txt
+  cat internal/design/assets/OFL.txt
   cat "$(go env GOROOT)/LICENSE"
   while read -r name ver dir; do
     [[ -n "$name" ]] || continue

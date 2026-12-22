@@ -3,16 +3,16 @@
    screens.html renders and captures. data-go switches state and
    data-story opens another story in the playground. Synthetic data only. */
 const ic = n => `<span class="ic i-${n}" aria-hidden="true"></span>`;
-const stopImg = `<img src="assets/badges/stop.svg" width="28" alt="멈춤">`;
+const stopImg = `<img src="../../internal/design/assets/stop.svg" width="28" alt="멈춤">`;
 const steps = ['도구 연결', 'PC 선택', '코드 입력', '준비 확인'];
 const macAside = (cur, pc = 'PC', paired = false) => `
     <aside>
-      <header><img src="assets/png/wordmark-inapp.png" alt="win:rei"></header>
+      <header><img src="../../internal/design/assets/wordmark-inapp.png" alt="win:rei"></header>
       <ol>${steps.map((s, i) => `<li${i === cur ? ' aria-current="step"' : ''}>${s}</li>`).join('')}</ol>
       <small class="link${paired ? ' paired' : ''}"><span>이 Mac</span><span>${pc}</span></small>
     </aside>`;
-const winHeader = `<header><img src="assets/png/wordmark-inapp.png" alt="win:rei"></header>`;
-const popHead = os => `<header><img src="assets/png/wordmark-inapp.png" alt="win:rei"><small>${os}</small></header>`;
+const winHeader = `<header><img src="../../internal/design/assets/wordmark-inapp.png" alt="win:rei"></header>`;
+const popHead = os => `<header><img src="../../internal/design/assets/wordmark-inapp.png" alt="win:rei"><small>${os}</small></header>`;
 
 function menuMac(s = 'ready') {
   const plate = {
@@ -85,19 +85,19 @@ function trayWin(s = 'available') {
 
 const boards = {
 identity: (s = 'd') => {
-  const mark = { d: 'assets/logo/mark-color.svg', a: 'assets/logo/candidates/mark-a-grid.svg', b: 'assets/logo/candidates/mark-b-line.svg', c: 'assets/logo/candidates/mark-c-colon.svg' }[s];
+  const mark = { d: '../../internal/design/assets/mark-color.svg', a: 'assets/logo/candidates/mark-a-grid.svg', b: 'assets/logo/candidates/mark-b-line.svg', c: 'assets/logo/candidates/mark-c-colon.svg' }[s];
   return `
 <section id="identity">
   <article class="lockup">
     <img src="${mark}" width="96" alt="">
-    <img src="assets/png/wordmark-brand.png" width="242" alt="win:rei">
+    <img src="assets/logo/wordmark-brand.png" width="242" alt="win:rei">
   </article>
   <article class="specimens">
     <div>${s === 'd' ? `<img src="assets/logo/app-icon-macos.svg" width="80" alt="">`
       : `<span style="display:grid;place-items:center;width:64px;height:64px;margin:8px auto;border:1px solid #d7dfe6;border-radius:15px"><img src="${mark}" width="40" alt=""></span>`}macOS</div>
     <div><img src="${mark}" width="48" alt="">Windows</div>
     <div><img src="${mark}" width="24" alt="">앱 안</div>
-    <div><img src="assets/png/wordmark-inapp.png" width="64" alt="win:rei">제목 표시줄</div>
+    <div><img src="../../internal/design/assets/wordmark-inapp.png" width="64" alt="win:rei">제목 표시줄</div>
   </article>
   ${s !== 'd' ? `<article class="states"><div>비교용 후보입니다. 메뉴 막대와 트레이 아이콘은 D안으로 그렸습니다.</div></article>` : `
   <article class="states">

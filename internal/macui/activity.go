@@ -1,6 +1,7 @@
 package macui
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
 	"slices"
@@ -9,6 +10,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/skt-t1-byungi/winrei/internal/activity"
+	"github.com/skt-t1-byungi/winrei/internal/design"
 	"github.com/skt-t1-byungi/winrei/internal/devices"
 )
 
@@ -26,14 +28,15 @@ func abbreviated(id string) string {
 	return id
 }
 
+// name is the PC's alias, or a readable part of an ID that no PC has now.
+func (d snapshot) name(id string) string {
+	return cmp.Or(d.find(id).Alias, abbreviated(id))
+}
+
 func (a *app) historyRail(d snapshot) {
-	ui.Text(a.t("작업 기록", "Activity")).Style(small, s.Margin(0, 8, 8))
+	ui.Text(a.t("작업 기록", "Activity")).Style(design.Small, s.Margin(0, 8, 8))
 	ui.ScrollView().Style(listScroll).Children(func() {
 		for i, j := range d.jobs {
-			title := d.find(j.DeviceID).Alias
-			if title == "" {
-				title = abbreviated(j.DeviceID)
-			}
 			el := ui.ButtonBase().Style(selectable, s.When(func() bool { id := a.job.Get(); return id == j.RequestID || (i == 0 && id == "") }, chosen))
 			el.OnClick(func() {
 				a.job.Set(j.RequestID)
@@ -41,7 +44,7 @@ func (a *app) historyRail(d snapshot) {
 				if j.State == "conflict" {
 					a.navigate(conflict)
 				}
-			}).Children(func() { detail("log", title, a.jobState(j)); badge(j.State, "") })
+			}).Children(func() { detail("log", d.name(j.DeviceID), a.jobState(j)); badge(j.State, "") })
 		}
 	})
 }
@@ -57,10 +60,6 @@ func (a *app) receipt(d snapshot, id string) {
 		plate(t("작업 기록", "Activity"), t("작업 기록 없음", "No jobs yet"), t("CLI에서 실행한 작업의 결과가 여기에 표시됩니다.", "Jobs started with the CLI appear here."), "", "")
 		return
 	}
-	pc := d.find(entry.DeviceID).Alias
-	if pc == "" {
-		pc = abbreviated(entry.DeviceID)
-	}
 	isConflict := entry.State == "conflict"
 	title, kind, info := a.jobState(entry), "", entry.Updated.Local().Format("2006-01-02 15:04 MST")
 	if isConflict {
@@ -70,7 +69,7 @@ func (a *app) receipt(d snapshot, id string) {
 	if entry.State == "unknown" || entry.State == "submitting" {
 		info = t("결과를 확인할 수 없습니다. 명령을 다시 실행하지 마세요.", "Outcome unknown. Do not rerun the command.")
 	}
-	plate(pc, title, info, "", kind)
+	plate(d.name(entry.DeviceID), title, info, "", kind)
 	inset(func() {
 		if isConflict {
 			section(1, t("충돌한 파일", "Conflicting files"))
@@ -139,29 +138,24 @@ func (a *app) menuPC(pc devices.Device, d snapshot) {
 	if pc.State == "identity-changed" {
 		role += t(" · PC에서 기기 ID를 확인하세요", " · Check the device ID on the PC")
 	}
-	plateRule(kind)
-	header := ui.Column().Style(s.Width(s.Fill), s.Padding(11, 0, 14), s.Gap(5))
-	if kind != "" {
-		header.Draw(platePattern(kind))
-	}
-	header.Children(func() {
-		ui.Row().Style(row).Children(func() {
+	titlePanel(kind, s.Of(s.Padding(11, 0, 14), s.Gap(5)), func() {
+		ui.Row().Style(design.Row).Children(func() {
 			mutedText(role)
 			ui.Spacer()
-			ui.Text(strings.ToUpper(pc.Arch)).Style(mono, s.FontSize(10), s.LetterSpacing(1.6), s.TextColor(muted))
+			ui.Text(strings.ToUpper(pc.Arch)).Style(design.Tag)
 		})
-		ui.Text(title).Tooltip(title).Style(s.Width(s.Fill), s.Font(face), s.FontSize(26), s.FontWeight(s.Black), s.SingleLine(true), s.Ellipsis("…"))
+		ui.Text(title).Tooltip(title).Style(s.Width(s.Fill), s.Font(design.Face), s.FontSize(26), s.FontWeight(s.Black), s.SingleLine(true), s.Ellipsis("…"))
 		if pc.ID == "" {
 			if !a.canPair() && len(d.pcs) == 0 {
 				mutedText(t("이 버전에서는 새 PC를 연결할 수 없습니다.", "Pairing new PCs is unavailable in this version."))
 			}
 			return
 		}
-		ui.Row().Style(row, s.Gap(16), s.PaddingTop(3)).Children(func() {
+		ui.Row().Style(design.Row, s.Gap(16), s.PaddingTop(3)).Children(func() {
 			badge(pc.State, a.state(pc.State))
 			if pc.Desktop == "locked" && pc.State != "identity-changed" {
 				ui.Row().Style(s.Gap(5), s.Align(s.Center)).Children(func() {
-					icon("lock", 14)
+					design.Icon("lock", 14)
 					mutedText(a.state(pc.Desktop))
 				})
 			}
@@ -170,11 +164,11 @@ func (a *app) menuPC(pc devices.Device, d snapshot) {
 }
 
 func menuDetail(iconName, title, subtitle string) {
-	icon(iconName, 16)
-	ui.Column().Style(grow, s.Gap(4)).Children(func() {
+	design.Icon(iconName, 16)
+	ui.Column().Style(design.Grow, s.Gap(4)).Children(func() {
 		ui.Text(title).Style(s.FontSize(13), s.Width(s.Fill), s.SingleLine(true), s.Ellipsis("…"))
 		if subtitle != "" {
-			ui.Text(subtitle).Style(small, s.Width(s.Fill), s.SingleLine(true), s.Ellipsis("…"))
+			ui.Text(subtitle).Style(design.Small, s.Width(s.Fill), s.SingleLine(true), s.Ellipsis("…"))
 		}
 	})
 }
@@ -190,18 +184,15 @@ func (a *app) flyoutHeight() int {
 }
 
 func (a *app) menu() {
-	theme()
+	design.Theme(13)
 	ui.Shortcut(ui.Cmd, ui.KeyQ, a.quit)
 	ui.Shortcut(ui.Cmd, ui.KeyComma, func() { a.open(settings) })
 	t := a.t
 	ui.Dynamic(func() {
 		d := a.data.Get()
-		pc := d.find(d.defaultID)
-		if d.defaultID == "" && len(d.pcs) == 1 {
-			pc = d.pcs[0]
-		}
+		pc := d.target()
 		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16, 16, 8)).Children(func() {
-			ui.Row().Style(row, s.PaddingBottom(12)).Children(func() { brand(); ui.Spacer(); mutedText("Mac") })
+			ui.Row().Style(design.Row, s.PaddingBottom(12)).Children(func() { brand(); ui.Spacer(); mutedText("Mac") })
 			a.menuPC(pc, d)
 			ui.ScrollView().Style(listScroll, s.MarginBottom(20), s.PaddingBottom(6)).Children(func() {
 				sectionNumber := 1
@@ -211,7 +202,7 @@ func (a *app) menu() {
 					if pc.ID == "" {
 						heading = t("기기", "Devices")
 					}
-					sectionHeader(1, heading, 12)
+					design.Section(1, heading, 12)
 					for _, other := range d.pcs {
 						if other.ID == pc.ID {
 							continue
@@ -222,7 +213,7 @@ func (a *app) menu() {
 						})
 					}
 				}
-				sectionHeader(sectionNumber, t("최근 작업", "Recent jobs"), 14)
+				design.Section(sectionNumber, t("최근 작업", "Recent jobs"), 14)
 				for _, j := range d.jobs[:min(3, len(d.jobs))] {
 					ui.ButtonBase().Tooltip(j.RequestID).Style(selectable).Disabled(a.working).OnClick(func() {
 						a.job.Set(j.RequestID)
@@ -241,7 +232,7 @@ func (a *app) menu() {
 					mutedText(t("작업 기록이 없습니다.", "No recent jobs."))
 				}
 			})
-			hairline()
+			design.Hairline()
 			ui.Box().Style(s.Height(5))
 			link("log", t("작업 기록", "All activity"), "", func() { a.job.Set(""); a.open(jobs) }).Disabled(a.working)
 			if pc.ID != "" {

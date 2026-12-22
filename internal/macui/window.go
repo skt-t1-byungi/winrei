@@ -7,6 +7,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/skt-t1-byungi/winrei/internal/design"
 	"github.com/skt-t1-byungi/winrei/internal/devices"
 	"github.com/skt-t1-byungi/winrei/internal/setup"
 )
@@ -20,25 +21,27 @@ func (a *app) step(index int, title, sub string) {
 }
 
 func (a *app) progress(step int, pc devices.Device) {
-	ui.Column().Style(s.Margin(4, 0, 0, 6), s.PaddingLeft(16), s.BorderWidth(0, 0, 0, 1), s.BorderColor(border)).Draw(func(p *ui.Painter, r ui.Rect) {
+	ui.Column().Style(s.Margin(4, 0, 0, 6), s.PaddingLeft(16), s.BorderWidth(0, 0, 0, 1), s.BorderColor(design.Border)).Draw(func(p *ui.Painter, r ui.Rect) {
 		for y := r.Y; y < r.Y+r.H; y += 9 {
-			p.Fill(ui.Rect{X: r.X - 4, Y: y, W: 4, H: 1}, border, 0)
+			p.Fill(ui.Rect{X: r.X - 4, Y: y, W: 4, H: 1}, design.Border, 0)
 		}
 	}).Children(func() {
 		for idx, label := range a.steps() {
-			ui.Row().Style(row, s.Gap(6), s.Height(40)).Children(func() {
-				fg := muted
+			ui.Row().Style(design.Row, s.Gap(6), s.Height(40)).Children(func() {
+				fg := design.Muted
 				number := ui.Box().Style(s.Size(23, 24), s.Align(s.Center), s.Justify(s.Center))
 				if idx == step {
-					fg = paper
-					number.Style(s.Background(ink)).DrawOver(cut(rail))
+					fg = design.Paper
+					number.Style(s.Background(design.Ink)).DrawOver(design.CutCorner(design.Rail))
 				}
-				number.Children(func() { ui.Text(fmt.Sprintf("%02d", idx+1)).Style(s.Font(face), s.TextColor(fg), s.FontSize(13)) })
+				number.Children(func() {
+					ui.Text(fmt.Sprintf("%02d", idx+1)).Style(s.Font(design.Face), s.TextColor(fg), s.FontSize(13))
+				})
 				txt := ui.Text(label)
 				if idx == step {
 					txt.Style(s.FontWeight(s.Semibold))
 				} else {
-					txt.Style(s.TextColor(muted))
+					txt.Style(s.TextColor(design.Muted))
 				}
 				if idx < step {
 					ui.Spacer()
@@ -54,23 +57,26 @@ func (a *app) progress(step int, pc devices.Device) {
 	} else if step == 2 {
 		end = a.address.Peek()
 	}
-	ui.Row().Style(row, s.Align(s.Start)).Children(func() {
-		ui.Column().Style(s.Align(s.Center), s.Gap(5)).Children(func() { icon("mac", 18); mutedText(a.t("이 Mac", "This Mac")) })
-		ui.Box().Style(grow, s.Height(20)).Draw(func(p *ui.Painter, r ui.Rect) {
+	ui.Row().Style(design.Row, s.Align(s.Start)).Children(func() {
+		ui.Column().Style(s.Align(s.Center), s.Gap(5)).Children(func() { design.Icon("mac", 18); mutedText(a.t("이 Mac", "This Mac")) })
+		ui.Box().Style(design.Grow, s.Height(20)).Draw(func(p *ui.Painter, r ui.Rect) {
 			if pc.State == "ready" {
-				p.Fill(ui.Rect{X: r.X, Y: r.Y + 9, W: r.W, H: 1}, ink, 0)
+				p.Fill(ui.Rect{X: r.X, Y: r.Y + 9, W: r.W, H: 1}, design.Ink, 0)
 				return
 			}
 			for x := r.X; x < r.X+r.W; x += 5 {
-				p.Fill(ui.Rect{X: x, Y: r.Y + 9, W: 3, H: 1}, faint, 0)
+				p.Fill(ui.Rect{X: x, Y: r.Y + 9, W: 3, H: 1}, design.Faint, 0)
 			}
 		})
-		ui.Column().Style(s.Align(s.Center), s.Gap(5), s.MaxWidth(76)).Children(func() { icon("mark-color", 18); ui.Text(end).Style(small, s.SingleLine(true), s.Ellipsis("…")) })
+		ui.Column().Style(s.Align(s.Center), s.Gap(5), s.MaxWidth(76)).Children(func() {
+			design.Icon("mark-color", 18)
+			ui.Text(end).Style(design.Small, s.SingleLine(true), s.Ellipsis("…"))
+		})
 	})
 }
 
 func (a *app) window() {
-	theme()
+	design.Theme(13)
 	ui.Shortcut(ui.Cmd, ui.KeyQ, a.quit)
 	ui.Shortcut(ui.Cmd, ui.KeyW, a.hide)
 	ui.Shortcut(ui.Cmd, ui.KeyComma, func() { a.navigate(settings) })
@@ -87,10 +93,10 @@ func (a *app) window() {
 			pc = devices.Device{}
 		}
 		ui.Row().Style(s.Size(s.Fill, s.Fill)).Children(func() {
-			ui.Column().Style(s.Width(202), s.Height(s.Fill), s.Padding(0, 16, 24), s.Background(rail), s.BorderWidth(0, 1, 0, 0), s.BorderColor(line)).Children(func() {
-				ui.Row().DragWindow().Style(row, s.Padding(57, 6, 36)).Children(brand)
+			ui.Column().Style(s.Width(202), s.Height(s.Fill), s.Padding(0, 16, 24), s.Background(design.Rail), s.BorderWidth(0, 1, 0, 0), s.BorderColor(design.Line)).Children(func() {
+				ui.Row().DragWindow().Style(design.Row, s.Padding(57, 6, 36)).Children(brand)
 				if setup && !a.canPair() {
-					ui.Text(a.t("이 Mac", "This Mac")).Style(small, s.Margin(0, 8, 8))
+					ui.Text(a.t("이 Mac", "This Mac")).Style(design.Small, s.Margin(0, 8, 8))
 					link("terminal", a.t("도구 설치", "Install tools"), "", func() { a.navigate(tools) }).Style(chosen)
 					link("log", a.t("작업 기록", "Activity"), "", func() { a.job.Set(""); a.navigate(jobs) }).Disabled(a.working)
 					if len(data.pcs) > 0 {
@@ -105,7 +111,7 @@ func (a *app) window() {
 					a.deviceRail(data, pc)
 				}
 			})
-			ui.Column().Style(grow, s.Height(s.Fill), s.PaddingBottom(24)).Children(func() {
+			ui.Column().Style(design.Grow, s.Height(s.Fill), s.PaddingBottom(24)).Children(func() {
 				ui.Box().DragWindow().Style(s.Width(s.Fill), s.Height(32))
 				var installer func()
 				ui.ScrollView().Style(scroll).Children(func() {
@@ -146,20 +152,20 @@ func (a *app) notice() {
 		if msg == "" {
 			return
 		}
-		ui.Row().Style(row, s.Padding(9, 10), s.Background(panel), s.MarginTop(6)).Children(func() {
+		ui.Row().Style(design.Row, s.Padding(9, 10), s.Background(design.Panel), s.MarginTop(6)).Children(func() {
 			if a.working() {
 				badge("running", "")
 			} else {
-				icon("shield", 16)
+				design.Icon("shield", 16)
 			}
-			ui.Text(msg).Style(s.FontSize(12), grow)
+			ui.Text(msg).Style(s.FontSize(12), design.Grow)
 		})
 	})
 }
 
 func (a *app) footer(p page, pc devices.Device, d snapshot) {
 	t := a.t
-	ui.Row().Style(row, s.PaddingTop(16), s.Justify(s.End)).Children(func() {
+	ui.Row().Style(design.Row, s.PaddingTop(16), s.Justify(s.End)).Children(func() {
 		if p != settings && p != jobs && p != conflict && len(d.pcs) > 0 {
 			button(t("기기", "Devices"), false, func() { a.navigate(settings) }).Disabled(a.working)
 			ui.Spacer()
@@ -253,14 +259,14 @@ func (a *app) setup(data snapshot) func() {
 			mutedText(t("PC를 연결하면 에이전트에 Windows 빌드와 테스트를 맡길 수 있습니다.", "After pairing, ask your agent to build and test on Windows."))
 		}
 		if !a.canPair() {
-			ui.Row().Style(row, s.Background(panel), s.Padding(14)).Children(func() {
-				icon("display", 16)
-				ui.Text(t("이 버전에서는 새 PC를 연결할 수 없습니다. 이 Mac에 도구를 설치해 둘 수 있습니다.", "Pairing new PCs is unavailable in this version. You can still install the tools on this Mac.")).Style(grow, small)
+			ui.Row().Style(design.Row, s.Background(design.Panel), s.Padding(14)).Children(func() {
+				design.Icon("display", 16)
+				ui.Text(t("이 버전에서는 새 PC를 연결할 수 없습니다. 이 Mac에 도구를 설치해 둘 수 있습니다.", "Pairing new PCs is unavailable in this version. You can still install the tools on this Mac.")).Style(design.Grow, design.Small)
 			})
 		}
 	})
 	return func() {
-		ui.Row().Style(row, s.Justify(s.End), s.PaddingTop(20)).Children(func() {
+		ui.Row().Style(design.Row, s.Justify(s.End), s.PaddingTop(20)).Children(func() {
 			ui.Dynamic(func() {
 				selected := cli.Get() || codex.Get() || claude.Get()
 				if !a.canPair() {
@@ -314,19 +320,19 @@ func (a *app) pick() {
 				item("display", t("주변에서 찾은 PC가 없습니다.", "No PCs found nearby."), "", nil)
 			}
 		})
-		ui.Row().Style(row, s.MarginTop(10)).Children(func() {
+		ui.Row().Style(design.Row, s.MarginTop(10)).Children(func() {
 			button(t("다시 찾기", "Search again"), false, a.search).Disabled(a.working)
 			button(t("로컬 네트워크 설정 열기", "Local Network settings"), false, func() {
 				ui.Current().OpenURL("x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork")
 			})
 		})
 		section(2, t("주소 직접 입력", "Enter an address"))
-		ui.Row().Style(row, s.PaddingY(12)).Children(func() {
+		ui.Row().Style(design.Row, s.PaddingY(12)).Children(func() {
 			ui.TextInput(a.address).MaxLength(254).Placeholder("lab-pc.local").OnSubmit(func() {
 				if strings.TrimSpace(a.address.Peek()) != "" {
 					a.navigate(code)
 				}
-			}).Label(t("PC 주소", "PC address")).Style(grow, mono, s.Height(32))
+			}).Label(t("PC 주소", "PC address")).Style(design.Grow, mono, s.Height(32))
 		})
 		mutedText(t("PC 이름이나 IP 주소를 입력하세요. 연결하려면 PC에서 승인해야 합니다.", "Enter a hostname, IP or VPN address. Approval on the PC is still required."))
 	})
@@ -337,8 +343,8 @@ func (a *app) code() {
 	a.step(2, t("페어링 코드 입력", "Enter pairing code"), strings.TrimSpace(a.address.Peek()))
 	inset(func() {
 		section(1, t("PC 화면에 표시된 여섯 자리 숫자", "Six digits displayed on the PC"))
-		ui.Row().Style(row, s.Padding(16, 5)).Children(func() {
-			ui.OneTimeCodeInput(a.pin).Groups(3, 3).OnSubmit(a.pair).Label(t("페어링 코드", "Pairing code")).Style(s.Font(face), s.FontSize(24), s.Radius(3), s.Gap(6)).Disabled(a.working)
+		ui.Row().Style(design.Row, s.Padding(16, 5)).Children(func() {
+			ui.OneTimeCodeInput(a.pin).Groups(3, 3).OnSubmit(a.pair).Label(t("페어링 코드", "Pairing code")).Style(s.Font(design.Face), s.FontSize(24), s.Radius(3), s.Gap(6)).Disabled(a.working)
 		})
 		ui.Dynamic(func() {
 			q := a.request.Get()

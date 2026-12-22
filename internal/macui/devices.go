@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/skt-t1-byungi/winrei/internal/design"
 	"github.com/skt-t1-byungi/winrei/internal/devices"
 )
 
@@ -73,7 +74,7 @@ func surface(state string) string {
 
 func (a *app) deviceRail(d snapshot, current devices.Device) {
 	t := a.t
-	ui.Text(t("기기", "Devices")).Style(small, s.Margin(0, 8, 8))
+	ui.Text(t("기기", "Devices")).Style(design.Small, s.Margin(0, 8, 8))
 	ui.ScrollView().Style(listScroll).Children(func() {
 		for _, pc := range d.pcs {
 			name := pc.Arch
@@ -91,7 +92,7 @@ func (a *app) deviceRail(d snapshot, current devices.Device) {
 			el.OnClick(func() { a.selected.Set(pc.ID); a.note.Set("") }).Children(func() { detail("display", pc.Alias, name); badge(pc.State, "") })
 		}
 	})
-	hairline()
+	design.Hairline()
 	if a.canPair() {
 		link("plus", t("PC 추가", "Add PC"), "", func() { a.navigate(pick) })
 	}
@@ -113,17 +114,17 @@ func (a *app) checks(pc devices.Device, development bool) {
 			cells[1].help = t("파일 일치", "Contents matched")
 		}
 	}
-	ui.Row().Style(s.Width(s.Fill), s.BorderWidth(1, 0), s.BorderColor(line), s.Align(s.Stretch)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.BorderWidth(1, 0), s.BorderColor(design.Line), s.Align(s.Stretch)).Children(func() {
 		for i, c := range cells {
-			b := ui.Column().Style(grow, s.Gap(7), s.Padding(14, 12), s.MinHeight(96))
+			b := ui.Column().Style(design.Grow, s.Gap(7), s.Padding(14, 12), s.MinHeight(96))
 			if i > 0 {
-				b.Style(s.BorderWidth(0, 0, 0, 1), s.BorderColor(line))
+				b.Style(s.BorderWidth(0, 0, 0, 1), s.BorderColor(design.Line))
 			}
 			if c.state == "locked" || c.state == "paused" {
-				b.Draw(stripe(line, 8))
+				b.Draw(design.Stripes(design.Line, 8))
 			}
 			b.Children(func() {
-				ui.Row().Style(row, s.Gap(6)).Children(func() { icon(c.icon, 14); mutedText(c.title) })
+				ui.Row().Style(design.Row, s.Gap(6)).Children(func() { design.Icon(c.icon, 14); mutedText(c.title) })
 				badge(c.state, a.state(c.state))
 				if c.help != "" {
 					mutedText(c.help)
@@ -178,9 +179,9 @@ func (a *app) ready(pc devices.Device, d snapshot) {
 	inset(func() {
 		section(1, t("확인 결과", "Access checks"))
 		a.checks(pc, true)
-		ui.Row().Style(row, s.MarginTop(10)).Children(func() {
+		ui.Row().Style(design.Row, s.MarginTop(10)).Children(func() {
 			if pc.State == "ready" && pc.Desktop == "locked" {
-				ui.Text(t("PC가 잠겨 있어도 명령 실행과 파일 전송이 가능합니다.", "Commands and transfers work while the PC is locked.")).Style(small, grow)
+				ui.Text(t("PC가 잠겨 있어도 명령 실행과 파일 전송이 가능합니다.", "Commands and transfers work while the PC is locked.")).Style(design.Small, design.Grow)
 			} else {
 				ui.Spacer()
 			}

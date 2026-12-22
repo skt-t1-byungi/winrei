@@ -25,7 +25,7 @@ try {
     $licenses = [ordered]@{
         'WinRei' = "$repo/LICENSE"
         'Go' = "$(go env GOROOT)/LICENSE"
-        'WinRei Display' = "$repo/internal/host/hostui/assets/OFL.txt"
+        'WinRei Display' = "$repo/internal/design/assets/OFL.txt"
     }
     $modules = go list -mod=readonly -tags mygo_noinspector -deps -f '{{if .Module}}{{if not .Module.Main}}{{.Module.Path}} {{.Module.Version}}|{{.Module.Dir}}{{end}}{{end}}' ./cmd/winrei-host
     if ($LASTEXITCODE) { throw 'Dependency enumeration failed.' }

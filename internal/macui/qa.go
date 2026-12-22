@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/skt-t1-byungi/winrei/internal/activity"
 	"github.com/skt-t1-byungi/winrei/internal/client"
+	"github.com/skt-t1-byungi/winrei/internal/design"
 	"github.com/skt-t1-byungi/winrei/internal/devices"
 	"github.com/skt-t1-byungi/winrei/internal/setup"
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
@@ -119,7 +120,7 @@ func Preview(screen, lang string) error {
 	a.address.Set("lab-pc.local")
 	a.screen.Set(page(screen))
 	if screen == "menu" {
-		if err := ui.RegisterFont(asset("display.ttf"), face); err != nil {
+		if err := design.RegisterFont(); err != nil {
 			return err
 		}
 		mygo.App.WhenReady(func() {
