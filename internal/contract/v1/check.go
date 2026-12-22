@@ -111,7 +111,7 @@ func (h Hello) Accept(peer Hello) error {
 // invisible lists what unicode.IsPrint still accepts although it draws nothing.
 var invisible = &unicode.RangeTable{
 	R16: []unicode.Range16{{0x034f, 0x034f, 1}, {0x115f, 0x1160, 1}, {0x17b4, 0x17b5, 1}, {0x180b, 0x180f, 1}, {0x2800, 0x2800, 1}, {0x3164, 0x3164, 1}, {0xfe00, 0xfe0f, 1}, {0xffa0, 0xffa0, 1}},
-	R32: []unicode.Range32{{0xe0100, 0xe01ef, 1}},
+	R32: []unicode.Range32{{0x13441, 0x13442, 1}, {0x16fe4, 0x16fe4, 1}, {0x1d159, 0x1d159, 1}, {0xe0100, 0xe01ef, 1}},
 }
 
 // Visible reports whether r may appear in a name shown for approval or review.

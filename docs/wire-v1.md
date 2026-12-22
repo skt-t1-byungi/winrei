@@ -252,7 +252,7 @@ Never use a truncated response as evidence of failure before submission.
   validate arguments, current policy, resources, operation state and replies.
 - Status and revoke need only hello. A lookup without live reports a running
   process as unknown. Mac asks for live, so it can still cancel a foreground
-  run after its connection was lost, and never reports that run as a success.
+  run after its connection was lost. That run itself still ends as unknown.
   Start needs workspace and foreground. Live requires foreground, desktop and
   force require live, replace requires desktop and workspace. Label stands
   alone. Pull needs workspace and pull. Logs needs logs. Unknown or duplicate features fail.

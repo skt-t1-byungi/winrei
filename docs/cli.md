@@ -39,6 +39,8 @@ sensitive unfiltered bytes. Request `--no-retain` to disable Host log retention.
   Unapproved PC edits block the commit. A new edit requires a fresh review.
 - Use `status REQUEST_ID` after a lost acknowledgement. A cancellation
   request can return `running`. Check again before assuming termination.
+  `running` with CLI exit 0 means that the PC answered, not that the command
+  passed. Only `exited` with its exit code is a result.
   A console program cannot be asked to close. `cancel --force ID` ends that
   run and its children, and also clears children that keep the workspace busy
   after the command returned. Unsaved work in that run is lost.
