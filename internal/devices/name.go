@@ -5,7 +5,6 @@ import (
 	"os/exec"
 	"strings"
 	"time"
-	"unicode"
 
 	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
 	"github.com/skt-t1-byungi/winrei/internal/transport/sshwire"
@@ -37,7 +36,7 @@ func sendLabel(ctx context.Context, cfg sshwire.Config, name string) error {
 func displayName(s string) string {
 	s = strings.Join(strings.Fields(strings.ToValidUTF8(s, "")), " ")
 	s = strings.Map(func(r rune) rune {
-		if !unicode.IsPrint(r) {
+		if !v1.Visible(r) {
 			return -1
 		}
 		return r

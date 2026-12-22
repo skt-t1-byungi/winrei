@@ -301,7 +301,8 @@ func TestAddedOperationsNeedTheirCapability(t *testing.T) {
 		t.Fatal("force")
 	}
 	h.Capabilities = []string{"label"}
-	if h.Accept(h) != nil || h.CheckRequest(name, 2) != nil || h.CheckRequest(stop, 2) == nil {
+	blank := v1.Frame{Version: 1, Seq: 2, Op: "label", Body: &v1.Label{Name: "\u3164"}}
+	if h.Accept(h) != nil || h.CheckRequest(name, 2) != nil || h.CheckRequest(blank, 2) == nil || h.CheckRequest(stop, 2) == nil {
 		t.Fatal("label")
 	}
 }
@@ -312,7 +313,7 @@ func TestValidName(t *testing.T) {
 			t.Error("refused", s)
 		}
 	}
-	for _, s := range []string{"", " ", " Mac", "Mac ", "a\nb", "a\tb", "a\x00b", "\xff", "Mac\u202e", "Mac\u200b", "a\u2028b", "a\u00a0b", strings.Repeat("가", 65)} {
+	for _, s := range []string{"", " ", " Mac", "Mac ", "a\nb", "a\tb", "a\x00b", "\xff", "Mac\u202e", "Mac\u200b", "a\u2028b", "a\u00a0b", "\u3164", "Mac\u3164", "\u115f", "\u1160", "\uffa0", "\u2800", "Mac\u034f", "\u17b4", "Mac\u180b", "Mac\ufe0f", "Mac\U000e0100", strings.Repeat("가", 65)} {
 		if v1.ValidName(s) {
 			t.Errorf("accepted %q", s)
 		}

@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/skt-t1-byungi/winrei/internal/contract"
@@ -25,6 +26,8 @@ import (
 // codec. Each connection gets a new sequence, lease and set of capabilities.
 type scriptedPC struct {
 	exitOnCancel                   bool
+	outlive                        bool // a foreground run loses its observer and keeps running
+	refuseCancel                   bool
 	stop                           func() (contract.State, error) // one forced stop
 	lastDir                        string
 	t                              *testing.T
@@ -126,11 +129,11 @@ func (s *scriptedChannel) Call(_ context.Context, op string, req, res any) error
 			s.t.Fatal("launch without verified lease")
 		}
 		s.result = contract.Result{Key: start.Request.Key, VerifiedInputID: start.Request.InputID, RunID: fmt.Sprintf("run-%d", s.starts), State: Running}
-		if start.Mode == "foreground" {
+		if start.Mode == "foreground" && !s.outlive {
 			s.result.State = contract.Exited
 			s.result.Exit = &contract.Exit{Code: 7, LogRef: "log-id"}
 		}
-		if s.lose {
+		if s.lose || s.outlive {
 			return sshwire.ErrConnection
 		}
 		*res.(*contract.Result) = s.result
@@ -157,6 +160,9 @@ func (s *scriptedChannel) Call(_ context.Context, op string, req, res any) error
 	case "windows":
 		*res.(*v1.List) = v1.List{Target: *req.(*v1.Target), Windows: []v1.Window{{ID: "stable", Bounds: v1.Rect{Width: 100, Height: 123}}}}
 	case "cancel":
+		if s.refuseCancel {
+			return sshwire.Fault("unsupported")
+		}
 		if s.exitOnCancel {
 			s.result.State = contract.Exited
 			s.result.Exit = &contract.Exit{Code: 5}
@@ -326,12 +332,20 @@ func TestForcedCancel(t *testing.T) {
 		{"old Host", false, func() (contract.State, error) { return "", sshwire.Fault("unsupported") }, ErrNoForce, 0},
 		{"lost reply", false, func() (contract.State, error) { return "", sshwire.ErrConnection }, ErrNotStopped, 0},
 		{"lost reply for children", true, func() (contract.State, error) { return "", sshwire.ErrConnection }, ErrNotStopped, 0},
+		{"other run", false, nil, ErrNotStopped, 0},
 		{"still running", false, func() (contract.State, error) { return Running, nil }, ErrNotStopped, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, pc := scripted(t)
 			calls := 0
-			pc.stop = func() (contract.State, error) { calls++; return tc.stop() }
+			pc.stop = func() (contract.State, error) {
+				calls++
+				if tc.stop == nil {
+					pc.result.VerifiedInputID = strings.Repeat("0", 64)
+					return contract.Exited, nil
+				}
+				return tc.stop()
+			}
 			o, err := c.Run(t.Context(), Options{Program: "app", Dir: ".", Background: true})
 			if err != nil {
 				t.Fatal(err)
@@ -346,9 +360,41 @@ func TestForcedCancel(t *testing.T) {
 			if !errors.Is(err, tc.want) || calls != 1 {
 				t.Fatal(r, err, calls)
 			}
-			if tc.want == nil && (r.Exit == nil || r.Exit.Code != tc.code) {
-				t.Fatal(r)
+			if tc.want != nil {
+				return
+			}
+			e, err := find(o.Key, o.RequestID)
+			if r.Exit == nil || r.Exit.Code != tc.code || err != nil || e.State != "exited" || e.ExitCode == nil || *e.ExitCode != tc.code {
+				t.Fatal(r, e, err)
 			}
 		})
+	}
+}
+
+func TestForcedCancelAfterLostForegroundRun(t *testing.T) {
+	c, pc := scripted(t)
+	pc.outlive = true
+	pc.stop = func() (contract.State, error) { return contract.Exited, nil }
+	o, err := c.Run(t.Context(), Options{Program: "app", Dir: "."})
+	if !errors.Is(err, ErrUnknown) || o.State != contract.Unknown || o.RunID == "" {
+		t.Fatal("an unobserved command must not look successful", o, err)
+	}
+	if r, err := c.Status(t.Context(), o.RequestID); err != nil || r.State != Running {
+		t.Fatal(r, err)
+	}
+	if r, err := c.Cancel(t.Context(), o.RequestID, true); err != nil || r.State != contract.Exited {
+		t.Fatal(r, err)
+	}
+}
+
+func TestPlainCancelIgnoresForceErrors(t *testing.T) {
+	c, pc := scripted(t)
+	o, err := c.Run(t.Context(), Options{Program: "app", Dir: ".", Background: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pc.refuseCancel = true
+	if r, err := c.Cancel(t.Context(), o.RunID, false); err != nil || r.State != Running {
+		t.Fatal(r, err)
 	}
 }

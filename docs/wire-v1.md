@@ -250,11 +250,12 @@ Never use a truncated response as evidence of failure before submission.
   Dir dot, Program redacted and no Args to CheckResult. Do not persist the
   command to perform validation. Decoding only checks shape. Each adapter must also
   validate arguments, current policy, resources, operation state and replies.
-- Status and revoke need only hello. Foreground lookup can use foreground
-  alone. Start needs workspace and foreground. Live requires foreground,
-  desktop and force require live, replace requires desktop and workspace.
-  Label stands alone. Pull needs
-  workspace and pull. Logs needs logs. Unknown or duplicate features fail.
+- Status and revoke need only hello. A lookup without live reports a running
+  process as unknown. Mac asks for live, so it can still cancel a foreground
+  run after its connection was lost, and never reports that run as a success.
+  Start needs workspace and foreground. Live requires foreground, desktop and
+  force require live, replace requires desktop and workspace. Label stands
+  alone. Pull needs workspace and pull. Logs needs logs. Unknown or duplicate features fail.
 - Derive the principal from the authenticated key and grant generation.
   Authorize every request, object open, read, write, commit and launch,
   including on reused channels. Pause persists, invalidates pending transfers
@@ -290,7 +291,7 @@ succeeded, Mac sends the computer name from its own settings once with
 `label`, over the pinned SSH connection. A failure changes nothing.
 
 ValidName allows 1 to 64 printable characters on one line, without surrounding
-spaces, joiners or direction overrides. Any approved Mac can choose any name, so
+spaces, blank fillers, joiners or direction overrides. Any approved Mac can choose any name, so
 it is a hint. Keep the generated name visible next to it, keep equal names
 distinguishable and never use it to decide or authorize anything. A name typed
 by the owner on the PC wins and is not overwritten. Store it with that grant,

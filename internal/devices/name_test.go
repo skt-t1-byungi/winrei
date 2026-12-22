@@ -21,6 +21,7 @@ func TestDisplayName(t *testing.T) {
 		"정현수의 MacBook Pro\n":    "정현수의 MacBook Pro",
 		" a\t b\r\n":            "a b",
 		"Mac\u202e\u200b\x00":   "Mac",
+		"\u3164\u2800\ufe0f":    "",
 		"\xff\u200b \n":         "",
 		strings.Repeat("가", 80): strings.Repeat("가", 64),
 	} {
@@ -110,6 +111,14 @@ func TestSendLabel(t *testing.T) {
 	}()
 	cfg := sshwire.Config{DeviceID: "pc", User: "user", Address: ln.Addr().String(), Signer: mac, HostKey: host.PublicKey().Marshal()}
 	if err := sendLabel(t.Context(), cfg, "작업용 Mac"); err != nil || <-got != "작업용 Mac" {
+		t.Fatal(err)
+	}
+}
+
+func TestOpenSendsTheName(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if s, err := Open(""); err != nil || s.introduce == nil {
 		t.Fatal(err)
 	}
 }

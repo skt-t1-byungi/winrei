@@ -78,7 +78,7 @@ var (
 	ErrDesktop     = errors.New("desktop not ready; unlock or reconnect and retry only the visual check")
 	ErrReceipt     = errors.New("could not persist job receipt")
 	ErrNoForce     = errors.New("WinRei on this PC cannot force a stop; update it there")
-	ErrNotStopped  = errors.New("forced stop not confirmed; check status before running again")
+	ErrNotStopped  = errors.New("forced stop not confirmed; some of its processes may remain, also when status shows an exit")
 	ErrReplace     = errors.New("replacement requires a unique live managed GUI instance in this workspace")
 )
 
@@ -406,6 +406,10 @@ func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 			}
 			if _, check := c.ready(ctx, k, false); check == nil && ctx.Err() == nil {
 				reply, err = c.lookup(ctx, entry)
+				if reply.State == Running && !opt.Background && !opt.GUI {
+					entry.RunID = reply.RunID
+					reply = uncertain(entry) // its result was not observed
+				}
 			} else {
 				err = ErrUnknown
 			}
@@ -551,7 +555,7 @@ func (c Client) Cancel(ctx context.Context, id string, force bool) (contract.Res
 		return contract.Result{}, ErrScope
 	}
 	after, e := c.Host.Cancel(ctx, r.Key, r.RunID, force)
-	if errors.Is(e, sshwire.Fault("unsupported")) {
+	if force && errors.Is(e, sshwire.Fault("unsupported")) {
 		return r, ErrNoForce // refused before the request, so nothing changed
 	}
 	if force && (e != nil || !valid(after, entry) || after.State != contract.Exited) {
