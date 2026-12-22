@@ -166,7 +166,7 @@ func (a *app) notice() {
 func (a *app) footer(p page, pc devices.Device, d snapshot) {
 	t := a.t
 	ui.Row().Style(design.Row, s.PaddingTop(16), s.Justify(s.End)).Children(func() {
-		if p != settings && p != jobs && p != conflict && len(d.pcs) > 0 {
+		if p != settings && p != jobs && len(d.pcs) > 0 {
 			button(t("기기", "Devices"), false, func() { a.navigate(settings) }).Disabled(a.working)
 			ui.Spacer()
 		}

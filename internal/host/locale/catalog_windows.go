@@ -2,7 +2,10 @@
 // preference follows Windows. Stored choices are stable tags, never labels.
 package locale
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 type Text struct {
 	LocalStatus, MacCount                                                                               string
@@ -38,15 +41,7 @@ func Tags() []string {
 }
 
 func Valid(tag string) bool {
-	if tag == "" {
-		return true
-	}
-	for _, t := range catalog {
-		if tag == t.Tag {
-			return true
-		}
-	}
-	return false
+	return tag == "" || slices.Contains(Tags(), tag)
 }
 
 func For(tag string) *Text {

@@ -27,7 +27,7 @@ func registered(id, name, label string) Mac {
 
 func TestMacsComeBeforeAdding(t *testing.T) {
 	for _, size := range [][2]float32{{width, height}, {484, 411}} {
-		f := &pairTest{fake: &fake{State: State{Installed: true, Pair: &access.PairView{}, Macs: []Mac{registered("one", "Mac AAAA", "Studio"), registered("two", "Mac BBBB", "Studio")}}}}
+		f := &pairTest{fake: &fake{Installed: true, Pair: &access.PairView{}, Macs: []Mac{registered("one", "Mac AAAA", "Studio"), registered("two", "Mac BBBB", "Studio")}}}
 		_, tt := render(t, f, size[0], size[1])
 		add, ok := tt.Find("Connect a new Mac")
 		first, ok1 := tt.Find("Mac AAAA")
@@ -46,7 +46,7 @@ func TestMacsComeBeforeAdding(t *testing.T) {
 
 func TestOwnerRenamesMac(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		f := &pairTest{fake: &fake{State: State{Installed: true, Pair: &access.PairView{}, Macs: []Mac{registered("one", "Mac AAAA", "Studio")}}}}
+		f := &pairTest{fake: &fake{Installed: true, Pair: &access.PairView{}, Macs: []Mac{registered("one", "Mac AAAA", "Studio")}}}
 		a, tt := render(t, f, width, height)
 		click(t, tt, "Details · Studio · one")
 		if !tt.HasText("SHA256:") || !tt.HasText("Registration name") {
@@ -85,9 +85,9 @@ func TestApprovalWaitsForMac(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		mac := registered("one", "Mac AAAA", "")
 		mac.Waiting = time.Now().Add(90 * time.Second)
-		f := &pairTest{fake: &fake{State: State{Installed: true, Pair: &access.PairView{}, Macs: []Mac{mac}}}}
+		f := &pairTest{fake: &fake{Installed: true, Pair: &access.PairView{}, Macs: []Mac{mac}}}
 		a, tt := render(t, f, width, height)
-		sync := func() { a.poll(); synctest.Wait(); tt.Frame() }
+		sync := func() { a.poll(); settle(tt) }
 		if !tt.HasText("Confirm on your Mac too") || !tt.HasText("1:30") || tt.HasText("Connect a new Mac") {
 			t.Fatal(tt.Texts())
 		}
