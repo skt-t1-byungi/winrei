@@ -108,9 +108,9 @@ func safeError(err, fallback error) error {
 // PairingAvailable remains false until the enrollment provider is reviewed.
 func (s *Store) PairingAvailable() bool { return s.host != nil || s.exchange != nil }
 
-// Pair shows the requesting name and new public key locally for comparison
-// with the Windows prompt. A display failure stops before an attempt is sent.
-func (s *Store) Pair(ctx context.Context, address, code string, show func(name, fingerprint string) error) (Device, error) {
+// Pair shows the requesting name and the check value of this exchange for
+// comparison with the Windows prompt. A display failure ends the request.
+func (s *Store) Pair(ctx context.Context, address, code string, show func(name, check string) error) (Device, error) {
 	if !validAddress(address) {
 		return Device{}, ErrAddress
 	}

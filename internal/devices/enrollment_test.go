@@ -55,7 +55,7 @@ func enrollmentFixture(t *testing.T) (*Store, *fakeHost, map[string][]byte, veri
 		delete(vault, ref)
 		return nil
 	}
-	s.exchange = func(context.Context, string, string, string, []byte, func(verifiedPC) error) (verifiedPC, error) {
+	s.exchange = func(context.Context, string, string, string, []byte, func(verifiedPC, string) error) (verifiedPC, error) {
 		return peer, nil
 	}
 	return s, h, vault, peer
@@ -69,9 +69,8 @@ func TestApprovedKeyLifecycle(t *testing.T) {
 	}
 	var public []byte
 	var shown string
-	s.exchange = func(_ context.Context, addr, code, mac string, pub []byte, _ func(verifiedPC) error) (verifiedPC, error) {
-		key, err := ssh.ParsePublicKey(pub)
-		if err != nil || mac != id || code != "000017" || addr != h.Address || shown != ssh.FingerprintSHA256(key) {
+	s.exchange = func(_ context.Context, addr, code, mac string, pub []byte, known func(verifiedPC, string) error) (verifiedPC, error) {
+		if mac != id || code != "000017" || addr != h.Address || known(pc, "KMR-TWX") != nil || shown != macName(id)+" KMR-TWX" {
 			t.Fatal("wrong local comparison")
 		}
 		public = bytes.Clone(pub)
@@ -84,7 +83,7 @@ func TestApprovedKeyLifecycle(t *testing.T) {
 		return nil
 	}
 	pair := func() (Device, error) {
-		return s.register(t.Context(), id, h.Address, "000017", func(_, fp string) error { shown = fp; return nil }, proof)
+		return s.register(t.Context(), id, h.Address, "000017", func(name, check string) error { shown = name + " " + check; return nil }, proof)
 	}
 	h.commandErr = ErrCommand
 	d, err := pair()
@@ -174,8 +173,11 @@ func TestRegistrationFailureDoesNotPublish(t *testing.T) {
 				s.credential = func(ref string) ([]byte, error) { vault[ref] = []byte("mismatch"); return bytes.Clone(vault[ref]), nil }
 			}
 			s.removeCredential = func(ref string, expected []byte) error { removals++; delete(vault, ref); return nil }
-			s.exchange = func(_ context.Context, addr, code, mac string, pub []byte, _ func(verifiedPC) error) (verifiedPC, error) {
+			s.exchange = func(_ context.Context, addr, code, mac string, pub []byte, known func(verifiedPC, string) error) (verifiedPC, error) {
 				attempts++
+				if err := known(pc, "KMR-TWX"); err != nil {
+					return verifiedPC{}, err
+				}
 				switch mode {
 				case "exchange":
 					return verifiedPC{}, errors.New("private 000017")
@@ -219,8 +221,8 @@ func TestRegistrationFailureDoesNotPublish(t *testing.T) {
 			}
 			switch mode {
 			case "display", "cancel-display":
-				if attempts != 0 {
-					t.Fatal("sent after failed display")
+				if attempts != 1 || proofs != 0 {
+					t.Fatal("continued after failed display")
 				}
 			case "exchange", "pin", "cancel":
 				if proofs != 0 {

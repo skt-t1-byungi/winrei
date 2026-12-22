@@ -8,12 +8,14 @@ import (
 	"context"
 	"crypto/ecdh"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json/v2"
 	"errors"
 	"io"
 	"net"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -55,8 +57,13 @@ type pointA struct{ PA []byte }
 type pointB struct{ PB []byte }
 type confirmA struct{ CA []byte }
 type confirmB struct{ CB []byte }
+type commitB struct{ Commit []byte }
+type nonceA struct{ NA []byte }
+type nonceB struct{ NB []byte }
 
-func bind(role string) binding { return binding{1, "winrei.enroll", role, 49731, 49732} }
+// Version 2 adds the check value. Peers of another version fail on the first
+// frame they receive and never fall back.
+func bind(role string) binding { return binding{2, "winrei.enroll", role, 49731, 49732} }
 
 var (
 	ErrExchange = errors.New("WinRei enrollment did not complete")
@@ -161,28 +168,61 @@ func password(code string, salt []byte) ([]byte, error) {
 	return scrypt.Key(d, salt, 32768, 8, 1, 32)
 }
 
-func provider(ctx context.Context, code string, a request, b offer, host bool) (*spake2.SPAKE2, error) {
+// The second result holds both identity records exactly as bound.
+func provider(ctx context.Context, code string, a request, b offer, host bool) (*spake2.SPAKE2, []byte, error) {
 	if a.Binding != bind("A") || b.Binding != bind("B") || !a.Mac.valid() || !b.PC.valid() ||
 		len(b.Salt) != 16 || bytes.Equal(a.Mac.ClientKey, b.PC.HostKey) || ctx.Err() != nil {
-		return nil, ErrExchange
+		return nil, nil, ErrExchange
 	}
 	opts := spake2.DefaultOptions()
 	var err error
 	if opts.IdentityA, err = encode(a); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if opts.IdentityB, err = encode(b); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	pw, err := password(code, b.Salt)
 	defer clear(pw)
 	if err != nil || ctx.Err() != nil {
-		return nil, ErrExchange
+		return nil, nil, ErrExchange
 	}
+	ids := slices.Concat(opts.IdentityA, opts.IdentityB)
 	if host {
-		return spake2.NewServer(pw, opts), nil
+		return spake2.NewServer(pw, opts), ids, nil
 	}
-	return spake2.NewClient(pw, opts), nil
+	return spake2.NewClient(pw, opts), ids, nil
+}
+
+// The check value covers a code that somebody else saw or guessed. Such a
+// peer runs a separate exchange with each side. The Host commits to its nonce
+// before it sees the other one, so nobody can search for keys or nonces that
+// give both screens the same value. Each exchange is one blind guess.
+func commitment(ids, nb []byte) []byte {
+	d := sha256.Sum256(slices.Concat([]byte("winrei.enroll.v2.commit\x00"), ids, nb))
+	return d[:]
+}
+
+// checkValue uses the letters of RFC 8628 section 6.1: no vowels, no digits.
+// It cannot be mistaken for the six-digit code.
+func checkValue(ids, na, nb []byte) string {
+	const letters = "BCDFGHJKLMNPQRSTVWXZ"
+	d := sha256.Sum256(slices.Concat([]byte("winrei.enroll.v2.check\x00"), ids, na, nb))
+	n := binary.BigEndian.Uint64(d[:8])
+	out := []byte("XXX-XXX")
+	for i := range out {
+		if out[i] != '-' {
+			out[i] = letters[n%uint64(len(letters))]
+			n /= uint64(len(letters))
+		}
+	}
+	return string(out)
+}
+
+func nonce() []byte {
+	b := make([]byte, 32)
+	rand.Read(b)
+	return b
 }
 
 func point(raw []byte) bool {
@@ -222,9 +262,11 @@ func exchange[T any](ctx context.Context, c net.Conn, code string, run func(cont
 // waits, it must stop with the ticket and check the ticket again after. The
 // peer has one step before begin and one after it. Limit the number of
 // connections outside this package. Use the returned key only for the
-// matching local approval ticket.
-func Host(ctx context.Context, c net.Conn, code string, pc PC, begin func() error) (Mac, error) {
-	return exchange(ctx, c, code, func(ctx context.Context) (Mac, error) {
+// matching local approval ticket. Show the check value with that ticket,
+// never store, log or send it.
+func Host(ctx context.Context, c net.Conn, code string, pc PC, begin func() error) (Mac, string, error) {
+	var check string
+	mac, err := exchange(ctx, c, code, func(ctx context.Context) (Mac, error) {
 		if !pc.valid() || begin == nil {
 			return Mac{}, ErrExchange
 		}
@@ -240,7 +282,7 @@ func Host(ctx context.Context, c net.Conn, code string, pc PC, begin func() erro
 			return Mac{}, ErrExchange
 		}
 		idle.Reset(step)
-		s, err := provider(ctx, code, a, b, true)
+		s, ids, err := provider(ctx, code, a, b, true)
 		if err != nil {
 			return Mac{}, err
 		}
@@ -253,23 +295,33 @@ func Host(ctx context.Context, c net.Conn, code string, pc PC, begin func() erro
 			return Mac{}, ErrExchange
 		}
 		cb, err := s.Confirm(ca.CA)
-		if err != nil || write(c, confirmB{cb}) != nil || !idle.Stop() {
+		nb := nonce()
+		var na nonceA
+		if err != nil || write(c, confirmB{cb}) != nil || write(c, commitB{commitment(ids, nb)}) != nil ||
+			read(c, &na) != nil || len(na.NA) != 32 || write(c, nonceB{nb}) != nil || !idle.Stop() {
 			return Mac{}, ErrExchange
 		}
+		check = checkValue(ids, na.NA, nb)
 		return a.Mac, nil
 	})
+	if err != nil {
+		return Mac{}, "", err
+	}
+	return mac, check, nil
 }
 
-// Client returns the Host identity after mutual confirmation. Only a
+// Client returns the Host identity and the check value after mutual
+// confirmation. Show the value before waiting for the approval. Only a
 // pinned SSH check with the fresh Mac key can establish an active grant.
-func Client(ctx context.Context, c net.Conn, code string, mac Mac) (PC, error) {
-	return exchange(ctx, c, code, func(ctx context.Context) (PC, error) {
+func Client(ctx context.Context, c net.Conn, code string, mac Mac) (PC, string, error) {
+	var check string
+	pc, err := exchange(ctx, c, code, func(ctx context.Context) (PC, error) {
 		a := request{bind("A"), mac}
 		var b offer
 		if !mac.valid() || read(c, &b) != nil {
 			return PC{}, ErrExchange
 		}
-		s, err := provider(ctx, code, a, b, false)
+		s, ids, err := provider(ctx, code, a, b, false)
 		if err != nil {
 			return PC{}, err
 		}
@@ -289,8 +341,20 @@ func Client(ctx context.Context, c net.Conn, code string, mac Mac) (PC, error) {
 		if read(c, &cb) != nil || len(cb.CB) != 32 || s.Verify(cb.CB) != nil {
 			return PC{}, ErrExchange
 		}
+		na := nonce()
+		var commit commitB
+		var nb nonceB
+		if read(c, &commit) != nil || write(c, nonceA{na}) != nil || read(c, &nb) != nil || len(nb.NB) != 32 ||
+			!bytes.Equal(commit.Commit, commitment(ids, nb.NB)) {
+			return PC{}, ErrExchange
+		}
+		check = checkValue(ids, na, nb.NB)
 		return b.PC, nil
 	})
+	if err != nil {
+		return PC{}, "", err
+	}
+	return pc, check, nil
 }
 
 // ErrLostCompletion means the peer closed or transport failed after mutual

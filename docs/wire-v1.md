@@ -37,8 +37,9 @@ Mac owns route selection, client credentials and the approved PC pin.
    Both use a single reviewed provider for the password profile and exchange.
    Bind A to the Mac's per-PC public key and displayed name, B to the stable
    DeviceID, service address port, account and full SSH host public key.
-   Bind version and protocol purpose to the exchange. Compare the Mac key
-   fingerprint locally on Windows and approve the exact pending identity once.
+   Bind version and protocol purpose to the exchange. Compare the
+   [check value](#check-value) on both screens and approve the exact pending
+   identity once on Windows. Pins, grants and SSH keep the complete keys.
    A new approval creates a fresh generation. Never use a code as an SSH
    password, trust a bare approval reply, or implement primitives in an adapter.
    Provider selection, the provider's password parameters and bootstrap byte
@@ -136,7 +137,7 @@ are evidence of interoperability only. No external audit is claimed.
    Changing accounts invalidates that binding and its grants. The Mac
    name is `Mac ` and the first four characters of its random MacID.
    The Host rejects any other form. Both screens show that name with the
-   full key fingerprint.
+   [check value](#check-value).
 2. Each frame is a four-byte big-endian length followed by 1 through 4096
    bytes of compact JSON, using Go 1.27 encoding/json/v2 defaults in record
    field order. Require a canonical round trip. The full prefixed request
@@ -148,9 +149,11 @@ are evidence of interoperability only. No external audit is claimed.
    its own SHA-256 password conversion. No caller-selectable parameters.
 3. After that charge B sends PB, A sends CA and B sends CB. Each frame has exactly
    one named byte field, encoded with padded standard base64. The provider
-   verifies both confirmations. An error closes the connection. On success
-   Host returns the pending Mac, leaving the connection to the Windows
-   consent controller. No further client application bytes are expected.
+   verifies both confirmations. B then sends Commit, A sends NA and B sends
+   NB in the same form, for the [check value](#check-value). An error closes
+   the connection. On success Host returns the pending Mac and the value,
+   leaving the connection to the Windows consent controller. No further
+   client application bytes are expected.
 4. The Host monitors disconnect and invalidates the exact ticket on
    cancellation, unexpected bytes, expiry, refusal or session change.
    Only after local consent and durable storage of the key and fresh grant
@@ -159,7 +162,33 @@ are evidence of interoperability only. No external audit is claimed.
    loss after confirmation permits only a pinned SSH authentication check.
    Never infer approval from the marker, replay a code or retry a grant.
 
-Two separate AI reviews of `426f885` on 2026-12-22 accepted the profile
+### Check value
+
+Binding version 2. The value covers one case: somebody saw or guessed the
+code and runs a separate exchange with each side. A short hash of the keys
+would let them search offline for keys that match. A commitment prevents it.
+
+1. After CB, B draws a random 32-byte NB and sends
+   `Commit = SHA-256("winrei.enroll.v2.commit" || 0x00 || IdentityA || IdentityB || NB)`.
+   The identities are the full prefixed request and offer.
+2. A sends its random 32-byte NA. Only then B reveals NB. A checks Commit
+   before it shows anything.
+3. Both take `SHA-256("winrei.enroll.v2.check" || 0x00 || IdentityA || IdentityB || NA || NB)`,
+   read the first eight bytes as a big-endian integer and emit six base-20
+   digits, least significant first, as `XXX-XXX` in the letters
+   `BCDFGHJKLMNPQRSTVWXZ` ([RFC 8628](https://www.rfc-editor.org/rfc/rfc8628#section-6.1)).
+   Without digits it does not look like the code.
+
+Each exchange gives such a peer one blind guess in 64 million. The value
+grants nothing. Show it only with its own approval, never store, log or send
+it. Each side shows it only after the last frame succeeded. The ten-second
+limit for the peer includes these frames. A version 1 peer fails on the first
+frame it reads, before an attempt is charged. There is no fallback.
+
+### Review status
+
+Version 2 has no independent review yet. Two separate AI reviews of the
+version 1 profile at `426f885` on 2026-12-22 accepted it
 with conditions. They are not a formal audit, and the owner has not yet
 accepted them as the independent review. The exchange bytes matched a second
 implementation and the RFC vectors. Keep the provider and its dependencies
@@ -171,7 +200,7 @@ helper image before giving it the consent panel, and the owner of the launch
 pipe. A reinstalled PC has no recovery on Mac yet.
 
 The [hex fixture](../internal/transport/enroll/testdata/identity.hex) holds
-a synthetic offer, request and completion. The [tests](../internal/transport/enroll/exchange_test.go)
+a synthetic offer, request, completion, Commit, NA and NB. The [tests](../internal/transport/enroll/exchange_test.go)
 also compare the password input with an independent synthetic scrypt vector.
 Run `go test -mod=readonly -count=1 ./internal/transport/enroll` on both
 platforms. These tests use in-memory pipes. They cannot prove installation,

@@ -12,6 +12,8 @@
 
 **후속 결정 [D-003](changes.md#subsequent-decisions)** — Windows 네트워크 설정을 "개인"으로 바꾸게 하지 않습니다. 설치할 때 [승인한 네트워크](wire-v1.md#approved-network)에서만 연결을 받습니다.
 
+**후속 결정 [D-004](changes.md#subsequent-decisions)** — 페어링 승인 때 긴 키 지문 대신 양쪽 화면의 [여섯 글자 확인 문자](wire-v1.md#check-value)를 비교합니다. 여섯 자리 코드와 헷갈리지 않게 숫자를 쓰지 않습니다. 고정한 키와 접속 권한은 계속 전체 키로 확인합니다.
+
 ## 1. 제품의 목적과 원칙
 
 | 번호 | 결정 | 관련 사양 |

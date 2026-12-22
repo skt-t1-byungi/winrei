@@ -342,12 +342,12 @@ func (a *app) code() {
 		})
 		ui.Dynamic(func() {
 			q := a.request.Get()
-			if q.fingerprint == "" {
-				mutedText(t("다음 단계에서 이 Mac의 키를 PC 화면과 비교합니다.", "Next, compare this Mac’s key with the PC."))
+			if q.check == "" {
+				mutedText(t("다음 단계에서 PC와 같은 확인 문자가 보이는지 비교합니다.", "Next, compare the check letters with the PC."))
 				return
 			}
-			item("key", q.name, t("PC에 같은 이름과 키가 보일 때만 승인하세요.", "Approve only if the PC shows this name and key."), nil)
-			ui.Text(q.fingerprint).Style(mono, s.Width(s.Fill), s.PaddingTop(10))
+			item("key", q.name, t("PC에 같은 이름과 확인 문자가 보일 때만 승인하세요.", "Approve only if the PC shows this name and these letters."), nil)
+			ui.Text(q.check).Style(mono, s.Width(s.Fill), s.PaddingTop(10), s.TextAlign(s.Center), s.FontSize(24), s.FontWeight(s.Semibold))
 		})
 		section(2, t("이 Mac에 허용하는 작업", "What this Mac can do"))
 		item("terminal", t("명령 실행", "Run commands"), t("작업 폴더 밖에서도 Windows 계정 권한으로 실행합니다. 관리자 계정이면 PC 전체를 제어할 수 있습니다.", "Use the Windows account’s privileges, even outside the workspace. An administrator account can control the whole PC."), nil)

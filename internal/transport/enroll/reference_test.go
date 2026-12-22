@@ -85,7 +85,7 @@ func TestReferencePeer(t *testing.T) {
 		err error
 	}
 	done := make(chan result, 1)
-	go func() { mac, err := Host(t.Context(), b, "012345", p, allow); done <- result{mac, err} }()
+	go func() { mac, _, err := Host(t.Context(), b, "012345", p, allow); done <- result{mac, err} }()
 	var o offer
 	if err := read(a, &o); err != nil {
 		t.Fatal(err)
@@ -114,6 +114,9 @@ func TestReferencePeer(t *testing.T) {
 	var cb confirmB
 	if write(a, confirmA{cA}) != nil || read(a, &cb) != nil || !bytes.Equal(cb.CB, cB) {
 		t.Fatal("confirmation differs from RFC 9382")
+	}
+	if read(a, &commitB{}) != nil || write(a, nonceA{make([]byte, 32)}) != nil || read(a, &nonceB{}) != nil {
+		t.Fatal("no check value")
 	}
 	if got := <-done; got.err != nil || !reflect.DeepEqual(got.mac, m) {
 		t.Fatal(got.err)

@@ -388,7 +388,7 @@ func TestCheckFailureDoesNotReuseCachedReady(t *testing.T) {
 }
 
 func TestRequestKeyWhileWaiting(t *testing.T) {
-	const fingerprint = "SHA256:ExampleOnly0123456789abcdefghijklmnopqrstuv"
+	const check = "KMR-TWX"
 	for _, end := range []string{"approved", "failed", "other device", "canceled"} {
 		t.Run(end, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -404,7 +404,7 @@ func TestRequestKeyWhileWaiting(t *testing.T) {
 					if left, ok := ctx.Deadline(); !ok || time.Until(left) <= 2*time.Minute {
 						t.Error("shorter than the approval window")
 					}
-					if err := show("Mac ABCD", fingerprint); err != nil {
+					if err := show("Mac ABCD", check); err != nil {
 						return devices.Device{}, err
 					}
 					<-release
@@ -421,7 +421,7 @@ func TestRequestKeyWhileWaiting(t *testing.T) {
 				click(t, tt, "Request approval")
 				synctest.Wait()
 				tt.Frame()
-				if !tt.HasText("Mac ABCD") || !tt.HasText(fingerprint) {
+				if !tt.HasText("Mac ABCD") || !tt.HasText(check) {
 					t.Fatalf("nothing to compare: %v", tt.Texts())
 				}
 				if end == "canceled" {
@@ -430,7 +430,7 @@ func TestRequestKeyWhileWaiting(t *testing.T) {
 				close(release)
 				synctest.Wait()
 				tt.Frame()
-				if tt.HasText(fingerprint) || a.request.Peek() != (request{}) {
+				if tt.HasText(check) || a.request.Peek() != (request{}) {
 					t.Fatal("stale key")
 				}
 				want := map[string]page{"approved": ready, "failed": code, "other device": code, "canceled": pick}[end]

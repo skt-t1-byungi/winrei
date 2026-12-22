@@ -17,8 +17,9 @@ import (
 
 // An exchange must mutually authenticate the exact identity records before
 // returning. Open leaves this unset pending independent provider review.
-// Call known with the confirmed identity before waiting for approval.
-type exchangeFunc func(ctx context.Context, address, code, macID string, publicKey []byte, known func(verifiedPC) error) (verifiedPC, error)
+// Call known with the confirmed identity and check value before waiting
+// for approval.
+type exchangeFunc func(ctx context.Context, address, code, macID string, publicKey []byte, known func(pc verifiedPC, check string) error) (verifiedPC, error)
 
 type verifiedPC struct {
 	id, name, arch, user string
@@ -41,7 +42,7 @@ func proveGrant(ctx context.Context, cfg sshwire.Config) error {
 	return (status{access: st.Access}).authorized()
 }
 
-func (s *Store) register(ctx context.Context, macID, address, code string, show func(name, fingerprint string) error, prove func(context.Context, sshwire.Config) error) (Device, error) {
+func (s *Store) register(ctx context.Context, macID, address, code string, show func(name, check string) error, prove func(context.Context, sshwire.Config) error) (Device, error) {
 	if s.exchange == nil || s.credential == nil || s.addCredential == nil || s.removeCredential == nil || s.keychainID == nil || show == nil {
 		return Device{}, ErrProtocol
 	}
@@ -56,7 +57,7 @@ func (s *Store) register(ctx context.Context, macID, address, code string, show 
 	}
 	defer clear(private)
 	signer, err := ssh.NewSignerFromKey(private)
-	if err != nil || show(macName(macID), ssh.FingerprintSHA256(signer.PublicKey())) != nil {
+	if err != nil {
 		return Device{}, ErrDenied
 	}
 	// The Host's original deadline is authoritative. This is an additional
@@ -67,7 +68,12 @@ func (s *Store) register(ctx context.Context, macID, address, code string, show 
 	if err := attempt.Err(); err != nil {
 		return Device{}, err
 	}
-	pc, err := s.exchange(attempt, address, code, macID, signer.PublicKey().Marshal(), s.unpaired)
+	pc, err := s.exchange(attempt, address, code, macID, signer.PublicKey().Marshal(), func(pc verifiedPC, check string) error {
+		if err := s.unpaired(pc); err != nil {
+			return err
+		}
+		return show(macName(macID), check)
+	})
 	if err != nil {
 		safe := safeError(err, ErrDenied)
 		if errors.Is(err, ErrUntracked) {

@@ -12,7 +12,7 @@ import (
 
 // exchangePC runs one attempt on the fixed enrollment port. Nothing here
 // retries: a repeated attempt needs the user to submit a code again.
-func exchangePC(ctx context.Context, address, code, macID string, publicKey []byte, known func(verifiedPC) error) (verifiedPC, error) {
+func exchangePC(ctx context.Context, address, code, macID string, publicKey []byte, known func(verifiedPC, string) error) (verifiedPC, error) {
 	c, err := (&net.Dialer{Timeout: 10 * time.Second}).DialContext(ctx, "tcp", net.JoinHostPort(address, "49731"))
 	if err != nil {
 		if ctx.Err() != nil {
@@ -23,8 +23,8 @@ func exchangePC(ctx context.Context, address, code, macID string, publicKey []by
 	return exchangeOver(ctx, c, code, macID, publicKey, known)
 }
 
-func exchangeOver(ctx context.Context, c net.Conn, code, macID string, publicKey []byte, known func(verifiedPC) error) (verifiedPC, error) {
-	pc, err := bootstrap.Client(ctx, c, code, bootstrap.Mac{MacID: macID, Name: macName(macID), ClientKey: publicKey})
+func exchangeOver(ctx context.Context, c net.Conn, code, macID string, publicKey []byte, known func(verifiedPC, string) error) (verifiedPC, error) {
+	pc, check, err := bootstrap.Client(ctx, c, code, bootstrap.Mac{MacID: macID, Name: macName(macID), ClientKey: publicKey})
 	if err != nil {
 		if ctx.Err() != nil {
 			return verifiedPC{}, ctx.Err()
@@ -33,7 +33,7 @@ func exchangeOver(ctx context.Context, c net.Conn, code, macID string, publicKey
 		return verifiedPC{}, ErrCode
 	}
 	peer := verifiedPC{id: pc.DeviceID, name: pc.Name, arch: pc.Arch, user: pc.User, hostKey: pc.HostKey}
-	if err := known(peer); err != nil {
+	if err := known(peer, check); err != nil {
 		c.Close() // invalidates the Windows prompt
 		return verifiedPC{}, err
 	}

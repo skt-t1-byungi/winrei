@@ -46,12 +46,12 @@ func TestExchangeFailures(t *testing.T) {
 				}
 			}
 			served := make(chan struct{})
-			s.exchange = func(ctx context.Context, _, code, macID string, key []byte, known func(verifiedPC) error) (verifiedPC, error) {
+			s.exchange = func(ctx context.Context, _, code, macID string, key []byte, known func(verifiedPC, string) error) (verifiedPC, error) {
 				a, b := net.Pipe()
 				go func() {
 					defer close(served)
 					defer b.Close()
-					_, err := bootstrap.Host(t.Context(), b, "012345", bootstrap.PC{DeviceID: h.ID, Name: "lab-pc", Arch: "x64", User: identity.user, HostKey: identity.hostKey}, func() error { return nil })
+					_, _, err := bootstrap.Host(t.Context(), b, "012345", bootstrap.PC{DeviceID: h.ID, Name: "lab-pc", Arch: "x64", User: identity.user, HostKey: identity.hostKey}, func() error { return nil })
 					if err == nil && tc.decide != nil {
 						tc.decide(cancel, b)
 					} else if n, _ := b.Read(make([]byte, 1)); err == nil && n != 0 {

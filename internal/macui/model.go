@@ -28,7 +28,7 @@ const (
 )
 
 type service interface {
-	Pair(ctx context.Context, address, code string, show func(name, fingerprint string) error) (devices.Device, error)
+	Pair(ctx context.Context, address, code string, show func(name, check string) error) (devices.Device, error)
 	Check(context.Context, string) (devices.Device, error)
 	Revoke(context.Context, string) error
 	SetDefault(string) error
@@ -42,7 +42,7 @@ type snapshot struct {
 }
 
 // request is what Windows must display before the user approves this Mac.
-type request struct{ name, fingerprint string }
+type request struct{ name, check string }
 
 type app struct {
 	store                    service
@@ -255,10 +255,10 @@ func (a *app) pair() {
 	c := ui.Current()
 	// The two-minute approval window, then the first readiness check.
 	a.runFor(3*time.Minute, a.t("PC의 승인을 기다리는 중…", "Waiting for PC approval…"), func(ctx context.Context) (func(), error) {
-		d, err := a.store.Pair(ctx, address, pin, func(name, fingerprint string) error {
+		d, err := a.store.Pair(ctx, address, pin, func(name, check string) error {
 			c.Post(func() {
 				if ctx.Err() == nil {
-					a.request.Set(request{name, fingerprint})
+					a.request.Set(request{name, check})
 				}
 			})
 			return ctx.Err()

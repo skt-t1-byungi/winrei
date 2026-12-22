@@ -22,7 +22,7 @@ type previewStore struct{ pairing bool }
 func (s previewStore) PairingAvailable() bool { return s.pairing }
 
 func (previewStore) Pair(ctx context.Context, _, _ string, show func(string, string) error) (devices.Device, error) {
-	if err := show("Mac DEMO", "SHA256:ExampleOnly0123456789abcdefghijklmnopqrstuv"); err != nil {
+	if err := show("Mac DEMO", "KMR-TWX"); err != nil {
 		return devices.Device{}, err
 	}
 	<-ctx.Done()
