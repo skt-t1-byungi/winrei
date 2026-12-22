@@ -128,26 +128,26 @@ func workerBudget() Budget {
 // launch pipe must match the trusted service handle and the service SID.
 func RunResident(ctx context.Context, name string, broker service.Peer) error {
 	user, err := windows.GetCurrentProcessToken().GetTokenUser()
-	if err != nil || !prereq.StandardWorker(user.User.Sid) {
-		return access.ErrDenied
+	if err != nil || !prereq.SignedIn(user.User.Sid) {
+		return service.At(service.StepSignIn, errors.Join(access.ErrDenied, err))
 	}
 	pipe, err := service.DialService(ctx, name, broker)
 	if err != nil {
-		return service.ErrHelper
+		return service.At(service.StepChannel, errors.Join(service.ErrHelper, err))
 	}
 	defer pipe.Close()
 	root, err := windows.KnownFolderPath(windows.FOLDERID_LocalAppData, 0)
 	if err != nil || !filepath.IsAbs(root) || len(filepath.VolumeName(root)) != 2 {
-		return access.ErrDenied
+		return service.At(service.StepFolder, errors.Join(access.ErrDenied, err))
 	}
 	dir := filepath.Join(root, "WinReiWorker")
 	if err = os.Mkdir(dir, 0700); err != nil && !errors.Is(err, os.ErrExist) {
-		return access.ErrDenied
+		return service.At(service.StepFolder, errors.Join(access.ErrDenied, err))
 	}
 	budget := workerBudget()
 	gate, err := openWorker(dir, user.User.Sid, budget)
 	if err != nil {
-		return err
+		return service.At(service.StepFolder, err)
 	}
 	lock, err := local.Lock(filepath.Join(dir, "resident.lock"), false)
 	if err != nil {
@@ -155,7 +155,7 @@ func RunResident(ctx context.Context, name string, broker service.Peer) error {
 	}
 	defer lock.Close()
 	if err = sendLocal(pipe, residentReady{Locked: true}); err != nil {
-		return err
+		return service.At(service.StepChannel, err)
 	}
 	err = resident(ctx, pipe, broker, gate)
 	// The broker may disappear during a foreground command. Let already

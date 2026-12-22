@@ -2,15 +2,12 @@ package host
 
 import (
 	"context"
-	"errors"
 	"io"
-	"net"
 	"os"
 	"path/filepath"
 
 	"github.com/skt-t1-byungi/winrei/internal/host/access"
 	"github.com/skt-t1-byungi/winrei/internal/host/prereq"
-	"github.com/skt-t1-byungi/winrei/internal/host/sshhost"
 	"golang.org/x/sys/windows"
 )
 
@@ -22,6 +19,7 @@ type Authority interface {
 	Admit(access.Principal, func() error) error
 	AdmitGeneration(access.Principal, string, func() error) error
 	RevokeEnrollment(access.Principal) error
+	SetLabel(access.Principal, string) error
 }
 
 func (h *Host) grants() Authority {
@@ -47,7 +45,7 @@ func OpenWorker(dir string, account *windows.SID, b Budget) (func(context.Contex
 }
 
 func openWorker(dir string, account *windows.SID, b Budget) (*Gateway, error) {
-	if account == nil || !account.IsValid() || !filepath.IsAbs(dir) || filepath.Clean(dir) != dir || !prereq.StandardWorker(account) {
+	if account == nil || !account.IsValid() || !filepath.IsAbs(dir) || filepath.Clean(dir) != dir || !prereq.SignedIn(account) {
 		return nil, access.ErrDenied
 	}
 	fi, err := os.Lstat(dir)
@@ -59,31 +57,4 @@ func openWorker(dir string, account *windows.SID, b Budget) (*Gateway, error) {
 		return nil, err
 	}
 	return worker, nil
-}
-
-// ServeApproved owns a route-checked SSH listener and opens only an existing
-// service ledger. The host key stays in session zero. The caller supplies
-// dispatch over authenticated local IPC to an explicitly selected worker.
-// No default dispatch, enrollment, bind or service registration is provided.
-func ServeApproved(ctx context.Context, listener net.Listener, dir, account string, b Budget, attach Attach) (err error) {
-	if listener == nil {
-		return access.ErrDenied
-	}
-	if attach == nil || account == "" {
-		listener.Close()
-		return access.ErrDenied
-	}
-	ledger, err := access.OpenServiceLedger(dir)
-	if err != nil {
-		listener.Close()
-		return err
-	}
-	defer func() { err = errors.Join(err, ledger.Close()) }()
-	gate, err := NewGateway(&Host{Policy: ledger.Policy}, b)
-	if err != nil {
-		listener.Close()
-		return err
-	}
-	server := sshhost.Server{HostKey: ledger.HostKey, Account: account, Authorize: ledger.Policy.SSHPrincipal}
-	return gate.serveTransport(ctx, listener, server, relay(ledger.Policy, attach))
 }

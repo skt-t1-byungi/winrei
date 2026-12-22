@@ -13,37 +13,14 @@ import (
 
 	"github.com/skt-t1-byungi/winrei/internal/host/access"
 	"github.com/skt-t1-byungi/winrei/internal/host/local"
-	"github.com/skt-t1-byungi/winrei/internal/platform/windows/discovery"
 	"github.com/skt-t1-byungi/winrei/internal/platform/windows/service"
 	"golang.org/x/sys/windows"
 )
 
-// PrivateRule describes one inbound allow rule. It never authorizes or
-// installs one. Revalidate the exact link, profile and approval before use.
-// No wildcard, edge traversal, other service, subnet or address fallback.
-type PrivateRule struct {
-	Link                       discovery.Link
-	Peer                       netip.Addr
-	Service, Profile, Protocol string
-	LocalPort                  uint16
-}
-
-const hostService = "WinReiHost"
+const hostService = service.Name
 
 func privateAddress(a netip.Addr) bool {
 	return a.Zone() == "" && !a.Is4In6() && (a.IsPrivate() || netip.MustParsePrefix("100.64.0.0/10").Contains(a))
-}
-
-func FirewallPlan(link discovery.Link, peer netip.Addr) ([2]PrivateRule, error) {
-	var rules [2]PrivateRule
-	if link.Index == 0 || link.LUID == 0 || link.Network == (windows.GUID{}) ||
-		!privateAddress(link.Address) || !privateAddress(peer) || peer == link.Address || peer.Is4() != link.Address.Is4() {
-		return rules, discovery.ErrRouteDenied
-	}
-	for i, port := range [...]uint16{49731, 49732} {
-		rules[i] = PrivateRule{link, peer, hostService, "Private", "TCP", port}
-	}
-	return rules, nil
 }
 
 func machineRoot() (string, error) {
@@ -73,7 +50,7 @@ func virtualSID() (*windows.SID, error) {
 // StageMachine is only for an explicitly approved privileged installer.
 // An independent digest and an already deployed, trusted machine image are
 // required. Never use this as a repair operation or a path to activation.
-func StageMachine(ctx context.Context, digest [sha256.Size]byte, approve func() bool) error {
+func StageMachine(ctx context.Context, digest [sha256.Size]byte, pick Selection, approve func() bool) error {
 	if !windows.GetCurrentProcessToken().IsElevated() {
 		return access.ErrDenied
 	}
@@ -81,13 +58,14 @@ func StageMachine(ctx context.Context, digest [sha256.Size]byte, approve func() 
 	if err != nil {
 		return err
 	}
-	return stageMachine(ctx, root, digest, approve, service.StageDisabled, virtualSID, "BA")
+	return stageMachine(ctx, root, digest, pick, approve, service.StageDisabled, virtualSID, "BA")
 }
 
 type stageDisabled func(context.Context, [32]byte, func(service.Installation) error) error
 
-func stageMachine(ctx context.Context, root string, digest [32]byte, approve func() bool, stage stageDisabled, identity func() (*windows.SID, error), installer string) error {
-	if digest == ([32]byte{}) || approve == nil {
+func stageMachine(ctx context.Context, root string, digest [32]byte, pick Selection, approve func() bool, stage stageDisabled, identity func() (*windows.SID, error), installer string) error {
+	chosen, err := pick.encode()
+	if err != nil || digest == ([32]byte{}) || approve == nil {
 		return access.ErrDenied
 	}
 	if _, err := os.Lstat(root); !errors.Is(err, os.ErrNotExist) {
@@ -121,11 +99,20 @@ func stageMachine(ctx context.Context, root string, digest [32]byte, approve fun
 			return errors.Join(service.ErrPreserved, err)
 		}
 		defer pin.Close()
-		if err = writeReceipt(root, digest, "O:"+installer+"D:P(A;;FA;;;SY)(A;;FA;;;"+installer+")(A;;FR;;;"+sid.String()+")"); err != nil {
+		file := recordACL(installer, sid)
+		if err = writeRecord(root, selectionFile, chosen, file); err == nil {
+			err = writeReceipt(root, digest, file)
+		}
+		if err != nil {
 			return errors.Join(service.ErrPreserved, err)
 		}
 		return ctx.Err()
 	})
+}
+
+// Only SYSTEM and administrators can alter a record. The service reads it.
+func recordACL(installer string, sid *windows.SID) string {
+	return "O:" + installer + "D:P(A;;FA;;;SY)(A;;FA;;;" + installer + ")(A;;FR;;;" + sid.String() + ")"
 }
 
 // Create a new object with its owner and ACL in place from the first
@@ -168,13 +155,17 @@ func machineFile(path, acl string, directory bool) (*os.File, error) {
 const stageReceipt = "disabled-service.dat"
 
 // Keep only image identity. A receipt, even if exact, cannot authorize
-// removal, automatic adoption, repair, or creation of a replacement key.
+// automatic adoption, repair, or creation of a replacement key.
 func writeReceipt(root string, digest [32]byte, acl string) error {
-	f, err := machineFile(filepath.Join(root, stageReceipt), acl, false)
+	return writeRecord(root, stageReceipt, digest[:], acl)
+}
+
+func writeRecord(root, name string, data []byte, acl string) error {
+	f, err := machineFile(filepath.Join(root, name), acl, false)
 	if err != nil {
 		return err
 	}
-	if _, err = f.Write(digest[:]); err == nil {
+	if _, err = f.Write(data); err == nil {
 		err = f.Sync()
 	}
 	if e := f.Close(); err == nil {
@@ -183,22 +174,37 @@ func writeReceipt(root string, digest [32]byte, acl string) error {
 	if err != nil {
 		return err
 	}
-	return inspectReceipt(root, digest)
+	got, err := readRecord(root, name)
+	if err == nil && !bytes.Equal(got, data) {
+		err = service.ErrPreserved
+	}
+	return err
 }
 
-func inspectReceipt(root string, digest [32]byte) error {
-	f, err := machineFile(filepath.Join(root, stageReceipt), "", false)
+// readRecord trusts the location: only an administrator can create or
+// change files in this directory.
+func readRecord(root, name string) ([]byte, error) {
+	f, err := machineFile(filepath.Join(root, name), "", false)
 	if err != nil {
-		return service.ErrPreserved
+		return nil, errors.Join(service.ErrPreserved, err)
 	}
 	defer f.Close()
 	h := windows.Handle(f.Fd())
 	var info windows.ByHandleFileInformation
 	if windows.GetFileInformationByHandle(h, &info) != nil || info.NumberOfLinks != 1 ||
 		info.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 || !local.SingleStream(h) {
-		return service.ErrPreserved
+		return nil, service.ErrPreserved
 	}
-	buf, err := io.ReadAll(io.LimitReader(f, int64(len(digest))+1))
+	const limit = 4 << 10
+	buf, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil || len(buf) > limit {
+		return nil, service.ErrPreserved
+	}
+	return buf, nil
+}
+
+func inspectReceipt(root string, digest [32]byte) error {
+	buf, err := readRecord(root, stageReceipt)
 	if err != nil || !bytes.Equal(buf, digest[:]) {
 		return service.ErrPreserved
 	}
@@ -227,13 +233,13 @@ func InitializeMachineLedger(digest [32]byte) error {
 
 func initLedger(root string, digest [32]byte, sid *windows.SID, provision func(string) error) error {
 	if err := inspectReceipt(root, digest); err != nil {
-		return err
+		return service.At(service.StepReceipt, err)
 	}
 	dir := filepath.Join(root, "Ledger")
 	id := sid.String()
 	f, err := machineFile(dir, "O:"+id+"D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;"+id+")", true)
 	if err != nil {
-		return service.ErrPreserved
+		return service.At(service.StepLedger, errors.Join(service.ErrPreserved, err))
 	}
 	defer f.Close()
 	p := access.Policy{Dir: dir}
@@ -243,8 +249,12 @@ func initLedger(root string, digest [32]byte, sid *windows.SID, provision func(s
 	if err == nil {
 		err = provision(dir)
 	}
+	// The first ledger record is the first use of DPAPI.
+	if errors.Is(err, access.ErrHostKey) || errors.Is(err, local.ErrProtect) {
+		return service.At(service.StepHostKey, errors.Join(service.ErrPreserved, err))
+	}
 	if err != nil {
-		return errors.Join(service.ErrPreserved, err)
+		return service.At(service.StepLedger, errors.Join(service.ErrPreserved, err))
 	}
 	return nil
 }

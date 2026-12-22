@@ -17,15 +17,31 @@ import (
 // after successful initialization, stops accepting requests on cancellation,
 // and returns after cleanup. The service owns no interactive windows.
 type Handler struct {
-	Run     func(ctx context.Context, bridge *Bridge, ready func()) error
-	timeout time.Duration
+	Run func(ctx context.Context, bridge *Bridge, ready func()) error
+	// Provision replaces Run for one start with ProvisionCommand, which only
+	// an administrator can request from the service manager.
+	Provision func() error
+	timeout   time.Duration
 }
+
+// ProvisionCommand is the service's only start argument.
+const ProvisionCommand = "provision"
 
 var _ svc.Handler = Handler{}
 
-func (h Handler) Execute(_ []string, commands <-chan svc.ChangeRequest, status chan<- svc.Status) (bool, uint32) {
+func (h Handler) Execute(args []string, commands <-chan svc.ChangeRequest, status chan<- svc.Status) (bool, uint32) {
 	if h.Run == nil {
 		return false, uint32(windows.ERROR_INVALID_PARAMETER)
+	}
+	if len(args) > 1 { // the first is the service name
+		if len(args) != 2 || args[1] != ProvisionCommand || h.Provision == nil {
+			return false, uint32(windows.ERROR_INVALID_PARAMETER)
+		}
+		status <- svc.Status{State: svc.StartPending, WaitHint: 15000, CheckPoint: 1}
+		if err := h.Provision(); err != nil {
+			return exitCode(err)
+		}
+		return false, 0
 	}
 	timeout := h.timeout
 	if timeout <= 0 {
@@ -52,9 +68,9 @@ func (h Handler) Execute(_ []string, commands <-chan svc.ChangeRequest, status c
 			current = svc.Status{State: svc.Running, Accepts: svc.AcceptSessionChange | svc.AcceptStop | svc.AcceptShutdown}
 			status <- current
 			continue
-		case <-done:
+		case err := <-done:
 			bridge.reset(true)
-			return false, uint32(windows.ERROR_EXCEPTION_IN_SERVICE)
+			return exitCode(err)
 		case <-timer.C:
 			failure = uint32(windows.ERROR_TIMEOUT)
 		case event, ok := <-commands:
@@ -79,7 +95,7 @@ func (h Handler) Execute(_ []string, commands <-chan svc.ChangeRequest, status c
 		select {
 		case err := <-done:
 			if err != nil && !errors.Is(err, context.Canceled) {
-				return false, uint32(windows.ERROR_EXCEPTION_IN_SERVICE)
+				return exitCode(err)
 			}
 			return false, failure
 		case <-timer.C:

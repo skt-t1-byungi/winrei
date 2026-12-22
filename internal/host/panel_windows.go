@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"errors"
 	"io"
 	"sync"
 	"time"
@@ -18,17 +19,19 @@ import (
 type panelRequest struct {
 	Action string
 	Ticket string
-	Remove access.Principal
+	Mac    access.Principal // only for remove and rename
+	Name   string           // only for rename, empty to clear it
 }
 type localView struct {
-	Ticket, Code, Name, Fingerprint string
-	Expires                         time.Time
-	Expired                         bool
+	Ticket, Code, Name, Check string
+	Expires                   time.Time
+	Expired, Exhausted        bool
 }
 type panelReply struct {
 	OK     bool
 	Policy access.State
 	Prompt *localView
+	Route  RouteView
 }
 
 type consentFlow interface {
@@ -45,6 +48,7 @@ type consentFlow interface {
 type PanelServer struct {
 	policy access.Policy
 	flow   consentFlow
+	route  func() RouteView
 }
 
 func NewPanelServer(l *access.ServiceLedger) (*PanelServer, error) {
@@ -52,7 +56,7 @@ func NewPanelServer(l *access.ServiceLedger) (*PanelServer, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &PanelServer{l.Policy, c}, nil
+	return &PanelServer{policy: l.Policy, flow: c}, nil
 }
 
 func (p *PanelServer) Serve(ctx context.Context, bridge *service.Bridge, launch *service.HelperPipe, account *windows.SID, peer service.Peer, session uint32) error {
@@ -63,11 +67,18 @@ func (p *PanelServer) Serve(ctx context.Context, bridge *service.Bridge, launch 
 	if p == nil || p.flow == nil || bridge == nil {
 		return service.ErrHelper
 	}
+	// A helper that never connects must not keep its slot.
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	timer := time.AfterFunc(10*time.Second, cancel)
 	pipe, err := launch.AcceptAccount(ctx, peer, session, account)
 	if err != nil {
 		return err
 	}
 	defer pipe.Close()
+	if !timer.Stop() {
+		return service.ErrHelper
+	}
 	release, err := p.flow.AcquirePanel()
 	if err != nil {
 		return err
@@ -127,22 +138,27 @@ func (p *PanelServer) serve(ctx context.Context, pipe io.ReadWriteCloser, dispat
 func (p *PanelServer) apply(ctx context.Context, req panelRequest) panelReply {
 	var out panelReply
 	decision := req.Action == "accept" || req.Action == "reject"
-	if ctx.Err() != nil || decision != (req.Ticket != "") || (req.Action == "remove") != (req.Remove != (access.Principal{})) {
+	if ctx.Err() != nil || decision != (req.Ticket != "") || (req.Action == "remove" || req.Action == "rename") != (req.Mac != (access.Principal{})) || req.Name != "" && req.Action != "rename" {
 		return out
 	}
 	var err error
 	switch req.Action {
 	case "status":
 		out.Policy, err = p.policy.Snapshot()
+		if p.route != nil {
+			out.Route = p.route()
+		}
 		if err == nil && !out.Policy.Paused && p.flow.Supported() {
 			v := p.flow.View()
-			out.Prompt = &localView{v.Ticket, v.Code, v.Name, v.Fingerprint, v.Expires, v.Expired}
+			out.Prompt = &localView{v.Ticket, v.Code, v.Name, v.Check, v.Expires, v.Expired, v.Exhausted}
 		}
 	case "pause", "resume":
 		p.flow.Cancel()
 		err = p.policy.PauseContext(ctx, req.Action == "pause")
 	case "remove":
-		err = p.policy.RevokeEnrollment(req.Remove)
+		err = p.policy.RevokeEnrollment(req.Mac)
+	case "rename":
+		err = p.policy.SetAlias(req.Mac, req.Name)
 	case "start":
 		_, err = p.flow.Start()
 	case "accept", "reject":
@@ -160,21 +176,50 @@ func (p *PanelServer) apply(ctx context.Context, req panelRequest) panelReply {
 // Panel has no fallback to the interactive user's preview ledger. A lost
 // mutation reply is ambiguous, so discard this channel and never replay it.
 type Panel struct {
-	mu    sync.Mutex
-	pipe  io.ReadWriteCloser
-	ready func() error
+	mu      sync.Mutex
+	pipe    io.ReadWriteCloser
+	ready   func() error
+	replies chan panelReply
+	lost    chan struct{}
 }
+
+func newPanel(pipe io.ReadWriteCloser, ready func() error) *Panel {
+	p := &Panel{pipe: pipe, ready: ready, replies: make(chan panelReply, 1), lost: make(chan struct{})}
+	go p.read()
+	return p
+}
+
+// read notices the end of the channel between requests too. The service
+// closes it when the session changes, for example when the PC is locked.
+func (p *Panel) read() {
+	defer close(p.lost)
+	defer p.pipe.Close()
+	for {
+		var reply panelReply
+		if receiveLocal(p.pipe, &reply) != nil {
+			return
+		}
+		select {
+		case p.replies <- reply:
+		default:
+			return // nobody asked
+		}
+	}
+}
+
+// Lost is closed once this panel can never work again. Open a new one.
+func (p *Panel) Lost() <-chan struct{} { return p.lost }
 
 func OpenPanel(ctx context.Context, name string, broker service.Peer) (*Panel, error) {
 	u, err := windows.GetCurrentProcessToken().GetTokenUser()
-	if err != nil || !prereq.StandardWorker(u.User.Sid) || desktop.Status() != "available" {
-		return nil, service.ErrHelper
+	if err != nil || !prereq.SignedIn(u.User.Sid) || desktop.Status() != "available" {
+		return nil, service.At(service.StepSignIn, errors.Join(service.ErrHelper, err))
 	}
 	pipe, err := service.DialService(ctx, name, broker)
 	if err != nil {
-		return nil, err
+		return nil, service.At(service.StepChannel, err)
 	}
-	return &Panel{pipe: pipe, ready: desktop.Ready}, nil
+	return newPanel(pipe, desktop.Ready), nil
 }
 
 func (p *Panel) Close() error { return p.pipe.Close() }
@@ -187,10 +232,15 @@ func (p *Panel) call(req panelRequest) (panelReply, error) {
 		return panelReply{}, service.ErrHelper
 	}
 	stop := time.AfterFunc(4*time.Second, func() { p.pipe.Close() })
+	defer stop.Stop()
 	var reply panelReply
-	if sendLocal(p.pipe, req) != nil || receiveLocal(p.pipe, &reply) != nil || !stop.Stop() {
-		stop.Stop()
+	if sendLocal(p.pipe, req) != nil {
 		p.pipe.Close()
+		return panelReply{}, service.ErrHelper
+	}
+	select {
+	case reply = <-p.replies:
+	case <-p.lost:
 		return panelReply{}, service.ErrHelper
 	}
 	if !reply.OK {
@@ -198,13 +248,13 @@ func (p *Panel) call(req panelRequest) (panelReply, error) {
 	}
 	return reply, nil
 }
-func (p *Panel) Snapshot() (access.State, *access.PairView, error) {
+func (p *Panel) Snapshot() (access.State, *access.PairView, RouteView, error) {
 	r, err := p.call(panelRequest{Action: "status"})
 	if err != nil || r.Prompt == nil {
-		return r.Policy, nil, err
+		return r.Policy, nil, r.Route, err
 	}
 	v := r.Prompt
-	return r.Policy, &access.PairView{Ticket: v.Ticket, Code: v.Code, Name: v.Name, Fingerprint: v.Fingerprint, Expires: v.Expires, Expired: v.Expired}, nil
+	return r.Policy, &access.PairView{Ticket: v.Ticket, Code: v.Code, Name: v.Name, Check: v.Check, Expires: v.Expires, Expired: v.Expired, Exhausted: v.Exhausted}, r.Route, nil
 }
 func (p *Panel) StartPairing() error { _, err := p.call(panelRequest{Action: "start"}); return err }
 func (p *Panel) DecidePairing(ticket string, yes bool) error {
@@ -224,6 +274,12 @@ func (p *Panel) SetPaused(paused bool) error {
 	return err
 }
 func (p *Panel) Revoke(who access.Principal) error {
-	_, err := p.call(panelRequest{Action: "remove", Remove: who})
+	_, err := p.call(panelRequest{Action: "remove", Mac: who})
+	return err
+}
+
+// Rename sets the owner's own name for one Mac. An empty name clears it.
+func (p *Panel) Rename(who access.Principal, name string) error {
+	_, err := p.call(panelRequest{Action: "rename", Mac: who, Name: name})
 	return err
 }

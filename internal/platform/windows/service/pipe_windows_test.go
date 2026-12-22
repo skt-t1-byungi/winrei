@@ -73,11 +73,15 @@ func TestPipeChild(t *testing.T) {
 	if mode == "other-helper" {
 		return
 	}
+	// Like the panel: a read is already waiting when the request is written.
+	var b [2]byte
+	read := make(chan error, 1)
+	go func() { _, err := io.ReadFull(c, b[:]); read <- err }()
+	time.Sleep(50 * time.Millisecond)
 	if _, err := io.WriteString(c, "ready"); err != nil {
 		t.Fatal(err)
 	}
-	var b [2]byte
-	if _, err := io.ReadFull(c, b[:]); err != nil || string(b[:]) != "ok" {
+	if err := <-read; err != nil || string(b[:]) != "ok" {
 		t.Fatal("service message", err)
 	}
 }
@@ -224,5 +228,57 @@ func TestHelperPipeCancellation(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("read not interrupted")
+	}
+}
+
+// Close must end a read and a full write that are both waiting.
+func TestHelperPipeClose(t *testing.T) {
+	owner, session := syntheticSession(t)
+	self, err := pinProcess(windows.CurrentProcess())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer self.Close()
+	listener, err := listen(owner, owner, session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	accepted := make(chan io.ReadWriteCloser, 1)
+	go func() { c, _ := listener.Accept(ctx, self, session); accepted <- c }()
+	client, err := dial(ctx, listener.Name(), self, owner, session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := <-accepted
+	if server == nil {
+		t.Fatal("not accepted")
+	}
+	defer server.Close()
+	ended := make(chan error, 2)
+	go func() { _, err := client.Read(make([]byte, 1)); ended <- err }()
+	go func() { _, err := client.Write(make([]byte, 1<<20)); ended <- err }() // nobody reads it
+	time.Sleep(50 * time.Millisecond)
+	closed := make(chan struct{})
+	go func() { client.Close(); close(closed) }()
+	for range 2 {
+		select {
+		case err := <-ended:
+			if err == nil {
+				t.Fatal("no error after close")
+			}
+		case <-ctx.Done():
+			t.Fatal("still waiting after close")
+		}
+	}
+	select {
+	case <-closed:
+	case <-ctx.Done():
+		t.Fatal("close waits")
+	}
+	if _, err := io.Copy(io.Discard, server); err != nil && ctx.Err() != nil {
+		t.Fatal("the other end does not notice", err)
 	}
 }

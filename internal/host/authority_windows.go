@@ -14,7 +14,8 @@ import (
 // Windows-local only. Run the standard library RPC codec on a separate,
 // authenticated service/helper pipe. Neither SSH subsystem is an RPC endpoint.
 // The service binds exactly one principal from verified SSH state. The
-// worker never sends an identity, key, path or command to the service.
+// worker never sends an identity, key, path or command to the service. The
+// only text it passes on is a display name, which the service checks again.
 type GrantView struct {
 	Principal  access.Principal
 	Paused     bool
@@ -62,6 +63,13 @@ func (s *grantSession) Inspect(_ struct{}, r *GrantView) error {
 }
 func (s *grantSession) Revoke(_ struct{}, _ *struct{}) error {
 	if s.release != nil || s.ctx.Err() != nil || s.policy.RevokeEnrollment(s.who) != nil {
+		return access.ErrDenied
+	}
+	return nil
+}
+
+func (s *grantSession) Label(name string, _ *struct{}) error {
+	if s.release != nil || s.ctx.Err() != nil || s.policy.SetLabel(s.who, name) != nil {
 		return access.ErrDenied
 	}
 	return nil
@@ -140,6 +148,14 @@ func (d *delegated) RevokeEnrollment(who access.Principal) error {
 		return access.ErrDenied
 	}
 	return d.call("Revoke", struct{}{}, &struct{}{})
+}
+func (d *delegated) SetLabel(who access.Principal, name string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.who != who {
+		return access.ErrDenied
+	}
+	return d.call("Label", name, &struct{}{})
 }
 func (d *delegated) Admit(who access.Principal, op func() error) error { return d.run(who, nil, op) }
 func (d *delegated) AdmitGeneration(who access.Principal, epoch string, op func() error) error {

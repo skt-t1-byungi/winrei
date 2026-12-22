@@ -3,6 +3,7 @@ package access
 import (
 	"crypto/ed25519"
 	"crypto/rand"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -14,7 +15,13 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-const keyFile = "host-ed25519.dpapi"
+// HostKeyFile is the protected machine key inside the ledger directory.
+const HostKeyFile = "host-ed25519.dpapi"
+
+const keyFile = HostKeyFile
+
+// ErrHostKey separates a key protection failure from a ledger failure.
+var ErrHostKey = errors.New("machine key unavailable")
 
 // ServiceLedger is separate from the interactive user's preview policy.
 // Keep it open until the listener and all associated connections stop.
@@ -102,7 +109,7 @@ func serviceLedger(dir string, owner *windows.SID, create bool) (*ServiceLedger,
 	}
 	private, err := hostKey(root, owner, state.Device, create)
 	if err != nil {
-		return nil, ErrDenied
+		return nil, errors.Join(ErrDenied, ErrHostKey, err)
 	}
 	if create {
 		return nil, nil

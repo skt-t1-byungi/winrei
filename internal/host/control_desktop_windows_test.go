@@ -108,4 +108,24 @@ func TestV1DesktopLoopback(t *testing.T) {
 		t.Fatal("unconfirmed graceful close", result.State)
 	}
 	p.receive(p.send("capture", last), "stale")
+
+	// A forced stop also lets a window close first and keep its own exit code.
+	p.conn.Close()
+	p = l.connect("workspace", "foreground", "live", "desktop", "force")
+	l.req.RequestID, l.req.Args = "gui-stop", []string{"setup", "en"}
+	p.req = l.req
+	lease := p.syncInput()
+	r := p.call("start", &v1.Start{Request: l.req, Mode: "gui", LeaseID: lease.LeaseID}).(*contract.Result)
+	p.call("close", lease)
+	target := v1.Target{Key: r.Key, RunID: r.RunID}
+	for until := time.Now().Add(5 * time.Second); len(p.call("windows", &target).(*v1.List).Windows) == 0; time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(until) {
+			t.Fatal("no window to close")
+		}
+	}
+	stopped := p.call("stop", &target).(*contract.Result)
+	if stopped.State != contract.Exited || stopped.Exit == nil || stopped.Exit.Code != 0 {
+		t.Fatal("window was not asked to close first", stopped.State)
+	}
+	p.call("close", p.acquire())
 }

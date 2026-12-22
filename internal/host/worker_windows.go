@@ -16,7 +16,7 @@ type PipeNames struct{ Control, Objects, Grants string }
 
 // AttachWorker prepares three one-use service pipes for each verified SSH
 // session. notify delivers just the names to the selected resident worker.
-// Never reopen the worker by PID. Its handle must outlive all sessions.
+// Use only the handle from service.Endpoint. It must outlive all sessions.
 func AttachWorker(account *windows.SID, worker service.Peer, session uint32, notify func(context.Context, PipeNames) error) (Attach, error) {
 	if account == nil || !account.IsValid() || !service.LivePeer(worker) || session == 0 || session == ^uint32(0) || notify == nil {
 		return nil, service.ErrHelper

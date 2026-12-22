@@ -4,6 +4,7 @@ import (
 	"context"
 	"debug/pe"
 	"io"
+	"net/netip"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -14,10 +15,10 @@ import (
 type record struct {
 	instance, target string
 	port             uint16
-	txt              [3]string
+	txt              [4]string // unused entries stay empty
 }
 
-func v1Record(display, host string, ver *windows.OsVersionInfoEx, machine uint16) (record, error) {
+func v1Record(display, host string, addr netip.Addr, ver *windows.OsVersionInfoEx, machine uint16) (record, error) {
 	// Advertise only platforms represented in the v1 discovery contract.
 	if ver == nil || ver.ProductType != 1 || ver.MajorVersion != 10 || ver.MinorVersion != 0 || ver.BuildNumber < 22000 {
 		return record{}, ErrUnavailable
@@ -43,9 +44,15 @@ func v1Record(display, host string, ver *windows.OsVersionInfoEx, machine uint16
 			return record{}, ErrUnavailable
 		}
 	}
+	// Windows answers address queries only for its own computer name, which
+	// must stay private. Hint the address of the opened route instead.
+	var ip4 string
+	if addr.Is4() && (addr.IsPrivate() || addr.IsLinkLocalUnicast()) {
+		ip4 = "ip4=" + addr.String()
+	}
 	return record{
 		instance: display + "._winrei._tcp.local.", target: host + ".local.", port: enrollmentPort,
-		txt: [3]string{"v=1", "os=Windows 11", "arch=" + arch},
+		txt: [4]string{"v=1", "os=Windows 11", "arch=" + arch, ip4},
 	}, nil
 }
 
@@ -58,7 +65,7 @@ func AnnounceV1(ctx context.Context, link Link, allowed func(Link) bool, display
 	if err := windows.IsWow64Process2(windows.CurrentProcess(), &process, &machine); err != nil {
 		return err
 	}
-	r, err := v1Record(display, host, windows.RtlGetVersion(), machine)
+	r, err := v1Record(display, host, link.Address, windows.RtlGetVersion(), machine)
 	if err != nil {
 		return err
 	}

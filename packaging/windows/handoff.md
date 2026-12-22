@@ -1,4 +1,81 @@
-# Windows Host · local integration report
+# Windows Host · handoff
+
+[Shared state and next work](../../docs/first-pair.md) · [Setup commands](README.md#machine-setup-for-the-first-trial) · [Evidence](verification.md) · [Joint task #14](https://github.com/skt-t1-byungi/winrei/issues/14)
+
+## Current state
+
+| On the owner's PC | Value on 2026-12-22 |
+|---|---|
+| Installed Host | `7be83a5` from `codex/first-pair-trial-windows` |
+| SHA-256 of the setup EXE and of `C:\Program Files\WinRei\WinReiHost.exe` | `66946B65D2C3B948CC0BE28D0A5E7E3FE3A589AB427468BE00979F27FFF416E8` |
+| Service | `WinReiHost`, manual start, no recovery actions |
+| Ports | TCP 49731 for pairing, TCP 49732 for SSH |
+| Paired | One Mac |
+| Setup folders | `C:\github\winrei-trial-setup\<commit>`. Only `7be83a5` is current |
+
+Leave the installation, the pairing and the workspaces as they are. The owner
+approves every install, update and removal, starts every pairing and
+compares the letters. Never ask for a code, an address or the letters.
+
+**After a restart of the PC**, run this as administrator and then open
+`C:\Program Files\WinRei\WinReiHost.exe`. The Mac can connect only while that
+program runs. Its window may be closed.
+
+```powershell
+Start-Service WinReiHost
+```
+
+**To update**, [build](README.md#build) from the trial branch, show the owner
+both SHA-256 values and, after approval, run this from the new folder. The
+pairing stays.
+
+```powershell
+.\WinRei-Setup.exe --machine-update
+```
+
+A build from `main` or from `codex/first-pair-windows` can't pair a new Mac.
+Use one on this PC only if no new pairing is needed.
+
+### The two branches
+
+`codex/first-pair-windows` is for `main`. `codex/first-pair-trial-windows` has
+the same Host and two more lines that turn enrollment on. Never merge the trial.
+
+| Side | Only on the trial branch |
+|---|---|
+| Host | `newCode: randomCode` in the `Consent` that [serviceLedger](../../internal/host/access/service_windows.go) creates. Two tests differ with it: the support check in `consent_windows_test.go`, and `TestPairedRoundTrip`, which is skipped here |
+| Mac | `s.exchange = exchangePC` in [store.go](../../internal/devices/store.go) |
+
+Work on `codex/first-pair-windows` and merge it into the trial for a build.
+Check afterwards that both lines are still there.
+
+### Open on Windows
+
+1. Decide whether the service and the window start with Windows.
+2. The way back after a failed update on a real installation.
+3. Process ID 0 right after `Stopped`, and a lock against two updates.
+4. Signing, and a review of the service and setup code by a person.
+5. After a removal from the Mac, the open window can show the old entry for up
+   to 15 seconds.
+6. A removal that Windows refused still advises quitting the tray app, even
+   when the cause is a folder that only the service may read.
+7. Go 1.27.5, on both sides together.
+
+The [known gaps](README.md#known-gaps) of the setup and the shared
+[remaining checks](../../docs/first-pair.md#remaining-checks) continue this list.
+
+### Things that cost time
+
+- A window on another virtual desktop gives no text to UI Automation. Look
+  there before suspecting the app.
+- Race runs need a C compiler. Use an isolated LLVM-MinGW, `CC=clang`,
+  `CGO_ENABLED=1` and `GORACE=atexit_sleep_ms=0`.
+- `cmd/winrei` and `internal/activity`, `client`, `macui` and `setup` are for
+  the Mac. They fail on Windows with or without the Host changes.
+- `WINREI_TEST_INSTALLED=1` with `-run TestInstalledRegistration` compares the
+  real service with the one setup creates. It only reads.
+
+# Earlier local integration report
 
 [Draft #8](https://github.com/skt-t1-byungi/winrei/pull/8) · [Open decisions in #5](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7914906889) · [Setup and Mac comparison](ux.md) · [Run the samples](samples.md)
 

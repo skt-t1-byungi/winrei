@@ -15,7 +15,10 @@ import (
 	"golang.org/x/sys/windows/svc/mgr"
 )
 
-const serviceName = "WinReiHost"
+// Name is the only service this package creates, starts or removes.
+const Name = "WinReiHost"
+
+const serviceName = Name
 
 var ErrPreserved = errors.New("service state uncertain or changed; preserved for review")
 
@@ -51,18 +54,23 @@ type createdService interface {
 	Close() error
 }
 
-func stage(ctx context.Context, image Installation, create func(mgr.Config) (createdService, error), record func(Installation) error) (result error) {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	config := mgr.Config{
+func registered(image Installation, start, sid uint32) mgr.Config {
+	return mgr.Config{
 		DisplayName:      "WinRei Host",
 		BinaryPathName:   "\"" + image.Path + "\"",
 		ServiceType:      windows.SERVICE_WIN32_OWN_PROCESS,
 		ServiceStartName: "NT SERVICE\\" + serviceName,
-		StartType:        windows.SERVICE_DISABLED,
+		StartType:        start,
 		ErrorControl:     windows.SERVICE_ERROR_NORMAL,
+		SidType:          sid,
 	}
+}
+
+func stage(ctx context.Context, image Installation, create func(mgr.Config) (createdService, error), record func(Installation) error) (result error) {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	config := registered(image, windows.SERVICE_DISABLED, windows.SERVICE_SID_TYPE_NONE)
 	h, err := create(config)
 	if err != nil {
 		return err
@@ -79,8 +87,13 @@ func stage(ctx context.Context, image Installation, create func(mgr.Config) (cre
 		}
 		return cause
 	}
+	// The original handle proves that this service is new and ours, so an
+	// unexpected registration can go at once. No receipt exists yet.
 	if err = h.check(config); err != nil {
-		return errors.Join(ErrPreserved, err)
+		if e := h.Delete(); e != nil {
+			return errors.Join(err, ErrPreserved, e)
+		}
+		return err
 	}
 	if err = ctx.Err(); err != nil {
 		return rollback(err)
@@ -135,7 +148,15 @@ func (s *scmService) restrict() error {
 	return windows.ChangeServiceConfig2(s.Handle, windows.SERVICE_CONFIG_SERVICE_SID_INFO, (*byte)(unsafe.Pointer(&sid)))
 }
 
-func (s *scmService) check(want mgr.Config) error {
+// Mismatch names the first registration setting that differs. Never its
+// contents. Whether the service stays is the caller's decision.
+type Mismatch string
+
+func (m Mismatch) Error() string { return "service setting differs: " + string(m) }
+
+func (s *scmService) check(want mgr.Config) error { return s.match(want, true) }
+
+func (s *scmService) match(want mgr.Config, stopped bool) error {
 	// DeleteService also removes subkeys. Preserve any extension, even one
 	// not returned by QueryServiceConfig (triggers, failure actions, etc.).
 	key, err := registry.OpenKey(registry.LOCAL_MACHINE, "SYSTEM\\CurrentControlSet\\Services\\"+serviceName, registry.READ)
@@ -145,41 +166,45 @@ func (s *scmService) check(want mgr.Config) error {
 	defer key.Close()
 	stat, err := key.Stat()
 	if err != nil || stat.SubKeyCount != 0 {
-		return ErrPreserved
+		return errors.Join(Mismatch("subkeys"), err)
 	}
-	if !plainRegistration(want, stat.ValueCount, key.GetValue) {
-		return ErrPreserved
+	names, err := key.ReadValueNames(0)
+	if err != nil {
+		return err
+	}
+	if differs := plainRegistration(want, names, key.GetValue); differs != "" {
+		return Mismatch(differs)
 	}
 	cfg, err := s.Config()
 	if err != nil || len(cfg.Dependencies) != 0 {
-		return ErrPreserved
+		return errors.Join(Mismatch("dependencies"), err)
 	}
 	cfg.Dependencies = nil
 	if !reflect.DeepEqual(cfg, want) {
-		return ErrPreserved
+		return Mismatch("configuration")
 	}
 	sd, err := windows.GetSecurityInfo(s.Handle, windows.SE_SERVICE, windows.OWNER_SECURITY_INFORMATION|windows.GROUP_SECURITY_INFORMATION|windows.DACL_SECURITY_INFORMATION)
 	if err != nil || sd == nil || !sd.IsValid() {
-		return ErrPreserved
+		return errors.Join(Mismatch("security"), err)
 	}
 	acl := sd.String()
 	if acl == "" || s.security != "" && acl != s.security {
-		return ErrPreserved
+		return Mismatch("security")
 	}
 	s.security = acl
 	status, err := s.Query()
-	if err != nil || status.State != svc.Stopped || status.ProcessId != 0 {
-		return ErrPreserved
+	if err != nil || stopped && (status.State != svc.Stopped || status.ProcessId != 0) {
+		return errors.Join(Mismatch("status"), err)
 	}
 	after, err := key.Stat()
 	if err != nil || after.SubKeyCount != 0 || after.ValueCount != stat.ValueCount || !after.ModTime().Equal(stat.ModTime()) {
-		return ErrPreserved
+		return errors.Join(Mismatch("registry key"), err)
 	}
 	return nil
 }
 
 // Exact bytes matter: SCM string views can hide edits after a NUL.
-func plainRegistration(c mgr.Config, count uint32, get func(string, []byte) (int, uint32, error)) bool {
+func plainRegistration(c mgr.Config, names []string, get func(string, []byte) (int, uint32, error)) (differs string) {
 	number := func(v uint32) []byte { return binary.LittleEndian.AppendUint32(nil, v) }
 	stringValue := func(s string) []byte {
 		var b []byte
@@ -203,15 +228,17 @@ func plainRegistration(c mgr.Config, count uint32, get func(string, []byte) (int
 	if c.SidType != windows.SERVICE_SID_TYPE_NONE {
 		values["ServiceSidType"] = entry{registry.DWORD, number(c.SidType)}
 	}
-	if int(count) != len(values) {
-		return false
-	}
 	for name, v := range values {
 		buf := make([]byte, len(v.data))
 		n, kind, err := get(name, buf)
 		if err != nil || n != len(buf) || kind != v.kind || !bytes.Equal(buf, v.data) {
-			return false
+			return name
 		}
 	}
-	return true
+	for _, name := range names {
+		if _, known := values[name]; !known {
+			return name
+		}
+	}
+	return ""
 }

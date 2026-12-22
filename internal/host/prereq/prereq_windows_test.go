@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
@@ -113,4 +114,49 @@ func TestIndependentActions(t *testing.T) {
 	r.SFTP = false
 	r.Identity = "unknown"
 	check("identity-unknown", "sshd-stopped", "sftp-not-detected")
+}
+
+func TestOrdinaryToken(t *testing.T) {
+	token := windows.GetCurrentProcessToken()
+	user, err := token.GetTokenUser()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if token.IsElevated() {
+		if Ordinary(token) || SignedIn(user.User.Sid) {
+			t.Fatal("elevated token accepted")
+		}
+		t.Skip("run again without elevation")
+	}
+	if !Ordinary(token) || !SignedIn(user.User.Sid) {
+		t.Fatal("ordinary sign-in refused")
+	}
+	other, err := windows.CreateWellKnownSid(windows.WinLocalSystemSid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if SignedIn(other) || SignedIn(nil) {
+		t.Fatal("another account accepted")
+	}
+	// The same account at low integrity.
+	var self, low windows.Token
+	if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_DUPLICATE|windows.TOKEN_QUERY, &self); err != nil {
+		t.Fatal(err)
+	}
+	defer self.Close()
+	if err := windows.DuplicateTokenEx(self, windows.MAXIMUM_ALLOWED, nil, windows.SecurityImpersonation, windows.TokenPrimary, &low); err != nil {
+		t.Fatal(err)
+	}
+	defer low.Close()
+	sid, err := windows.StringToSid("S-1-16-4096")
+	if err != nil {
+		t.Fatal(err)
+	}
+	label := windows.Tokenmandatorylabel{Label: windows.SIDAndAttributes{Sid: sid, Attributes: windows.SE_GROUP_INTEGRITY}}
+	if err := windows.SetTokenInformation(low, windows.TokenIntegrityLevel, (*byte)(unsafe.Pointer(&label)), label.Size()); err != nil {
+		t.Fatal(err)
+	}
+	if Ordinary(low) {
+		t.Fatal("low integrity accepted")
+	}
 }

@@ -64,7 +64,7 @@ func Ready() error {
 	if windows.ProcessIdToSessionId(windows.GetCurrentProcessId(), &session) != nil {
 		return errSession
 	}
-	if err := SessionReady(session); err != nil {
+	if err := sessionReady(session); err != nil {
 		return err
 	}
 	station, _, _ := windowStation.Call()
@@ -83,10 +83,9 @@ func Ready() error {
 	return nil
 }
 
-// SessionReady checks only WTS state. Session zero can query an already
-// selected helper's session, but the helper must also call Ready on its own
-// interactive desktop before touching a window.
-func SessionReady(session uint32) error {
+// sessionReady checks only WTS state. The restricted service account may not
+// ask this, so only a process in the session itself can.
+func sessionReady(session uint32) error {
 	if session == 0 {
 		return errSession
 	}

@@ -10,7 +10,9 @@ import (
 
 // Peer is either an original *os.Process from a trusted launch or an
 // independently supplied process handle pinned with PinPeer. The callback
-// only borrows the handle. Never obtain a peer from a pipe name or PID.
+// only borrows the handle. Never obtain a peer from a pipe name or PID,
+// except through pinID, whose callers name the authority and the held handle
+// that keep the ID valid while it is resolved.
 type Peer interface {
 	WithHandle(func(uintptr)) error
 }

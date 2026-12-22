@@ -15,12 +15,26 @@ type confirmation struct {
 	approved chan struct{}
 }
 
+// exchangeLimit bounds one peer's protocol phase, before and again after its
+// attempt is charged. It applies to the transport only. The confirmation
+// context keeps the prompt's original deadline for the local decision.
+const exchangeLimit = 10 * time.Second
+
+// policyCheck is how soon a pause closes a connection that is mid-exchange.
+// The decision itself never relies on it.
+const policyCheck = 500 * time.Millisecond
+
+// HostExchange performs the authenticated exchange. It must call begin once
+// a complete request has arrived and before using the code, and stop if
+// begin fails.
+type HostExchange func(ctx context.Context, conn net.Conn, code string, begin func() error) (name string, key []byte, check string, err error)
+
 // exchange takes ownership of the connection. Host and Complete are
 // private integration seams for the future shared adapter. They do all
 // protocol I/O and must respect the original deadline. No provider is
 // installed by this package.
 func (c *Consent) exchange(parent context.Context, conn net.Conn, ticket string,
-	host func(context.Context, net.Conn, string) (string, []byte, error),
+	host HostExchange,
 	complete func(context.Context, net.Conn) error,
 ) error {
 	if conn == nil {
@@ -36,7 +50,14 @@ func (c *Consent) exchange(parent context.Context, conn net.Conn, ticket string,
 		return ErrDenied
 	}
 	ctx, cancel := context.WithDeadline(parent, view.Expires)
-	if conn.SetDeadline(view.Expires) != nil {
+	limit := func() bool {
+		t := time.Now().Add(exchangeLimit)
+		if view.Expires.Before(t) {
+			t = view.Expires
+		}
+		return conn.SetDeadline(t) == nil
+	}
+	if !limit() {
 		cancel()
 		return ErrDenied
 	}
@@ -49,14 +70,16 @@ func (c *Consent) exchange(parent context.Context, conn net.Conn, ticket string,
 		shutdown()
 		readers.Wait()
 	}()
-	err := c.verify(ticket, link, func(code string) (string, []byte, error) {
+	queue, leave := context.WithTimeout(ctx, exchangeLimit)
+	defer leave()
+	err := c.verify(queue, ticket, link, func(code string, begin func() error) (string, []byte, string, error) {
 		if ctx.Err() != nil {
-			return "", nil, ErrDenied
+			return "", nil, "", ErrDenied
 		}
 		// Check policy independently of UI polling, including during a
 		// blocked provider call. Pause generations survive a quick resume.
 		readers.Go(func() {
-			ticker := time.NewTicker(100 * time.Millisecond)
+			ticker := time.NewTicker(policyCheck)
 			defer ticker.Stop()
 			for {
 				select {
@@ -69,7 +92,18 @@ func (c *Consent) exchange(parent context.Context, conn net.Conn, ticket string,
 				}
 			}
 		})
-		name, key, err := host(ctx, conn, code)
+		name, key, check, err := host(ctx, conn, code, func() error {
+			if err := begin(); err != nil {
+				return err
+			}
+			if !limit() {
+				return ErrDenied
+			}
+			return nil
+		})
+		if err == nil && conn.SetDeadline(view.Expires) != nil {
+			err = ErrDenied
+		}
 		if err == nil {
 			// The authenticated client must stay silent while awaiting
 			// Windows approval. Any input or observed disconnect cancels
@@ -81,7 +115,7 @@ func (c *Consent) exchange(parent context.Context, conn net.Conn, ticket string,
 				cancel()
 			})
 		}
-		return name, key, err
+		return name, key, check, err
 	})
 	if err != nil {
 		return ErrDenied
@@ -100,5 +134,29 @@ func (c *Consent) exchange(parent context.Context, conn net.Conn, ticket string,
 			return ErrDenied
 		}
 		return nil
+	}
+}
+
+// Accept hands each connection on an already route-checked listener to the
+// current prompt. Without an approved provider or an open prompt it closes
+// the connection at once and sends nothing. The listener owner bounds the
+// number of connections. Accept returns after every exchange has stopped.
+func (c *Consent) Accept(ctx context.Context, l net.Listener, host HostExchange, complete func(context.Context, net.Conn) error) error {
+	if c == nil || l == nil {
+		return ErrDenied
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	var work sync.WaitGroup
+	stop := context.AfterFunc(ctx, func() { l.Close() })
+	defer func() { stop(); cancel(); l.Close(); work.Wait() }()
+	for {
+		conn, err := l.Accept()
+		if err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			return err
+		}
+		work.Go(func() { c.exchange(ctx, conn, c.View().Ticket, host, complete) })
 	}
 }

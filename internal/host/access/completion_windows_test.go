@@ -30,9 +30,12 @@ func TestConsentProviderLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	var calls int
-	fail := func(context.Context, net.Conn, string) (string, []byte, error) {
+	fail := func(_ context.Context, _ net.Conn, _ string, begin func() error) (string, []byte, string, error) {
+		if err := begin(); err != nil {
+			return "", nil, "", err
+		}
 		calls++
-		return "", nil, errors.New("private provider response")
+		return "", nil, "", errors.New("private provider response")
 	}
 	complete := func(context.Context, net.Conn) error {
 		t.Error("unexpected completion")
@@ -46,7 +49,7 @@ func TestConsentProviderLifecycle(t *testing.T) {
 			t.Fatal("failed verification")
 		}
 	}
-	if calls != 5 || !c.View().Expired {
+	if calls != 5 || c.View() != (PairView{Exhausted: true}) {
 		t.Fatal("attempt budget reset per connection")
 	}
 	v, err = c.Start()
@@ -58,11 +61,14 @@ func TestConsentProviderLifecycle(t *testing.T) {
 	entered := make(chan struct{})
 	done := make(chan error, 1)
 	go func() {
-		done <- c.exchange(t.Context(), server, v.Ticket, func(_ context.Context, conn net.Conn, _ string) (string, []byte, error) {
+		done <- c.exchange(t.Context(), server, v.Ticket, func(_ context.Context, conn net.Conn, _ string, begin func() error) (string, []byte, string, error) {
+			if err := begin(); err != nil {
+				return "", nil, "", err
+			}
 			close(entered)
 			var buf [1]byte
 			_, err := conn.Read(buf[:])
-			return "", nil, err
+			return "", nil, "", err
 		}, complete)
 	}()
 	<-entered
@@ -141,13 +147,16 @@ func TestConsentCompletion(t *testing.T) {
 					t.Error("changed connection or deadline")
 				}
 			}
-			host := func(ctx context.Context, s net.Conn, code string) (string, []byte, error) {
+			host := func(ctx context.Context, s net.Conn, code string, begin func() error) (string, []byte, string, error) {
 				check(ctx, s)
+				if err := begin(); err != nil {
+					return "", nil, "", err
+				}
 				attempts.Add(1)
 				if code != v.Code {
 					t.Error("changed provider code")
 				}
-				return "synthetic", pub.Marshal(), nil
+				return "synthetic", pub.Marshal(), "HKT-RWX", nil
 			}
 			complete := func(ctx context.Context, s net.Conn) error {
 				check(ctx, s)

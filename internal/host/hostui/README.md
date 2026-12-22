@@ -5,11 +5,23 @@ Left-click the tray icon for a status summary and choose Open settings.
 Escape or a click outside dismisses the panel. Right-click for the native
 menu with pause, resume and quit. Ctrl+Q quits the main app. Closing
 installed settings hides the window. Closing setup cancels it before approval.
-Installation is per user, and Mac access remains unavailable in this preview.
+Installation is per user in this preview. A Mac connects only to the [machine setup](../../../packaging/windows/README.md#machine-setup-for-the-first-trial).
 
 The backend owns all changes. A tool found on disk indicates presence only.
 An RDP configuration flag does not prove a working connection. Keep display
 names separate from the stable, nonsecret device IDs used for revocation.
+
+## Registered Macs
+
+List registered Macs first. The row that connects a new one comes below them,
+without a device icon, and is hidden while paused or while an approval waits
+for the Mac. Show the owner's name for a Mac, then the name it sent, then the
+generated one. Keep the generated name visible under any other name, because
+two Macs can send the same name. The full key fingerprint is under Details.
+
+Use the section spacing, text sizes and lines of the Mac app. Each row has at
+most one bordered button. Put a note about the page's main action under the
+page title, not below a list it does not describe.
 
 ## Languages and layout
 

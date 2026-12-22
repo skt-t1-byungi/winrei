@@ -186,7 +186,7 @@ func (c *controls) snapshot(inspect bool) (hostui.State, error) {
 func withGrants(d hostui.State, state access.State) hostui.State {
 	d.Paused = state.Paused
 	for id, g := range state.Macs {
-		d.Macs = append(d.Macs, hostui.Mac{ID: id, Name: g.Name, Enrollment: access.Principal{Device: state.Device, Mac: id, Fingerprint: g.Fingerprint, Generation: g.Generation}})
+		d.Macs = append(d.Macs, hostui.Mac{ID: id, Name: g.Name, Label: g.Label, Alias: g.Alias, Waiting: g.Waiting, Enrollment: access.Principal{Device: state.Device, Mac: id, Fingerprint: g.Fingerprint, Generation: g.Generation}})
 	}
 	slices.SortFunc(d.Macs, func(a, b hostui.Mac) int { return strings.Compare(a.ID, b.ID) })
 	return d

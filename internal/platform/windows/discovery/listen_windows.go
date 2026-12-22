@@ -68,14 +68,24 @@ type Endpoints struct {
 	closeErr        error
 }
 
+// Bound sockets before any protocol work. One approved address can hold
+// only part of a port, so a stuck Mac cannot lock out its own retry or
+// another Mac. Excess connections are closed, never queued.
+type limits struct{ total, peer int }
+
+// The SSH total matches the worker's connection budget.
+var portLimits = [2]limits{{8, 3}, {8, 6}} // enrollment, SSH
+
 type scopedListener struct {
 	raw  net.Listener
 	pair *Endpoints
+	port int
 }
 type admitted struct {
 	net.Conn
 	pair *Endpoints
 	ip   netip.Addr
+	port int
 }
 
 // ListenV1 requires explicit consent for both endpoints. allowed verifies
@@ -108,13 +118,40 @@ func ListenV1(ctx context.Context, l Link, allowed func(Link) bool, peer func(Li
 func exclusive(_, _ string, c syscall.RawConn) error {
 	var setErr error
 	if err := c.Control(func(fd uintptr) {
-		const exclusiveAddrUse = ^windows.SO_REUSEADDR
 		setErr = windows.SetsockoptInt(windows.Handle(fd), windows.SOL_SOCKET, exclusiveAddrUse, 1)
 	}); err != nil {
 		return err
 	}
 	return setErr
 }
+
+// PortsFree binds both ports without listening, so no peer can connect and
+// Windows Firewall has nothing to ask about. The result can change later.
+func PortsFree(ip netip.Addr) error {
+	domain := windows.AF_INET
+	var sa windows.Sockaddr
+	for _, port := range []int{enrollmentPort, sshPort} {
+		if ip.Is4() {
+			sa = &windows.SockaddrInet4{Port: port, Addr: ip.As4()}
+		} else {
+			domain = windows.AF_INET6
+			sa = &windows.SockaddrInet6{Port: port, Addr: ip.As16()}
+		}
+		h, err := windows.Socket(domain, windows.SOCK_STREAM, windows.IPPROTO_TCP)
+		if err != nil {
+			return err
+		}
+		if err = windows.SetsockoptInt(h, windows.SOL_SOCKET, exclusiveAddrUse, 1); err == nil {
+			err = windows.Bind(h, sa)
+		}
+		if err = errors.Join(err, windows.Closesocket(h)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+const exclusiveAddrUse = ^windows.SO_REUSEADDR
 
 func bindPair(ctx context.Context, addr netip.Addr, ports [2]uint16, check func() error, peer func(netip.Addr) bool) (*Endpoints, error) {
 	if check == nil || peer == nil || addr.Is4In6() || (!privateRoute(addr.WithZone("")) && !addr.IsLoopback()) {
@@ -149,8 +186,8 @@ func bindPair(ctx context.Context, addr netip.Addr, ports [2]uint16, check func(
 	}
 	ctx, cancel := context.WithCancelCause(ctx)
 	p := &Endpoints{sockets: sockets, ctx: ctx, cancel: cancel, check: check, peer: peer, clients: make(map[*admitted]struct{})}
-	p.Enrollment = &scopedListener{sockets[0], p}
-	p.SSH = &scopedListener{sockets[1], p}
+	p.Enrollment = &scopedListener{sockets[0], p, 0}
+	p.SSH = &scopedListener{sockets[1], p, 1}
 	context.AfterFunc(ctx, func() { p.Close() })
 	go p.monitor()
 	return p, nil
@@ -205,10 +242,11 @@ func (l *scopedListener) Accept() (net.Conn, error) {
 			c.Close()
 			continue
 		}
-		a := &admitted{c, p, ip}
+		a := &admitted{c, p, ip, l.port}
 		p.mu.Lock()
 		err = context.Cause(p.ctx)
-		if err == nil {
+		full := err == nil && p.full(a)
+		if err == nil && !full {
 			p.clients[a] = struct{}{}
 		}
 		p.mu.Unlock()
@@ -216,9 +254,28 @@ func (l *scopedListener) Accept() (net.Conn, error) {
 			c.Close()
 			return nil, err
 		}
+		if full {
+			c.Close()
+			continue
+		}
 		return a, nil
 	}
 }
+
+// Call with mu held.
+func (p *Endpoints) full(a *admitted) bool {
+	total, same := 0, 0
+	for c := range p.clients {
+		if c.port == a.port {
+			total++
+			if c.ip == a.ip {
+				same++
+			}
+		}
+	}
+	return total >= portLimits[a.port].total || same >= portLimits[a.port].peer
+}
+
 func (c *admitted) Close() error {
 	c.pair.mu.Lock()
 	defer c.pair.mu.Unlock()

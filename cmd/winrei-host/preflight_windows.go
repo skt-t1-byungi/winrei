@@ -38,17 +38,17 @@ func servicePresence() string {
 func checkPair(w io.Writer) error {
 	r := prereq.Inspect()
 	counts, err := setup.RouteCounts()
-	return json.NewEncoder(w).Encode(preflight(r.Arch, r.Identity, desktop.Status(), servicePresence(), counts, err))
+	return json.NewEncoder(w).Encode(preflight(r.Arch, r.Identity, prereq.Ordinary(windows.GetCurrentProcessToken()), desktop.Status(), servicePresence(), counts, err))
 }
 
-func preflight(arch, identity, desk, service string, counts setup.ProfileCounts, err error) pairReport {
+func preflight(arch, identity string, ordinary bool, desk, service string, counts setup.ProfileCounts, err error) pairReport {
 	out := pairReport{Scope: "local-only", Arch: arch, Identity: identity, Desktop: desk, Service: service, Network: "unavailable", Enrollment: "unsupported"}
 	add := func(reason string) { out.Blockers = append(out.Blockers, reason) }
 	if arch != "x64" && arch != "arm64" {
 		add("unsupported-architecture")
 	}
-	if identity != "standard" {
-		add("standard-login-required")
+	if !ordinary || identity != "standard" && identity != "administrator" {
+		add("ordinary-login-required")
 	}
 	if desk != "available" {
 		add("interactive-desktop-required")
@@ -61,8 +61,9 @@ func preflight(arch, identity, desk, service string, counts setup.ProfileCounts,
 	case counts.Public > 0:
 		out.Network = "public"
 	}
-	if out.Network != "private-candidate" {
-		add("private-route-required")
+	// Setup may approve either label, but only for the exact network.
+	if out.Network != "private-candidate" && out.Network != "public" {
+		add("network-route-required")
 	}
 	if service == "absent" {
 		add("machine-setup-required")

@@ -2,6 +2,7 @@ package access
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -49,10 +50,10 @@ func TestServiceLedger(t *testing.T) {
 	sid := testOwner(t)
 	dir := testLedger(t, sid)
 	path := filepath.Join(dir, keyFile)
-	if _, err := OpenServiceLedger(dir); err != ErrDenied {
+	if _, err := OpenServiceLedger(dir); !errors.Is(err, ErrDenied) {
 		t.Fatal("interactive profile admitted")
 	}
-	if _, err := serviceLedger(dir, sid, false); err != ErrDenied {
+	if _, err := serviceLedger(dir, sid, false); !errors.Is(err, ErrDenied) {
 		t.Fatal("missing key accepted")
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
@@ -80,7 +81,7 @@ func TestServiceLedger(t *testing.T) {
 		return pub
 	}
 	pub := load()
-	if _, err := serviceLedger(dir, sid, true); err != ErrDenied || !bytes.Equal(pub, load()) {
+	if _, err := serviceLedger(dir, sid, true); !errors.Is(err, ErrDenied) || !bytes.Equal(pub, load()) {
 		t.Fatal("identity rotated")
 	}
 	cipher, err := os.ReadFile(path)
@@ -91,16 +92,16 @@ func TestServiceLedger(t *testing.T) {
 	if err = os.WriteFile(filepath.Join(other, keyFile), cipher, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := serviceLedger(other, sid, false); err != ErrDenied {
+	if _, err := serviceLedger(other, sid, false); !errors.Is(err, ErrDenied) {
 		t.Fatal("copied key accepted")
 	}
 	if err = os.WriteFile(path, []byte("unreadable"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := serviceLedger(dir, sid, false); err != ErrDenied {
+	if _, err := serviceLedger(dir, sid, false); !errors.Is(err, ErrDenied) {
 		t.Fatal("accepted unreadable key")
 	}
-	if _, err := serviceLedger(dir, sid, true); err != ErrDenied {
+	if _, err := serviceLedger(dir, sid, true); !errors.Is(err, ErrDenied) {
 		t.Fatal("replaced unreadable key")
 	}
 }
@@ -111,7 +112,7 @@ func TestRejectServiceACL(t *testing.T) {
 	if err := (Policy{Dir: dir}).Initialize(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := serviceLedger(dir, sid, true); err != ErrDenied {
+	if _, err := serviceLedger(dir, sid, true); !errors.Is(err, ErrDenied) {
 		t.Fatal("unrestricted store")
 	}
 	user := "(A;OICI;FA;;;" + sid.String() + ")"
@@ -143,7 +144,7 @@ func TestServiceRejectsUntrustedLeaf(t *testing.T) {
 			if err := os.Link(path, filepath.Join(dir, "alias")); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := serviceLedger(dir, sid, false); err != ErrDenied {
+			if _, err := serviceLedger(dir, sid, false); !errors.Is(err, ErrDenied) {
 				t.Fatal("hardlink accepted")
 			}
 			if err := os.Remove(filepath.Join(dir, "alias")); err != nil {
@@ -152,7 +153,7 @@ func TestServiceRejectsUntrustedLeaf(t *testing.T) {
 			if err := os.WriteFile(path+":private", []byte("retain"), 0600); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := serviceLedger(dir, sid, false); err != ErrDenied {
+			if _, err := serviceLedger(dir, sid, false); !errors.Is(err, ErrDenied) {
 				t.Fatal("stream accepted")
 			}
 			if data, err := os.ReadFile(path + ":private"); err != nil || string(data) != "retain" {

@@ -1,37 +1,159 @@
 package setup
 
 import (
+	"errors"
+	"net"
+	"net/netip"
 	"runtime"
 	"slices"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"github.com/skt-t1-byungi/winrei/internal/platform/windows/discovery"
 	"golang.org/x/sys/windows"
 )
 
-// PrivateRoute is local, transient policy evidence. Never log or transmit it.
-// A current Private profile does not constitute consent to listen or enroll.
-type PrivateRoute struct {
+// Route is local, transient evidence of one connected network. Never log or
+// transmit it. Being connected is not consent to listen or enroll.
+type Route struct {
 	Link    discovery.Link
 	profile activeProfile
 }
 
-const nlmPrivate = 1
+const (
+	nlmPublic  = 0
+	nlmPrivate = 1
+)
+
+// Network is what setup approves and stores: one network on one adapter,
+// under the label Windows gave it then. Name is for display only.
+type Network struct {
+	Adapter, ID windows.GUID
+	Category    uint32
+	Name        string
+}
+
+// Network describes the route for approval.
+func (r Route) Network() Network {
+	return Network{r.profile.adapter, r.profile.network, r.profile.category, r.profile.name}
+}
+
+// Public reports the label Windows shows. It is never changed here.
+func (n Network) Public() bool { return n.Category == nlmPublic }
+
+func (n Network) valid() bool {
+	return n.Adapter != (windows.GUID{}) && n.ID != (windows.GUID{}) && n.Category <= nlmPrivate
+}
+
+func (n Network) covers(r Route) bool {
+	o := r.Network()
+	return n.valid() && n.Adapter == o.Adapter && n.ID == o.ID && n.Category == o.Category
+}
+
+// Find returns the route on the approved network now. IPv4 comes first,
+// because people may have to type it on the Mac. Several addresses of one
+// kind are ambiguous.
+func (n Network) Find() (Route, error) {
+	routes, err := Routes()
+	if err != nil {
+		return Route{}, err
+	}
+	return n.choose(routes)
+}
+
+// Settle waits a little for an adapter that is just changing.
+func (n Network) Settle() error { return settle(5*time.Second, 250*time.Millisecond, n.Find) }
+
+func settle(limit, every time.Duration, find func() (Route, error)) error {
+	for end := time.Now().Add(limit); ; time.Sleep(every) {
+		if _, err := find(); err == nil || !time.Now().Add(every).Before(end) {
+			return err
+		}
+	}
+}
+
+func (n Network) choose(routes []Route) (Route, error) {
+	for _, v4 := range []bool{true, false} {
+		var found []Route
+		for _, r := range routes {
+			if n.covers(r) && r.Link.Address.Is4() == v4 {
+				found = append(found, r)
+			}
+		}
+		if len(found) == 1 {
+			return found[0], nil
+		}
+		if len(found) > 1 {
+			break
+		}
+	}
+	return Route{}, discovery.ErrRouteLost
+}
+
+// CurrentRoute is the network this PC would use to reach others now. The
+// probe socket only asks for a local address. It sends nothing.
+func CurrentRoute() (Route, error) {
+	c, err := net.Dial("udp4", "192.0.2.1:9")
+	if err != nil {
+		return Route{}, discovery.ErrRouteLost
+	}
+	defer c.Close()
+	ip := c.LocalAddr().(*net.UDPAddr).AddrPort().Addr().Unmap()
+	routes, err := Routes()
+	if err != nil {
+		return Route{}, err
+	}
+	for _, r := range routes {
+		if r.Link.Address == ip {
+			return r.Network().choose(routes)
+		}
+	}
+	return Route{}, discovery.ErrRouteLost
+}
 
 type activeProfile struct {
 	adapter, network, connection windows.GUID
 	category                     uint32
+	name                         string
+}
+
+// The user may rename a network at any time.
+func (p activeProfile) same(o activeProfile) bool {
+	p.name, o.name = "", ""
+	return p == o
 }
 
 // Allowed refreshes all bindings, including the specific NLM connection.
 // Callers must independently check user approval and remote peer scope.
-func (r PrivateRoute) Allowed(link discovery.Link) bool {
-	if link != r.Link || r.profile.category != nlmPrivate {
+func (r Route) Allowed(link discovery.Link) bool {
+	if link != r.Link {
 		return false
 	}
-	routes, err := PrivateRoutes()
-	return err == nil && slices.Contains(routes, r)
+	routes, err := Routes()
+	return err == nil && slices.ContainsFunc(routes, func(now Route) bool { return now.Link == r.Link && now.profile.same(r.profile) })
+}
+
+// Near reports whether ip is a private address inside this link's subnet.
+func (r Route) Near(ip netip.Addr) bool {
+	iface, err := net.InterfaceByIndex(int(r.Link.Index))
+	if err != nil {
+		return false
+	}
+	addrs, err := iface.Addrs()
+	if err != nil {
+		return false
+	}
+	for _, a := range addrs {
+		if p, err := netip.ParsePrefix(a.String()); err == nil && p.Addr().WithZone("") == r.Link.Address {
+			return near(p, ip)
+		}
+	}
+	return false
+}
+
+func near(subnet netip.Prefix, ip netip.Addr) bool {
+	return privateAddress(ip) && subnet.Bits() > 0 && subnet.Contains(ip) && ip != subnet.Addr()
 }
 
 // ProfileCounts includes only unambiguous, currently mapped candidate
@@ -45,32 +167,32 @@ func RouteCounts() (ProfileCounts, error) {
 		switch r.profile.category {
 		case nlmPrivate:
 			counts.Private++
-		case 0:
+		case nlmPublic:
 			counts.Public++
 		}
 	}
 	return counts, err
 }
 
-// PrivateRoutes reads the local adapter table and Network List Manager.
-// Report only counts in diagnostics. No DNS, connectivity probe or socket.
-func PrivateRoutes() ([]PrivateRoute, error) {
+// Routes reads the local adapter table and Network List Manager. Report
+// only counts in diagnostics. Domain and unknown categories are left out.
+func Routes() ([]Route, error) {
 	routes, err := observedRoutes()
-	return onlyPrivate(routes), err
+	return labeled(routes), err
 }
 
-func onlyPrivate(routes []PrivateRoute) []PrivateRoute {
-	return slices.DeleteFunc(routes, func(r PrivateRoute) bool { return r.profile.category != nlmPrivate })
+func labeled(routes []Route) []Route {
+	return slices.DeleteFunc(routes, func(r Route) bool { return r.profile.category > nlmPrivate })
 }
 
-func observedRoutes() ([]PrivateRoute, error) {
+func observedRoutes() ([]Route, error) {
 	before, err := discovery.RouteCandidates()
 	if err != nil {
 		return nil, discovery.ErrUnavailable
 	}
 	profiles, err := activeProfiles()
 	if err != nil {
-		return nil, discovery.ErrUnavailable
+		return nil, err
 	}
 	after, err := discovery.RouteCandidates()
 	if err != nil {
@@ -88,8 +210,8 @@ func adapterID(l discovery.Link) windows.GUID {
 	return row.InterfaceGuid
 }
 
-func matchProfiles(before, after []discovery.Link, profiles []activeProfile, lookup func(discovery.Link) windows.GUID) []PrivateRoute {
-	var routes []PrivateRoute
+func matchProfiles(before, after []discovery.Link, profiles []activeProfile, lookup func(discovery.Link) windows.GUID) []Route {
+	var routes []Route
 	var zero windows.GUID
 	for _, l := range before {
 		if l.Index == 0 || l.LUID == 0 || l.Network == zero || !privateAddress(l.Address) {
@@ -125,7 +247,7 @@ func matchProfiles(before, after []discovery.Link, profiles []activeProfile, loo
 		if count == 1 && selected.network != zero && selected.connection != zero && !slices.ContainsFunc(profiles, func(p activeProfile) bool {
 			return p.adapter != adapter && p.connection == selected.connection
 		}) {
-			routes = append(routes, PrivateRoute{l, selected})
+			routes = append(routes, Route{l, selected})
 		}
 	}
 	return routes
@@ -143,6 +265,17 @@ func (n *nlm) read(slot int, out unsafe.Pointer) bool {
 	return uint32(hr) == 0
 }
 
+var freeString = windows.NewLazySystemDLL("oleaut32.dll").NewProc("SysFreeString")
+
+func (n *nlm) text(slot int) string {
+	var s *uint16
+	if !n.read(slot, unsafe.Pointer(&s)) || s == nil {
+		return ""
+	}
+	defer freeString.Call(uintptr(unsafe.Pointer(s)))
+	return windows.UTF16PtrToString(s)
+}
+
 var coCreate = windows.NewLazySystemDLL("ole32.dll").NewProc("CoCreateInstance")
 
 func activeProfiles() ([]activeProfile, error) {
@@ -150,7 +283,7 @@ func activeProfiles() ([]activeProfile, error) {
 	defer runtime.UnlockOSThread()
 	// x/sys also reports S_FALSE for an existing compatible apartment.
 	if err := windows.CoInitializeEx(0, windows.COINIT_MULTITHREADED); err != nil && err != syscall.Errno(1) {
-		return nil, discovery.ErrUnavailable
+		return nil, errors.Join(discovery.ErrUnavailable, err)
 	}
 	defer windows.CoUninitialize()
 	managerID := windows.GUID{Data1: 0xdcb00c01, Data2: 0x570f, Data3: 0x4a9b, Data4: [8]byte{0x8d, 0x69, 0x19, 0x9f, 0xdb, 0xa5, 0x72, 0x3b}}
@@ -160,7 +293,7 @@ func activeProfiles() ([]activeProfile, error) {
 	const local = windows.CLSCTX_INPROC_SERVER | windows.CLSCTX_LOCAL_SERVER | windows.CLSCTX_DISABLE_AAA
 	hr, _, _ := coCreate.Call(uintptr(unsafe.Pointer(&managerID)), 0, local, uintptr(unsafe.Pointer(&iid)), uintptr(unsafe.Pointer(&manager)))
 	if uint32(hr) != 0 || manager == nil {
-		return nil, discovery.ErrUnavailable
+		return nil, errors.Join(discovery.ErrUnavailable, syscall.Errno(uint32(hr)))
 	}
 	defer manager.release()
 	var connections *nlm
@@ -215,5 +348,6 @@ func (c *nlm) profile() (activeProfile, bool, error) {
 		!network.read(11, unsafe.Pointer(&profile.network)) || !network.read(18, unsafe.Pointer(&profile.category)) {
 		return profile, false, discovery.ErrUnavailable
 	}
+	profile.name = network.text(7) // INetwork.GetName, display only
 	return profile, true, nil
 }

@@ -30,6 +30,9 @@ func Lock(path string, wait bool) (*os.File, error) {
 	return f, nil
 }
 
+// ErrProtect is a DPAPI failure, not a file failure.
+var ErrProtect = errors.New("record protection failed")
+
 // Bind ciphertext to this account and record name. Arbitrary approved programs
 // run as this account too. DPAPI is not a sandbox against them.
 func protect(path string, data []byte, seal bool) ([]byte, error) {
@@ -47,7 +50,7 @@ func protect(path string, data []byte, seal bool) ([]byte, error) {
 		err = windows.CryptUnprotectData(&in, nil, &entropy, 0, nil, windows.CRYPTPROTECT_UI_FORBIDDEN, &out)
 	}
 	if err != nil {
-		return nil, err
+		return nil, errors.Join(ErrProtect, err)
 	}
 	defer windows.LocalFree(windows.Handle(unsafe.Pointer(out.Data)))
 	result := unsafe.Slice(out.Data, out.Size)

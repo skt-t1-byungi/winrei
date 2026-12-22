@@ -18,13 +18,13 @@ func TestPairReportFailClosed(t *testing.T) {
 		{setup.ProfileCounts{Private: 2, Public: 1}, nil, "private-candidate"},
 		{setup.ProfileCounts{Private: 1}, errors.New("private diagnostic"), "unknown"},
 	} {
-		r := preflight("x64", "standard", "available", "present-unverified", tc.counts, tc.err)
-		if r.Ready || r.Network != tc.want || r.Enrollment != "unsupported" || !slices.Contains(r.Blockers, "enrollment-review-pending") || slices.Contains(r.Blockers, "private-route-required") != (tc.want != "private-candidate") {
+		r := preflight("x64", "administrator", true, "available", "present-unverified", tc.counts, tc.err)
+		if r.Ready || r.Network != tc.want || r.Enrollment != "unsupported" || !slices.Contains(r.Blockers, "enrollment-review-pending") || slices.Contains(r.Blockers, "network-route-required") != (tc.want == "unavailable" || tc.want == "unknown") {
 			t.Fatal("false readiness")
 		}
 	}
-	r := preflight("x64", "administrator", "locked-or-secure", "absent", setup.ProfileCounts{}, nil)
-	for _, want := range []string{"machine-setup-required", "interactive-desktop-required", "standard-login-required"} {
+	r := preflight("x64", "administrator", false, "locked-or-secure", "absent", setup.ProfileCounts{}, nil)
+	for _, want := range []string{"machine-setup-required", "interactive-desktop-required", "ordinary-login-required"} {
 		if !slices.Contains(r.Blockers, want) {
 			t.Fatal(want)
 		}

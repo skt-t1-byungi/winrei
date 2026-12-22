@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -17,7 +18,8 @@ import (
 const (
 	pipePrefix = "\\\\.\\pipe\\WinReiHost-"
 	// FILE_GENERIC_WRITE would also grant FILE_CREATE_PIPE_INSTANCE.
-	helperRights = windows.FILE_READ_DATA | windows.FILE_WRITE_DATA | windows.FILE_READ_ATTRIBUTES | windows.SYNCHRONIZE
+	// READ_CONTROL lets the helper check who owns the pipe.
+	helperRights = windows.FILE_READ_DATA | windows.FILE_WRITE_DATA | windows.FILE_READ_ATTRIBUTES | windows.READ_CONTROL | windows.SYNCHRONIZE
 )
 
 // HelperPipe accepts a single local helper on a fresh private endpoint.
@@ -49,27 +51,37 @@ func listen(service, account *windows.SID, session uint32) (*HelperPipe, error) 
 	if err != nil {
 		return nil, ErrHelper
 	}
+	p := &HelperPipe{name: pipePrefix + rand.Text(), account: peer}
+	if p.handle, err = createPipe(p.name, service, peer, session); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+func createPipe(name string, service, peer *windows.SID, session uint32) (windows.Handle, error) {
 	self, err := pinProcess(windows.CurrentProcess())
 	if err != nil {
-		return nil, ErrHelper
+		return 0, ErrHelper
 	}
 	defer self.Close()
 	if !matchesProcess(self, 0, session, service) {
-		return nil, ErrHelper
+		return 0, ErrHelper
 	}
-	sd, err := windows.SecurityDescriptorFromString(fmt.Sprintf("D:P(A;;FA;;;%s)(A;;0x%x;;;%s)", service.String(), helperRights, peer.String()))
+	sd, err := windows.SecurityDescriptorFromString(fmt.Sprintf("O:%sD:P(A;;FA;;;%s)(A;;0x%x;;;%s)", service.String(), service.String(), helperRights, peer.String()))
 	if err != nil {
-		return nil, ErrHelper
+		return 0, ErrHelper
 	}
 	sa := windows.SecurityAttributes{SecurityDescriptor: sd}
 	sa.Length = uint32(unsafe.Sizeof(sa))
-	p := &HelperPipe{name: pipePrefix + rand.Text(), account: peer}
-	name, _ := windows.UTF16PtrFromString(p.name)
-	p.handle, err = windows.CreateNamedPipe(name, windows.PIPE_ACCESS_DUPLEX|windows.FILE_FLAG_OVERLAPPED|windows.FILE_FLAG_FIRST_PIPE_INSTANCE, windows.PIPE_REJECT_REMOTE_CLIENTS, 1, 64<<10, 64<<10, 0, &sa)
+	path, err := windows.UTF16PtrFromString(name)
 	if err != nil {
-		return nil, ErrHelper
+		return 0, ErrHelper
 	}
-	return p, nil
+	h, err := windows.CreateNamedPipe(path, windows.PIPE_ACCESS_DUPLEX|windows.FILE_FLAG_OVERLAPPED|windows.FILE_FLAG_FIRST_PIPE_INSTANCE, windows.PIPE_REJECT_REMOTE_CLIENTS, 1, 64<<10, 64<<10, 0, &sa)
+	if err != nil {
+		return 0, errors.Join(ErrHelper, err)
+	}
+	return h, nil
 }
 
 func (p *HelperPipe) take() windows.Handle {
@@ -157,19 +169,41 @@ func validPipeName(name string) bool {
 }
 
 func dial(ctx context.Context, name string, service Peer, sid *windows.SID, session uint32) (io.ReadWriteCloser, error) {
-	if !validPipeName(name) || ctx.Err() != nil || !matchesProcess(service, 0, session, sid) {
+	if !validPipeName(name) {
 		return nil, ErrHelper
 	}
-	path, _ := windows.UTF16PtrFromString(name)
-	h, err := windows.CreateFile(path, helperRights, 0, nil, windows.OPEN_EXISTING, windows.FILE_FLAG_OVERLAPPED|windows.SECURITY_SQOS_PRESENT|windows.SECURITY_IDENTIFICATION, 0)
+	return dialNamed(ctx, name, service, sid, session)
+}
+
+func dialNamed(ctx context.Context, name string, service Peer, sid *windows.SID, session uint32) (io.ReadWriteCloser, error) {
+	if ctx.Err() != nil || !matchesProcess(service, 0, session, sid) {
+		return nil, ErrHelper
+	}
+	path, err := windows.UTF16PtrFromString(name)
 	if err != nil {
 		return nil, ErrHelper
+	}
+	h, err := windows.CreateFile(path, helperRights, 0, nil, windows.OPEN_EXISTING, windows.FILE_FLAG_OVERLAPPED|windows.SECURITY_SQOS_PRESENT|windows.SECURITY_IDENTIFICATION, 0)
+	if err != nil {
+		return nil, errors.Join(ErrHelper, err)
 	}
 	return observePipe(ctx, h, service, func(context.Context) bool {
 		var pid uint32
 		return windows.GetNamedPipeServerProcessId(h, &pid) == nil &&
-			pid != 0 && matchesProcess(service, pid, session, sid)
+			pid != 0 && matchesProcess(service, pid, session, sid) && ownedBy(h, sid)
 	})
+}
+
+// The server process ID names whoever created the first instance, which is
+// not proof of who serves this one. Only the service itself can create an
+// object that its own SID owns.
+func ownedBy(h windows.Handle, sid *windows.SID) bool {
+	sd, err := windows.GetSecurityInfo(h, windows.SE_KERNEL_OBJECT, windows.OWNER_SECURITY_INFORMATION)
+	if err != nil {
+		return false
+	}
+	owner, _, err := sd.Owner()
+	return err == nil && owner != nil && owner.Equals(sid)
 }
 
 // Reuse the native process wait so cancellation and peer death also interrupt
@@ -187,14 +221,24 @@ func observePipe(ctx context.Context, h windows.Handle, peer Peer, verify func(c
 		windows.CloseHandle(h)
 		return nil, ErrHelper
 	}
-	f := os.NewFile(uintptr(h), "WinRei helper")
-	closePipe := sync.OnceValue(f.Close)
+	// One os.File can't read and write at the same time without a data race
+	// on its offset. Give each direction its own handle.
+	var out windows.Handle
+	self := windows.CurrentProcess()
+	if windows.DuplicateHandle(self, h, self, &out, 0, false, windows.DUPLICATE_SAME_ACCESS) != nil {
+		cancel()
+		windows.CloseHandle(h)
+		return nil, ErrHelper
+	}
+	r, w := os.NewFile(uintptr(h), "WinRei helper"), os.NewFile(uintptr(out), "WinRei helper")
+	closePipe := sync.OnceValue(func() error { return errors.Join(r.Close(), w.Close()) })
 	context.AfterFunc(lifetime, func() { closePipe() })
-	return &pipe{f, func() error { cancel(); return closePipe() }}, nil
+	return &pipe{r, w, func() error { cancel(); return closePipe() }}, nil
 }
 
 type pipe struct {
-	io.ReadWriter
+	io.Reader
+	io.Writer
 	close func() error
 }
 

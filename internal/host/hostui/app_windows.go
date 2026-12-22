@@ -3,8 +3,10 @@
 package hostui
 
 import (
+	"cmp"
 	"errors"
 	"reflect"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -32,25 +34,44 @@ type pairingBackend interface {
 	DecidePairing(ticket string, approve bool) error
 }
 
+// namingBackend stores the owner's own name for a Mac. Empty clears it.
+type namingBackend interface{ Rename(Mac, string) error }
+
 type repairBackend interface{ Repair() error }
+
+// lostBackend reports the permanent end of its connection. The window can
+// do nothing useful then, so the program ends.
+type lostBackend interface{ Lost() <-chan struct{} }
+
+// ErrLost means that the program ended because its backend was lost.
+var ErrLost = errors.New("host connection lost")
 
 type State struct {
 	Repairable                     bool
 	Pair                           *access.PairView `json:"-"`
 	Installed, Paused, StartHidden bool
+	Administrator                  bool // commands run as an administrator account
 	SSH, SFTP, PowerShell, Git     bool // local binaries only
 	Desktop, RDPEnabled, RDP       bool // configuration and verified RDP are distinct
 	RDPKnown                       bool
 	SSHService, DesktopState       string
 	Diagnostics                    *prereq.Report `json:",omitempty"`
 	Arch, Language                 string
+	Route, Address                 string // installed service only, never logged
 	Macs                           []Mac
 }
 
+// Name is generated and always shown. Label comes from the approved Mac and
+// Alias from the owner. Neither identifies a Mac, and names may repeat.
 type Mac struct {
-	ID, Name   string
-	Enrollment access.Principal `json:"-"`
+	ID, Name     string
+	Label, Alias string           `json:"-"`
+	Enrollment   access.Principal `json:"-"`
+	// The Mac must still confirm before this time, or the approval lapses.
+	Waiting time.Time `json:"-"`
 }
+
+func (m Mac) title() string { return cmp.Or(m.Alias, m.Label, m.Name) }
 
 type screen struct {
 	State
@@ -74,10 +95,14 @@ type app struct {
 	generation             uint64
 	polling                bool
 	restoreRefresh         bool
+	// The open row and its unsaved name survive a changed snapshot. lapsed
+	// names the last Mac that did not confirm in time.
+	opened, draft, lapsed *ui.Signal[string]
 }
 
 func newApp(b Backend, lang string) *app {
 	a := &app{title: "WinRei Host", backend: b, defaultLanguage: lang, busy: ui.NewSignal(false), failure: ui.NewSignal(""), refreshed: ui.NewSignal(false)}
+	a.opened, a.draft, a.lapsed = ui.NewSignal(""), ui.NewSignal(""), ui.NewSignal("")
 	first := a.read("")
 	a.complete = ui.NewSignal(false)
 	a.expanded = ui.NewSignal(false)
@@ -117,12 +142,44 @@ func (a *app) publish(d screen) {
 		a.expanded.Set(false)
 	}
 	prev := a.data.Peek()
+	a.noteLapse(prev, d)
 	a.data.Set(d)
 	if a.fitHeight != nil && (prev.pending() != d.pending() || prev.failed != d.failed || prev.Repairable != d.Repairable) {
 		a.fitHeight(d.preferredHeight())
 	}
 	a.choice.Set(d.Language)
 	a.updateTray()
+}
+
+// waiting returns the approval that its Mac has not confirmed yet.
+func (d screen) waiting() *Mac {
+	for i := range d.Macs {
+		if !d.Macs[i].Waiting.IsZero() {
+			return &d.Macs[i]
+		}
+	}
+	return nil
+}
+
+// An approval that ran out simply leaves the ledger. Say so, but not when
+// the owner removed it here before its time was up.
+func (a *app) noteLapse(old, now screen) {
+	if now.failed {
+		return
+	}
+	if now.pending() || now.waiting() != nil {
+		a.lapsed.Set("")
+	}
+	m := old.waiting()
+	if m == nil || time.Now().Before(m.Waiting) {
+		return
+	}
+	for _, still := range now.Macs {
+		if still.Enrollment == m.Enrollment {
+			return
+		}
+	}
+	a.lapsed.Set(m.Name)
 }
 
 // Poll results that predate an action must never undo its displayed outcome.
@@ -252,12 +309,20 @@ func (d screen) status() (glyph, title, detail string) {
 	case !d.Installed:
 		return "attention", m.SetupTitle, m.SetupDetail
 	case d.Pair != nil && d.Pair.Ticket != "":
-		if d.Pair.Fingerprint != "" {
+		if d.Pair.Check != "" {
 			return "needs-you", m.ConfirmMac, ""
 		}
 		return "attention", m.PairMac, ""
 	case d.Paused:
 		return "paused", m.PausedTitle, m.PausedDetail
+	case d.waiting() != nil:
+		return "needs-you", m.WaitingTitle, m.WaitingDetail
+	case d.Route == "port-conflict":
+		return "needs-you", m.SettingsTitle, m.PortBusy
+	case d.Route == "other-network":
+		return "needs-you", m.SettingsTitle, m.OtherNetwork
+	case d.Route == "failed":
+		return "needs-you", m.SettingsTitle, m.RouteFailure
 	default:
 		return "attention", m.SettingsTitle, ""
 	}
@@ -297,12 +362,20 @@ func (d screen) preferredHeight() int {
 	}
 }
 
-func Run(b Backend, title string) error {
-	mygo.App.SetName(title)
+// Run shows one window per id. The preview and the installed service use
+// different ids, so an open preview never swallows the approval window.
+func Run(b Backend, id, title string) error {
+	var gone <-chan struct{}
+	if l, ok := b.(lostBackend); ok {
+		gone = l.Lost()
+	}
+	var lost atomic.Bool
+	mygo.App.SetName(id)
 	mygo.App.SetLanguages(locale.Tags()...)
 	if !mygo.App.RequestSingleInstanceLock() {
 		return nil
 	}
+	mygo.App.SetName(title)
 	if err := ui.RegisterFont(asset("display.ttf"), face); err != nil {
 		return err
 	}
@@ -395,10 +468,15 @@ func Run(b Backend, title string) error {
 				select {
 				case <-stop:
 					return
+				case <-gone:
+					// A dead window would also block a new one.
+					lost.Store(true)
+					gone = nil
+					mygo.App.Quit()
 				case now := <-tick.C:
 					w.Update(func() {
 						p := a.data.Peek().Pair
-						if now.Unix()%15 == 0 || (p != nil && p.Ticket != "") {
+						if now.Unix()%15 == 0 || p != nil && p.Ticket != "" || a.data.Peek().waiting() != nil {
 							a.poll()
 						}
 					})
@@ -406,5 +484,11 @@ func Run(b Backend, title string) error {
 			}
 		}()
 	})
-	return mygo.App.Run()
+	if err := mygo.App.Run(); err != nil {
+		return err
+	}
+	if lost.Load() {
+		return ErrLost
+	}
+	return nil
 }

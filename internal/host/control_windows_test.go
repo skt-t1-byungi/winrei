@@ -19,9 +19,11 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/host/access"
 	"github.com/skt-t1-byungi/winrei/internal/host/objects/objtest"
 	"github.com/skt-t1-byungi/winrei/internal/host/sshhost"
+	"github.com/skt-t1-byungi/winrei/internal/platform/windows/service"
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
 	"github.com/skt-t1-byungi/winrei/testdata/phase1"
 	"golang.org/x/crypto/ssh"
+	"golang.org/x/sys/windows"
 )
 
 type loopback struct {
@@ -381,17 +383,16 @@ func TestServiceBoundary(t *testing.T) {
 	if _, err := l.h.Policy.Snapshot(); err == nil {
 		t.Fatal("worker received private credentials")
 	}
-	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	user, err := windows.GetCurrentProcessToken().GetTokenUser()
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer listener.Close()
-	if ServeApproved(t.Context(), listener, l.ledger.Dir, "test-user", testGate(t, l.h).budget, testPipes(testGate(t, l.h))) == nil {
+	pick := Selection{Account: user.User.Sid, Digest: [32]byte{1}, Open: func(context.Context) (Route, error) {
+		t.Error("opened a route outside the service")
+		return Route{}, access.ErrDenied
+	}}
+	if Run(t.Context(), new(service.Bridge), func() { t.Error("ready") }, l.ledger.Dir, pick) == nil {
 		t.Fatal("preview account started a service")
-	}
-	if conn, err := net.DialTimeout("tcp4", listener.Addr().String(), time.Second); err == nil {
-		conn.Close()
-		t.Fatal("refused service leaked listener")
 	}
 }
 

@@ -5,10 +5,10 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"strings"
 	"testing"
 	"time"
 
-	"github.com/skt-t1-byungi/winrei/internal/platform/windows/desktop"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
 )
@@ -182,11 +182,11 @@ func TestLocalHelperHandle(t *testing.T) {
 		t.Fatal("accepted other user")
 	}
 	binding, err := bridge.Bind(command.Process, session, owner)
-	if windows.GetCurrentProcessToken().IsElevated() || session == 0 || desktop.SessionReady(session) != nil {
+	if windows.GetCurrentProcessToken().IsElevated() || session == 0 {
 		if err == nil {
-			t.Fatal("accepted unavailable desktop")
+			t.Fatal("accepted elevated helper")
 		}
-		t.Log("unavailable or elevated session, rejection only")
+		t.Log("elevated session, rejection only")
 		return
 	}
 	if err != nil {
@@ -209,5 +209,80 @@ func TestLocalHelperHandle(t *testing.T) {
 	})
 	if got != 0 || err != ErrHelper {
 		t.Fatal("accepted evidence from exited process", err)
+	}
+}
+
+func TestProvisionCommand(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		err  error
+		code uint32
+		runs int
+	}{
+		{[]string{Name, ProvisionCommand}, nil, 0, 1},
+		{[]string{Name, ProvisionCommand}, errors.New("exists"), uint32(windows.ERROR_EXCEPTION_IN_SERVICE), 1},
+		{[]string{Name, "other"}, nil, uint32(windows.ERROR_INVALID_PARAMETER), 0},
+		{[]string{Name, ProvisionCommand, "extra"}, nil, uint32(windows.ERROR_INVALID_PARAMETER), 0},
+	} {
+		runs := 0
+		h := Handler{Provision: func() error { runs++; return tc.err }, Run: func(context.Context, *Bridge, func()) error {
+			t.Error("served during provisioning")
+			return nil
+		}}
+		if _, code := h.Execute(tc.args, nil, make(chan svc.Status, 4)); code != tc.code || runs != tc.runs {
+			t.Fatal(tc.args, code, runs)
+		}
+	}
+}
+
+func TestAwait(t *testing.T) {
+	for _, tc := range []struct {
+		want   svc.State
+		states []svc.Status
+		ok     bool
+	}{
+		{svc.Running, []svc.Status{{State: svc.StartPending}, {State: svc.Running}}, true},
+		{svc.Running, []svc.Status{{State: svc.StartPending}, {State: svc.Stopped}}, false},
+		{svc.Stopped, []svc.Status{{State: svc.StartPending}, {State: svc.Stopped}}, true},
+		{svc.Stopped, []svc.Status{{State: svc.Stopped, Win32ExitCode: 1064}}, false},
+		{svc.Running, []svc.Status{{State: svc.StartPending}}, false}, // never finishes
+	} {
+		ctx, cancel := context.WithTimeout(t.Context(), 400*time.Millisecond)
+		i := 0
+		err := await(ctx, func() (svc.Status, error) {
+			s := tc.states[min(i, len(tc.states)-1)]
+			i++
+			return s, nil
+		}, tc.want)
+		cancel()
+		if (err == nil) != tc.ok || err != nil && !errors.Is(err, ErrStart) {
+			t.Fatal(tc, err)
+		}
+	}
+}
+
+// The code must survive the service manager, which keeps only two numbers.
+func TestStepCode(t *testing.T) {
+	inner := At(StepHostKey, errors.Join(errors.New("private detail"), windows.ERROR_ACCESS_DENIED))
+	outer := At(StepLedger, inner)
+	h := Handler{Run: func(context.Context, *Bridge, func()) error { return outer }, Provision: func() error { return outer }}
+	for _, args := range [][]string{nil, {Name, ProvisionCommand}} {
+		specific, code := h.Execute(args, nil, make(chan svc.Status, 4))
+		if !specific {
+			t.Fatal("not service-specific")
+		}
+		err := await(t.Context(), func() (svc.Status, error) {
+			return svc.Status{State: svc.Stopped, Win32ExitCode: uint32(windows.ERROR_SERVICE_SPECIFIC_ERROR), ServiceSpecificExitCode: code}, nil
+		}, svc.Running)
+		var step *StepError
+		if !errors.Is(err, ErrStart) || !errors.As(err, &step) || step.Step != StepHostKey || step.Code != uint16(windows.ERROR_ACCESS_DENIED) || strings.Contains(err.Error(), "private") {
+			t.Fatal(err)
+		}
+	}
+	if At(StepLedger, nil) != nil {
+		t.Fatal("success marked as failure")
+	}
+	if int(stepEnd) != len(stepNames) {
+		t.Fatal("unnamed step")
 	}
 }

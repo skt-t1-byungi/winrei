@@ -108,9 +108,9 @@ func TestPanelAuthorityOverLocalPipe(t *testing.T) {
 	go func() {
 		done <- p.serve(t.Context(), a, func(ctx context.Context, r panelRequest) (panelReply, error) { return p.apply(ctx, r), nil })
 	}()
-	c := &Panel{pipe: b}
+	c := newPanel(b, nil)
 	defer c.Close()
-	state, prompt, err := c.Snapshot()
+	state, prompt, _, err := c.Snapshot()
 	if err != nil || prompt != nil || state.Macs[who.Mac].Generation != who.Generation {
 		t.Fatal("wrong ledger", err)
 	}
@@ -125,14 +125,14 @@ func TestPanelAuthorityOverLocalPipe(t *testing.T) {
 	if c.SetPaused(true) != nil {
 		t.Fatal("pause")
 	}
-	s, _, err := c.Snapshot()
+	s, _, _, err := c.Snapshot()
 	if err != nil || !s.Paused {
 		t.Fatal("pause not visible")
 	}
 	if c.SetPaused(false) != nil || c.Revoke(who) != nil {
 		t.Fatal("revoke")
 	}
-	s, _, err = c.Snapshot()
+	s, _, _, err = c.Snapshot()
 	if err != nil || s.Paused || len(s.Macs) != 0 {
 		t.Fatal("unconfirmed change")
 	}
@@ -174,7 +174,7 @@ func TestPanelDisconnectionDuringDecision(t *testing.T) {
 
 func TestLostPanelReplyIsNotRetried(t *testing.T) {
 	a, b := net.Pipe()
-	c := &Panel{pipe: b}
+	c := newPanel(b, nil)
 	defer c.Close()
 	seen := make(chan error, 1)
 	go func() {
@@ -191,5 +191,41 @@ func TestLostPanelReplyIsNotRetried(t *testing.T) {
 	}
 	if c.StartPairing() == nil {
 		t.Fatal("reused failed channel")
+	}
+}
+
+// The window must learn at once, without asking, that its channel is gone.
+func TestPanelLost(t *testing.T) {
+	for name, end := range map[string]func(*Panel, net.Conn){
+		"service": func(_ *Panel, service net.Conn) { service.Close() },
+		"locked": func(p *Panel, _ net.Conn) {
+			p.ready = func() error { return errors.New("locked") }
+			p.SetPaused(true)
+		},
+		"unasked": func(_ *Panel, service net.Conn) {
+			sendLocal(service, panelReply{OK: true})
+			sendLocal(service, panelReply{OK: true})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, b := net.Pipe()
+			defer a.Close()
+			p := newPanel(b, nil)
+			defer p.Close()
+			select {
+			case <-p.Lost():
+				t.Fatal("lost too early")
+			case <-time.After(20 * time.Millisecond):
+			}
+			end(p, a)
+			select {
+			case <-p.Lost():
+			case <-time.After(3 * time.Second):
+				t.Fatal("dead panel not reported")
+			}
+			if !errors.Is(p.SetPaused(true), service.ErrHelper) {
+				t.Fatal("dead panel used")
+			}
+		})
 	}
 }

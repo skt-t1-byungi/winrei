@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"github.com/skt-t1-byungi/winrei/internal/host"
 	"github.com/skt-t1-byungi/winrei/internal/host/access"
 	"github.com/skt-t1-byungi/winrei/internal/host/hostui"
@@ -20,7 +21,7 @@ func runHelper(args []string) error {
 	}
 	broker, err := service.InheritedBroker(args[2])
 	if err != nil {
-		return err
+		return service.At(service.StepBroker, err)
 	}
 	defer broker.Close()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -33,7 +34,11 @@ func runHelper(args []string) error {
 		return err
 	}
 	defer panel.Close()
-	return hostui.Run(&serviceControls{Panel: panel, report: prereq.Inspect()}, "WinRei Host")
+	err = hostui.Run(&serviceControls{Panel: panel, report: prereq.Inspect()}, "WinRei Host service", "WinRei Host")
+	if errors.Is(err, hostui.ErrLost) {
+		return service.At(service.StepChannel, err)
+	}
+	return service.At(service.StepWindow, err)
 }
 
 type serviceControls struct {
@@ -61,8 +66,14 @@ func (c *serviceControls) Revoke(m hostui.Mac) error {
 	}
 	return c.Panel.Revoke(m.Enrollment)
 }
+func (c *serviceControls) Rename(m hostui.Mac, name string) error {
+	if m.ID == "" || m.ID != m.Enrollment.Mac {
+		return access.ErrDenied
+	}
+	return c.Panel.Rename(m.Enrollment, name)
+}
 func (c *serviceControls) Snapshot() (hostui.State, error) {
-	state, pair, err := c.Panel.Snapshot()
+	state, pair, route, err := c.Panel.Snapshot()
 	if err != nil {
 		return hostui.State{}, err
 	}
@@ -70,5 +81,5 @@ func (c *serviceControls) Snapshot() (hostui.State, error) {
 	defer c.mu.Unlock()
 	r := c.report
 	status := desktop.Status()
-	return withGrants(hostui.State{Installed: true, Language: c.language, Pair: pair, Arch: r.Arch, SSH: r.SSH, SFTP: r.SFTP, PowerShell: r.PowerShell, Git: r.Git, SSHService: r.SSHService, RDPKnown: r.RDPKnown, RDPEnabled: r.RDPEnabled, DesktopState: status, Desktop: status == "available"}, state), nil
+	return withGrants(hostui.State{Installed: true, Administrator: r.Identity == "administrator", Language: c.language, Pair: pair, Route: route.State, Address: route.Address, Arch: r.Arch, SSH: r.SSH, SFTP: r.SFTP, PowerShell: r.PowerShell, Git: r.Git, SSHService: r.SSHService, RDPKnown: r.RDPKnown, RDPEnabled: r.RDPEnabled, DesktopState: status, Desktop: status == "available"}, state), nil
 }

@@ -28,6 +28,8 @@ func (p WorkerPipes) valid() bool { return p.Control != nil && p.Objects != nil 
 
 // Attach must honor cancellation and retain both original peer process
 // handles for the channel lifetime. Never locate a peer by a received PID.
+// The one exception is a pending launch: service.Endpoint resolves the ID
+// named by the pinned launcher while that launcher holds the original handle.
 type Attach func(context.Context) (WorkerPipes, error)
 
 func relay(policy access.Policy, attach Attach) Dispatch {
