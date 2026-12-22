@@ -220,10 +220,11 @@ func TestRefusePartialPipeSet(t *testing.T) {
 	}
 }
 
+// A lost observer frees its connection at once. The job keeps its own slot.
 func TestV1DisconnectReleasesWorkerSlot(t *testing.T) {
 	done := make(chan struct{}, 2)
 	l := loopbackWith(t, "crash-worker", func(g *Gateway) Attach {
-		g.connections = make(chan struct{}, 1)
+		g.connections, g.jobs = make(chan struct{}, 1), make(chan struct{}, 1)
 		return func(context.Context) (WorkerPipes, error) {
 			ca, cb := net.Pipe()
 			oa, ob := net.Pipe()
@@ -246,21 +247,22 @@ func TestV1DisconnectReleasesWorkerSlot(t *testing.T) {
 	if job == nil {
 		t.Fatal("worker was never admitted")
 	}
-	defer func() {
-		os.WriteFile(filepath.Join(l.h.base(l.who, l.req.Key), "work", l.req.Dir, "release"), nil, 0600)
-		job.Wait()
-	}()
+	release := filepath.Join(l.h.base(l.who, l.req.Key), "work", l.req.Dir, "release")
+	defer func() { os.WriteFile(release, nil, 0600); job.Wait() }()
 	p.conn.Close()
 	select {
 	case <-done:
 	case <-time.After(time.Second):
 		t.Fatal("foreground observer kept the only worker slot after disconnect")
 	}
-	q := l.connect("foreground", "live")
+	q := l.connect("workspace", "foreground", "live")
 	r := q.call("lookup", &v1.Lookup{Key: l.req.Key, InputID: l.req.InputID, RunID: job.ID()}).(*contract.Result)
 	if r.State != "running" || r.RunID != job.ID() {
 		t.Fatal("reconnect lost original process")
 	}
+	l.req.WorkspaceID = "other"
+	lease = q.syncInput()
+	q.receive(q.send("start", &v1.Start{LeaseID: lease.LeaseID, Request: l.req, Mode: "foreground"}), "busy")
 	q.conn.Close()
 	select {
 	case <-done:

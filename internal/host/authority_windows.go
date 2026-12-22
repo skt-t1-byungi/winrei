@@ -11,6 +11,24 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/host/access"
 )
 
+// Authority is the worker's narrow view of the service ledger. Implementations
+// must serialize admission with pause and revocation, run op locally at most
+// once, and fail closed on IPC loss. Never copy a ledger into the workspace.
+type Authority interface {
+	Access(access.Principal) (bool, string, error)
+	Admit(access.Principal, func() error) error
+	AdmitGeneration(access.Principal, string, func() error) error
+	RevokeEnrollment(access.Principal) error
+	SetLabel(access.Principal, string) error
+}
+
+func (h *Host) grants() Authority {
+	if h.authority != nil {
+		return h.authority
+	}
+	return h.Policy // local harness only
+}
+
 // Windows-local only. Run the standard library RPC codec on a separate,
 // authenticated service/helper pipe. Neither SSH subsystem is an RPC endpoint.
 // The service binds exactly one principal from verified SSH state. The

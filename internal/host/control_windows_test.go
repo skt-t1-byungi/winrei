@@ -29,6 +29,7 @@ import (
 type loopback struct {
 	t      *testing.T
 	h      *Host
+	gate   *Gateway
 	ledger access.Policy
 	who    access.Principal
 	req    contract.Request
@@ -101,7 +102,7 @@ func loopbackWith(t *testing.T, mode string, connect func(*Gateway) Attach) *loo
 			t.Error("private upload was not discarded")
 		}
 	})
-	return &loopback{t, h, ledger, who, req, in, l.Addr().String(), ssh.ClientConfig{User: "test-user", Auth: []ssh.AuthMethod{ssh.PublicKeys(mac)}, HostKeyCallback: ssh.FixedHostKey(server.PublicKey()), Timeout: 3 * time.Second}}
+	return &loopback{t, h, g, ledger, who, req, in, l.Addr().String(), ssh.ClientConfig{User: "test-user", Auth: []ssh.AuthMethod{ssh.PublicKeys(mac)}, HostKeyCallback: ssh.FixedHostKey(server.PublicKey()), Timeout: 3 * time.Second}}
 }
 
 type peer struct {
@@ -231,6 +232,13 @@ func TestV1Loopback(t *testing.T) {
 		t.Fatal("duplicate execution")
 	}
 	q.receive(q.send("start", &v1.Start{LeaseID: lease.LeaseID, Request: q.req, Mode: "foreground"}), "unknown")
+	// The finished run and the refused one both give their slot back. The
+	// first does so just after its reply.
+	for until := time.Now().Add(3 * time.Second); len(l.gate.jobs) != 0; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(until) {
+			t.Fatal("leaked job capacity")
+		}
+	}
 	q.call("close", lease)
 	// Retire the two owned files. The unowned probe artifact must survive.
 	lease = q.acquire()
@@ -377,7 +385,7 @@ func TestV1LostObserverAndLiveLookup(t *testing.T) {
 
 func TestServiceBoundary(t *testing.T) {
 	l := newLoopback(t, "exit-7")
-	if _, err := OpenWorker(l.h.Policy.Dir, nil, testGate(t, l.h).budget); err == nil {
+	if _, err := openWorker(l.h.Policy.Dir, nil); err == nil {
 		t.Fatal("accepted missing account")
 	}
 	if _, err := l.h.Policy.Snapshot(); err == nil {

@@ -124,6 +124,20 @@ func workerBudget() Budget {
 	return Budget{Connections: 8, Jobs: 4, Files: v1.MaxFiles, InputBytes: v1.MaxInputSize, Handshake: 10 * time.Second, Lifetime: 24 * time.Hour}
 }
 
+// openWorker is called inside the previously selected account's worker, not
+// the service. The trusted launcher supplies the SID and private workspace.
+// Keep one worker per workspace store.
+func openWorker(dir string, account *windows.SID) (*Gateway, error) {
+	if account == nil || !account.IsValid() || !filepath.IsAbs(dir) || filepath.Clean(dir) != dir || !prereq.SignedIn(account) {
+		return nil, access.ErrDenied
+	}
+	fi, err := os.Lstat(dir)
+	if err != nil || !fi.IsDir() || fi.Mode()&os.ModeSymlink != 0 {
+		return nil, access.ErrDenied
+	}
+	return NewGateway(&Host{Policy: access.Policy{Dir: dir}}, workerBudget())
+}
+
 // RunResident accepts no path, account, command or address from argv. The
 // launch pipe must match the trusted service handle and the service SID.
 func RunResident(ctx context.Context, name string, broker service.Peer) error {
@@ -144,8 +158,7 @@ func RunResident(ctx context.Context, name string, broker service.Peer) error {
 	if err = os.Mkdir(dir, 0700); err != nil && !errors.Is(err, os.ErrExist) {
 		return service.At(service.StepFolder, errors.Join(access.ErrDenied, err))
 	}
-	budget := workerBudget()
-	gate, err := openWorker(dir, user.User.Sid, budget)
+	gate, err := openWorker(dir, user.User.Sid)
 	if err != nil {
 		return service.At(service.StepFolder, err)
 	}
