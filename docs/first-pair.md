@@ -2,89 +2,80 @@
 
 [Joint task #14](https://github.com/skt-t1-byungi/winrei/issues/14) · [Ownership and integration](development.md) · [Wire v1](wire-v1.md) · [Acceptance](acceptance.md)
 
-**Start from the latest private `origin/main`.** The next milestone is a
-real command and byte-verified file round trip on the intended Windows 11
-x64 PC from an Apple Silicon Mac. New registration is disabled. Both
-applications still need work before that trial.
+**The first physical connection works.** On 2026-12-22 an Apple Silicon Mac
+paired with the owner's Windows 11 x64 PC, ran commands and moved
+byte-identical files in both directions. See the
+[evidence](#evidence-from-the-physical-pair). Registration of new PCs stays
+disabled on `main`. Only the trial branches enable it.
 
-## Resume on each machine
+## Current state
 
-Read [AGENTS.md](../AGENTS.md) and the latest comments on #14. Start a
-clean worktree on each machine. Use a fresh branch and directory if the
-example names are already in use.
+| Branch | Purpose |
+|---|---|
+| `codex/first-pair-mac` | Mac client, CLI, contract and docs for `main`. Enrollment off |
+| `codex/first-pair-windows`, [PR #16](https://github.com/skt-t1-byungi/winrei/pull/16) | Windows Host for `main`. Merge after the Mac side |
+| `codex/first-pair-trial` | The Mac branch, an early Windows candidate and one line in [store.go](../internal/devices/store.go) that enables enrollment on the Mac. **Never merge it** |
+| `codex/first-pair-trial-windows` | Both sides together, as installed on the PC. **Never merge it** |
+
+The PC runs the Host from `7be83a5`, setup EXE SHA-256 `66946B65…FFF416E8`.
+The paired CLI comes from trial commit `3a741c7`. One pairing exists.
+
+- After a PC restart, start the service `WinReiHost` and open
+  `C:\Program Files\WinRei\WinReiHost.exe`. Neither starts with Windows.
+- Only the exact CLI binary that paired can read its key. A rebuilt ad hoc
+  CLI needs a new pairing. Revoke with the old binary first, or the grant
+  has to be removed on the PC.
+- Update the Host from a new setup EXE with `--machine-update`. Pairings stay.
+  See the [Windows setup guide](../packaging/windows/README.md).
+- Installation, updates, elevation, pairing codes, the letter comparison
+  and revocation belong to the owner, each time.
+
+## Resume
+
+Read [AGENTS.md](../AGENTS.md), the open pull requests and the latest comments
+on #14. Work in a clean worktree from the branch of your side, or from
+`origin/main` once both are merged. Bring every change into the trial
+branches by merging, never the other way.
 
 ```sh
 git fetch origin
-git worktree add -b codex/first-pair-mac ../winrei-pair-mac origin/main
-git -C ../winrei-pair-mac rev-parse HEAD
+git worktree add ../winrei-pair-mac codex/first-pair-mac
+go test -race ./...
 ```
 
-```powershell
-git fetch origin
-git worktree add -b codex/first-pair-windows ../winrei-pair-windows origin/main
-git -C ../winrei-pair-windows rev-parse HEAD
-```
+Windows uses `codex/first-pair-windows` in the same way and tests natively.
+Preserve the Host that serves the active pairing.
 
-Run the remaining checks from the new checkout. Post role, base SHA,
-planned paths and blockers on #14. The Mac integrator owns the shared
-module, fixtures and protocol. Windows owns the Host, worker and EXE.
-Use separate test profiles. Preserve the Host serving any active session.
+## Next work
 
-## Work that can start in parallel
+1. **Merge.** Review the Mac pull request, then PR #16. Test the merged tree
+   natively. The owner decides about every merge to `main`.
+2. **Activate enrollment on `main`.** The exchange and the check value have
+   [AI reviews with conditions](wire-v1.md#enrollment-review) only. The owner
+   decides whether that satisfies the independent review. Until then keep
+   enrollment off.
+3. **Keep pairings across Mac builds.** Sign the CLI and app with a stable
+   identity, then prove shared Keychain access (PKG-01, PKG-05).
+4. **Windows start-up.** Decide whether the service and window start at sign-in.
+5. **A PC that was reinstalled or lost.** Its revocation stays pending on the
+   Mac forever. Forgetting it locally needs a change to CON-03.
+6. **Remaining checks** below, and the Go 1.27.5 security update on both
+   sides together.
 
-**Windows · PKG-02, CON-01–05.** Follow the [EXE build](../packaging/windows/README.md#build).
-Run the read-only check from the intended interactive session.
+## Remaining checks
 
-```powershell
-& $exe --pair-check | Out-String
-```
+No acceptance test is closed yet. The [evidence](#evidence-from-the-physical-pair)
+covers parts of AT-04, 07, 08, 13 and 15.
 
-Read `Ready` and `Blockers` even on exit 0. The [baseline probe](../cmd/winrei-host/preflight_windows.go)
-always reports unsupported enrollment. The last run found a desktop but
-no standard login (since [no longer required](wire-v1.md#account-selection)), approved route or installed service. Recheck
-locally. A network needs [setup approval](wire-v1.md#approved-network), not a Private label. Confirm the intended
-account and trusted route with the owner. The signed-in
-account is the [default](wire-v1.md#account-selection), including an administrator. Obtain local approval
-before installation or firewall changes. Never reclassify a public network
-to make a test pass.
+1. AT-03–07: an address without a Host, a changed Host identity, two Macs, and
+   pause during a running job or across a Host restart.
+2. AT-08–15: interrupted transfers, conflict preservation and GUI programs,
+   including their graceful close.
+3. AT-16–18 and AT-20: actual windows, fresh PNGs, unavailable desktops, both
+   agents, the Mac app and a separate Host build. Also a Mac restart.
+4. Windows setup: the way back after a failed update on a real installation.
 
-Implement trusted service startup, protected machine identity and grants,
-and transfer of the original worker process handle across the service and
-user accounts. Verify rights for both tokens, restart, worker drain and
-rollback. Bind discovery and firewall scope to the approved route. Keep
-execution under the approved user. Do not replace personal SSH settings.
-
-**Mac · PKG-01, CON-01–03.** Repeat the [local adapter checks](development.md#local-adapter-checks).
-Arrange independent review of the [open checklist in merged PR #13](https://github.com/skt-t1-byungi/winrei/pull/13).
-Record the reviewer’s disposition and exact SHA for the provider, password
-parameters and bootstrap bytes on #14. Both sides must agree on the
-reviewed revision before activation. Keep enrollment unsupported until
-the [review conditions](wire-v1.md#enrollment-review) are met. Test grants,
-imported keys and personal SSH are never a setup path.
-
-After review, connect the product enrollment paths on both sides. Show
-the check value on both screens, obtain Windows consent and prove the pinned
-Host identity before persisting the device. Use the same signed CLI binary
-throughout the first trial. Separate ad hoc signatures do not establish
-shared GUI and CLI Keychain access. Test that separately. Cleanup recovery
-identifies the original Keychain by path and cannot distinguish replacement
-of the entire file at that path.
-
-## First success and remaining checks
-
-1. Start with workspace and foreground capabilities. Discover the PC,
-   pair with local approval and confirm the intended target. Verify that
-   [inspect](cli.md) runs its disposable command and file round trip.
-   Repeat after reconnect. Record the first success as partial AT-04.
-2. Confirm exact bytes for empty, binary and Korean-named files, exit 0,
-   exit 7 and a missing executable on a [disposable project](../testdata/projects/README.md).
-   Record partial AT-13. Confirm direct entry without discovery and failure
-   for an address without a Host. Exercise refusal, expiry, changed identity,
-   pause and revocation. Track untested combinations in AT-03–07.
-3. Continue AT-08–15 with interruption, conflict preservation and lookup
-   without replay. Then check actual windows, fresh PNGs, unavailable
-   desktops, both agents and a separate Host build under AT-16–18 and AT-20.
-   Keep the full [release gates](acceptance.md#release-gates) separate.
+Keep the full [release gates](acceptance.md#release-gates) separate.
 
 Post both heads, combined SHA and tree, contract revision, OS, architecture,
 session state, commands and each AT result on #14. Use pass, fail, blocked
