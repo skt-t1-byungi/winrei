@@ -15,8 +15,8 @@ go build -tags e2e -o "$dir/preview" ./cmd/winrei-app
 MYGO_AUTOMATION="$dir/ui.sock" "$dir/preview" ready ko
 ```
 
-Use `local` or `menu-local` to inspect a build without pairing. The other fixtures show the onboarding flow and paired states
-with synthetic data. Choose `setup`, `repair`, `pick`, `code`, `ready`, `settings`,
+Use `local` or `menu-local` to inspect a build without pairing. The other
+fixtures show the onboarding flow and paired states with synthetic data. Choose `setup`, `repair`, `pick`, `code`, `ready`, `settings`,
 `jobs`, `conflict`, `binary`, `menu`, `menu-empty`, `menu-many` or `menu-warning`
 and `ko` or `en`.
 The conflict fixtures simulate saving and applying in memory. The menu

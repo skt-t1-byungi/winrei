@@ -33,7 +33,7 @@ the typeface, long labels, keyboard navigation and the narrow layout before
 shipping another locale. Run `go test -mod=readonly ./internal/host/locale`
 to check for missing strings and duplicate tags.
 
-Compare the [native view evidence](../../../packaging/windows/verification.md#native-view-qa)
+Compare the [native evidence](../../../packaging/windows/verification.md#before-the-first-pair)
 with the [Mac examples](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7913987963).
 Keep the title divider full width. Reserve the outer inset for scrolling
 and keep the per-device confirmation attached to the selected row.

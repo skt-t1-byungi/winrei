@@ -21,7 +21,7 @@ agent's chat. Assign one writer per file for the task.
 |---|---|---|
 | Mac client | CLI, Mac app, target selection, sync client, evidence retrieval, operational skill and DMG | `cmd/winrei/`, `cmd/winrei-app/`, `internal/client/`, `internal/devices/`, `internal/workspace/`, `internal/activity/`, `internal/setup/`, `internal/macui/`, `internal/localfs/`, `skills/`, `packaging/macos/` |
 | Windows Host | Native execution, Host authorization, interactive session, capture and EXE | `cmd/winrei-host/`, `internal/host/`, `internal/platform/windows/`, `packaging/windows/` |
-| Mac integrator | Shared types, transport conventions, fixtures, dependency files and cross-platform review | `internal/contract/`, `internal/transport/`, `testdata/`, `go.mod`, `go.sum` |
+| Mac integrator | Shared types, transport conventions, design, fixtures, dependency files and cross-platform review | `internal/contract/`, `internal/transport/`, `internal/design/`, `testdata/`, `go.mod`, `go.sum` |
 
 These paths describe planned ownership. Create directories only as needed.
 Tests beside owned code follow that owner. Assign shared documentation edits

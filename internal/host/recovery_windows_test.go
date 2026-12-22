@@ -305,7 +305,7 @@ func TestCrashAfterStart(t *testing.T) {
 
 func crashRequest(device string) contract.Request {
 	return contract.Request{
-		Key:     contract.Key{DeviceID: device, WorkspaceID: "crash", RequestID: "before-crash"},
+		DeviceID: device, WorkspaceID: "crash", RequestID: "before-crash",
 		InputID: workspace.InputID(nil), Dir: ".", Program: os.Args[0],
 		Args: []string{"-test.run=^TestWorker$", "--", "crash-worker"},
 	}

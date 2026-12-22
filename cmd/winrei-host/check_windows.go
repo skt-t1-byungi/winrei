@@ -53,7 +53,7 @@ func selfCheck(out io.Writer) (err error) {
 		b := in.Payload[name]
 		in.Files = append(in.Files, workspace.File{Path: name, Size: int64(len(b)), SHA256: fmt.Sprintf("%x", sha256.Sum256(b))})
 	}
-	req := contract.Request{Key: contract.Key{DeviceID: who.Device, WorkspaceID: "check", RequestID: "help"}, InputID: workspace.InputID(in.Files), Dir: ".", Program: exe, Args: []string{"--help"}}
+	req := contract.Request{DeviceID: who.Device, WorkspaceID: "check", RequestID: "help", InputID: workspace.InputID(in.Files), Dir: ".", Program: exe, Args: []string{"--help"}}
 	r, err := verifyLaunch(h, who, req, in)
 	if err != nil || r.Validate(req) != nil || r.Exit == nil || r.Exit.Code != 0 || !bytes.Contains(r.Exit.Stdout.Bytes, []byte("WinRei Host")) {
 		return errors.New("execution check failed")

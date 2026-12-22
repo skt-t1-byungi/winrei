@@ -219,7 +219,7 @@ func (m *pairMac) run(files map[string][]byte, program string, args ...string) (
 	m.t.Helper()
 	m.runs++
 	l := m.acquire()
-	q := contract.Request{Key: contract.Key{DeviceID: m.cfg.DeviceID, WorkspaceID: "pair", RequestID: "run-" + strconv.Itoa(m.runs)},
+	q := contract.Request{DeviceID: m.cfg.DeviceID, WorkspaceID: "pair", RequestID: "run-" + strconv.Itoa(m.runs),
 		InputID: workspace.InputID(manifest(files)), Dir: ".", Program: program, Args: args}
 	var current v1.Verified
 	if m.call("current", &l, &current); current.InputID != q.InputID {
