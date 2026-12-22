@@ -169,7 +169,8 @@ func TestSelfHost(t *testing.T) {
 func trackedHostInput(t *testing.T) Input {
 	t.Helper()
 	root := filepath.Join("..", "..")
-	list := exec.Command("git", "ls-files", "-z", "--", "go.mod", "go.sum", "cmd/winrei-host", "internal/host", "internal/platform/windows", "internal/workspace", "internal/projectpath", "internal/contract", "internal/transport/enroll")
+	// All of internal, so that a package the Host starts to use is never missing.
+	list := exec.Command("git", "ls-files", "-z", "--", "go.mod", "go.sum", "cmd/winrei-host", "internal")
 	list.Dir = root
 	paths, err := list.Output()
 	if err != nil {
