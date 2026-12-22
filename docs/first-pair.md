@@ -140,15 +140,15 @@ Mac on the PC.
 | Old pairing after a PC restart, with the service started by hand | Pass with the slowed old CLI. The normal-speed failure above repeated until then |
 | Revoke from the Mac while connected | Pass in 0.3 s. Both lists were empty, no job or connection remained. The execution copies stay on the PC by design |
 | Remove `43e09d4`, install `a16202a` | Pass, reported by Windows. The installed file had the expected hash |
-| Allowed on the PC, but not confirmed on the Mac within 2 minutes | The Mac refused and stored nothing |
+| Allowed on the PC, but not confirmed on the Mac within 2 minutes | The Mac refused and stored nothing. The PC dropped the lapsed approval and later listed one Mac only |
 | `inspect` at normal speed | Pass, 12 of 12 |
 | Commands, exit codes and the file checks above, at normal speed | Pass |
 | 15 edits, each followed at once by a run that reads it | Pass, 15 of 15 |
 | CLI killed after 3 s, then a new connection | Pass. The command finished and its file came back |
 | Discovery | Nothing while the Host was paused. Found with a usable IPv4 address after resume |
 | Background job: state, exit 5, logs after it ended | Pass. No logs are available while it runs |
+| Pause on the PC for about 30 s, then resume (AT-07, partial) | Pass. Status and a new command were refused as paused, and that command never ran. Both worked after resume without a new pairing |
 | Cancel a background console program | **Not stopped.** It has no window to close, and the CLI cannot request an approved forced stop. The job stayed `running`, blocked its workspace as busy and ended by itself |
 
-Pause and resume from the Mac's view, expiry of a proven grant, changed
-identity, GUI programs, the Mac app and a Mac restart were not tried on this
-pair.
+A pause during a running job or across a Host restart, changed identity, GUI
+programs, the Mac app and a Mac restart were not tried on this pair.
