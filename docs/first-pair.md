@@ -63,7 +63,7 @@ the [review conditions](wire-v1.md#enrollment-review) are met. Test grants,
 imported keys and personal SSH are never a setup path.
 
 After review, connect the product enrollment paths on both sides. Show
-the Mac fingerprint locally, obtain Windows consent and prove the pinned
+the check value on both screens, obtain Windows consent and prove the pinned
 Host identity before persisting the device. Use the same signed CLI binary
 throughout the first trial. Separate ad hoc signatures do not establish
 shared GUI and CLI Keychain access. Test that separately. Cleanup recovery

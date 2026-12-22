@@ -17,13 +17,13 @@ import (
 
 type testStore struct {
 	service
-	pair func(context.Context, string, string, func(string, string) error) (devices.Device, error)
+	pair func(context.Context, string, string, devices.Confirm) (devices.Device, error)
 }
 
 func (testStore) PairingAvailable() bool { return true }
 
-func (s testStore) Pair(c context.Context, addr, pin string, show func(string, string) error) (devices.Device, error) {
-	return s.pair(c, addr, pin, show)
+func (s testStore) Pair(c context.Context, addr, pin string, confirm devices.Confirm) (devices.Device, error) {
+	return s.pair(c, addr, pin, confirm)
 }
 
 func render(t *testing.T, view func()) *ui.Tester {
@@ -62,7 +62,7 @@ func TestSetupAndManualAddress(t *testing.T) {
 			return d.setup, nil
 		}
 		a.browse = func(context.Context) ([]devices.Candidate, error) { return nil, devices.ErrLocalNetwork }
-		a.store = testStore{pair: func(_ context.Context, addr, pin string, _ func(string, string) error) (devices.Device, error) {
+		a.store = testStore{pair: func(_ context.Context, addr, pin string, _ devices.Confirm) (devices.Device, error) {
 			if addr != "pc.local" || pin != "012345" {
 				t.Error("wrong pairing submission")
 			}
@@ -102,7 +102,7 @@ func TestLateApprovalDoesNotReplaceNewSearch(t *testing.T) {
 		a.address.Set("pc.local")
 		a.pin.Set("012345")
 		release := make(chan struct{})
-		a.store = testStore{pair: func(context.Context, string, string, func(string, string) error) (devices.Device, error) {
+		a.store = testStore{pair: func(context.Context, string, string, devices.Confirm) (devices.Device, error) {
 			<-release
 			return devices.Device{ID: "late"}, nil
 		}}
@@ -399,14 +399,15 @@ func TestRequestKeyWhileWaiting(t *testing.T) {
 				a.browse = func(context.Context) ([]devices.Candidate, error) { return nil, nil }
 				d := snapshot{}
 				a.load = func() (snapshot, error) { return d, nil }
-				release := make(chan struct{})
-				a.store = testStore{pair: func(ctx context.Context, _, _ string, show func(string, string) error) (devices.Device, error) {
+				release, compared := make(chan struct{}), false
+				a.store = testStore{pair: func(ctx context.Context, _, _ string, confirm devices.Confirm) (devices.Device, error) {
 					if left, ok := ctx.Deadline(); !ok || time.Until(left) <= 2*time.Minute {
 						t.Error("shorter than the approval window")
 					}
-					if err := show("Mac ABCD", check); err != nil {
-						return devices.Device{}, err
+					if err := confirm(ctx, "Mac ABCD", check); err != nil {
+						return devices.Device{}, errors.Join(err, devices.ErrUntracked)
 					}
+					compared = true
 					<-release
 					if end == "other device" {
 						return devices.Device{}, errors.Join(devices.ErrIdentity, devices.ErrUntracked)
@@ -423,6 +424,17 @@ func TestRequestKeyWhileWaiting(t *testing.T) {
 				tt.Frame()
 				if !tt.HasText("Mac ABCD") || !tt.HasText(check) {
 					t.Fatalf("nothing to compare: %v", tt.Texts())
+				}
+				if compared || !tt.HasText("Compare with the PC") {
+					t.Fatal("continued without the comparison")
+				}
+				if end != "canceled" {
+					click(t, tt, "Same on PC")
+					synctest.Wait()
+					tt.Frame()
+					if !compared || !tt.HasText(check) || !tt.HasText("Waiting for PC approval") {
+						t.Fatal("comparison ignored", tt.Texts())
+					}
 				}
 				if end == "canceled" {
 					click(t, tt, "Cancel")
@@ -462,9 +474,9 @@ func TestStalePairingResult(t *testing.T) {
 				a.browse = func(context.Context) ([]devices.Candidate, error) { return nil, nil }
 				a.load = func() (snapshot, error) { return snapshot{}, nil }
 				release := make(chan struct{})
-				a.store = testStore{pair: func(_ context.Context, _, _ string, show func(string, string) error) (devices.Device, error) {
+				a.store = testStore{pair: func(ctx context.Context, _, _ string, confirm devices.Confirm) (devices.Device, error) {
 					<-release
-					if show("Mac ABCD", "SHA256:late") == nil {
+					if confirm(ctx, "Mac ABCD", "BCD-FGH") == nil {
 						t.Error("accepted a canceled request")
 					}
 					return devices.Device{}, tc.err

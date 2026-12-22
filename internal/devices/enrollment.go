@@ -42,8 +42,8 @@ func proveGrant(ctx context.Context, cfg sshwire.Config) error {
 	return (status{access: st.Access}).authorized()
 }
 
-func (s *Store) register(ctx context.Context, macID, address, code string, show func(name, check string) error, prove func(context.Context, sshwire.Config) error) (Device, error) {
-	if s.exchange == nil || s.credential == nil || s.addCredential == nil || s.removeCredential == nil || s.keychainID == nil || show == nil {
+func (s *Store) register(ctx context.Context, macID, address, code string, confirm Confirm, prove func(context.Context, sshwire.Config) error) (Device, error) {
+	if s.exchange == nil || s.credential == nil || s.addCredential == nil || s.removeCredential == nil || s.keychainID == nil || confirm == nil {
 		return Device{}, ErrProtocol
 	}
 	ref := rand.Text()
@@ -72,7 +72,11 @@ func (s *Store) register(ctx context.Context, macID, address, code string, show 
 		if err := s.unpaired(pc); err != nil {
 			return err
 		}
-		return show(macName(macID), check)
+		// The user may already have approved on Windows by the time this ends.
+		if err := confirm(attempt, macName(macID), check); err != nil {
+			return errors.Join(err, ErrUntracked)
+		}
+		return attempt.Err()
 	})
 	if err != nil {
 		safe := safeError(err, ErrDenied)

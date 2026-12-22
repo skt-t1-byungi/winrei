@@ -2,6 +2,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"flag"
@@ -38,6 +39,7 @@ const help = `winrei · Mac development preview
 
 Options precede positional arguments. Use --target ID, --project DIR and --json.
 Pairing codes are accepted only via "pair --code-stdin ADDRESS" from a pipe.
+It asks on the terminal whether the PC shows the same letters.
 Run supports --allow-once PATH, --exclude GLOB and --resolve CONFLICT_ID.
 Use conflict --list REQUEST to get one ID per file. Repeat --resolve per choice.
 Use --dir DIR for the remote working directory. --raw requests sensitive bytes.
@@ -215,6 +217,12 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 				return c.fail("usage", errors.New("use a pipe for the code"))
 			}
 		}
+		// The comparison needs a person. Never take the answer from the pipe.
+		tty, e := os.OpenFile("/dev/tty", os.O_RDWR, 0)
+		if e != nil {
+			return c.fail("usage", errors.New("pair in a terminal or use the WinRei app; the letters on the PC must be compared"))
+		}
+		defer tty.Close()
 		code, e := readCode(ctx, in)
 		defer clear(code)
 		if ctx.Err() != nil {
@@ -224,9 +232,8 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 			return c.fail("pairing", devices.ErrCode)
 		}
 		digits := strings.TrimSuffix(strings.TrimSuffix(string(code), "\n"), "\r")
-		return c.value(store.Pair(ctx, id, digits, func(name, check string) error {
-			_, err := fmt.Fprintf(stderr, "Approve on Windows only if it shows the same: %s · %s\n", name, check)
-			return err
+		return c.value(store.Pair(ctx, id, digits, func(ctx context.Context, name, check string) error {
+			return compare(ctx, tty, name, check)
 		}))
 	case "allow", "forget":
 		return c.value("local input permission updated", cli.Permission(ctx, id, cmd == "allow"))
@@ -305,6 +312,27 @@ func validDir(dir string) bool {
 
 // A producer can keep stdin open indefinitely. The CLI process must still
 // exit on interrupt without submitting any digits or logging the input.
+// compare asks on the terminal whether the PC shows the same letters.
+func compare(ctx context.Context, tty io.ReadWriter, name, check string) error {
+	if _, err := fmt.Fprintf(tty, "\n  %s  ·  %s\n\nDoes the PC show the same letters? Type yes, then approve there: ", check, name); err != nil {
+		return err
+	}
+	answer := make(chan string, 1)
+	go func() {
+		line, _ := bufio.NewReader(io.LimitReader(tty, 64)).ReadString('\n')
+		answer <- strings.ToLower(strings.TrimSpace(line))
+	}()
+	select {
+	case a := <-answer:
+		if a != "yes" && a != "y" {
+			return devices.ErrCheck
+		}
+		return ctx.Err()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 func readCode(ctx context.Context, in io.Reader) ([]byte, error) {
 	type input struct {
 		code []byte

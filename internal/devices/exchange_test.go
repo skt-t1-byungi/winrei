@@ -64,7 +64,7 @@ func TestExchangeFailures(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, err = s.register(ctx, id, h.Address, tc.code, func(string, string) error { return nil }, func(context.Context, sshwire.Config) error {
+			_, err = s.register(ctx, id, h.Address, tc.code, func(context.Context, string, string) error { return nil }, func(context.Context, sshwire.Config) error {
 				t.Error("authenticated after a failed exchange")
 				return nil
 			})
@@ -125,5 +125,48 @@ func TestRefusalMapping(t *testing.T) {
 		if errors.Is(wireError(tc.err), errRefused) != tc.refused {
 			t.Fatal(tc.err)
 		}
+	}
+}
+
+// A PC that knows the code can complete and accept any key at once. Nothing
+// may follow until the user has compared the letters on this Mac.
+func TestCompareBeforeTrust(t *testing.T) {
+	for name, answer := range map[string]error{"same": nil, "different": ErrCheck, "closed": context.Canceled} {
+		t.Run(name, func(t *testing.T) {
+			s, h, vault, identity := enrollmentFixture(t)
+			completed := make(chan error, 1)
+			s.exchange = func(ctx context.Context, _, code, macID string, key []byte, known func(verifiedPC, string) error) (verifiedPC, error) {
+				a, b := net.Pipe()
+				go func() {
+					_, _, err := bootstrap.Host(ctx, b, "012345", bootstrap.PC{DeviceID: h.ID, Name: "lab-pc", Arch: "x64", User: identity.user, HostKey: identity.hostKey}, func() error { return nil })
+					if err == nil {
+						err = bootstrap.Complete(ctx, b)
+					}
+					completed <- err
+				}()
+				return exchangeOver(ctx, a, code, macID, key, known)
+			}
+			id, err := s.MacID()
+			if err != nil {
+				t.Fatal(err)
+			}
+			proofs := 0
+			_, err = s.register(t.Context(), id, h.Address, "012345", func(context.Context, string, string) error {
+				time.Sleep(50 * time.Millisecond) // the marker is already on its way
+				if proofs != 0 || len(vault) != 0 {
+					t.Error("trusted before the comparison")
+				}
+				return answer
+			}, func(context.Context, sshwire.Config) error { proofs++; return nil })
+			<-completed
+			list, _ := s.List()
+			if answer == nil {
+				if err != nil || proofs != 1 || len(list) != 1 || len(vault) != 1 {
+					t.Fatal("not paired", err)
+				}
+			} else if !errors.Is(err, answer) || !errors.Is(err, ErrUntracked) || proofs != 0 || len(list) != 0 || len(vault) != 0 {
+				t.Fatal("trusted an impostor", err)
+			}
+		})
 	}
 }

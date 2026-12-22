@@ -12,6 +12,7 @@ import (
 	"encoding/binary"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"regexp"
@@ -67,6 +68,9 @@ func bind(role string) binding { return binding{2, "winrei.enroll", role, 49731,
 
 var (
 	ErrExchange = errors.New("WinRei enrollment did not complete")
+	// ErrVerified is an ErrExchange after the Mac proved the code to the Host.
+	// The code is used up although there is nobody to approve.
+	ErrVerified = fmt.Errorf("%w after a verified code", ErrExchange)
 	digits      = regexp.MustCompile(`^[0-9]{6}$`)
 	// Opaque Windows selector pinned to Go 1.27's rand.Text wire shape.
 	account = regexp.MustCompile(`^[A-Z2-7]{26}$`)
@@ -251,6 +255,9 @@ func exchange[T any](ctx context.Context, c net.Conn, code string, run func(cont
 		if ctx.Err() != nil {
 			return zero, ctx.Err()
 		}
+		if errors.Is(err, ErrVerified) {
+			return zero, ErrVerified
+		}
 		return zero, ErrExchange
 	}
 	return peer, nil
@@ -295,11 +302,14 @@ func Host(ctx context.Context, c net.Conn, code string, pc PC, begin func() erro
 			return Mac{}, ErrExchange
 		}
 		cb, err := s.Confirm(ca.CA)
+		if err != nil {
+			return Mac{}, ErrExchange
+		}
 		nb := nonce()
 		var na nonceA
-		if err != nil || write(c, confirmB{cb}) != nil || write(c, commitB{commitment(ids, nb)}) != nil ||
+		if write(c, confirmB{cb}) != nil || write(c, commitB{commitment(ids, nb)}) != nil ||
 			read(c, &na) != nil || len(na.NA) != 32 || write(c, nonceB{nb}) != nil || !idle.Stop() {
-			return Mac{}, ErrExchange
+			return Mac{}, ErrVerified
 		}
 		check = checkValue(ids, na.NA, nb)
 		return a.Mac, nil
@@ -311,11 +321,15 @@ func Host(ctx context.Context, c net.Conn, code string, pc PC, begin func() erro
 }
 
 // Client returns the Host identity and the check value after mutual
-// confirmation. Show the value before waiting for the approval. Only a
-// pinned SSH check with the fresh Mac key can establish an active grant.
+// confirmation. A Host that knows the code can be an impostor, so continue
+// only after the user has seen the same value on the PC. Only a pinned SSH
+// check with the fresh Mac key can establish an active grant.
 func Client(ctx context.Context, c net.Conn, code string, mac Mac) (PC, string, error) {
 	var check string
 	pc, err := exchange(ctx, c, code, func(ctx context.Context) (PC, error) {
+		// The Host may hold back PB while it serializes attempts.
+		idle := time.AfterFunc(step, func() { c.Close() })
+		defer idle.Stop()
 		a := request{bind("A"), mac}
 		var b offer
 		if !mac.valid() || read(c, &b) != nil {
@@ -326,13 +340,14 @@ func Client(ctx context.Context, c net.Conn, code string, mac Mac) (PC, string, 
 			return PC{}, err
 		}
 		pa, err := s.Start()
-		if err != nil || write(c, a) != nil || write(c, pointA{pa}) != nil {
+		if err != nil || write(c, a) != nil || write(c, pointA{pa}) != nil || !idle.Stop() {
 			return PC{}, ErrExchange
 		}
 		var pb pointB
 		if read(c, &pb) != nil || !point(pb.PB) {
 			return PC{}, ErrExchange
 		}
+		idle.Reset(step)
 		ca, err := s.Finish(pb.PB)
 		if err != nil || write(c, confirmA{ca}) != nil {
 			return PC{}, ErrExchange
@@ -345,7 +360,7 @@ func Client(ctx context.Context, c net.Conn, code string, mac Mac) (PC, string, 
 		var commit commitB
 		var nb nonceB
 		if read(c, &commit) != nil || write(c, nonceA{na}) != nil || read(c, &nb) != nil || len(nb.NB) != 32 ||
-			!bytes.Equal(commit.Commit, commitment(ids, nb.NB)) {
+			!bytes.Equal(commit.Commit, commitment(ids, nb.NB)) || !idle.Stop() {
 			return PC{}, ErrExchange
 		}
 		check = checkValue(ids, na, nb.NB)

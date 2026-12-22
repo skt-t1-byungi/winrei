@@ -260,7 +260,12 @@ func TestCheckFrames(t *testing.T) {
 		})
 	}
 	for name, last := range map[string]func(net.Conn) error{
-		"short nonce": func(c net.Conn) error { return write(c, nonceA{make([]byte, 31)}) },
+		"short nonce": func(c net.Conn) error {
+			if write(c, nonceA{make([]byte, 31)}) == nil && read(c, &nonceB{}) == nil {
+				return errors.New("revealed")
+			}
+			return nil
+		},
 		"wrong frame": func(c net.Conn) error { return write(c, nonceB{nonce()}) },
 		"closed":      func(c net.Conn) error { return c.Close() },
 		"no reader": func(c net.Conn) error { // the reveal must be written too
@@ -284,7 +289,7 @@ func TestCheckFrames(t *testing.T) {
 			if read(a, &commitB{}) != nil || last(a) != nil {
 				t.Fatal("frames")
 			}
-			if err := <-done; err != ErrExchange {
+			if err := <-done; err != ErrVerified {
 				t.Fatal(err)
 			}
 		})
@@ -591,4 +596,102 @@ func TestCompletionCancellation(t *testing.T) {
 		}
 		b.Close()
 	}
+}
+
+// Both nonces must be fresh. A constant one could be searched against.
+func TestFreshNonces(t *testing.T) {
+	m, p := fixture(t)
+	run := func() (na, nb string) {
+		a, b := net.Pipe()
+		defer b.Close()
+		go Client(t.Context(), a, "012345", m)
+		l := middleHost(t, b, p)
+		var gotA nonceA
+		if write(b, commitB{commitment(l.ids, nonce())}) != nil || read(b, &gotA) != nil {
+			t.Fatal("no Mac nonce")
+		}
+		c, d := net.Pipe()
+		defer c.Close()
+		go Host(t.Context(), d, "012345", p, allow)
+		middleMac(t, c, m)
+		var gotB nonceB
+		if read(c, &commitB{}) != nil || write(c, nonceA{nonce()}) != nil || read(c, &gotB) != nil {
+			t.Fatal("no Host nonce")
+		}
+		return string(gotA.NA), string(gotB.NB)
+	}
+	a1, b1 := run()
+	a2, b2 := run()
+	if len(a1) != 32 || len(b1) != 32 || a1 == a2 || b1 == b2 || a1 == b1 || a2 == b2 {
+		t.Fatal("reused nonce")
+	}
+}
+
+// A Host without the code can guess everything but the confirmation.
+func TestWrongConfirmation(t *testing.T) {
+	m, p := fixture(t)
+	a, c := net.Pipe()
+	defer c.Close()
+	done := make(chan error, 1)
+	go func() { _, _, err := Client(t.Context(), a, "012345", m); done <- err }()
+	b := offer{bind("B"), p, make([]byte, 16)}
+	var pa pointA
+	if write(c, b) != nil || read(c, &request{}) != nil || read(c, &pa) != nil {
+		t.Fatal("no request")
+	}
+	s, _, err := provider(t.Context(), "012345", request{bind("A"), m}, b, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pb, err := s.Exchange(pa.PA)
+	if err != nil || write(c, pointB{pb}) != nil || read(c, &confirmA{}) != nil || write(c, confirmB{make([]byte, 32)}) != nil {
+		t.Fatal("frames", err)
+	}
+	if write(c, commitB{make([]byte, 32)}) == nil || <-done != ErrExchange {
+		t.Fatal("continued with a Host that did not prove the code")
+	}
+}
+
+// Silence in the last frames ends either side after one step.
+func TestSilentCheck(t *testing.T) {
+	for _, host := range []bool{true, false} {
+		synctest.Test(t, func(t *testing.T) {
+			m, p := fixture(t)
+			a, b := net.Pipe()
+			defer a.Close()
+			done := make(chan error, 1)
+			go func() {
+				var err error
+				if host {
+					_, _, err = Host(t.Context(), b, "012345", p, allow)
+				} else {
+					_, _, err = Client(t.Context(), b, "012345", m)
+				}
+				done <- err
+			}()
+			want := ErrExchange
+			if host {
+				middleMac(t, a, m)
+				if read(a, &commitB{}) != nil {
+					t.Fatal("no commitment")
+				}
+				want = ErrVerified
+			} else {
+				middleHost(t, a, p)
+			}
+			start := time.Now()
+			if err := <-done; err != want || time.Since(start) != step {
+				t.Fatal(host, err, time.Since(start))
+			}
+		})
+	}
+	synctest.Test(t, func(t *testing.T) {
+		m, _ := fixture(t)
+		a, b := net.Pipe()
+		defer a.Close()
+		start := time.Now()
+		if _, _, err := Client(t.Context(), b, "012345", m); err != ErrExchange || time.Since(start) != step {
+			t.Fatal("silent Host", err, time.Since(start))
+		}
+	})
 }

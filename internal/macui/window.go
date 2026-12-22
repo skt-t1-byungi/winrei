@@ -346,7 +346,13 @@ func (a *app) code() {
 				mutedText(t("다음 단계에서 PC와 같은 확인 문자가 보이는지 비교합니다.", "Next, compare the check letters with the PC."))
 				return
 			}
-			item("key", q.name, t("PC에 같은 이름과 확인 문자가 보일 때만 승인하세요.", "Approve only if the PC shows this name and these letters."), nil)
+			item("key", q.name, t("PC에도 이 문자가 보이면 [PC와 같음]을 누르고 PC에서 승인하세요. 다르면 양쪽 모두 취소하세요.", "If the PC shows these letters, choose Same on PC here and approve there. If not, cancel on both."), func() {
+				if q.same != nil {
+					button(t("PC와 같음", "Same on PC"), true, a.same)
+				} else {
+					ui.Text(t("✓  확인함", "✓  Compared")).Style(s.FontWeight(s.Semibold), s.FontSize(12))
+				}
+			})
 			ui.Text(q.check).Style(mono, s.Width(s.Fill), s.PaddingTop(10), s.TextAlign(s.Center), s.FontSize(24), s.FontWeight(s.Semibold))
 		})
 		section(2, t("이 Mac에 허용하는 작업", "What this Mac can do"))

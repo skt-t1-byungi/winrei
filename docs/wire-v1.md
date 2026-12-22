@@ -37,9 +37,9 @@ Mac owns route selection, client credentials and the approved PC pin.
    Both use a single reviewed provider for the password profile and exchange.
    Bind A to the Mac's per-PC public key and displayed name, B to the stable
    DeviceID, service address port, account and full SSH host public key.
-   Bind version and protocol purpose to the exchange. Compare the
-   [check value](#check-value) on both screens and approve the exact pending
-   identity once on Windows. Pins, grants and SSH keep the complete keys.
+   Bind version and protocol purpose to the exchange. The user confirms the same
+   [check value](#check-value) on Mac and approves the exact pending
+   identity once on Windows, in either order. Pins, grants and SSH keep the complete keys.
    A new approval creates a fresh generation. Never use a code as an SSH
    password, trust a bare approval reply, or implement primitives in an adapter.
    Provider selection, the provider's password parameters and bootstrap byte
@@ -180,14 +180,30 @@ would let them search offline for keys that match. A commitment prevents it.
    Without digits it does not look like the code.
 
 Each exchange gives such a peer one blind guess in 64 million. The value
-grants nothing. Show it only with its own approval, never store, log or send
-it. Each side shows it only after the last frame succeeded. The ten-second
-limit for the peer includes these frames. A version 1 peer fails on the first
-frame it reads, before an attempt is charged. There is no fallback.
+grants nothing.
+
+**Both sides wait for the user.** A fake PC that knows the code can complete
+and accept any key. Mac therefore authenticates and stores nothing until the
+user has said that the PC shows the same letters. The CLI asks on the
+terminal, never through the pipe that carries the code. A refusal, a closed
+prompt or expiry on Mac closes the connection and reports a possibly unused
+approval on Windows.
+
+Show the value only with its own approval and only after the last frame
+succeeded. Never store, log or send it. The ten-second limit for the peer
+includes these frames, on Mac too except while the Host serializes attempts
+before PB. Host returns ErrVerified when these frames fail after a valid CA.
+That attempt consumes the code. A version 1 peer fails on the first frame it
+reads, before an attempt is charged. There is no fallback.
 
 ### Review status
 
-Version 2 has no independent review yet. Two separate AI reviews of the
+A separate AI review of version 2 at `8e67aba` on 2026-12-22 found the
+commitment sound and accepted it with conditions. It showed a fake PC paired
+before the user could compare. The confirmation on Mac, ErrVerified and tests
+for each reported gap followed. That is not a formal audit either.
+
+Two separate AI reviews of the
 version 1 profile at `426f885` on 2026-12-22 accepted it
 with conditions. They are not a formal audit, and the owner has not yet
 accepted them as the independent review. The exchange bytes matched a second

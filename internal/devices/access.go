@@ -29,6 +29,7 @@ var (
 	ErrCommand       = errors.New("command check failed; verify command access on Windows")
 	ErrTransfer      = errors.New("file check failed; verify transfer permissions and available space on Windows")
 	ErrCredential    = errors.New("could not finish Keychain setup")
+	ErrCheck         = errors.New("the PC shows other letters; decline there and start again with a new code")
 	ErrUntracked     = errors.New("registration incomplete. Check Windows and remove any unused approval before trying again")
 	ErrLocalRemoval  = errors.New("Windows confirmed removal. Restore access to the original Keychain and retry revoke on this Mac")
 	ErrCleanup       = errors.New("test file cleanup failed; check the Host temporary directory")
@@ -97,7 +98,7 @@ type status struct {
 // Never surface arbitrary backend errors: enrollment diagnostics in particular
 // can contain secrets. Only return known recovery actions.
 func safeError(err, fallback error) error {
-	for _, known := range []error{context.Canceled, context.DeadlineExceeded, ErrCode, ErrExpired, ErrLocalNetwork, ErrIdentity, ErrPaused, ErrOffline, errRefused, ErrDenied, ErrPending, ErrCleanup, ErrProbeUnknown} {
+	for _, known := range []error{context.Canceled, context.DeadlineExceeded, ErrCode, ErrCheck, ErrExpired, ErrLocalNetwork, ErrIdentity, ErrPaused, ErrOffline, errRefused, ErrDenied, ErrPending, ErrCleanup, ErrProbeUnknown} {
 		if errors.Is(err, known) {
 			return known
 		}
@@ -108,9 +109,14 @@ func safeError(err, fallback error) error {
 // PairingAvailable remains false until the enrollment provider is reviewed.
 func (s *Store) PairingAvailable() bool { return s.host != nil || s.exchange != nil }
 
-// Pair shows the requesting name and the check value of this exchange for
-// comparison with the Windows prompt. A display failure ends the request.
-func (s *Store) Pair(ctx context.Context, address, code string, show func(name, check string) error) (Device, error) {
+// Confirm shows the requesting name and the check value of one exchange. It
+// returns nil only after the user has seen both on the PC. Anybody who knows
+// the code can impersonate the PC, and nothing else on this Mac would notice.
+type Confirm func(ctx context.Context, name, check string) error
+
+// Pair trusts and stores the PC only after both the local comparison and the
+// approval on Windows, in either order.
+func (s *Store) Pair(ctx context.Context, address, code string, confirm Confirm) (Device, error) {
 	if !validAddress(address) {
 		return Device{}, ErrAddress
 	}
@@ -142,7 +148,7 @@ func (s *Store) Pair(ctx context.Context, address, code string, show func(name, 
 		return Device{}, err
 	}
 	if s.host == nil {
-		return s.register(ctx, macID, address, code, show, proveGrant)
+		return s.register(ctx, macID, address, code, confirm, proveGrant)
 	}
 	a, err := s.host.enroll(ctx, macID, address, code)
 	if err != nil {
