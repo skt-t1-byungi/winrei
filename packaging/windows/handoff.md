@@ -4,14 +4,14 @@
 
 ## Current state
 
-| On the owner's PC | Value on 2026-12-22 |
+| On the owner's PC | Value on 2026-12-23 |
 |---|---|
-| Installed Host | `7be83a5` from `codex/first-pair-trial-windows` |
-| SHA-256 of the setup EXE and of `C:\Program Files\WinRei\WinReiHost.exe` | `66946B65D2C3B948CC0BE28D0A5E7E3FE3A589AB427468BE00979F27FFF416E8` |
+| Installed Host | `0d08bf3` from `main` |
+| SHA-256 of the setup EXE and of `C:\Program Files\WinRei\WinReiHost.exe` | `E96122726EEE49129CE22BF44C0AA70FD5A523E7FE1DE3EE3B468FB9880EB3CB` |
 | Service | `WinReiHost`, manual start, no recovery actions |
 | Ports | TCP 49731 for pairing, TCP 49732 for SSH |
-| Paired | One Mac |
-| Setup folders | `C:\github\winrei-trial-setup\<commit>`. Only `7be83a5` is current |
+| Paired | One Mac, with a CLI from the same commit |
+| Setup folders | `C:\github\winrei-trial-setup\<commit>`. Only `0d08bf3` is current |
 
 Leave the installation, the pairing and the workspaces as they are. The owner
 approves every install, update and removal, starts every pairing and
@@ -33,12 +33,8 @@ pairing stays.
 .\WinRei-Setup.exe --machine-update
 ```
 
-### Branches
-
-`main` pairs new Macs since [D-006](../../docs/changes.md#subsequent-decisions).
-Start every change from `origin/main`. The trial branch
-`codex/first-pair-trial-windows` takes no new work. It is only the source of
-the installed `7be83a5` and is deleted once this PC runs a build from `main`.
+Start every change from `origin/main`. It pairs new Macs since
+[D-006](../../docs/changes.md#subsequent-decisions).
 
 ### Open on Windows
 

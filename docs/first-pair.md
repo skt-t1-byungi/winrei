@@ -5,19 +5,14 @@
 **The first physical connection works.** On 2026-12-22 an Apple Silicon Mac
 paired with the owner's Windows 11 x64 PC, ran commands and moved
 byte-identical files in both directions. See the
-[evidence](#evidence-from-the-physical-pair). All of it used trial builds.
-`main` can pair since [D-006](changes.md#subsequent-decisions), but builds
-from `main` have not paired two devices yet.
+[evidence](#evidence-from-the-physical-pair). Since 2026-12-23 both devices
+run builds from `main`, which pairs new devices for private use since
+[D-006](changes.md#subsequent-decisions).
 
 ## Current state
 
-| Branch | Purpose |
-|---|---|
-| `main` | Both sides since [#17](https://github.com/skt-t1-byungi/winrei/pull/17) and [#16](https://github.com/skt-t1-byungi/winrei/pull/16). Enrollment on for private use |
-| `codex/first-pair-trial-windows` | The source of the Host on the PC and of the paired CLI. Delete it once the PC and the Mac run builds from `main` |
-
-The PC runs the Host from `7be83a5`, setup EXE SHA-256 `66946B65…FFF416E8`.
-The paired CLI comes from trial commit `3a741c7`. One pairing exists.
+The Host on the PC and the paired CLI both come from `main` at `0d08bf3`.
+The setup EXE has SHA-256 `E9612272…80EB3CB`. One pairing exists.
 
 - After a PC restart, start the service `WinReiHost` and open
   `C:\Program Files\WinRei\WinReiHost.exe`. Neither starts with Windows.
@@ -33,7 +28,7 @@ The paired CLI comes from trial commit `3a741c7`. One pairing exists.
 
 Read [AGENTS.md](../AGENTS.md), [#14](https://github.com/skt-t1-byungi/winrei/issues/14)
 and the issue of your task. Work in a clean worktree on a new branch from
-`origin/main`. The trial branch takes no new work.
+`origin/main`.
 
 ```sh
 git fetch origin
@@ -46,18 +41,17 @@ Each side tests natively. Preserve the Host that serves the active pairing.
 
 [#14](https://github.com/skt-t1-byungi/winrei/issues/14) keeps the order.
 
-1. **Pair with builds from `main`** (#14). Update the Host in place, which
-   keeps the present pairing. Then pair the Mac once with a CLI from `main`
-   and repeat the checks. A change to the exchange or its pins needs a new
-   review.
-2. **Keep pairings across Mac builds** ([#18](https://github.com/skt-t1-byungi/winrei/issues/18)).
-3. **Start at sign-in on Windows** and finish update recovery ([#19](https://github.com/skt-t1-byungi/winrei/issues/19)).
-4. **Agent loop with a real window** ([#20](https://github.com/skt-t1-byungi/winrei/issues/20)).
-5. **Remaining checks** below ([#21](https://github.com/skt-t1-byungi/winrei/issues/21)).
-6. **Go 1.27.5** on both sides together ([#23](https://github.com/skt-t1-byungi/winrei/issues/23)).
-7. **A PC that was reinstalled or lost** needs an owner decision about CON-03
+Pairing with builds from `main` is done. A change to the exchange or its pins
+needs a new review.
+
+1. **Keep pairings across Mac builds** ([#18](https://github.com/skt-t1-byungi/winrei/issues/18)).
+2. **Start at sign-in on Windows** and finish update recovery ([#19](https://github.com/skt-t1-byungi/winrei/issues/19)).
+3. **Agent loop with a real window** ([#20](https://github.com/skt-t1-byungi/winrei/issues/20)).
+4. **Remaining checks** below ([#21](https://github.com/skt-t1-byungi/winrei/issues/21)).
+5. **Go 1.27.5** on both sides together ([#23](https://github.com/skt-t1-byungi/winrei/issues/23)).
+6. **A PC that was reinstalled or lost** needs an owner decision about CON-03
    ([#22](https://github.com/skt-t1-byungi/winrei/issues/22)).
-8. **Public alpha readiness** ([#24](https://github.com/skt-t1-byungi/winrei/issues/24)).
+7. **Public alpha readiness** ([#24](https://github.com/skt-t1-byungi/winrei/issues/24)).
 
 ## Remaining checks
 
@@ -150,6 +144,21 @@ The third round used the Host from `7be83a5` and the CLI from trial commit
 | Foreground run whose CLI was killed | Pass. Reported as `running`, then ended by `cancel --force` |
 | CLI killed after 3 s, then a new connection | Pass. The command finished and its file came back |
 
-A pause during a running job or across a Host restart, changed identity, GUI
-programs including their graceful close, two Macs, the Mac app and a Mac
-restart were not tried on this pair.
+The fourth round, on 2026-12-23, used the Host and the CLI from `main` at
+`0d08bf3`.
+
+| Check | Result |
+|---|---|
+| Update `7be83a5` to `0d08bf3` in place | Pass at the first try, reported by Windows. Expected hash, same firewall rules, one Mac still listed |
+| Old pairing after that update | **Not tested.** The PC listed no Mac any more before the check ran, most likely removed in the PC window |
+| CLI from `main` against a PC that the Mac still stores | Refused with `identity-changed`, before the letters |
+| Revoke from the Mac after the PC had already dropped the grant | Pass. `revoked`, nothing left pending |
+| New pairing with six letters and approval on the PC | Pass. Ready 3 of 3 |
+| Commands, exit codes, a missing program, exact bytes both ways, a Mac edit read on Windows, a file made on Windows | Pass, 11 of 11 |
+| `cancel --force`: a program that ignores a plain cancel, a child left behind, a killed foreground CLI | Pass, 8 of 8. No process left |
+| CLI killed after 3 s, then a new connection | Pass. The command finished and its file came back |
+
+A pause during a running job or across a Host restart, a Host with a new
+identity, GUI programs including their graceful close, two Macs, the Mac app
+and a Mac restart were not tried on this pair. Neither was a PC restart with
+the build from `main`.

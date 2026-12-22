@@ -7,7 +7,7 @@ Claude Code, Codex, 터미널 사용자가 같은 CLI를 사용합니다.
 
 > **비공개 통합 빌드**에 Mac 클라이언트와 Windows Host가 포함돼 있습니다.
 > `go run ./cmd/winrei preview`로 전송 대상을 확인하거나 [Mac 앱과 DMG](docs/development.md#mac-preview)를 빌드할 수 있습니다.
-> 시험 빌드로 실제 Mac과 PC에서 명령 실행과 파일 왕복을 확인했습니다. 페어링의 보안은 AI만 검토했으며 비공개 사용에 한해 인정한 상태입니다.
+> 이 빌드로 실제 Mac과 PC를 페어링하고 명령 실행과 파일 왕복을 확인했습니다. 페어링의 보안은 AI만 검토했으며 비공개 사용에 한해 인정한 상태입니다.
 > [현재 상태와 다음 작업](docs/first-pair.md), [공동 이슈 #14](https://github.com/skt-t1-byungi/winrei/issues/14)에서 이어서 진행합니다.
 
 ## 한 번 연결한 뒤의 개발 흐름
