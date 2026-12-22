@@ -138,7 +138,7 @@ func launchHelper(ctx context.Context, account *windows.SID, session uint32, dig
 	if !matchesProcess(self, 0, session, owner) {
 		return nil, ErrHelper
 	}
-	sid, _, _, err := windows.LookupSID("", "NT SERVICE\\"+serviceName)
+	sid, err := serviceIdentity()
 	if err != nil || !matchesProcess(broker, 0, 0, sid) {
 		return nil, ErrHelper
 	}
@@ -271,7 +271,7 @@ var handleInfo = windows.NewLazySystemDLL("kernel32.dll").NewProc("GetHandleInfo
 // InheritedBroker runs before any worker subprocess. Verify the service
 // identity and session again. DialService must still authenticate the pipe.
 func InheritedBroker(raw string) (PinnedPeer, error) {
-	sid, _, _, err := windows.LookupSID("", "NT SERVICE\\"+serviceName)
+	sid, err := serviceIdentity()
 	if err != nil {
 		return nil, ErrHelper
 	}

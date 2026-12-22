@@ -153,27 +153,15 @@ func TestPinIDChanges(t *testing.T) {
 		t.Fatal("wrong session")
 	}
 	// No WinRei service is registered here, so nothing may be pinned.
-	if servicePresent(t) {
+	if present, err := Present(); err != nil {
+		t.Fatal(err)
+	} else if present {
 		t.Skip("a WinReiHost service exists; its owner must test PinService")
 	}
 	if p, err := PinService(); err == nil {
 		p.Close()
 		t.Fatal("pinned an absent service")
 	}
-}
-
-func servicePresent(t *testing.T) bool {
-	m, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer windows.CloseServiceHandle(m)
-	h, err := windows.OpenService(m, windows.StringToUTF16Ptr(serviceName), windows.SERVICE_QUERY_STATUS)
-	if err != nil {
-		return false
-	}
-	windows.CloseServiceHandle(h)
-	return true
 }
 
 // Launcher role in a separate process of the same login. Only the account

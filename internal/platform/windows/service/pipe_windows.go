@@ -36,7 +36,7 @@ func (p *HelperPipe) Name() string { return p.name }
 // ListenHelper only runs as the dedicated virtual service account.
 // The helper SID must be selected locally before the trusted launch.
 func ListenHelper(account *windows.SID) (*HelperPipe, error) {
-	service, _, _, err := windows.LookupSID("", "NT SERVICE\\WinReiHost")
+	service, err := serviceIdentity()
 	if err != nil {
 		return nil, ErrHelper
 	}
@@ -156,7 +156,7 @@ func connect(ctx context.Context, h windows.Handle) error {
 // DialService requires an independently trusted service process handle.
 // Merely knowing the launch address or a process ID cannot establish trust.
 func DialService(ctx context.Context, name string, service Peer) (io.ReadWriteCloser, error) {
-	sid, _, _, err := windows.LookupSID("", "NT SERVICE\\WinReiHost")
+	sid, err := serviceIdentity()
 	if err != nil {
 		return nil, ErrHelper
 	}

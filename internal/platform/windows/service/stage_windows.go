@@ -18,8 +18,6 @@ import (
 // Name is the only service this package creates, starts or removes.
 const Name = "WinReiHost"
 
-const serviceName = Name
-
 var ErrPreserved = errors.New("service state uncertain or changed; preserved for review")
 
 // Installation is evidence for an installer, not authority to reopen or
@@ -59,7 +57,7 @@ func registered(image Installation, start, sid uint32) mgr.Config {
 		DisplayName:      "WinRei Host",
 		BinaryPathName:   "\"" + image.Path + "\"",
 		ServiceType:      windows.SERVICE_WIN32_OWN_PROCESS,
-		ServiceStartName: "NT SERVICE\\" + serviceName,
+		ServiceStartName: "NT SERVICE\\" + Name,
 		StartType:        start,
 		ErrorControl:     windows.SERVICE_ERROR_NORMAL,
 		SidType:          sid,
@@ -135,12 +133,12 @@ func createDisabled(c mgr.Config) (createdService, error) {
 	}
 	defer windows.CloseServiceHandle(m)
 	const rights = windows.SERVICE_QUERY_STATUS | windows.SERVICE_QUERY_CONFIG | windows.SERVICE_CHANGE_CONFIG | windows.READ_CONTROL | windows.DELETE
-	h, err := windows.CreateService(m, windows.StringToUTF16Ptr(serviceName), windows.StringToUTF16Ptr(c.DisplayName),
+	h, err := windows.CreateService(m, windows.StringToUTF16Ptr(Name), windows.StringToUTF16Ptr(c.DisplayName),
 		rights, c.ServiceType, c.StartType, c.ErrorControl, path, nil, nil, nil, windows.StringToUTF16Ptr(c.ServiceStartName), nil)
 	if err != nil {
 		return nil, err
 	}
-	return &scmService{Service: &mgr.Service{Name: serviceName, Handle: h}}, nil
+	return &scmService{Service: &mgr.Service{Name: Name, Handle: h}}, nil
 }
 
 func (s *scmService) restrict() error {
@@ -159,7 +157,7 @@ func (s *scmService) check(want mgr.Config) error { return s.match(want, true) }
 func (s *scmService) match(want mgr.Config, stopped bool) error {
 	// DeleteService also removes subkeys. Preserve any extension, even one
 	// not returned by QueryServiceConfig (triggers, failure actions, etc.).
-	key, err := registry.OpenKey(registry.LOCAL_MACHINE, "SYSTEM\\CurrentControlSet\\Services\\"+serviceName, registry.READ)
+	key, err := registry.OpenKey(registry.LOCAL_MACHINE, "SYSTEM\\CurrentControlSet\\Services\\"+Name, registry.READ)
 	if err != nil {
 		return err
 	}
