@@ -125,6 +125,58 @@ func TestExclusiveBindRollsBackConflict(t *testing.T) {
 	}
 	c.Close()
 }
+
+// No single address reaches its own limit of three here, so the ninth
+// connection can only fail because of the total.
+func TestTotalConnectionLimit(t *testing.T) {
+	p, err := bindPair(t.Context(), loopback, [2]uint16{}, loopbackCheck, loopbackPeer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	got := make(chan net.Conn, 16)
+	go func() {
+		for {
+			c, err := p.Enrollment.Accept()
+			if err != nil {
+				return
+			}
+			got <- c
+		}
+	}()
+	dial := func(last byte) net.Conn {
+		d := net.Dialer{Timeout: 2 * time.Second, LocalAddr: &net.TCPAddr{IP: net.IPv4(127, 0, 0, last)}}
+		c, err := d.Dial("tcp4", p.Enrollment.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { c.Close() })
+		c.SetDeadline(time.Now().Add(4 * time.Second))
+		return c
+	}
+	var held []net.Conn
+	for i := range 8 {
+		dial(byte(2 + i/2))
+		select {
+		case c := <-got:
+			held = append(held, c)
+		case <-time.After(4 * time.Second):
+			t.Fatal("refused below the limit", i)
+		}
+	}
+	expectDisconnect(t, dial(6))
+	if len(got) != 0 {
+		t.Fatal("ninth connection admitted")
+	}
+	held[0].Close()
+	dial(6)
+	select {
+	case <-got:
+	case <-time.After(4 * time.Second):
+		t.Fatal("a freed place stays taken")
+	}
+}
+
 func dialLoop(t *testing.T, ln net.Listener) net.Conn {
 	t.Helper()
 	if !ln.Addr().(*net.TCPAddr).IP.IsLoopback() {
