@@ -196,6 +196,53 @@ func TestRandomCode(t *testing.T) {
 	}
 }
 
+// The two limits a guesser meets. Changing either needs a new review.
+func TestPairingBudget(t *testing.T) {
+	p := newPairing(t)
+	before := time.Now()
+	e, err := p.Policy.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if EnrollmentLifetime != 120*time.Second || e.attempts != 5 {
+		t.Fatal("pairing limits changed", EnrollmentLifetime, e.attempts)
+	}
+	if e.expires.Before(before.Add(120*time.Second)) || e.expires.After(time.Now().Add(120*time.Second)) {
+		t.Fatal("the code doesn't expire after two minutes")
+	}
+}
+
+// The ledger as the service opens it, with nothing replaced.
+func TestOpenedLedgerCodes(t *testing.T) {
+	sid := testOwner(t)
+	dir := testLedger(t, sid)
+	if _, err := serviceLedger(dir, sid, true); err != nil {
+		t.Fatal(err)
+	}
+	l, err := serviceLedger(dir, sid, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	c, err := NewConsent(l)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for range 20 {
+		v, err := c.Start()
+		if err != nil || len(v.Code) != 6 {
+			t.Fatal("no code", err)
+		}
+		seen[v.Code] = true
+		c.Cancel()
+	}
+	// Two equal ones are possible. Five or more practically never happen.
+	if len(seen) < 16 {
+		t.Fatal("codes repeat", len(seen))
+	}
+}
+
 // Another process holds the ledger. Neither a waiting peer nor the local
 // window may hang on it, and nothing is charged or granted meanwhile.
 func TestBusyLedgerHoldsNobody(t *testing.T) {

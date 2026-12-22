@@ -275,9 +275,6 @@ func TestPairedRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !consent.Supported() {
-		t.Skip("enrollment is unsupported in this build")
-	}
 	panels, err := NewPanelServer(ledger)
 	if err != nil {
 		t.Fatal(err)

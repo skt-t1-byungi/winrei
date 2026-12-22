@@ -120,7 +120,7 @@ func serviceLedger(dir string, owner *windows.SID, create bool) (*ServiceLedger,
 		return nil, ErrDenied
 	}
 	keep = true
-	prompt := &Consent{pair: &Pairing{Policy: policy}, device: state.Device, host: signer.PublicKey().Marshal()}
+	prompt := &Consent{pair: &Pairing{Policy: policy}, device: state.Device, host: signer.PublicKey().Marshal(), newCode: randomCode}
 	return &ServiceLedger{Policy: policy, HostKey: signer, root: root, secret: private, consent: prompt}, nil
 }
 

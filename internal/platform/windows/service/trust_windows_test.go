@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"testing"
 	"time"
 	"unsafe"
@@ -210,6 +211,17 @@ func TestEndpointLauncher(t *testing.T) {
 		}
 		ask = PanelMode
 	}
+	if mode == "other-image" {
+		// The launcher runs the installed image, but its child doesn't.
+		b, err := os.ReadFile(path)
+		if err == nil {
+			path = filepath.Join(t.TempDir(), "other.exe")
+			err = os.WriteFile(path, b, 0o700)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	w, err := request(conn, ask, func(digest [sha256.Size]byte, bootstrap string, admit func(windows.Handle) error) (*Worker, error) {
 		if digest != [32]byte{7} {
 			t.Error("digest changed")
@@ -281,7 +293,7 @@ func TestEndpointHandoff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, mode := range []string{"good", "other", "abandon", "service", "reused-id", "wrong-image", "panel-in-job"} {
+	for _, mode := range []string{"good", "other", "abandon", "service", "reused-id", "wrong-image", "other-image", "panel-in-job"} {
 		t.Run(mode, func(t *testing.T) {
 			t.Parallel()
 			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)

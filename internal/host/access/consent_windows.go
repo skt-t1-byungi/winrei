@@ -16,8 +16,7 @@ import (
 var ErrUnsupported = errors.New("WinRei enrollment is unavailable")
 
 // randomCode is the only production source for a one-time code: six uniform
-// digits, leading zeros included. No ledger uses it yet: a ledger without a
-// code source reports enrollment as unsupported.
+// digits, leading zeros included.
 func randomCode() (string, error) {
 	n, err := rand.Int(rand.Reader, big.NewInt(1_000_000))
 	if err != nil {
@@ -33,7 +32,7 @@ type Consent struct {
 	pair   *Pairing
 	device string
 	host   []byte
-	// Nil means enrollment is unsupported, as in every opened ledger.
+	// Set only with the service ledger. Nil means enrollment is unsupported.
 	newCode func() (string, error)
 }
 
