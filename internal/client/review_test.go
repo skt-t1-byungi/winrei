@@ -39,6 +39,10 @@ func (h *reviewHost) Resolve(string, string) (devices.Device, error) { return h.
 func (h *reviewHost) Check(context.Context, string) (devices.Device, error) {
 	return h.device, h.liveErr
 }
+func (h *reviewHost) Live(context.Context, string) (devices.Device, error) {
+	return h.device, h.liveErr
+}
+func (h *reviewHost) Authorize(context.Context, devices.Device) error { return h.liveErr }
 
 func writeSource(t *testing.T, dir, name, body string) {
 	t.Helper()

@@ -16,6 +16,7 @@ import (
 
 	"github.com/skt-t1-byungi/winrei/internal/activity"
 	"github.com/skt-t1-byungi/winrei/internal/client"
+	"github.com/skt-t1-byungi/winrei/internal/contract"
 	"github.com/skt-t1-byungi/winrei/internal/devices"
 	"github.com/skt-t1-byungi/winrei/internal/setup"
 )
@@ -82,11 +83,13 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 	var unlinkCLI, unlinkCodex, unlinkClaude, listConflicts bool
 	var argv []string
 	count := 0
-	if cmd != "list" && cmd != "discover" && cmd != "jobs" && cmd != "setup" && cmd != "unlink" && cmd != "pair" && cmd != "default" && cmd != "revoke" {
+	switch cmd {
+	case "list", "discover", "jobs", "setup", "unlink", "pair", "default", "revoke":
+	case "map":
 		fs.StringVar(&cli.Root, "project", cli.Root, "Mac source directory")
-		if cmd != "map" {
-			fs.StringVar(&cli.Target, "target", cli.Target, "paired PC")
-		}
+	default:
+		fs.StringVar(&cli.Root, "project", cli.Root, "Mac source directory")
+		fs.StringVar(&cli.Target, "target", cli.Target, "paired PC")
 	}
 	if cmd == "run" || cmd == "preview" {
 		fs.Func("exclude", "exclude a path pattern", func(s string) error { opt.Exclude = append(opt.Exclude, s); return nil })
@@ -119,18 +122,18 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 	case "pair":
 		count = 1
 		fs.BoolVar(&codeIn, "code-stdin", false, "read code from pipe")
-	case "place", "screenshot", "recover", "diff", "pull":
+	case "place":
 		count = 1
-		if cmd == "screenshot" || cmd == "place" {
+		fs.StringVar(&window, "window", "", "window ID")
+		fs.IntVar(&rect.X, "x", 0, "left")
+		fs.IntVar(&rect.Y, "y", 0, "top")
+		fs.IntVar(&rect.Width, "width", 0, "width")
+		fs.IntVar(&rect.Height, "height", 0, "height")
+	case "screenshot", "recover", "diff", "pull":
+		count = 1
+		fs.StringVar(&dest, "out", "", "new local file")
+		if cmd == "screenshot" {
 			fs.StringVar(&window, "window", "", "window ID")
-		}
-		if cmd != "place" {
-			fs.StringVar(&dest, "out", "", "new local file")
-		} else {
-			fs.IntVar(&rect.X, "x", 0, "left")
-			fs.IntVar(&rect.Y, "y", 0, "top")
-			fs.IntVar(&rect.Width, "width", 0, "width")
-			fs.IntVar(&rect.Height, "height", 0, "height")
 		}
 	case "conflict":
 		count = 1
@@ -151,19 +154,21 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 	if err != nil || fs.NArg() != count || count == 1 && id == "" || c.raw && c.json {
 		return c.fail("usage", errors.New("invalid arguments; use winrei help"))
 	}
-	if cmd == "run" || cmd == "exec" {
+	switch cmd {
+	case "run", "exec":
 		if len(argv) == 0 || argv[0] == "" || opt.Replace && !opt.GUI || opt.GUI && opt.Background || !validDir(opt.Dir) {
 			return c.fail("usage", errors.New("use run [--gui [--replace]] -- PROGRAM [ARG...] with a relative directory"))
 		}
 		opt.Program, opt.Args = argv[0], argv[1:]
-	}
-	if (cmd == "pull" || cmd == "recover" || cmd == "diff" || cmd == "screenshot") && dest == "" {
-		return c.fail("usage", errors.New("supply --out with a new file name"))
-	}
-	if cmd == "place" && (window == "" || rect.Width <= 0 || rect.Height <= 0) {
-		return c.fail("usage", errors.New("supply --window and positive --width and --height"))
-	}
-	if cmd == "preview" {
+	case "pull", "recover", "diff", "screenshot":
+		if dest == "" {
+			return c.fail("usage", errors.New("supply --out with a new file name"))
+		}
+	case "place":
+		if window == "" || rect.Width <= 0 || rect.Height <= 0 {
+			return c.fail("usage", errors.New("supply --window and positive --width and --height"))
+		}
+	case "preview":
 		if cli.Target != "" && cli.Registry == nil {
 			store, e := devices.Open("")
 			if e != nil {
@@ -186,20 +191,16 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 			fmt.Fprintf(out, "  %q · %s\n", file.Path, file.Reason)
 		}
 		return 0
-	}
-	if cmd == "unlink" {
+	case "unlink":
 		if !unlinkCLI && !unlinkCodex && !unlinkClaude {
 			return c.fail("usage", errors.New("select --cli, --codex or --claude to unlink"))
 		}
 		return c.value(setup.Uninstall(unlinkCLI, unlinkCodex, unlinkClaude))
-	}
-	if cmd == "setup" {
+	case "setup":
 		return c.value(setup.Inspect())
-	}
-	if cmd == "jobs" {
+	case "jobs":
 		return c.value(activity.Recent())
-	}
-	if cmd == "discover" {
+	case "discover":
 		return c.value(devices.Browse(ctx))
 	}
 	store, e := devices.Open("")
@@ -271,7 +272,7 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 		if r.Exit != nil {
 			info["exitCode"] = r.Exit.Code
 		}
-		if r.State == client.Running {
+		if r.State == contract.Running {
 			info["message"] = "still running and maybe closing; check status, or end it with cancel --force"
 		}
 		return c.value(info, nil)
@@ -296,7 +297,7 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 		if listConflicts {
 			return c.value(cli.ConflictList(id))
 		}
-		return c.value(cli.Conflict(id, dest, ctx))
+		return c.value(cli.Conflict(ctx, id, dest))
 	case "pull":
 		return c.value(dest, cli.Pull(ctx, id, dest))
 	case "windows":

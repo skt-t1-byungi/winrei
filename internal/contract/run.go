@@ -33,6 +33,11 @@ const (
 	LaunchFailed    State = "launch-failed"
 	Unknown         State = "unknown" // submission possible, outcome uncertain
 	Exited          State = "exited"
+
+	// Only a Host with live jobs reports these, always with a run and no exit.
+	Running     State = "running"
+	Cancelled   State = "cancelled"
+	Interrupted State = "interrupted"
 )
 
 // Result records the client's observation. VerifiedInputID identifies the

@@ -44,6 +44,8 @@ func (f *fake) Resolve(target, project string) (devices.Device, error) {
 }
 func (f *fake) MacID() (string, error)                                     { return "mac", nil }
 func (f *fake) Check(context.Context, string) (devices.Device, error)      { return f.device, nil }
+func (f *fake) Live(context.Context, string) (devices.Device, error)       { return f.device, nil }
+func (f *fake) Authorize(context.Context, devices.Device) error            { return nil }
 func (f *fake) CurrentInput(context.Context, contract.Key) (string, error) { return "existing", nil }
 func (f *fake) Start(_ context.Context, l client.Launch) (contract.Result, error) {
 	f.starts = append(f.starts, l)
@@ -52,7 +54,7 @@ func (f *fake) Start(_ context.Context, l client.Launch) (contract.Result, error
 	res.RunID = fmt.Sprintf("job-%d", len(f.starts))
 	res.VerifiedInputID = l.InputID
 	if l.Background {
-		res.State = client.Running
+		res.State = contract.Running
 		res.Exit = nil
 	}
 	if l.Program == "binary" {

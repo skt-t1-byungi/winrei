@@ -8,7 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
+	"strings"
 	"time"
 
 	"github.com/skt-t1-byungi/winrei/internal/localfs"
@@ -46,15 +46,7 @@ func directory() (string, error) {
 }
 
 func validID(s string) bool {
-	if len(s) < 26 || len(s) > 128 {
-		return false
-	}
-	for _, r := range s {
-		if (r < 'A' || r > 'Z') && (r < '2' || r > '7') {
-			return false
-		}
-	}
-	return true
+	return len(s) >= 26 && len(s) <= 128 && strings.Trim(s, "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567") == ""
 }
 
 func Recent() ([]Entry, error) {
@@ -63,7 +55,7 @@ func Recent() ([]Entry, error) {
 		return nil, e
 	}
 	files, e := os.ReadDir(dir)
-	var list = []Entry{}
+	list := []Entry{}
 	if errors.Is(e, os.ErrNotExist) {
 		return list, nil
 	}
@@ -88,7 +80,7 @@ func Recent() ([]Entry, error) {
 		entry.Entry.ProjectRoot, entry.Entry.Conflicts, entry.Entry.Resolved = entry.ProjectRoot, entry.Conflicts, entry.Resolved
 		list = append(list, entry.Entry)
 	}
-	sort.Slice(list, func(i, j int) bool { return list[i].Updated.After(list[j].Updated) })
+	slices.SortFunc(list, func(a, b Entry) int { return b.Updated.Compare(a.Updated) })
 	return list, nil
 }
 

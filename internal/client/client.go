@@ -16,15 +16,20 @@ import (
 
 	"github.com/skt-t1-byungi/winrei/internal/activity"
 	"github.com/skt-t1-byungi/winrei/internal/contract"
+	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
 	"github.com/skt-t1-byungi/winrei/internal/devices"
 	"github.com/skt-t1-byungi/winrei/internal/transport/sshwire"
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
 )
 
+// Registry holds the paired PCs. Check may run a probe and save its result.
+// Live and Authorize only ask for the current access.
 type Registry interface {
 	Resolve(explicit, project string) (devices.Device, error)
 	MacID() (string, error)
 	Check(context.Context, string) (devices.Device, error)
+	Live(context.Context, string) (devices.Device, error)
+	Authorize(context.Context, devices.Device) error
 }
 
 type Launch struct {
@@ -69,8 +74,6 @@ type Outcome struct {
 	Arch, RequestedArch string
 }
 
-const Running contract.State = "running"
-
 var (
 	ErrUnavailable = errors.New("Host connection unavailable; no command submitted")
 	ErrScope       = errors.New("select a unique receipt from this device and workspace")
@@ -105,13 +108,7 @@ func (c Client) deviceScope(d devices.Device) (workspace.Options, contract.Key, 
 }
 
 func (c Client) ready(ctx context.Context, key contract.Key, desktop bool) (devices.Device, error) {
-	check := c.Registry.Check
-	if live, ok := c.Registry.(interface {
-		Live(context.Context, string) (devices.Device, error)
-	}); ok {
-		check = live.Live
-	}
-	d, err := check(ctx, key.DeviceID)
+	d, err := c.Registry.Live(ctx, key.DeviceID)
 	if err != nil {
 		return d, err
 	}
@@ -155,7 +152,7 @@ func find(key contract.Key, id string) (activity.Entry, error) {
 	return found, nil
 }
 
-func (c Client) Conflict(id, dest string, ctx context.Context) (*workspace.Conflict, error) {
+func (c Client) Conflict(ctx context.Context, id, dest string) (*workspace.Conflict, error) {
 	opts, k, e := c.scope()
 	if e != nil {
 		return nil, e
@@ -239,13 +236,7 @@ func (c Client) checkScope(ctx context.Context, k contract.Key) error {
 		_, err := h.lease.authorize(ctx, false)
 		return err
 	}
-	if live, ok := c.Registry.(interface {
-		Authorize(context.Context, devices.Device) error
-	}); ok {
-		return live.Authorize(ctx, d)
-	}
-	_, err = c.ready(ctx, k, false)
-	return err
+	return c.Registry.Authorize(ctx, d)
 }
 
 func (c Client) prepare(ctx context.Context, w *workspace.Options, k contract.Key) error {
@@ -270,11 +261,8 @@ func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 		return out, errors.New("invalid launch options")
 	}
 	dir := strings.ReplaceAll(opt.Dir, "\\", "/")
-	if strings.HasPrefix(dir, "/") || slices.Contains(strings.Split(dir, "/"), "..") {
-		return out, errors.New("invalid working directory")
-	}
 	opt.Dir = path.Clean(dir)
-	if len(opt.Dir) > 4096 || strings.Count(opt.Dir, "/") >= 128 || opt.Dir != "." && workspace.CheckFilePaths([]workspace.File{{Path: opt.Dir}}) != nil {
+	if slices.Contains(strings.Split(dir, "/"), "..") || !v1.ValidDir(opt.Dir) {
 		return out, errors.New("invalid working directory")
 	}
 	invalid := func(s string) bool { return !utf8.ValidString(s) || strings.IndexByte(s, 0) >= 0 }
@@ -406,7 +394,7 @@ func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 			}
 			if _, check := c.ready(ctx, k, false); check == nil && ctx.Err() == nil {
 				reply, err = c.lookup(ctx, entry)
-				if reply.State == Running && !opt.Background && !opt.GUI {
+				if reply.State == contract.Running && !opt.Background && !opt.GUI {
 					entry.RunID = reply.RunID
 					reply = uncertain(entry) // its result was not observed
 				}
@@ -457,10 +445,10 @@ func valid(r contract.Result, entry activity.Entry) bool {
 	if r.Key != keyFor(entry) || entry.InputID == "" || entry.RunID != "" && r.RunID != entry.RunID {
 		return false
 	}
-	if len(r.RunID) > 128 || strings.Trim(r.RunID, "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_.") != "" || strings.HasPrefix(r.RunID, "-") {
+	if r.RunID != "" && !v1.ValidRun(r.RunID) {
 		return false
 	}
-	if r.State == Running || r.State == "cancelled" || r.State == "interrupted" {
+	if r.State == contract.Running || r.State == contract.Cancelled || r.State == contract.Interrupted {
 		return r.RunID != "" && r.Exit == nil && r.VerifiedInputID == entry.InputID
 	}
 	// The original command is deliberately absent from persisted receipts.
@@ -547,7 +535,7 @@ func (c Client) Cancel(ctx context.Context, id string, force bool) (contract.Res
 	if e != nil {
 		return r, e
 	}
-	if r.State != Running && !(force && r.State == contract.Exited) {
+	if r.State != contract.Running && !(force && r.State == contract.Exited) {
 		return r, fmt.Errorf("cannot cancel a job that is %s", r.State)
 	}
 	entry, e := find(r.Key, r.RequestID)

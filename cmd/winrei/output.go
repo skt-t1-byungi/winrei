@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"regexp"
 	"strings"
 	"unicode"
@@ -159,7 +160,7 @@ func (c console) receipt(o client.Outcome, e error) int {
 	if r.RunID != "" {
 		summary += " · run " + r.RunID
 	}
-	if r.State == client.Running {
+	if r.State == contract.Running {
 		code = 0
 	}
 	if x := r.Exit; x != nil {
@@ -176,26 +177,19 @@ func (c console) receipt(o client.Outcome, e error) int {
 		for _, s := range []struct {
 			name   string
 			stream contract.Stream
-		}{{"stdout", x.Stdout}, {"stderr", x.Stderr}} {
+			dst    io.Writer
+		}{{"stdout", x.Stdout, c.out}, {"stderr", x.Stderr, c.err}} {
 			b := s.stream.Bytes
 			trunc := s.stream.Truncated || !c.raw && len(b) > excerptLimit
 			if c.raw {
-				dst := c.out
-				if s.name == "stderr" {
-					dst = c.err
-				}
-				if _, err := dst.Write(b); err != nil {
+				if _, err := s.dst.Write(b); err != nil {
 					return 1
 				}
 			} else {
 				text := clean(b[:min(len(b), excerptLimit)])
 				status[s.name] = text
 				if !c.json && text != "" {
-					dst := c.out
-					if s.name == "stderr" {
-						dst = c.err
-					}
-					fmt.Fprintln(dst, strings.TrimSuffix(text, "\n"))
+					fmt.Fprintln(s.dst, strings.TrimSuffix(text, "\n"))
 				}
 			}
 			if trunc {

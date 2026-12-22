@@ -39,7 +39,7 @@ func (v *reviewBuffer) text(c *Comparison) string {
 }
 
 func unchanged(m Manifest, inv Inventory, selected []Conflict) error {
-	files := index(m.Files)
+	files := Index(m.Files)
 	if err := validateInventory(files, inv); err != nil {
 		return err
 	}
@@ -68,10 +68,8 @@ func Review(ctx context.Context, opts Options, peer Peer, c Conflict) (Compariso
 			return nil
 		}
 		if c.Windows != nil {
-			if opts.CheckAccess != nil {
-				if err = opts.CheckAccess(); err != nil {
-					return err
-				}
+			if err = opts.checkAccess(); err != nil {
+				return err
 			}
 			var remote reviewBuffer
 			if err = lease.Read(ctx, *c.Windows, &remote); err != nil {
@@ -84,7 +82,7 @@ func Review(ctx context.Context, opts Options, peer Peer, c Conflict) (Compariso
 		}
 		if c.Mac != nil {
 			var local reviewBuffer
-			file, err := fingerprint(ctx, root, c.Path, &local)
+			file, err := fingerprint(ctx, root, c.Path, &local, nil)
 			if err != nil {
 				return err
 			}
@@ -96,10 +94,8 @@ func Review(ctx context.Context, opts Options, peer Peer, c Conflict) (Compariso
 		if result.Binary {
 			result.Mac, result.Windows = "", ""
 		}
-		if opts.CheckAccess != nil {
-			if err = opts.CheckAccess(); err != nil {
-				return err
-			}
+		if err = opts.checkAccess(); err != nil {
+			return err
 		}
 		return ctx.Err()
 	})
@@ -168,10 +164,8 @@ func ApplyMac(ctx context.Context, opts Options, peer Peer, selected []Conflict,
 		if err = unchanged(fresh, inv, selected); err != nil {
 			return err
 		}
-		if opts.CheckAccess != nil {
-			if err = opts.CheckAccess(); err != nil {
-				return err
-			}
+		if err = opts.checkAccess(); err != nil {
+			return err
 		}
 		if err = ctx.Err(); err != nil {
 			return err

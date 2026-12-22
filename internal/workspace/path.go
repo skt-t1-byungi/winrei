@@ -73,7 +73,7 @@ func project(name string) (string, error) {
 	if strings.Contains("/"+strings.ToLower(filepath.ToSlash(root))+"/", "/.config/gcloud/") {
 		return "", errors.New("cannot select a credential directory as the source")
 	}
-	for _, part := range strings.Split(filepath.ToSlash(root), "/") {
+	for part := range strings.SplitSeq(filepath.ToSlash(root), "/") {
 		if privateDir(strings.ToLower(part)) {
 			return "", errors.New("cannot select metadata or a credential directory as the source")
 		}
