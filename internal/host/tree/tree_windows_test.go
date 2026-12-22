@@ -51,6 +51,14 @@ func TestScopedRead(t *testing.T) {
 
 func file(name, data string) File { return File{name, sha256.Sum256([]byte(data)), []byte(data)} }
 
+// Sync and Resolve apply inline files in one step, without private staging or
+// recorded sizes. The Host always stages first.
+func (t *Tree) Sync(files []File) error { return t.Resolve(files) }
+
+func (t *Tree) Resolve(files []File, approved ...Conflict) error {
+	return (&Transfer{tree: t, files: files}).Resolve(approved...)
+}
+
 func syncFiles(t *testing.T, tree *Tree, files ...File) {
 	t.Helper()
 	if err := tree.Sync(files); err != nil {

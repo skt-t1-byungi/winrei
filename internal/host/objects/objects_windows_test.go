@@ -387,7 +387,7 @@ func TestSlotBoundsAndAuthority(t *testing.T) {
 		}
 	}
 	f.Size = v1.MaxFileSize
-	for i := 0; i < v1.MaxInputSize/v1.MaxFileSize; i++ {
+	for i := range v1.MaxInputSize / v1.MaxFileSize {
 		f.Path = fmt.Sprint(i)
 		if _, err := s.Upload(f); err != nil {
 			t.Fatal(err)

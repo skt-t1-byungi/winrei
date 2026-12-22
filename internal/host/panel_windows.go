@@ -34,20 +34,11 @@ type panelReply struct {
 	Route  RouteView
 }
 
-type consentFlow interface {
-	Supported() bool
-	View() access.PairView
-	Start() (access.PairView, error)
-	AcquirePanel() (func(), error)
-	DecideContext(context.Context, string, bool) (access.Principal, error)
-	Cancel()
-}
-
 // A single verified panel owns consent for this service ledger. Separate
 // worker connections cannot open an approval window or receive a code.
 type PanelServer struct {
 	policy access.Policy
-	flow   consentFlow
+	flow   *access.Consent
 	route  func() RouteView
 }
 

@@ -71,7 +71,7 @@ func TestPhase0(t *testing.T) {
 				case "capture-error":
 					mode = "inherit"
 				}
-				p, err := Run(dir, probe, append([]string{"-test.run=^TestProbe$", "--", mode}, req.Args...)...)
+				p, err := run(dir, probe, append([]string{"-test.run=^TestProbe$", "--", mode}, req.Args...)...)
 				if p == nil {
 					if err == nil || name != "launch" {
 						t.Fatalf("unexpected launch failure: %v", err)

@@ -180,6 +180,15 @@ func BenchmarkReceive(b *testing.B) {
 	}
 }
 
+// Check runs the whole replacement preflight and keeps nothing pinned.
+func (tr *Transfer) Check(approved ...Conflict) error {
+	release, err := tr.PinReplacement(approved...)
+	if err == nil {
+		release()
+	}
+	return err
+}
+
 func TestReplacementPreflightDoesNotRetireProtectedFiles(t *testing.T) {
 	for _, mode := range []string{"read-only", "extra-stream"} {
 		t.Run(mode, func(t *testing.T) {

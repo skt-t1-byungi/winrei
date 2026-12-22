@@ -139,13 +139,10 @@ func (in Input) plan(id string) ([]tree.File, map[string]int64, error) {
 	return files, sizes, nil
 }
 
-// Start holds a cross-process workspace lease from transfer through Wait.
+// start holds a cross-process workspace lease from transfer through Wait.
 // An accepted but unconfirmed start leaves a durable fence. After a Host
-// crash the operator must reconcile that workspace before reuse.
-func (h *Host) Start(who access.Principal, req contract.Request, in Input, opts Options) (*Job, contract.Result, error) {
-	return h.start(context.Background(), who, req, in, opts)
-}
-
+// crash the operator must reconcile that workspace before reuse. A Mac's
+// requests go through a Lease instead. Both end in launch.
 func (h *Host) start(ctx context.Context, who access.Principal, req contract.Request, in Input, opts Options) (*Job, contract.Result, error) {
 	res := contract.Result{Key: req.Key, State: contract.Denied, Reason: "Access denied."}
 	if err := res.Validate(req); err != nil {
@@ -335,7 +332,7 @@ func (h *Host) launch(ctx context.Context, who access.Principal, req contract.Re
 		if err := h.write(fence, record); err != nil {
 			return err
 		}
-		child, err := process.StartPinned(dir, req.Program, !opts.NoRetain, func() {
+		child, err := process.Start(dir, req.Program, !opts.NoRetain, func() {
 			release()
 			release = nil
 		}, req.Args...)
@@ -382,7 +379,7 @@ func (h *Host) finish(j *Job, base string, lease *os.File, r contract.Result, no
 	j.err = errors.Join(j.err, err)
 
 	if p.State == nil {
-		j.child.WaitFamilyObserved(publish)
+		j.child.WaitFamily(publish)
 		return
 	}
 	r.State, r.Reason = contract.Exited, ""
@@ -405,10 +402,10 @@ func (h *Host) finish(j *Job, base string, lease *os.File, r contract.Result, no
 	saved.Exit = &exit
 	if err = h.write(receipt(base, j.key), saved); err != nil {
 		j.err = errors.Join(j.err, err)
-		j.child.WaitFamilyObserved(publish)
+		j.child.WaitFamily(publish)
 		return
 	}
-	if err = j.child.WaitFamilyObserved(publish); err != nil {
+	if err = j.child.WaitFamily(publish); err != nil {
 		j.err = errors.Join(j.err, err)
 		return
 	}

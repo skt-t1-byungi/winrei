@@ -3,9 +3,7 @@ package host
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"errors"
-	"fmt"
 	"io"
 	"net"
 	"os"
@@ -27,7 +25,7 @@ func interruptionInput(version string) Input {
 	in := Input{Payload: map[string][]byte{}}
 	for _, path := range []string{"first.bin", "second.bin"} {
 		data := []byte(path + version)
-		in.Files = append(in.Files, workspace.File{Path: path, Size: int64(len(data)), SHA256: fmt.Sprintf("%x", sha256.Sum256(data))})
+		in.Files = append(in.Files, fileOf(path, data))
 		in.Payload[path] = data
 	}
 	return in

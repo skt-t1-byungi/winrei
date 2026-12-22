@@ -80,13 +80,7 @@ func TestV1StopLostForeground(t *testing.T) {
 	p := l.connect("workspace", "foreground", "live")
 	lease := p.syncInput()
 	p.send("start", &v1.Start{LeaseID: lease.LeaseID, Request: p.req, Mode: "foreground"})
-	var job *Job
-	for until := time.Now().Add(5 * time.Second); job == nil && time.Now().Before(until); time.Sleep(10 * time.Millisecond) {
-		_, job, _ = l.h.Lookup(l.who, p.req.Key)
-	}
-	if job == nil {
-		t.Fatal("not started")
-	}
+	job := l.admitted()
 	defer func() { job.child.StopFamily(); <-job.Done() }()
 	p.conn.Close()
 	q := l.connect("foreground", "live")
