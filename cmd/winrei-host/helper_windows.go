@@ -3,14 +3,14 @@ package main
 import (
 	"context"
 	"errors"
+	"sync"
+
 	"github.com/skt-t1-byungi/winrei/internal/host"
 	"github.com/skt-t1-byungi/winrei/internal/host/access"
 	"github.com/skt-t1-byungi/winrei/internal/host/hostui"
 	"github.com/skt-t1-byungi/winrei/internal/host/locale"
 	"github.com/skt-t1-byungi/winrei/internal/host/prereq"
-	"github.com/skt-t1-byungi/winrei/internal/platform/windows/desktop"
 	"github.com/skt-t1-byungi/winrei/internal/platform/windows/service"
-	"sync"
 )
 
 // Internal launch modes require an inherited, live broker handle. They never
@@ -79,7 +79,6 @@ func (c *serviceControls) Snapshot() (hostui.State, error) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	r := c.report
-	status := desktop.Status()
-	return withGrants(hostui.State{Installed: true, Administrator: r.Identity == "administrator", Language: c.language, Pair: pair, Route: route.State, Address: route.Address, Arch: r.Arch, SSH: r.SSH, SFTP: r.SFTP, PowerShell: r.PowerShell, Git: r.Git, SSHService: r.SSHService, RDPKnown: r.RDPKnown, RDPEnabled: r.RDPEnabled, DesktopState: status, Desktop: status == "available"}, state), nil
+	d := hostui.State{Installed: true, Administrator: c.report.Identity == "administrator", Language: c.language, Pair: pair, Route: route.State, Address: route.Address}
+	return withGrants(withReport(d, c.report), state), nil
 }

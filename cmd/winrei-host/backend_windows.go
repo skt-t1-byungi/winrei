@@ -166,10 +166,7 @@ func (c *controls) snapshot(inspect bool) (hostui.State, error) {
 		}
 	}
 	report := prereq.Inspect()
-	d.Arch, d.PowerShell, d.Git, d.SSH, d.SFTP = report.Arch, report.PowerShell, report.Git, report.SSH, report.SFTP
-	d.RDPKnown, d.RDPEnabled, d.SSHService = report.RDPKnown, report.RDPEnabled, report.SSHService
-	d.DesktopState = desktop.Status()
-	d.Desktop = d.DesktopState == "available"
+	d = withReport(d, report)
 	if inspect {
 		d.Diagnostics = &report
 	}
@@ -181,6 +178,14 @@ func (c *controls) snapshot(inspect bool) (hostui.State, error) {
 		return hostui.State{}, err
 	}
 	return withGrants(d, state), nil
+}
+
+func withReport(d hostui.State, r prereq.Report) hostui.State {
+	d.Arch, d.PowerShell, d.Git, d.SSH, d.SFTP = r.Arch, r.PowerShell, r.Git, r.SSH, r.SFTP
+	d.RDPKnown, d.RDPEnabled, d.SSHService = r.RDPKnown, r.RDPEnabled, r.SSHService
+	d.DesktopState = desktop.Status()
+	d.Desktop = d.DesktopState == "available"
+	return d
 }
 
 func withGrants(d hostui.State, state access.State) hostui.State {

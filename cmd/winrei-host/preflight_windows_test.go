@@ -2,9 +2,10 @@ package main
 
 import (
 	"errors"
-	"github.com/skt-t1-byungi/winrei/internal/host/setup"
 	"slices"
 	"testing"
+
+	"github.com/skt-t1-byungi/winrei/internal/host/setup"
 )
 
 func TestPairReportFailClosed(t *testing.T) {
