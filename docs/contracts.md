@@ -22,22 +22,7 @@ states, units, error meanings and safe retry behavior. Cover unsupported peers
 and permission failures. Keep paths, secrets and live account data out of shared
 fixtures. Record the agreed revision as a Git commit or reviewed PR head.
 Phase 0 identifies example semantics only. Phase 1 also fixes control bytes.
-
-## First shared examples
-
-These are acceptance examples for Phase 0. They do not define a serialized
-payload or assert a passing implementation.
-
-| Case | Stimulus | Both sides must agree |
-|---|---|---|
-| Argument boundaries | Give a test program a spaced Unicode path, an empty argument and a literal quote. | The Windows process observes exactly the agreed argument list. |
-| Completed failure | Fixture writes a value to stdout and a reason to stderr, then exits 7. | Completion with exit 7, both streams available and no automatic second run. |
-| Lost acknowledgement | Disconnect after submission but before the client receives the run reference. | Query by request identity. Recover the run or state uncertainty. Never infer exit 0 or blindly resubmit. |
-| Incomplete input | Interrupt the second file in a two-file change. | No launch against partial input. Reconcile and verify before a new launch. |
-| Desktop unavailable | Build succeeds with the session locked. | Build result remains valid and visual evidence is explicitly blocked. |
-
-The Mac agent uses the examples to test a simulated peer. The Windows agent
-uses them to drive a local harness. Only the paired run proves interoperability.
+Only a paired run proves interoperability.
 
 ## Phase 0 Go draft
 

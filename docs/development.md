@@ -65,74 +65,49 @@ shell profiles intact. A GUI launched by Finder may have a different PATH.
   local discovery check. The proposed Bonjour service is `_winrei._tcp`.
   Discovery alone gives no authority.
 - Follow the [view QA guide](../internal/macui/README.md) for bilingual scenes.
-  The preview tag uses synthetic data. The normal app reads local device
+  The `e2e` tag uses synthetic data. The normal app reads local device
   and job metadata. Its menu reflects the last saved observations.
 - `go test -v ./cmd/winrei` exercises the client against an in-process peer.
-  The CLI and GUI share the [v1 client](../internal/client/remote.go).
-  A fresh install cannot enroll yet. The production app contains no test
-  credential bootstrap, approval shortcut or simulated Host.
+  The CLI and GUI share the [v1 client](../internal/client/remote.go). The
+  production app contains no test credential, approval shortcut or simulated Host.
+- The DMG verifier mounts a read-only local image, checks signatures, resources
+  and architecture, and tests install, upgrade and selective unlink in temporary
+  homes. If it reports a busy resource, retry with a fresh output directory
+  under `/private/tmp`, outside any synced folder.
 
-### Phase 1 local checks
+### Shared and transport checks
 
-Run the [three projects](../testdata/projects/README.md) explicitly because
-Go skips `testdata` in `./...`. The [Mac workflow](../.github/workflows/mac.yml)
-includes the local project checks. Real-pair commands require a separately
-approved test device and reviewed Host adapter.
+Go skips `testdata` in `./...`, so name the [three projects](../testdata/projects/README.md)
+explicitly. The [Mac workflow](../.github/workflows/mac.yml) includes them. The
+[Windows contract job](../.github/workflows/contract.yml) runs the contract and
+transport packages, with the same [v1 transcript](../testdata/phase1/control.jsonl).
 
 ```sh
-go test -mod=readonly -count=1 -v ./internal/contract/...
+go test -mod=readonly -count=1 -v ./internal/contract/... ./internal/transport/...
 go test -mod=readonly -count=1 -v ./testdata/projects
-go test -mod=readonly -count=1 -v -run TestStreamRoundTrip ./cmd/winrei
-go test -run '^$' -bench BenchmarkWorkspace -benchmem -benchtime 1x -count 5 ./internal/workspace
-```
-
-Run the first command unchanged on Windows too. The [Windows contract job](../.github/workflows/contract.yml)
-and Mac preview job check the same [v1 transcript](../testdata/phase1/control.jsonl).
-Record both tested heads in the [first physical connection task](first-pair.md).
-These tests exercise the contract only. They do not enable transport or replace native Host tests.
-
-The benchmark uses 1,000 synthetic 1 KiB files. The preview checks the Mac
-selection. Each sync trial seeds a fresh filesystem peer before timing.
-An unchanged repeat must send zero source payloads. One same-size edit
-must send one. The timed path includes the peer's independent reads and the
-Mac recheck. Report local timings separately from the LAN target in
-[acceptance](acceptance.md#performance-targets).
-
-The DMG verifier mounts a read-only local image, checks signatures, resources
-and architecture, and tests install, upgrade and selective unlink in temporary
-homes. Build into a fresh local directory outside a synced folder. If image
-verification reports a busy resource, retry with a fresh output directory
-under `/private/tmp`.
-
-### Local adapter checks
-
-The [agreed v1 revision](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7917675913)
-is `7a9e832233e1ed9b9fd0131a55be77b452186094`. For CON-01–06, WS-04–06,
-RUN-01–05 and UI-01–03, test the codec, transport and client separately.
-
-```sh
 go test -race -count=3 -shuffle=on ./internal/transport/sshwire ./internal/devices ./internal/client ./cmd/winrei
+go test -run '^$' -bench BenchmarkWorkspace -benchmem -benchtime 1x -count 5 ./internal/workspace
 go test -run '^$' -bench BenchmarkLoopback -benchmem -count=5 ./internal/transport/sshwire
 ```
 
 The SSH tests use disposable Ed25519 identities on loopback and a restricted
 object peer. The client tests script control responses, lost replies, changed
-approvals and scoped results. The transport benchmark reuses a connection.
-Keep its figures separate from end-to-end latency and real LAN throughput.
-The Windows job also runs the portable SSH tests. The production Mac client
-requires the approved device, enrollment generation, complete pinned host
-key and the matching Keychain item. Do not provision them by hand.
+approvals and scoped results. None of them replaces a native Host test, and a
+loopback on one PC cannot close a paired acceptance check.
+
+The workspace benchmark uses 1,000 synthetic 1 KiB files and a fresh filesystem
+peer per trial. An unchanged repeat must send zero source payloads and one
+same-size edit must send one. The transport benchmark reuses a connection.
+Report both separately from the LAN targets in [acceptance](acceptance.md#performance-targets).
 
 For a combined QA checkout, record both heads, preserve the original
 manifest order for InputID and compare returned inventories by path. Use
 both subsystems on one SSH connection and close each object explicitly.
 Test positive and nonzero exits, launch failure, interrupted response and
 request lookup. Verify no second launch. In an interactive session, list,
-place and capture the exact window again after reconnect. Keep synthetic
-approvals and platform-specific test overlays out of distribution builds.
-A Windows-local loopback cannot close a paired acceptance check. Follow
-[the enrollment boundary](wire-v1.md#route-and-enrollment) before attempting
-a physical pair. Use a separate test instance, never the active Host.
+place and capture the exact window again after reconnect. Use a separate test
+instance, never the active Host, and keep synthetic approvals out of
+distribution builds.
 
 ### MyGo tooling
 
@@ -201,10 +176,6 @@ to review on its own branch. Never push to main, merge PRs or enable auto-merge
 from Windows.
 
 ## 5. Integrate on Mac
-
-The owner deferred physical testing for the [private merge of #13, #11
-and #12](first-pair.md#evidence-at-the-private-merge) only. Apply the
-following procedure to subsequent coupled changes.
 
 1. Check the latest main and both PR heads against the expected contract.
    Review file ownership, dependencies and the native results.

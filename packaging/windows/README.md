@@ -1,6 +1,6 @@
 # Windows Host · private preview
 
-[Continue here](handoff.md#current-state) · [Evidence](verification.md) · [Windows v1 connection evidence](connection.md) · [Current Windows design](design.md) · [English and Korean quick start](guide.txt) · [Windows UI and Mac comparison](ux.md) · [MyGo QA](../../internal/host/hostui/README.md) · [First physical connection](../../docs/first-pair.md)
+[Continue here](handoff.md#current-state) · [Evidence](verification.md) · [English and Korean quick start](guide.txt) · [View QA](../../internal/host/hostui/README.md) · [First physical connection](../../docs/first-pair.md)
 
 One EXE holds two separate installations. Opened normally it installs a
 per-user tray and settings preview, which leaves firewall rules and services

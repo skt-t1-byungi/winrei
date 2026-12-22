@@ -80,20 +80,16 @@ or skipped. Redact account names, addresses, codes, keys and private logs.
 Windows hands off by PR. Follow [development §5](development.md#5-integrate-on-mac)
 for subsequent coupled changes.
 
-## Evidence at the private merge
+## Evidence before the physical pair
 
-On 2026-12-22 the owner deferred physical testing for #13, #11 and #12
-only. The [merged code](https://github.com/skt-t1-byungi/winrei/commit/0cd8fa39aafa6395c7d795c4d6e118ccc5208737)
-and [combined candidate](https://github.com/skt-t1-byungi/winrei/commit/5297d7c4fb42e09de3c4b393a65c069aeb78fc0e)
-share tree `f3e7bab841abfc8bf28273dc7789621512568166`. The old integration
-branch is historical. [#5](https://github.com/skt-t1-byungi/winrei/issues/5)
-archives the checks. No physical acceptance or release was approved.
-
-| Revision | Evidence | Limit |
-|---|---|---|
-| [Control v1](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7917675913) `7a9e832` and [enrollment](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7919648263) `95ef946` | Shared fixtures and functional compatibility. [AI review with conditions](wire-v1.md#enrollment-review) of the exchange at `426f885`, unchanged since `95ef946` | Not a formal audit. Owner acceptance and activation remain open |
-| [Mac #11](https://github.com/skt-t1-byungi/winrei/pull/11) `2ebe8df` | [158 top-level race passes on the candidate](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7919876162), repeated on `0cd8fa3` with Bonjour and mounted DMG resources | Local SSH, disposable credentials and isolated packaging |
-| [Windows #12](https://github.com/skt-t1-byungi/winrei/pull/12) `f056d04` | [220 targeted native passes on the candidate](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7919950369), five isolated rounds of seven consent and three execution cases | 22 TCP listener checks excluded, service creation simulated, [37 earlier Mac-side failures](../packaging/windows/review.md#whole-repository-on-windows) tracked separately |
+[#5](https://github.com/skt-t1-byungi/winrei/issues/5) archives the checks of
+the private merge on 2026-12-22, at the shared tree of
+[`0cd8fa3`](https://github.com/skt-t1-byungi/winrei/commit/0cd8fa39aafa6395c7d795c4d6e118ccc5208737):
+[Mac #11](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7919876162),
+[Windows #12](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7919950369)
+and the [enrollment exchange](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7919648263).
+They used local peers and simulated service creation, and approved no physical
+acceptance or release.
 
 ## Evidence from the physical pair
 

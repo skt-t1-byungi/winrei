@@ -1,6 +1,6 @@
 # Windows Host · native evidence
 
-[Current state](handoff.md#current-state) · [What the Mac saw](../../docs/first-pair.md#evidence-from-the-physical-pair)
+[Current state](handoff.md#current-state) · [What the Mac saw](../../docs/first-pair.md#evidence-from-the-physical-pair) · [Setup](README.md)
 
 ## On the real PC
 
@@ -34,113 +34,32 @@ Two builds of `7be83a5` from separate clean checkouts on this PC and one on
 the Mac were identical with CRLF files. With LF files the Mac saw a difference
 only in the Go build ID.
 
-## Initial baseline
+## Before the first pair
 
-See the [updated Host screens and test results](ux.md)
-and [Mac confirmation of the ten foreground examples](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7908014000).
+Local runs on the same PC with synthetic identities, temporary stores and
+loopback connections. No row closes a paired acceptance check. The dated
+reports, their screenshots of earlier interfaces and the measurements stay in
+[the tree at `96cff9c`](https://github.com/skt-t1-byungi/winrei/tree/96cff9c/packaging/windows).
 
-**Private candidate for [#5](https://github.com/skt-t1-byungi/winrei/issues/5).** Local checks passed. Mac acceptance remains open.
-The proposed Phase 0 revision is `a7ade1964bfd719bd6c050433c95f9d319b80300`.
-[Joint decisions](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7907459682) are pending.
-
-| Evidence | Environment |
-|---|---|
-| Base | `78b778d3c2ff9c970f2c523a7c73a376ee9150a9` |
-| Application and screenshots | `8c388c98eb2ee28db3e8578fe369e7425f119250` · clean build |
-| Machine | Windows 11 Pro build 26300, native amd64, session 1 signed in and unlocked |
-| Tools | Go 1.27.3, MyGo 1.0.0-beta.14, GCC 16.2.0 for race tests only |
-| Unsigned WinRei-Setup.exe | 12,047,872 bytes · SHA-256 `35EDEE0EA9C2FBAFD5DEAEFE5DE7B2B43FDE0DA33169D44C17556D8F88627C5B` |
-
-The PR records the final tested head. Images are actual running windows.
-Only synthetic device identities appear here. No desktop image was used.
-
-## What the EXE showed
-
-The packaged app detected PowerShell, Git and the interactive desktop. It
-found neither server binary. RDP was enabled in configuration and remained
-unverified. Setup closed before installation on the developer profile.
-Tests exercised the built EXE in a temporary destination with an isolated
-registry key.
-
-![Actual unsigned Korean installer before approval](evidence/setup.png)
-
-## Building and replacing a disposable instance
-
-The local Host copied selected tracked inputs into a separate execution
-tree. The native runner built the Host and ran its inspection command, both
-with exit 0. A second build produced the isolated MyGo QA app. It uses the
-same views and in-memory state. The harness selected the window by process,
-moved it, rejected capture during pause and captured it after resume.
-Replacement closed the English instance and opened the Korean one.
-The stale capture request failed. Both direct exits were observed as 0.
-
-| First run · 600 × 720 | Replacement · 584 × 700 |
-|---|---|
-| ![English app after placement](evidence/self-en.png) | ![Korean replacement](evidence/self-ko.png) |
-
-## Native view QA
-
-Two synthetic Macs were supplied to the isolated QA app. Its tool and
-device rows are fixtures. The packaged app omits this adapter.
-
-| Settings | Pause applied |
-|---|---|
-| ![Korean settings](evidence/settings.png) | ![New access blocked](evidence/paused.png) |
-| **Switch to English** | **Confirm the selected Mac** |
-| ![English pause](evidence/paused-en.png) | ![Separate revoke and cancel actions](evidence/confirm.png) |
-| **Only the second Mac remains** | **Long device name and unavailable desktop** |
-| ![One remaining grant](evidence/remaining.png) | ![Ellipsis and unlock guidance](evidence/long.png) |
-
-Six native captures completed 72–275 ms after the pause action settled.
-All six PNG hashes matched. The footer stayed at y=628 in 568 × 691 content
-frames. The second press was guarded for 500 ms. The revocation button
-appeared left of the original action. Repeated clicks did not revoke access.
-A clipped final check row found during development was fixed and covered by
-a bilingual fit test. Tests also exercised a 500 × 420 viewport, stale polls,
-delayed progress, refused actions and scrolling. [Unreadable settings](evidence/error.png)
-used the OS language and hid mutation controls. These samples do not cover
-every startup frame, accessibility tool or refresh rate.
-
-## Separate native sample
-
-A second same-name process remained unchanged. The sample changed its own
-content between two fresh captures. A related dialog was selected separately.
-Tests rejected wrong-process, dismissed, protected and minimized windows and
-refused an ambiguous close. The sample text is synthetic.
-
-| Initial | Updated | Dialog |
+| IDs | Shown locally | Still open |
 |---|---|---|
-| ![Native sample](evidence/sample.png) | ![Fresh content](evidence/updated.png) | ![Related window](evidence/dialog.png) |
+| CON-01–06 · AT-04–08 | Consent, refusal, expiry, five attempts, pinned identity, revocation on a reused channel, persisted pause. Record creation and withdrawal with injected registration | A changed identity and a second Mac on real devices |
+| WS-01–06 · AT-09–12 | Byte round trip, same-size edits, conflict review, aliases, junctions, alternate streams, hard links. Forced exits during upload, copy, ownership, commit and fence | Real network cuts, slow or full disks, other filesystems, power loss |
+| RUN-01–05 · AT-13–15 | Verified launch, exact streams and exits, lookup by original key, no replay, cancellation, surviving descendants, log rotation, no-retain, worker crash at every journal step | A real restart, session loss, long workloads. A fence stays when the end of the old process can't be proved |
+| UI-01–03 · AT-16, 17, 20 | Launch, list, place, capture, replace and refuse a stale window over a pinned SSH connection. Go and WPF samples. The Host built its own candidate | Locked, secure and disconnected sessions, elevated and GPU-only windows, RDP handoff |
+| PKG-02, 04, 05 · AT-03, 19 | Install, language, repair, conflicting startup entry, locked and modified files, selective removal in temporary folders and an isolated registry key | A clean standard profile, Windows Home, ARM64, signing |
 
-## Check matrix
+The interface was exercised in both languages at 500 × 420 and at 100, 150 and
+200% MyGo scale. Actions of the native right-click menu, physical mixed DPI,
+input methods and screen readers remain unverified.
 
-| Requirements and checks | Local result | Still open |
-|---|---|---|
-| RUN-01,03,05 · WS-02,04 · AT-09,12–14 | Pass · ten examples, Unicode directory, raw streams, single exit 7, failed launch, partial second file, inherited-pipe timeout | Preflight failures, lost acknowledgement and locked conditions use local simulation in Phase 0 |
-| CON-01–06 · AT-04–08 | Pass for local policy · consent, refusal, expiry, attempts, identity, revocation, persisted pause, ongoing work | Authenticated pairing, discovery, real SSH/SFTP readiness and recovery |
-| WS-01–06 · AT-09–12 | Pass for local scope · byte round trip, reused input, conflict review, same-size edits, rollback, cache protection, aliases, junctions, alternate streams and hard links | Mac selection and grants, real transfer, network cuts, other filesystems and power loss |
-| RUN-01–05 · AT-13–15 | Pass for local jobs · verified launch, durable lookup, deduplication, scoped logs, no-retain, cancellation, descendant lease and GUI replacement | Reboot and reconnect on the pair. A failed final write can leave unknown status and a blocked workspace |
-| UI-01–03 · AT-16,17,20 | Pass on unlocked desktop · fresh selected window, placement, dialog, refusal paths and self-build | Lock, disconnected RDP, pre-login service, cross-session launch, elevated and GPU-only surfaces, Windows App |
-| PKG-02,04,05 · AT-03,19 | Pass for isolated setup · install, language, repair, conflicting startup entry, locked EXE, selective removal and paused reinstall. License notices included | Clean profile, actual sign-in and physical tray interaction, IME, high DPI, screen reader, release and trust audit |
-| PRD-01–05 · AT-01,02,18,20 | Partial · Windows Pro x64 and local fixtures | Apple Silicon, real agents, Windows Home, ARM64 and end-to-end performance |
+## Run the native checks
 
-### Independent review
-
-Separate read-only checkouts reproduced five Host regressions. A stale
-existing-input operation could remove newer files, reused lengths were not
-checked, concurrent edits could reach launch, a descendant outlived its
-lease, and concurrent lookup could block result replacement. All five
-reproductions passed after fixes, including 50 jobs with two pollers and a
-402-file concurrent-edit probe. Additional tests cover surviving-family
-cancellation. The setup review found missing startup verification and partial
-removal with a running executable. Both cases now have regression coverage.
-An external tool denying write access can still prevent receipt replacement.
-
-### Reproduce
-
-Use an unlocked Windows test session with the module cache populated.
-Run from the repository root after [building](README.md). Set a fresh
-evidence folder each time. The two interactive tests run serially.
+Use an unlocked Windows test session with a populated module cache. Run from
+the repository root after [building](README.md#build). Give each run a fresh
+evidence folder. Keep verbose logs outside Git and never point a test at
+personal SSH paths. The desktop and self-build cases open only their own
+sample windows.
 
 ```powershell
 go mod verify
@@ -150,16 +69,44 @@ $env:WINREI_TEST_INSTALLER = $exe
 $env:WINREI_TEST_EVIDENCE = (New-Item -ItemType Directory -Path "$out/evidence").FullName
 $env:WINREI_TEST_DESKTOP = '1'
 $env:WINREI_TEST_SELF = '1'
-go test -mod=readonly -p 1 -count=1 -v ./internal/contract ./cmd/winrei-host ./internal/host/... ./internal/platform/windows/...
+go test -mod=readonly -p 1 -count=1 -v ./internal/contract/... ./cmd/winrei-host ./internal/host/... ./internal/platform/windows/...
 ```
 
-In a separate shell with MinGW-w64 GCC on PATH, set `CGO_ENABLED=1` and
-`GORACE=atexit_sleep_ms=0`. Run `go test -race -mod=readonly -shuffle=on -count=1 ./internal/host/... ./internal/platform/windows/... ./internal/contract`.
-Interactive flags are off for this run. The EXE is built with CGO disabled.
+- For the race run use a separate shell without the variables above and an
+  isolated LLVM-MinGW on PATH. Set `CC=clang`, `CGO_ENABLED=1` and
+  `GORACE=atexit_sleep_ms=0`, then add `-race -shuffle=on`.
+- `WINREI_TEST_INSTALLED=1` with `-run TestInstalledRegistration` compares the
+  real service with the one setup creates. It only reads.
+- `go test -run '^$' -bench . -benchmem ./internal/host/tree` measures local
+  staging and journal reads without a network.
+- `cmd/winrei` and `internal/activity`, `client`, `macui` and `setup` are for
+  the Mac. They fail on Windows with or without the Host changes, because of
+  Unix permissions, locks, links and fonts.
 
-All 48 targeted top-level tests passed including probe entry points.
-Module verification, Go vet, MyGo vet and the shuffled race run passed.
-The repository-wide `go test -mod=readonly -count=1 ./...` failed on Windows
-with the same 28 top-level test names as a separate checkout of the base.
-The affected packages are `cmd/winrei`, `internal/activity`, `internal/client`,
-`internal/macui` and `internal/setup`. No shared or Mac-owned files changed.
+### Native samples
+
+`TestNativeSamples` builds, edits and captures the console, Go dialog and WPF
+[sample projects](../../testdata/projects/README.md) through the local Host in
+temporary workspaces. It pins four source hashes, so extract the sources with
+LF endings. Use a new directory for each run.
+
+```powershell
+$qa = New-Item -ItemType Directory -Path (Join-Path $env:TEMP "winrei-$(New-Guid)")
+git -c core.autocrlf=input -c core.eol=lf archive --format=zip --output="$qa/projects.zip" b6ca2f3f5a975dcbbc1ae8c6b514277e4e336954 testdata/projects
+if ($LASTEXITCODE) { throw 'Could not archive reviewed sample sources' }
+Expand-Archive -LiteralPath "$qa/projects.zip" -DestinationPath "$qa/src"
+$env:WINREI_TEST_PROJECTS = "$qa/src/testdata/projects"
+$env:WINREI_TEST_EVIDENCE = $qa.FullName
+# Enable only with a .NET 10 desktop SDK on PATH and the matching runtime.
+$env:WINREI_TEST_WPF = '1'
+go test -mod=readonly -count=1 -v -run '^TestNativeSamples$' ./internal/host 2>&1 | Tee-Object -FilePath "$qa/results.txt"
+if ($LASTEXITCODE) { throw "Inspect results in $qa" }
+```
+
+- For a private SDK, set `DOTNET_ROOT` and `DOTNET_ROOT_X64` to its directory
+  and prepend it to PATH. Omit `WINREI_TEST_WPF` to skip WPF.
+- `-run '^TestNativeSamples$/^console$'` runs the console alone, which also
+  works without a desktop.
+- Check that every intended subtest ran. Inspect both Go dialog images and all
+  four WPF images for the right A or B marker, readable Korean text and only the
+  selected window. WPF placement should be (80, 80) at 640 × 360 pixels.
