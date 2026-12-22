@@ -477,9 +477,9 @@ func sealLedger(t *testing.T, ledger string) (files []string) {
 		grantOnly(t, name, windows.DELETE|windows.SYNCHRONIZE)
 	}
 	t.Cleanup(func() {
-		for i := len(files) - 1; i >= 0; i-- {
-			if _, err := os.Lstat(files[i]); err == nil {
-				grantOnly(t, files[i], 0x1f01ff)
+		for _, name := range slices.Backward(files) {
+			if _, err := os.Lstat(name); err == nil {
+				grantOnly(t, name, 0x1f01ff)
 			}
 		}
 	})
