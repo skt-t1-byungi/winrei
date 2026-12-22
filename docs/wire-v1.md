@@ -225,7 +225,9 @@ owner, and native evidence. A third separate AI review, at `35ea45e` on
 2026-12-22, found these in place for private use and no way to a grant without
 approval on the PC. It ran the consent logic with substitutes for Windows
 storage and accounts, so only the native tests and the
-[real pair](first-pair.md#evidence-from-the-physical-pair) cover those.
+[real pair](first-pair.md#evidence-from-the-physical-pair) cover those. The
+native tests at `ec5d179` pass, each condition included, except that no test
+fails if the launch pipe's owner is not checked at all.
 Two known limits remain. A Mac approved just before a pause can keep an unused
 grant on the PC while the Mac stores nothing. Code that already runs as the
 approved Windows account could imitate the click on Allow.

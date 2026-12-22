@@ -100,8 +100,8 @@ archives the checks. No physical acceptance or release was approved.
 On 2026-12-22 an Apple Silicon Mac on macOS 27.3 paired with a Windows 11
 x64 PC over the owner's Wi-Fi. The network kept its Public label. The PC ran
 the installed Host from `43e09d4` under the signed-in account. The Mac ran
-the CLI from the trial commit `195b211`. Enrollment is active only on the
-`codex/first-pair-trial` branches, never on main. The owner entered the
+the CLI from the trial commit `195b211`. Enrollment was active only on the
+trial branches then, not on `main`. The owner entered the
 code, compared the full fingerprint and approved on the PC.
 
 | Check | Result |
