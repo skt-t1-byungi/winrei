@@ -29,11 +29,11 @@ import (
 // Only linked into tests. Never execute submitted user programs locally.
 type fake struct {
 	*workspacetest.Host
-	cases                                               map[string]contract.Result
-	device                                              devices.Device
-	starts                                              []client.Launch
-	disconnected, lost, wrong, cancelled, placed, stale bool
-	lookups                                             int
+	cases                                                       map[string]contract.Result
+	device                                                      devices.Device
+	starts                                                      []client.Launch
+	disconnected, lost, wrong, cancelled, forced, placed, stale bool
+	lookups                                                     int
 }
 
 func (f *fake) Resolve(target, project string) (devices.Device, error) {
@@ -81,7 +81,12 @@ func (f *fake) Logs(_ context.Context, _ contract.Key, id string, w io.Writer) e
 	_, e := io.WriteString(w, id+"\npassword"+"=synthetic\n")
 	return e
 }
-func (f *fake) Cancel(_ context.Context, k contract.Key, id string) (contract.Result, error) {
+func (f *fake) Cancel(_ context.Context, k contract.Key, id string, force bool) (contract.Result, error) {
+	f.forced = force
+	if r := f.cases[k.RequestID]; force {
+		r.State, r.Exit = contract.Exited, &contract.Exit{Code: 1}
+		f.cases[k.RequestID] = r
+	}
 	f.cancelled = f.cases[k.RequestID].RunID == id
 	return f.cases[k.RequestID], nil
 }
@@ -726,4 +731,17 @@ func TestCancelPairInput(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("blocked on producer")
 	}
+}
+
+func TestForceIsExplicit(t *testing.T) {
+	r := newRig(t)
+	r.call(0, "run", "--background", "--", "probe")
+	id := r.f.starts[0].RequestID
+	if out, _ := r.call(0, "cancel", "--json", id); r.f.forced || !strings.Contains(out, "cancel --force") {
+		t.Fatal("forced or no way forward", out)
+	}
+	if out, _ := r.call(0, "cancel", "--force", "--json", id); !r.f.forced || !strings.Contains(out, `"exitCode":1`) {
+		t.Fatal(out)
+	}
+	r.call(2, "status", "--force", id)
 }

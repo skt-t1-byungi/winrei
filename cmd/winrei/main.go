@@ -2,6 +2,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"flag"
@@ -29,7 +30,7 @@ const help = `winrei · Mac development preview
   inspect | desktop                           Check PC or open Windows App
   run [--background | --gui [--replace]] -- PROGRAM [ARG...]
   exec [--background] -- PROGRAM [ARG...]     Use the existing workspace
-  status ID | logs ID | cancel ID             Use a request ID or run ID
+  status ID | logs ID | cancel [--force] ID   Use a request ID or run ID
   conflict [--list] ID | diff --out FILE ID            Review hashes or save a private patch
   recover --out FILE ID                       Save the Windows copy
   pull --out FILE PATH                        Retrieve a single artifact
@@ -38,10 +39,12 @@ const help = `winrei · Mac development preview
 
 Options precede positional arguments. Use --target ID, --project DIR and --json.
 Pairing codes are accepted only via "pair --code-stdin ADDRESS" from a pipe.
+It asks on the terminal whether the PC shows the same letters.
 Run supports --allow-once PATH, --exclude GLOB and --resolve CONFLICT_ID.
 Use conflict --list REQUEST to get one ID per file. Repeat --resolve per choice.
 Use --dir DIR for the remote working directory. --raw requests sensitive bytes.
 --no-retain disables retained Host logs. Never retry an unknown run.
+Cancel asks a program to close. --force then ends that run and its children.
 New PC enrollment is disabled in this preview. An approved Host is required.
 `
 
@@ -75,7 +78,7 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 	var opt client.Options
 	var dest, window string
 	var rect client.Rect
-	var codeIn bool
+	var codeIn, force bool
 	var unlinkCLI, unlinkCodex, unlinkClaude, listConflicts bool
 	var argv []string
 	count := 0
@@ -110,6 +113,9 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 		fs.BoolVar(&unlinkCLI, "cli", false, "unlink the CLI")
 		fs.BoolVar(&unlinkCodex, "codex", false, "unlink the Codex skill")
 		fs.BoolVar(&unlinkClaude, "claude", false, "unlink the Claude Code skill")
+	case "cancel":
+		count = 1
+		fs.BoolVar(&force, "force", false, "end the run and its children if it does not close")
 	case "pair":
 		count = 1
 		fs.BoolVar(&codeIn, "code-stdin", false, "read code from pipe")
@@ -129,7 +135,7 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 	case "conflict":
 		count = 1
 		fs.BoolVar(&listConflicts, "list", false, "list pending conflict IDs and paths")
-	case "status", "logs", "cancel", "windows", "default", "map", "revoke", "allow", "forget":
+	case "status", "logs", "windows", "default", "map", "revoke", "allow", "forget":
 		count = 1
 	case "preview", "jobs", "setup", "discover", "list", "inspect", "desktop":
 	default:
@@ -215,6 +221,12 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 				return c.fail("usage", errors.New("use a pipe for the code"))
 			}
 		}
+		// The comparison needs a person. Never take the answer from the pipe.
+		tty, e := os.OpenFile("/dev/tty", os.O_RDWR, 0)
+		if e != nil {
+			return c.fail("usage", errors.New("pair in a terminal or use the WinRei app; the letters on the PC must be compared"))
+		}
+		defer tty.Close()
 		code, e := readCode(ctx, in)
 		defer clear(code)
 		if ctx.Err() != nil {
@@ -224,9 +236,8 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 			return c.fail("pairing", devices.ErrCode)
 		}
 		digits := strings.TrimSuffix(strings.TrimSuffix(string(code), "\n"), "\r")
-		return c.value(store.PairWithFingerprint(ctx, id, digits, func(fingerprint string) error {
-			_, err := fmt.Fprintln(stderr, "Compare this Mac key on Windows before approval:", fingerprint)
-			return err
+		return c.value(store.Pair(ctx, id, digits, func(ctx context.Context, name, check string) error {
+			return compare(ctx, tty, name, check)
 		}))
 	case "allow", "forget":
 		return c.value("local input permission updated", cli.Permission(ctx, id, cmd == "allow"))
@@ -252,7 +263,7 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 		r, e := cli.Status(ctx, id)
 		return c.receipt(client.Outcome{Result: r}, e)
 	case "cancel":
-		r, err := cli.Cancel(ctx, id)
+		r, err := cli.Cancel(ctx, id, force)
 		if err != nil {
 			return c.fail("cancel", err)
 		}
@@ -261,7 +272,7 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 			info["exitCode"] = r.Exit.Code
 		}
 		if r.State == client.Running {
-			info["message"] = "still running; check status before taking further action"
+			info["message"] = "still running and maybe closing; check status, or end it with cancel --force"
 		}
 		return c.value(info, nil)
 	case "logs":
@@ -301,6 +312,31 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 func validDir(dir string) bool {
 	dir = strings.ReplaceAll(dir, `\`, "/")
 	return filepath.IsLocal(dir) && !strings.Contains(dir, ":") && !slices.Contains(strings.Split(dir, "/"), "..")
+}
+
+// compare asks on the terminal whether the PC shows the same letters.
+// Anything typed before they appear is no answer.
+func compare(ctx context.Context, tty *os.File, name, check string) error {
+	if err := discardInput(tty); err != nil {
+		return err
+	}
+	if _, err := fmt.Fprintf(tty, "\n  %s  ·  %s\n\nDoes the PC show the same letters? Type yes, then approve there: ", check, name); err != nil {
+		return err
+	}
+	answer := make(chan string, 1)
+	go func() {
+		line, _ := bufio.NewReader(io.LimitReader(tty, 64)).ReadString('\n')
+		answer <- strings.ToLower(strings.TrimSpace(line))
+	}()
+	select {
+	case a := <-answer:
+		if a != "yes" && a != "y" {
+			return devices.ErrCheck
+		}
+		return ctx.Err()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // A producer can keep stdin open indefinitely. The CLI process must still

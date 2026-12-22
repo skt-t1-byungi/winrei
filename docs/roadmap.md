@@ -5,7 +5,8 @@
 **Private integration build.** Both sides accepted the
 [foreground examples](contracts.md#phase-0-go-draft) and the
 [v1 control revision](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7917675913).
-The next joint milestone is the [first physical connection](first-pair.md).
+The [first physical connection](first-pair.md) works on trial builds. The next
+joint milestone is to merge both sides and activate enrollment on `main`.
 
 ## The first public alpha
 
@@ -48,10 +49,10 @@ review, combined verification and every merge to `main`.
 
 [Mac #4](https://github.com/skt-t1-byungi/winrei/issues/4) and
 [combined QA #5](https://github.com/skt-t1-byungi/winrei/issues/5) preserve
-the platform work. Phase 1 still requires a real command and file
-round trip. That check depends on Phase 2 enrollment and Host setup. Continue both in
-[#14](https://github.com/skt-t1-byungi/winrei/issues/14) from private
-`main`. Later local checks do not close the joint milestones above.
+the platform work. The Phase 1 command and file round trip passed on the real
+pair. Phase 2 is partly shown there and still needs enrollment on `main`.
+Continue in [#14](https://github.com/skt-t1-byungi/winrei/issues/14) with the
+[next work](first-pair.md#next-work). Trial builds close no joint milestone.
 
 Use WinRei to build a **separate test instance** of its own Windows Host as soon
 as the loop works. Do not replace the active connection while testing a candidate.

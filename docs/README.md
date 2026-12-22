@@ -6,8 +6,8 @@
 revised questions. The [Phase 0 examples](contracts.md#phase-0-go-draft)
 cover agreed foreground outcomes. The Mac client and Windows Host share
 the [v1 control contract](wire-v1.md) and [common test exchange](../testdata/phase1/control.jsonl).
-The [first physical connection plan](first-pair.md) records local evidence,
-the pending enrollment review and the work needed on both devices.
+[First physical connection](first-pair.md) records the current state, the
+evidence from the real pair and the next work.
 
 ## Which document answers my question?
 

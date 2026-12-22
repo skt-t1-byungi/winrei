@@ -39,11 +39,13 @@ action. Discovery or a successful socket connection alone proves neither.
 
 **Privileges, identity and revocation** · Alpha
 
-Prefer the existing eligible Windows login with least privilege. Clearly scope
-any necessary elevation and obtain approval. Do not assume SSH commands mapped
-to an administrator will prompt for consent. Avoid silent registration in an
-administrator-wide key file. When safe enrollment cannot be established, stop
+Use the Windows login that is signed in during setup, with least privilege.
+Clearly scope any necessary elevation and obtain approval. Do not assume SSH
+commands mapped to an administrator will prompt for consent. Avoid silent
+registration in an administrator-wide key file. When safe enrollment cannot be established, stop
 and explain the narrow action needed. No WinRei account creation subsystem.
+For an administrator login, setup and each approval explain the
+[wider authority](../wire-v1.md#account-selection).
 
 SSH grants the underlying account's permissions. A workspace boundary controls
 WinRei file operations and does not sandbox arbitrary commands. The pairing
@@ -52,6 +54,8 @@ experience must communicate the authority being granted.
 Keep distinct credentials per Mac/PC relationship, separate from personal SSH.
 Users can revoke one Mac without disturbing others. Confirm remote removal or
 display revocation pending if unreachable. Do not claim success on local deletion.
+The PC lists each Mac by its [own name](../wire-v1.md#mac-name) next to the
+generated one, with the full key fingerprint in the details.
 
 ## CON-04
 

@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"reflect"
@@ -35,6 +36,9 @@ var (
 	ErrIdentity   = errors.New("WinRei host identity mismatch")
 	ErrDenied     = errors.New("WinRei client authentication denied")
 	ErrConnection = errors.New("WinRei connection unavailable")
+	// ErrRefused is an ErrDenied where the pinned Host rejected this exact
+	// key. Under wire v1 the Host then holds no grant for it.
+	ErrRefused = fmt.Errorf("%w: no grant for this key", ErrDenied)
 )
 
 // Conn owns both subsystems until Close. There is only one active operation.
@@ -115,6 +119,12 @@ func (k *credential) Sign(random io.Reader, data []byte) (*ssh.Signature, error)
 	return sig, err
 }
 
+// x/crypto adds "publickey" to TriedMethods even when the connection dies in
+// the middle of it. Only its final error tells a received rejection from a
+// lost or altered reply, and it has no type. If a new version changes the
+// text, a refusal becomes a plain ErrDenied or ErrConnection, never the reverse.
+const rejected = "ssh: handshake failed: ssh: unable to authenticate, attempted methods [none publickey], no supported methods remain"
+
 func (c *Conn) connect(cfg Config, pin ssh.PublicKey) error {
 	key := &credential{Signer: cfg.Signer}
 	client, channels, reqs, err := ssh.NewClientConn(c.raw, cfg.Address, &ssh.ClientConfig{
@@ -127,7 +137,10 @@ func (c *Conn) connect(cfg Config, pin ssh.PublicKey) error {
 			return nil
 		},
 		AuthCallback: func(a *ssh.ClientAuthContext) (ssh.AuthMethod, error) {
-			if !slices.Contains(a.AllowedMethods, "publickey") || slices.Contains(a.TriedMethods, "publickey") || len(a.PartialSuccessMethods) > 0 {
+			if slices.Contains(a.TriedMethods, "publickey") {
+				return nil, nil // ends the handshake with its own error
+			}
+			if !slices.Contains(a.AllowedMethods, "publickey") || len(a.PartialSuccessMethods) > 0 {
 				return nil, ErrDenied
 			}
 			return ssh.PublicKeys(key), nil
@@ -135,6 +148,9 @@ func (c *Conn) connect(cfg Config, pin ssh.PublicKey) error {
 	})
 	if errors.Is(err, ErrIdentity) {
 		return ErrIdentity
+	}
+	if err != nil && err.Error() == rejected {
+		return ErrRefused
 	}
 	if errors.Is(err, ErrDenied) || (err == nil && !key.signed) {
 		return ErrDenied
@@ -201,8 +217,21 @@ func (c *Conn) run(ctx context.Context, fn func() error) error {
 
 // Call requires pointers to the matching v1 records. A successful slot reply
 // must be consumed on this same connection before the next control request.
+//
+// A finished command can hold its workspace a moment longer, until its console
+// host exits. A busy acquire started nothing, so only that request is repeated.
 func (c *Conn) Call(ctx context.Context, op string, request, response any) error {
-	return c.run(ctx, func() error { return c.call(op, request, response) })
+	for end := time.Now().Add(2 * time.Second); ; {
+		err := c.run(ctx, func() error { return c.call(op, request, response) })
+		if op != "acquire" || err != Fault("busy") || time.Now().After(end) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
 }
 
 func (c *Conn) call(op string, request, response any) error {

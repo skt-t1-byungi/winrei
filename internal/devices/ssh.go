@@ -101,6 +101,8 @@ func wireError(err error) error {
 		return ErrOffline
 	case errors.Is(err, sshwire.ErrIdentity):
 		return ErrIdentity
+	case errors.Is(err, sshwire.ErrRefused):
+		return errRefused
 	case errors.Is(err, sshwire.ErrDenied), errors.Is(err, sshwire.Fault("denied")):
 		return ErrDenied
 	case errors.Is(err, sshwire.Fault("paused")):

@@ -55,7 +55,9 @@ func enrollmentFixture(t *testing.T) (*Store, *fakeHost, map[string][]byte, veri
 		delete(vault, ref)
 		return nil
 	}
-	s.exchange = func(context.Context, string, string, string, []byte) (verifiedPC, error) { return peer, nil }
+	s.exchange = func(context.Context, string, string, string, []byte, func(verifiedPC, string) error) (verifiedPC, error) {
+		return peer, nil
+	}
 	return s, h, vault, peer
 }
 
@@ -67,9 +69,8 @@ func TestApprovedKeyLifecycle(t *testing.T) {
 	}
 	var public []byte
 	var shown string
-	s.exchange = func(_ context.Context, addr, code, mac string, pub []byte) (verifiedPC, error) {
-		key, err := ssh.ParsePublicKey(pub)
-		if err != nil || mac != id || code != "000017" || addr != h.Address || shown != ssh.FingerprintSHA256(key) {
+	s.exchange = func(_ context.Context, addr, code, mac string, pub []byte, known func(verifiedPC, string) error) (verifiedPC, error) {
+		if mac != id || code != "000017" || addr != h.Address || known(pc, "KMR-TWX") != nil || shown != macName(id)+" KMR-TWX" {
 			t.Fatal("wrong local comparison")
 		}
 		public = bytes.Clone(pub)
@@ -82,7 +83,7 @@ func TestApprovedKeyLifecycle(t *testing.T) {
 		return nil
 	}
 	pair := func() (Device, error) {
-		return s.register(t.Context(), id, h.Address, "000017", func(fp string) error { shown = fp; return nil }, proof)
+		return s.register(t.Context(), id, h.Address, "000017", func(_ context.Context, name, check string) error { shown = name + " " + check; return nil }, proof)
 	}
 	h.commandErr = ErrCommand
 	d, err := pair()
@@ -172,8 +173,11 @@ func TestRegistrationFailureDoesNotPublish(t *testing.T) {
 				s.credential = func(ref string) ([]byte, error) { vault[ref] = []byte("mismatch"); return bytes.Clone(vault[ref]), nil }
 			}
 			s.removeCredential = func(ref string, expected []byte) error { removals++; delete(vault, ref); return nil }
-			s.exchange = func(_ context.Context, addr, code, mac string, pub []byte) (verifiedPC, error) {
+			s.exchange = func(_ context.Context, addr, code, mac string, pub []byte, known func(verifiedPC, string) error) (verifiedPC, error) {
 				attempts++
+				if err := known(pc, "KMR-TWX"); err != nil {
+					return verifiedPC{}, err
+				}
 				switch mode {
 				case "exchange":
 					return verifiedPC{}, errors.New("private 000017")
@@ -188,7 +192,7 @@ func TestRegistrationFailureDoesNotPublish(t *testing.T) {
 				}
 				return pc, nil
 			}
-			show := func(string) error {
+			show := func(context.Context, string, string) error {
 				if mode == "cancel-display" {
 					cancel()
 				}
@@ -217,8 +221,8 @@ func TestRegistrationFailureDoesNotPublish(t *testing.T) {
 			}
 			switch mode {
 			case "display", "cancel-display":
-				if attempts != 0 {
-					t.Fatal("sent after failed display")
+				if attempts != 1 || proofs != 0 {
+					t.Fatal("continued after failed display")
 				}
 			case "exchange", "pin", "cancel":
 				if proofs != 0 {
@@ -253,7 +257,7 @@ func TestRemovalRetryMissingItem(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, err := s.register(t.Context(), id, h.Address, "000017", func(string) error { return nil }, func(context.Context, sshwire.Config) error { return nil })
+	d, err := s.register(t.Context(), id, h.Address, "000017", func(context.Context, string, string) error { return nil }, func(context.Context, sshwire.Config) error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -273,5 +277,29 @@ func TestRemovalRetryMissingItem(t *testing.T) {
 	}
 	if _, err := s.Resolve(d.ID, ""); err != ErrNotFound {
 		t.Fatal("still pending")
+	}
+}
+
+// Windows can remove this Mac first, or the reply to a revoke can be lost.
+func TestRevokeAfterWindowsRemoval(t *testing.T) {
+	for _, tc := range []struct {
+		connect error
+		gone    bool
+	}{{errRefused, true}, {ErrDenied, false}, {ErrIdentity, false}, {ErrOffline, false}} {
+		s, h, vault, _ := enrollmentFixture(t)
+		id, err := s.MacID()
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, err := s.register(t.Context(), id, h.Address, "000017", func(context.Context, string, string) error { return nil }, func(context.Context, sshwire.Config) error { return nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.connectErr = tc.connect
+		err = s.Revoke(t.Context(), d.ID)
+		list, listErr := s.List()
+		if listErr != nil || h.revokes != 0 || (err == nil) != tc.gone || (len(list) == 0) != tc.gone || (len(vault) == 0) != tc.gone || !tc.gone && !errors.Is(err, ErrPending) {
+			t.Fatal(tc.connect, err, list, len(vault))
+		}
 	}
 }

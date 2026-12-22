@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -67,8 +68,11 @@ func loopback(t testing.TB, none bool, serve func(string, ssh.Channel)) Config {
 				return
 			}
 			req, ok := <-reqs
+			if !ok {
+				return // the connection was cut
+			}
 			var s struct{ Name string }
-			if !ok || req.Type != "subsystem" || ssh.Unmarshal(req.Payload, &s) != nil {
+			if req.Type != "subsystem" || ssh.Unmarshal(req.Payload, &s) != nil {
 				t.Error("unexpected subsystem")
 				return
 			}
@@ -107,6 +111,7 @@ func TestAuthentication(t *testing.T) {
 				want = ErrIdentity
 			case "wrong credential":
 				cfg.Signer = signer(t)
+				want = ErrRefused
 			case "same key":
 				cfg.HostKey = cfg.Signer.PublicKey().Marshal()
 			}
@@ -114,7 +119,7 @@ func TestAuthentication(t *testing.T) {
 			if c != nil {
 				c.Close()
 			}
-			if !errors.Is(err, want) || key.signed {
+			if !errors.Is(err, want) || errors.Is(err, ErrRefused) != (want == ErrRefused) || key.signed {
 				t.Fatalf("signed=%t error=%v", key.signed, err)
 			}
 		})
@@ -184,6 +189,50 @@ func TestControl(t *testing.T) {
 			}
 			if !errors.Is(err, want) || status.Access != "" {
 				t.Fatalf("status=%v err=%v", status, err)
+			}
+		})
+	}
+}
+
+func TestBusyWorkspace(t *testing.T) {
+	for _, tc := range []struct {
+		op         string
+		busy, sent int // refusals given, requests expected
+		want       error
+	}{
+		{"acquire", 3, 4, nil},
+		{"acquire", 1000, 0, Fault("busy")},
+		{"start", 1000, 1, Fault("busy")}, // never repeat a command
+	} {
+		t.Run(fmt.Sprint(tc.op, tc.busy), func(t *testing.T) {
+			t.Parallel()
+			var sent atomic.Int32
+			c, err := Dial(t.Context(), loopback(t, false, func(_ string, ch ssh.Channel) {
+				control(ch, func(f *v1.Frame) {
+					if int(sent.Add(1)) <= tc.busy {
+						f.Fault, f.Body = "busy", &v1.Empty{}
+						return
+					}
+					f.Body = &v1.Lease{LeaseID: token}
+				})
+			}), []string{"workspace", "foreground"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer c.Close()
+			var lease v1.Lease
+			var q, r any = &v1.Acquire{DeviceID: "pc", WorkspaceID: "ws"}, &lease
+			if tc.op == "start" {
+				q, r = &v1.Start{LeaseID: token, Mode: "foreground", Request: contract.Request{Key: contract.Key{DeviceID: "pc", WorkspaceID: "ws", RequestID: "id"},
+					InputID: workspace.InputID(nil), Dir: ".", Program: "cmd.exe"}}, &contract.Result{}
+			}
+			began := time.Now()
+			err = c.Call(t.Context(), tc.op, q, r)
+			if err != tc.want || (tc.want == nil) != (lease.LeaseID == token) || tc.sent != 0 && int(sent.Load()) != tc.sent {
+				t.Fatalf("sent=%d lease=%v err=%v", sent.Load(), lease, err)
+			}
+			if time.Since(began) > 4*time.Second {
+				t.Fatal("unbounded wait")
 			}
 		})
 	}
