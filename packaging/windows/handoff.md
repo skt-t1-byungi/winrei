@@ -1,6 +1,6 @@
 # Windows Host · handoff
 
-[Shared state and next work](../../docs/first-pair.md) · [Setup commands](README.md#machine-setup-for-the-first-trial) · [Evidence](verification.md) · [Joint task #14](https://github.com/skt-t1-byungi/winrei/issues/14)
+[Shared state and next work](../../docs/first-pair.md) · [Setup commands](README.md#machine-setup-for-the-first-trial) · [Evidence](verification.md)
 
 ## Current state
 

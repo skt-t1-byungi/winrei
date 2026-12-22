@@ -1,18 +1,27 @@
 # First physical Mac and Windows connection
 
-[Joint task #14](https://github.com/skt-t1-byungi/winrei/issues/14) · [Ownership and integration](development.md) · [Wire v1](wire-v1.md) · [Acceptance](acceptance.md)
+[Ownership and integration](development.md) · [Wire v1](wire-v1.md) · [Acceptance](acceptance.md)
 
 **The first physical connection works.** On 2026-12-22 an Apple Silicon Mac
 paired with the owner's Windows 11 x64 PC, ran commands and moved
 byte-identical files in both directions. See the
-[evidence](#evidence-from-the-physical-pair). Since 2026-12-23 both devices
-run builds from `main`, which pairs new devices for private use since
-[D-006](changes.md#subsequent-decisions).
+[evidence](#evidence-from-the-physical-pair). Builds from `main` pair new
+devices for private use since [D-006](changes.md#subsequent-decisions) and
+did so on 2026-12-23. [#14](https://github.com/skt-t1-byungi/winrei/issues/14)
+holds the history up to that point.
 
 ## Current state
 
-The Host on the PC and the paired CLI both come from `main` at `0d08bf3`.
-The setup EXE has SHA-256 `E9612272…80EB3CB`. One pairing exists.
+**No pairing works at the moment.** On 2026-12-23 the Host was removed from the
+PC and installed again with the owner's approval. It is `aee471d`, the
+candidate of [#27](https://github.com/skt-t1-byungi/winrei/pull/27), with setup
+EXE SHA-256 `B9FED514…0FCC5B0D`. It is paused, has a new identity and lists no
+Mac.
+
+The Mac still stores the former installation, paired with a CLI from `main` at
+`0d08bf3`. The PC can't confirm its removal any more, and the Mac refuses a new
+pairing at an address it already stores. That is
+[#22](https://github.com/skt-t1-byungi/winrei/issues/22).
 
 - After a PC restart, start the service `WinReiHost` and open
   `C:\Program Files\WinRei\WinReiHost.exe`. Neither starts with Windows.
@@ -26,9 +35,8 @@ The setup EXE has SHA-256 `E9612272…80EB3CB`. One pairing exists.
 
 ## Resume
 
-Read [AGENTS.md](../AGENTS.md), [#14](https://github.com/skt-t1-byungi/winrei/issues/14)
-and the issue of your task. Work in a clean worktree on a new branch from
-`origin/main`.
+Read [AGENTS.md](../AGENTS.md) and the issue of your task. Work in a clean
+worktree on a new branch from `origin/main`.
 
 ```sh
 git fetch origin
@@ -39,19 +47,22 @@ Each side tests natively. Preserve the Host that serves the active pairing.
 
 ## Next work
 
-[#14](https://github.com/skt-t1-byungi/winrei/issues/14) keeps the order.
+This list keeps the order. A change to the pairing exchange or its pins needs
+a new review.
 
-Pairing with builds from `main` is done. A change to the exchange or its pins
-needs a new review.
-
-1. **Keep pairings across Mac builds** ([#18](https://github.com/skt-t1-byungi/winrei/issues/18)).
-2. **Start at sign-in on Windows** and finish update recovery ([#19](https://github.com/skt-t1-byungi/winrei/issues/19)).
-3. **Agent loop with a real window** ([#20](https://github.com/skt-t1-byungi/winrei/issues/20)).
-4. **Remaining checks** below ([#21](https://github.com/skt-t1-byungi/winrei/issues/21)).
-5. **Go 1.27.5** on both sides together ([#23](https://github.com/skt-t1-byungi/winrei/issues/23)).
-6. **A PC that was reinstalled or lost** needs an owner decision about CON-03
-   ([#22](https://github.com/skt-t1-byungi/winrei/issues/22)).
-7. **Public alpha readiness** ([#24](https://github.com/skt-t1-byungi/winrei/issues/24)).
+1. **A PC that was reinstalled or lost** needs an owner decision about CON-03
+   ([#22](https://github.com/skt-t1-byungi/winrei/issues/22)). It blocks a
+   new pairing at the same address. Until then the owner can remove the old
+   entry, which stays pending, and pair by another address, such as the name
+   of the PC instead of its number.
+2. **Pair the Mac with the new installation** and repeat the checks with builds
+   from [#27](https://github.com/skt-t1-byungi/winrei/pull/27) on both devices.
+3. **Keep pairings across Mac builds** ([#18](https://github.com/skt-t1-byungi/winrei/issues/18)).
+4. **Start at sign-in on Windows** and finish update recovery ([#19](https://github.com/skt-t1-byungi/winrei/issues/19)).
+5. **Agent loop with a real window** ([#20](https://github.com/skt-t1-byungi/winrei/issues/20)).
+6. **Remaining checks** below ([#21](https://github.com/skt-t1-byungi/winrei/issues/21)).
+7. **Go 1.27.5** on both sides together ([#23](https://github.com/skt-t1-byungi/winrei/issues/23)).
+8. **Public alpha readiness** ([#24](https://github.com/skt-t1-byungi/winrei/issues/24)).
 
 ## Remaining checks
 
@@ -69,10 +80,10 @@ covers parts of AT-04, 07, 08, 13 and 15.
 Keep the full [release gates](acceptance.md#release-gates) separate.
 
 Post both heads, combined SHA and tree, contract revision, OS, architecture,
-session state, commands and each AT result on #14. Use pass, fail, blocked
-or skipped. Redact account names, addresses, codes, keys and private logs.
-Windows hands off by PR. Follow [development §5](development.md#5-integrate-on-mac)
-for subsequent coupled changes.
+session state, commands and each AT result on the issue of the task. Use pass,
+fail, blocked or skipped. Redact account names, addresses, codes, keys and
+private logs. Windows hands off by PR. Follow [development
+§5](development.md#5-integrate-on-mac) for subsequent coupled changes.
 
 ## Evidence before the physical pair
 

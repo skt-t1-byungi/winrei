@@ -51,7 +51,7 @@ review, combined verification and every merge to `main`.
 [combined QA #5](https://github.com/skt-t1-byungi/winrei/issues/5) preserve
 the platform work. The Phase 1 command and file round trip passed on the real
 pair. Phase 2 is partly shown there, since 2026-12-23 with builds from `main`.
-Continue in [#14](https://github.com/skt-t1-byungi/winrei/issues/14) with the
+Continue with the
 [next work](first-pair.md#next-work). Trial builds close no joint milestone.
 
 Use WinRei to build a **separate test instance** of its own Windows Host as soon
