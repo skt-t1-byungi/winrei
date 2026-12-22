@@ -295,9 +295,13 @@ func (h *remote) Lookup(ctx context.Context, k contract.Key) (contract.Result, e
 	return r, err
 }
 
-func (h *remote) Cancel(ctx context.Context, k contract.Key, id string) (contract.Result, error) {
+func (h *remote) Cancel(ctx context.Context, k contract.Key, id string, force bool) (contract.Result, error) {
 	var r contract.Result
-	err := h.call(ctx, k, []string{"foreground", "live"}, "cancel", &v1.Target{Key: k, RunID: id}, &r)
+	op, caps := "cancel", []string{"foreground", "live"}
+	if force {
+		op, caps = "stop", append(caps, "force")
+	}
+	err := h.call(ctx, k, caps, op, &v1.Target{Key: k, RunID: id}, &r)
 	return r, err
 }
 

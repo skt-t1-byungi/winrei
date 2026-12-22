@@ -25,6 +25,7 @@ import (
 // codec. Each connection gets a new sequence, lease and set of capabilities.
 type scriptedPC struct {
 	exitOnCancel                   bool
+	stop                           func() (contract.State, error) // one forced stop
 	lastDir                        string
 	t                              *testing.T
 	input                          []workspace.File
@@ -161,6 +162,15 @@ func (s *scriptedChannel) Call(_ context.Context, op string, req, res any) error
 			s.result.Exit = &contract.Exit{Code: 5}
 		}
 		*res.(*contract.Result) = s.result
+	case "stop":
+		state, err := s.stop()
+		if err != nil {
+			return err
+		}
+		if s.result.State = state; state == contract.Exited && s.result.Exit == nil {
+			s.result.Exit = &contract.Exit{Code: 1}
+		}
+		*res.(*contract.Result) = s.result
 	case "place":
 		if req.(*v1.Placement).Selection.WindowID != "stable" {
 			s.t.Fatal("wrong window")
@@ -250,7 +260,7 @@ func TestRemoteLaunchBoundaries(t *testing.T) {
 				if err != nil || next.Sent != 0 || pc.replacement == nil || pc.replacement.Incumbent.Key != o.Key || pc.replacement.Incumbent.RunID != o.RunID {
 					t.Fatal(err, pc.replacement)
 				}
-				if observed, err := c.Cancel(ctx, next.RunID); err != nil || observed.State != Running {
+				if observed, err := c.Cancel(ctx, next.RunID, false); err != nil || observed.State != Running {
 					t.Fatal(err)
 				}
 			}
@@ -292,12 +302,53 @@ func TestCancelPreservesRacingExit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	after, err := c.Cancel(t.Context(), o.RunID)
+	after, err := c.Cancel(t.Context(), o.RunID, false)
 	if err != nil || after.Exit == nil || after.Exit.Code != 5 {
 		t.Fatal(after, err)
 	}
 	e, err := find(o.Key, o.RequestID)
 	if err != nil || e.State != "exited" || e.ExitCode == nil || *e.ExitCode != 5 {
 		t.Fatal(e, err)
+	}
+}
+
+func TestForcedCancel(t *testing.T) {
+	stopped := func() (contract.State, error) { return contract.Exited, nil }
+	for _, tc := range []struct {
+		name string
+		done bool // the command already returned 5 and only children remain
+		stop func() (contract.State, error)
+		want error
+		code uint32
+	}{
+		{"running", false, stopped, nil, 1},
+		{"children only", true, stopped, nil, 5},
+		{"old Host", false, func() (contract.State, error) { return "", sshwire.Fault("unsupported") }, ErrNoForce, 0},
+		{"lost reply", false, func() (contract.State, error) { return "", sshwire.ErrConnection }, ErrNotStopped, 0},
+		{"lost reply for children", true, func() (contract.State, error) { return "", sshwire.ErrConnection }, ErrNotStopped, 0},
+		{"still running", false, func() (contract.State, error) { return Running, nil }, ErrNotStopped, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, pc := scripted(t)
+			calls := 0
+			pc.stop = func() (contract.State, error) { calls++; return tc.stop() }
+			o, err := c.Run(t.Context(), Options{Program: "app", Dir: ".", Background: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.done {
+				pc.result.State, pc.result.Exit = contract.Exited, &contract.Exit{Code: 5}
+				if _, err := c.Cancel(t.Context(), o.RunID, false); err == nil || calls != 0 {
+					t.Fatal("a plain cancel must not stop children")
+				}
+			}
+			r, err := c.Cancel(t.Context(), o.RunID, true)
+			if !errors.Is(err, tc.want) || calls != 1 {
+				t.Fatal(r, err, calls)
+			}
+			if tc.want == nil && (r.Exit == nil || r.Exit.Code != tc.code) {
+				t.Fatal(r)
+			}
+		})
 	}
 }

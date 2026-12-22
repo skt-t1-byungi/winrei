@@ -30,7 +30,7 @@ const help = `winrei · Mac development preview
   inspect | desktop                           Check PC or open Windows App
   run [--background | --gui [--replace]] -- PROGRAM [ARG...]
   exec [--background] -- PROGRAM [ARG...]     Use the existing workspace
-  status ID | logs ID | cancel ID             Use a request ID or run ID
+  status ID | logs ID | cancel [--force] ID   Use a request ID or run ID
   conflict [--list] ID | diff --out FILE ID            Review hashes or save a private patch
   recover --out FILE ID                       Save the Windows copy
   pull --out FILE PATH                        Retrieve a single artifact
@@ -44,6 +44,7 @@ Run supports --allow-once PATH, --exclude GLOB and --resolve CONFLICT_ID.
 Use conflict --list REQUEST to get one ID per file. Repeat --resolve per choice.
 Use --dir DIR for the remote working directory. --raw requests sensitive bytes.
 --no-retain disables retained Host logs. Never retry an unknown run.
+Cancel asks a program to close. --force then ends that run and its children.
 New PC enrollment is disabled in this preview. An approved Host is required.
 `
 
@@ -77,7 +78,7 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 	var opt client.Options
 	var dest, window string
 	var rect client.Rect
-	var codeIn bool
+	var codeIn, force bool
 	var unlinkCLI, unlinkCodex, unlinkClaude, listConflicts bool
 	var argv []string
 	count := 0
@@ -112,6 +113,9 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 		fs.BoolVar(&unlinkCLI, "cli", false, "unlink the CLI")
 		fs.BoolVar(&unlinkCodex, "codex", false, "unlink the Codex skill")
 		fs.BoolVar(&unlinkClaude, "claude", false, "unlink the Claude Code skill")
+	case "cancel":
+		count = 1
+		fs.BoolVar(&force, "force", false, "end the run and its children if it does not close")
 	case "pair":
 		count = 1
 		fs.BoolVar(&codeIn, "code-stdin", false, "read code from pipe")
@@ -131,7 +135,7 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 	case "conflict":
 		count = 1
 		fs.BoolVar(&listConflicts, "list", false, "list pending conflict IDs and paths")
-	case "status", "logs", "cancel", "windows", "default", "map", "revoke", "allow", "forget":
+	case "status", "logs", "windows", "default", "map", "revoke", "allow", "forget":
 		count = 1
 	case "preview", "jobs", "setup", "discover", "list", "inspect", "desktop":
 	default:
@@ -259,7 +263,7 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 		r, e := cli.Status(ctx, id)
 		return c.receipt(client.Outcome{Result: r}, e)
 	case "cancel":
-		r, err := cli.Cancel(ctx, id)
+		r, err := cli.Cancel(ctx, id, force)
 		if err != nil {
 			return c.fail("cancel", err)
 		}
@@ -268,7 +272,7 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 			info["exitCode"] = r.Exit.Code
 		}
 		if r.State == client.Running {
-			info["message"] = "still running; check status before taking further action"
+			info["message"] = "still running and maybe closing; check status, or end it with cancel --force"
 		}
 		return c.value(info, nil)
 	case "logs":

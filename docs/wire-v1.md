@@ -252,7 +252,8 @@ Never use a truncated response as evidence of failure before submission.
   validate arguments, current policy, resources, operation state and replies.
 - Status and revoke need only hello. Foreground lookup can use foreground
   alone. Start needs workspace and foreground. Live requires foreground,
-  desktop requires live, replace requires desktop and workspace. Pull needs
+  desktop and force require live, replace requires desktop and workspace.
+  Label stands alone. Pull needs
   workspace and pull. Logs needs logs. Unknown or duplicate features fail.
 - Derive the principal from the authenticated key and grant generation.
   Authorize every request, object open, read, write, commit and launch,
@@ -280,6 +281,20 @@ Never use a truncated response as evidence of failure before submission.
   cleanup under the same grant. Reserve a fresh random probe workspace.
   Retire its file with an empty manifest, verify deletion and close. A failed
   cleanup is a failed check. A locked desktop cannot reverse an exit.
+
+### Mac name
+
+CON-02/03 · [D-005](changes.md#subsequent-decisions). Before approval only the
+generated `Mac XXXX` crosses the network. After a pairing whose first check
+succeeded, Mac sends the computer name from its own settings once with
+`label`, over the pinned SSH connection. A failure changes nothing.
+
+ValidName allows 1 to 64 printable characters on one line, without surrounding
+spaces, joiners or direction overrides. Any approved Mac can choose any name, so
+it is a hint. Keep the generated name visible next to it, keep equal names
+distinguishable and never use it to decide or authorize anything. A name typed
+by the owner on the PC wins and is not overwritten. Store it with that grant,
+delete it with that grant and never log it. Label is refused while paused.
 
 ## Workspace transaction
 
@@ -358,8 +373,15 @@ desktop and the approved interactive session. Wire modes are lowercase
 3. Live adds running, cancelled and interrupted with the confirmed RunID,
    verified input and no exit. Running needs positive direct-process evidence.
    A request to cancel is not proof. Cancel requests graceful termination of
-   the exact instance only. No forced termination in v1. Never reverse a
+   the exact instance only and never forces. Never reverse a
    terminal outcome. A direct exit can coexist with a busy descendant lease.
+   Stop ([D-005](changes.md#subsequent-decisions)) is the user's separate,
+   explicit request to force. It repeats the checks of cancel, asks for a
+   graceful close first and then ends only that run's own job object, never a
+   PID or a program name. If the direct process has already exited, stop ends
+   its remaining children and keeps the recorded exit. Reply exited with the
+   observed exit only once the job is empty and its workspace can be acquired
+   again. Otherwise reply unknown. Never repeat a stop automatically.
 4. Preserve unsigned 32-bit exit, 64 KiB per raw stream excerpt and separate
    incomplete/truncated flags. Optional logs are bounded to 4 MiB per stream
    and the last eight owned pairs per workspace. NoRetain omits logs and

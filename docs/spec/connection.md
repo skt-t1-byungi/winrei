@@ -54,6 +54,8 @@ experience must communicate the authority being granted.
 Keep distinct credentials per Mac/PC relationship, separate from personal SSH.
 Users can revoke one Mac without disturbing others. Confirm remote removal or
 display revocation pending if unreachable. Do not claim success on local deletion.
+The PC lists each Mac by its [own name](../wire-v1.md#mac-name) next to the
+generated one, with the full key fingerprint in the details.
 
 ## CON-04
 

@@ -44,6 +44,9 @@ type Hello struct {
 	Capabilities []string
 }
 type Status struct{ Access, Desktop, RDP string }
+
+// Label is a display hint from an approved Mac. It never identifies a Mac.
+type Label struct{ Name string }
 type Acquire struct {
 	DeviceID, WorkspaceID string
 	// Empty for a normal acquisition. A replacement reserves the specific
@@ -133,6 +136,7 @@ var operations = map[string]operation{
 	"hello":   op[Hello, Hello](""),
 	"status":  op[Empty, Status](""),
 	"revoke":  op[Empty, Empty](""),
+	"label":   op[Label, Empty]("label"),
 	"acquire": op[Acquire, Lease]("workspace"),
 	"inspect": op[Inspect, Inventory]("workspace"),
 	"stage":   op[Transfer, Slot]("workspace"),
@@ -143,6 +147,7 @@ var operations = map[string]operation{
 	"start":   op[Start, contract.Result]("foreground"),
 	"lookup":  op[Lookup, contract.Result]("foreground"),
 	"cancel":  op[Target, contract.Result]("live"),
+	"stop":    op[Target, contract.Result]("force"),
 	"logs":    op[Log, Logs]("logs"),
 	"pull":    op[Pull, Slot]("pull"),
 	"windows": op[Target, List]("desktop"),

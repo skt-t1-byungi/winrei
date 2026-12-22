@@ -127,7 +127,11 @@ func (s *Store) register(ctx context.Context, macID, address, code string, confi
 		return Device{}, errors.Join(err, ErrUntracked)
 	}
 	// A failed readiness probe keeps the approved identity for inspect.
-	return s.check(ctx, p.ID, p.Scope)
+	d, err := s.check(ctx, p.ID, p.Scope)
+	if err == nil && s.introduce != nil {
+		s.introduce(ctx, cfg)
+	}
+	return d, err
 }
 
 // A PC can answer at a second address. Stop before Windows is asked to save

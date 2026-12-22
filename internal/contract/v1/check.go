@@ -7,6 +7,8 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/skt-t1-byungi/winrei/internal/contract"
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
@@ -82,7 +84,7 @@ func (h Hello) Accept(peer Hello) error {
 			return ErrFrame
 		}
 		switch c {
-		case "workspace", "foreground", "logs":
+		case "workspace", "foreground", "logs", "label":
 		case "pull":
 			if !h.has("workspace") {
 				return ErrFrame
@@ -91,7 +93,7 @@ func (h Hello) Accept(peer Hello) error {
 			if !h.has("foreground") {
 				return ErrFrame
 			}
-		case "desktop":
+		case "desktop", "force":
 			if !h.has("live") {
 				return ErrFrame
 			}
@@ -104,6 +106,13 @@ func (h Hello) Accept(peer Hello) error {
 		}
 	}
 	return nil
+}
+
+// ValidName accepts one short visible line. Direction overrides, joiners and
+// other invisible characters could make one Mac look like another.
+func ValidName(s string) bool {
+	return s != "" && utf8.ValidString(s) && utf8.RuneCountInString(s) <= 64 && strings.TrimSpace(s) == s &&
+		!strings.ContainsFunc(s, func(r rune) bool { return !unicode.IsPrint(r) })
 }
 
 func (h Hello) has(cap string) bool { return slices.Contains(h.Capabilities, cap) }
@@ -142,6 +151,8 @@ func (h Hello) CheckRequest(f Frame, next uint32) error {
 	switch b := f.Body.(type) {
 	case *Empty:
 		ok = true
+	case *Label:
+		ok = ValidName(b.Name)
 	case *Acquire:
 		ok = b.DeviceID == h.DeviceID && b.WorkspaceID != ""
 		if r := b.Replace; r != nil {

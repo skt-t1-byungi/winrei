@@ -17,6 +17,7 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/activity"
 	"github.com/skt-t1-byungi/winrei/internal/contract"
 	"github.com/skt-t1-byungi/winrei/internal/devices"
+	"github.com/skt-t1-byungi/winrei/internal/transport/sshwire"
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
 )
 
@@ -40,7 +41,8 @@ type Host interface {
 	CurrentInput(context.Context, contract.Key) (string, error)
 	Start(context.Context, Launch) (contract.Result, error)
 	Lookup(context.Context, contract.Key) (contract.Result, error)
-	Cancel(context.Context, contract.Key, string) (contract.Result, error)
+	// Cancel with force also ends the processes that ignore a graceful close.
+	Cancel(_ context.Context, _ contract.Key, run string, force bool) (contract.Result, error)
 	Logs(context.Context, contract.Key, string, io.Writer) error
 	Pull(context.Context, contract.Key, string, io.Writer) (string, error)
 	Windows(context.Context, contract.Key, string) ([]Window, error)
@@ -75,6 +77,8 @@ var (
 	ErrUnknown     = errors.New("outcome unknown; use status with the original request ID, do not resubmit")
 	ErrDesktop     = errors.New("desktop not ready; unlock or reconnect and retry only the visual check")
 	ErrReceipt     = errors.New("could not persist job receipt")
+	ErrNoForce     = errors.New("WinRei on this PC cannot force a stop; update it there")
+	ErrNotStopped  = errors.New("forced stop not confirmed; check status before running again")
 	ErrReplace     = errors.New("replacement requires a unique live managed GUI instance in this workspace")
 )
 
@@ -532,19 +536,29 @@ func (c Client) Status(ctx context.Context, id string) (contract.Result, error) 
 	return record(r, result, nil)
 }
 
-func (c Client) Cancel(ctx context.Context, id string) (contract.Result, error) {
+// Cancel asks the exact run to close. With force the Host then ends what is
+// left of it, including children that outlive an already completed command.
+func (c Client) Cancel(ctx context.Context, id string, force bool) (contract.Result, error) {
 	r, e := c.Status(ctx, id)
 	if e != nil {
 		return r, e
 	}
-	if r.State != Running {
-		return r, fmt.Errorf("cannot cancel a %s job", r.State)
+	if r.State != Running && !(force && r.State == contract.Exited) {
+		return r, fmt.Errorf("cannot cancel a job that is %s", r.State)
 	}
 	entry, e := find(r.Key, r.RequestID)
-	if e != nil || entry.State != "running" || entry.RunID != r.RunID {
+	if e != nil || entry.State != string(r.State) || entry.RunID != r.RunID {
 		return contract.Result{}, ErrScope
 	}
-	after, e := c.Host.Cancel(ctx, r.Key, r.RunID)
+	after, e := c.Host.Cancel(ctx, r.Key, r.RunID, force)
+	if errors.Is(e, sshwire.Fault("unsupported")) {
+		return r, ErrNoForce // refused before the request, so nothing changed
+	}
+	if force && (e != nil || !valid(after, entry) || after.State != contract.Exited) {
+		// An exit alone cannot show that the children ended too. Report the
+		// missing confirmation even when a lookup then finds that exit.
+		return r, ErrNotStopped
+	}
 	if e != nil || !valid(after, entry) || after.State == contract.Unknown {
 		// Cancel is never replayed. A new observation can confirm an exit,
 		// but a still-running instance is not proof of cancellation.

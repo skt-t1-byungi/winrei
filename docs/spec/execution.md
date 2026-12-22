@@ -43,6 +43,9 @@ programs can resume after the operating system stops them.
 Treat explicit cancellation separately from client disconnection. Request
 graceful termination before any approved forced stop. Do not kill unrelated
 processes. Return the actual final state or explain why it cannot be confirmed.
+A program without a window cannot be asked to close. **cancel --force** is the
+approved forced stop. It ends that run and its children, including children
+that keep the workspace busy after the command itself has returned.
 
 Use **run --gui --replace** to replace only a positively identified, managed
 instance in the same workspace. Revalidate identity against stale process IDs.
