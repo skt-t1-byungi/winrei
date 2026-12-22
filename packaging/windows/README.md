@@ -8,10 +8,9 @@ untouched. The [machine setup](#machine-setup-for-the-first-trial) installs
 the service that a Mac connects to. Neither changes OpenSSH, personal
 credentials or RDP policy.
 
-**A build from this source accepts no new Mac.** Enrollment is on only in the
-[trial branches](../../docs/first-pair.md#current-state). A Mac approved
-earlier keeps working with such a build, but once removed it can't be paired
-again.
+Pairing a new Mac is on for [private use only](../../docs/wire-v1.md#review-status).
+A person must review it before any public release. Each new Mac needs the code
+from the Host window, the same letters on both screens and approval there.
 
 ## Build
 
@@ -28,8 +27,9 @@ Get-FileHash -LiteralPath $exe -Algorithm SHA256
 & $exe --pair-check | Out-String
 ```
 
-The read-only `--pair-check` reports local prerequisites. Check `Ready`
-and `Blockers`. A successful probe alone grants no access. See the
+The read-only `--pair-check` reports local prerequisites. It never reports
+`Ready` and still names enrollment as unsupported and under review. Use only
+its other entries. A successful probe alone grants no access. See the
 [next work](../../docs/first-pair.md#next-work).
 
 The build runs a fixed local self-check against the packaged binary before
@@ -106,7 +106,7 @@ blocked, policy ignores local rules, a port is in use or the names exist.
   only starts a stopped service.
 - Windows may keep the service account's empty profile folder. Workspaces
   under the signed-in user's profile stay.
-- The service does not start with Windows in this trial. After a restart an
+- The service does not start with Windows. After a restart an
   administrator runs `Start-Service WinReiHost`, then the user opens
   `WinReiHost.exe`.
 

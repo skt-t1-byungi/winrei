@@ -94,6 +94,7 @@ func Open(dir string) (*Store, error) {
 		s.addCredential = addKeychainCredential
 		s.removeCredential = deleteKeychainCredential
 		s.keychainID = keychainIdentity
+		s.exchange = exchangePC
 		s.introduce = sendName
 	}
 	return s, nil

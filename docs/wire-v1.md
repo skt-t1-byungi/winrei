@@ -3,8 +3,9 @@
 **Mac integration baseline for [#5](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7916949257).**
 Pin the reviewed Git SHA alongside version 1. Both owners must confirm that
 SHA before enabling dependent adapters. The codec and examples are executable.
-The [enrollment candidate](#enrollment-review) is isolated for review.
-The product does not start a listener or enable pairing.
+[Enrollment](#enrollment-review) is on for private builds only. The Host
+listens for it only after the machine setup and accepts a Mac only while its
+window shows a code.
 
 The first pair requires **workspace + foreground**. Request optional features
 only when needed. [Phase 0](contracts.md#phase-0-go-draft) remains the authority
@@ -46,7 +47,9 @@ Mac owns route selection, client credentials and the approved PC pin.
    trust a bare approval reply, or implement primitives in an adapter.
    Provider selection, the provider's password parameters and bootstrap byte
    vectors require independent security review before enabling enrollment.
-   Until then return unsupported. Neither side may invent a fallback.
+   [D-006](changes.md#subsequent-decisions) accepts the recorded AI reviews
+   for private builds only. A change to any of them needs a new review.
+   Neither side may invent a fallback.
 4. Windows provisions an isolated SSH endpoint on TCP 49732 for an eligible
    existing Windows account with explicit consent. Setup selects the
    signed-in account, [standard or administrator](#account-selection).
@@ -120,10 +123,9 @@ Discovery may fail on a Public network. A manual address still works.
 ## Enrollment review
 
 CON-02/03 · AT-04/05. [Candidate](../internal/transport/enroll/exchange.go)
-for independent review only. Do not activate either product adapter before
-the provider, password profile and byte examples have been reviewed and
-both sides have agreed on the exact revision. This adds no alternate
-login or fallback to an older peer. Check the
+for private builds. A person must review the provider, password profile and
+byte examples before any public release. Both sides must use the same exact
+revision. This adds no alternate login or fallback to an older peer. Check the
 [provider notice](https://pkg.go.dev/github.com/backkem/spake2-go@v0.0.1#readme)
 and [RFC 9382](https://www.rfc-editor.org/rfc/rfc9382). Successful fixtures
 are evidence of interoperability only. No external audit is claimed.
@@ -209,15 +211,27 @@ CLI ignored type-ahead, which it now does. That is not a formal audit either.
 
 Two separate AI reviews of the
 version 1 profile at `426f885` on 2026-12-22 accepted it
-with conditions. They are not a formal audit, and the owner has not yet
-accepted them as the independent review. The exchange bytes matched a second
+with conditions. They are not a formal audit. On 2026-12-22 the owner accepted
+these reviews for private use ([D-006](changes.md#subsequent-decisions)).
+The review by a person stays a [release gate](https://github.com/skt-t1-byungi/winrei/issues/24). The exchange bytes matched a second
 implementation and the RFC vectors. Keep the provider and its dependencies
 at their exact pins and keep the [reference peer](../internal/transport/enroll/reference_test.go)
-passing on both platforms. Before activation Windows still needs uniform
-random codes, grants bound to the account, one owner for the ledger, listener
-and panel, connection caps and native evidence. It must also verify the
-helper image before giving it the consent panel, and the owner of the launch
-pipe. A reinstalled PC has no recovery on Mac yet.
+passing on both platforms.
+
+Activation also required uniform random codes, grants bound to the account,
+one owner for the ledger, listener and panel, connection caps, a verified
+helper image before it gets the consent panel, a check of the launch pipe's
+owner, and native evidence. A third separate AI review, at `35ea45e` on
+2026-12-22, found these in place for private use and no way to a grant without
+approval on the PC. It ran the consent logic with substitutes for Windows
+storage and accounts, so only the native tests and the
+[real pair](first-pair.md#evidence-from-the-physical-pair) cover those. The
+native tests at `ec5d179` pass, each condition included, except that no test
+fails if the launch pipe's owner is not checked at all.
+Two known limits remain. A Mac approved just before a pause can keep an unused
+grant on the PC while the Mac stores nothing. Code that already runs as the
+approved Windows account could imitate the click on Allow.
+A reinstalled PC has no recovery on Mac yet.
 
 The [hex fixture](../internal/transport/enroll/testdata/identity.hex) holds
 a synthetic offer, request, completion, Commit, NA and NB. The [tests](../internal/transport/enroll/exchange_test.go)

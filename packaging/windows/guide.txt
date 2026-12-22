@@ -1,7 +1,10 @@
 WinRei Host · Windows 11 x64 · Private preview
 
 This build is unsigned. Follow Windows and organization policy if blocked.
-Mac connections are unavailable. No SSH, firewall or RDP settings change.
+The steps below install only the settings app for this user. It can't connect
+a Mac and changes no SSH, firewall or RDP settings.
+To connect a Mac, run .\WinRei-Setup.exe --machine-install in PowerShell.
+It asks for an administrator and shows every change before it starts.
 
 1. Open WinRei-Setup.exe. Choose a language and select Install.
    Setup adds a sign-in entry for this user and opens the Host.
@@ -21,7 +24,10 @@ Mac connections are unavailable. No SSH, firewall or RDP settings change.
 WinRei Host · Windows 11 x64 · 비공개 미리보기
 
 서명되지 않은 빌드입니다. 차단되면 Windows와 조직의 보안 정책을 따르세요.
-이 빌드로는 Mac을 연결할 수 없습니다. SSH, 방화벽, 원격 데스크톱 설정은 유지됩니다.
+아래 순서는 현재 사용자의 설정 앱만 설치합니다. 이 앱으로는 Mac을 연결할 수
+없으며 SSH, 방화벽, 원격 데스크톱 설정은 유지됩니다.
+Mac을 연결하려면 PowerShell에서 .\WinRei-Setup.exe --machine-install을 실행하세요.
+관리자 승인을 요청하고, 시작하기 전에 바뀌는 내용을 모두 보여 줍니다.
 
 1. WinRei-Setup.exe를 열고 언어를 선택한 뒤 설치를 누르세요.
    현재 사용자의 로그인 시 자동 시작이 등록되고 호스트가 실행됩니다.

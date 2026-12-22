@@ -12,8 +12,8 @@ processes.
 > **Private integration build.** The Mac client and Windows Host share
 > [v1](docs/wire-v1.md). Try `go run ./cmd/winrei preview` or build the
 > [Mac app and DMG](docs/development.md#mac-preview). A trial build
-> has run commands and moved files on a real Mac and PC. New registration
-> stays disabled here until the security review is accepted. See the
+> has run commands and moved files on a real Mac and PC. Pairing has AI
+> security reviews only, which the owner accepted for private use. See the
 > [current state and next work](docs/first-pair.md).
 
 ## One development loop

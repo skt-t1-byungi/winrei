@@ -46,11 +46,12 @@ func consentFixture(t *testing.T) (*ServiceLedger, *Consent) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Supported() || c.View() != (PairView{}) {
-		t.Fatal("enrollment is active or a prompt is open")
+	if !c.Supported() || c.View() != (PairView{}) {
+		t.Fatal("no code source or an active prompt")
 	}
+	c.newCode = nil
 	if _, err = c.Start(); err != ErrUnsupported {
-		t.Fatal("enrollment enabled without review")
+		t.Fatal("enrollment without a code source")
 	}
 	if _, err = c.Decide("stale", true); err != ErrUnsupported {
 		t.Fatal("unsupported decision")

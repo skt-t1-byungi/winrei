@@ -6,7 +6,7 @@
 [foreground examples](contracts.md#phase-0-go-draft) and the
 [v1 control revision](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7917675913).
 The [first physical connection](first-pair.md) works on trial builds. The next
-joint milestone is to merge both sides and activate enrollment on `main`.
+joint milestone is a pairing between two builds from `main`.
 
 ## The first public alpha
 
@@ -50,7 +50,8 @@ review, combined verification and every merge to `main`.
 [Mac #4](https://github.com/skt-t1-byungi/winrei/issues/4) and
 [combined QA #5](https://github.com/skt-t1-byungi/winrei/issues/5) preserve
 the platform work. The Phase 1 command and file round trip passed on the real
-pair. Phase 2 is partly shown there and still needs enrollment on `main`.
+pair. Phase 2 is partly shown there and still needs a pairing between two
+builds from `main`.
 Continue in [#14](https://github.com/skt-t1-byungi/winrei/issues/14) with the
 [next work](first-pair.md#next-work). Trial builds close no joint milestone.
 

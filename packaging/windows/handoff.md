@@ -25,7 +25,7 @@ program runs. Its window may be closed.
 Start-Service WinReiHost
 ```
 
-**To update**, [build](README.md#build) from the trial branch, show the owner
+**To update**, [build](README.md#build) from `main`, show the owner
 both SHA-256 values and, after approval, run this from the new folder. The
 pairing stays.
 
@@ -33,21 +33,12 @@ pairing stays.
 .\WinRei-Setup.exe --machine-update
 ```
 
-A build from `main` or from `codex/first-pair-windows` can't pair a new Mac.
-Use one on this PC only if no new pairing is needed.
+### Branches
 
-### The two branches
-
-`codex/first-pair-windows` is for `main`. `codex/first-pair-trial-windows` has
-the same Host and two more lines that turn enrollment on. Never merge the trial.
-
-| Side | Only on the trial branch |
-|---|---|
-| Host | `newCode: randomCode` in the `Consent` that [serviceLedger](../../internal/host/access/service_windows.go) creates. Two tests differ with it: the support check in `consent_windows_test.go`, and `TestPairedRoundTrip`, which is skipped here |
-| Mac | `s.exchange = exchangePC` in [store.go](../../internal/devices/store.go) |
-
-Work on `codex/first-pair-windows` and merge it into the trial for a build.
-Check afterwards that both lines are still there.
+`main` pairs new Macs since [D-006](../../docs/changes.md#subsequent-decisions).
+Start every change from `origin/main`. The trial branch
+`codex/first-pair-trial-windows` takes no new work. It is only the source of
+the installed `7be83a5` and is deleted once this PC runs a build from `main`.
 
 ### Open on Windows
 
@@ -55,11 +46,16 @@ Check afterwards that both lines are still there.
 2. The way back after a failed update on a real installation.
 3. Process ID 0 right after `Stopped`, and a lock against two updates.
 4. Signing, and a review of the service and setup code by a person.
-5. After a removal from the Mac, the open window can show the old entry for up
+5. `--pair-check` still names enrollment as unsupported and under review.
+6. A test that a helper refuses a launch pipe with another owner. The owner
+   comparison is tested, but its use needs a pipe from a second account.
+7. Allow, then pause, then confirm on the Mac leaves an unused grant on the PC.
+   Also, a lapsed approval stays on disk until the next change of the ledger.
+8. After a removal from the Mac, the open window can show the old entry for up
    to 15 seconds.
-6. A removal that Windows refused still advises quitting the tray app, even
+9. A removal that Windows refused still advises quitting the tray app, even
    when the cause is a folder that only the service may read.
-7. Go 1.27.5, on both sides together.
+10. Go 1.27.5, on both sides together.
 
 The [known gaps](README.md#known-gaps) of the setup and the shared
 [remaining checks](../../docs/first-pair.md#remaining-checks) continue this list.
