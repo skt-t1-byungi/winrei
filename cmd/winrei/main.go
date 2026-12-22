@@ -24,7 +24,7 @@ const help = `winrei · Mac development preview
   preview [--project DIR] [--target ID]       Include saved grants only with target
   list | discover | jobs | setup              Devices, nearby hosts, receipts, setup
   unlink [--cli] [--codex] [--claude]         Remove selected managed links only
-  pair --code-stdin ADDRESS                  Reserved for reviewed enrollment
+  pair --code-stdin ADDRESS                  Pair a PC that shows a code
   default ID | map ID | revoke ID             Select or revoke a paired PC
   (allow | forget) --target ID PATH            Remember or remove one exact input
   inspect | desktop                           Check PC or open Windows App
@@ -45,7 +45,7 @@ Use conflict --list REQUEST to get one ID per file. Repeat --resolve per choice.
 Use --dir DIR for the remote working directory. --raw requests sensitive bytes.
 --no-retain disables retained Host logs. Never retry an unknown run.
 Cancel asks a program to close. --force then ends that run and its children.
-New PC enrollment is disabled in this preview. An approved Host is required.
+Every new PC needs its code, the same letters on both screens and approval there.
 `
 
 func main() {

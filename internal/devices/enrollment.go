@@ -16,7 +16,7 @@ import (
 )
 
 // An exchange must mutually authenticate the exact identity records before
-// returning. Open leaves this unset pending independent provider review.
+// returning. Open sets it only for the store of the current user.
 // Call known with the confirmed identity and check value before waiting
 // for approval.
 type exchangeFunc func(ctx context.Context, address, code, macID string, publicKey []byte, known func(pc verifiedPC, check string) error) (verifiedPC, error)
