@@ -150,5 +150,22 @@ Mac on the PC.
 | Pause on the PC for about 30 s, then resume (AT-07, partial) | Pass. Status and a new command were refused as paused, and that command never ran. Both worked after resume without a new pairing |
 | Cancel a background console program | **Not stopped.** It has no window to close, and the CLI cannot request an approved forced stop. The job stayed `running`, blocked its workspace as busy and ended by itself |
 
+The third round used the Host from `7be83a5` and the CLI from trial commit
+`3a741c7`, with the [forced stop and the Mac name](changes.md#subsequent-decisions).
+
+| Check | Result |
+|---|---|
+| Update `a16202a` to `7be83a5` in place | Pass at the first try, reported by Windows. Expected hash, same firewall rules, window and worker reopened, no copies left in the program folder. The way back after a failed start was tested only in a temporary folder |
+| Old pairing after that update | Pass. Ready 3 of 3, commands and file checks at normal speed |
+| Revoke, then a new pairing with the new CLI | Pass. Both lists were empty in between |
+| Notice on the PC to confirm on the Mac, after Allow | Seen, gone after the confirmation. Reported by Windows |
+| Mac name in the PC list, generated name under it | Seen, one Mac. Reported by Windows |
+| `inspect`, commands, exit codes and file checks at normal speed | Pass, ready 6 of 6 |
+| `cancel --force` on a console program that a plain cancel left running (AT-15, partial) | Pass. The next command in that workspace ran at once and a run in another workspace stayed alive |
+| `cancel --force` after the command returned 6 and left a child | Pass. The workspace was busy before and free after. The recorded exit stayed 6 |
+| Foreground run whose CLI was killed | Pass. Reported as `running`, then ended by `cancel --force` |
+| CLI killed after 3 s, then a new connection | Pass. The command finished and its file came back |
+
 A pause during a running job or across a Host restart, changed identity, GUI
-programs, the Mac app and a Mac restart were not tried on this pair.
+programs including their graceful close, two Macs, the Mac app and a Mac
+restart were not tried on this pair.
