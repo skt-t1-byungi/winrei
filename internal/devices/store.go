@@ -13,7 +13,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/skt-t1-byungi/winrei/internal/projectpath"
+	"github.com/skt-t1-byungi/winrei/internal/localfs"
 	"github.com/skt-t1-byungi/winrei/internal/transport/sshwire"
 )
 
@@ -144,7 +144,7 @@ func (p pairing) valid() bool {
 // Serialize writers across CLI and menu bar processes. No Host call holds
 // this lock. Readers see a complete snapshot via atomic rename.
 func (s *Store) update(change func(*settings) error) error {
-	lock, err := lockSettings(filepath.Join(s.dir, "devices.lock"))
+	lock, err := localfs.LockFile(filepath.Join(s.dir, "devices.lock"))
 	if err != nil {
 		return err
 	}
@@ -243,7 +243,7 @@ func projectRoot(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	root, err := projectpath.Resolve(abs)
+	root, err := localfs.Resolve(abs)
 	if err != nil {
 		return "", err
 	}

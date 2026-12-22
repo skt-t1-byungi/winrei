@@ -11,6 +11,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/skt-t1-byungi/winrei/internal/localfs"
 )
 
 // Update indicates a different payload in the running app bundle. It
@@ -151,7 +153,7 @@ func (l layout) state(link, name string) string {
 		return Blocked
 	}
 	if name == "winrei" && info.Mode()&0100 == 0 {
-		if !singleLink(info) {
+		if !localfs.SingleLink(info) {
 			return Blocked
 		}
 		return Repair
@@ -370,7 +372,7 @@ func publish(path string, data []byte, executable bool) error {
 						return e
 					}
 					defer owned.Close()
-					if now, e := owned.Stat(); e != nil || !os.SameFile(fi, now) || !singleLink(now) {
+					if now, e := owned.Stat(); e != nil || !os.SameFile(fi, now) || !localfs.SingleLink(now) {
 						return errors.New("cannot verify exclusive ownership for permission repair")
 					}
 					return owned.Chmod(0700)

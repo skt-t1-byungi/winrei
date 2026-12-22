@@ -11,6 +11,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/skt-t1-byungi/winrei/internal/localfs"
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
 )
 
@@ -135,7 +136,7 @@ func save(entry Entry, updating bool) error {
 	}
 	// Serialize the local check, replacement and pruning only. A network
 	// request can outlive this process and must never hold this lock.
-	lock, e := lockReceipts(dir)
+	lock, e := localfs.LockDir(dir)
 	if e != nil {
 		return e
 	}
