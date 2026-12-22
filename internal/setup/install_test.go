@@ -6,23 +6,51 @@ import (
 	"testing"
 )
 
-func TestInstall(t *testing.T) {
-	l := layout{t.TempDir(), t.TempDir()}
-	t.Setenv("PATH", filepath.Dir(l.cli()))
-	write := func(name, data string) {
-		t.Helper()
-		if e := os.MkdirAll(filepath.Dir(name), 0700); e != nil {
-			t.Fatal(e)
-		}
-		if e := os.WriteFile(name, []byte(data), 0700); e != nil {
-			t.Fatal(e)
-		}
-	}
-	write(filepath.Join(l.resources, "winrei"), "cli")
-	write(filepath.Join(l.resources, "skill/SKILL.md"), "guide")
-	if err := l.install(true, true, false); err != nil {
+func write(t *testing.T, path, data string, mode os.FileMode) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(data), mode); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func setupHome(t *testing.T) layout {
+	t.Helper()
+	l := layout{t.TempDir(), t.TempDir()}
+	t.Setenv("HOME", l.home)
+	t.Setenv("PATH", filepath.Dir(l.cli()))
+	if err := os.Mkdir(filepath.Join(l.resources, "skill"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	l.bundle(t, "winrei", "winrei")
+	l.bundle(t, "skill/SKILL.md", "skill/SKILL.md")
+	return l
+}
+
+// bundle leaves the CLI payload without its executable bit.
+func (l layout) bundle(t *testing.T, name, data string) {
+	t.Helper()
+	write(t, filepath.Join(l.resources, name), data, 0600)
+}
+
+func (l layout) mustInstall(t *testing.T, cli, codex, claude bool) {
+	t.Helper()
+	if err := l.install(cli, codex, claude); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (l layout) expect(t *testing.T, cli, codex, claude string) Status {
+	t.Helper()
+	s := l.inspect()
+	if s.CLIState != cli || s.CodexState != codex || s.ClaudeState != claude {
+		t.Fatal(s)
+	}
+	return s
+}
+
+func TestInstall(t *testing.T) {
+	l := setupHome(t)
+	l.mustInstall(t, true, true, false)
 	if st := l.inspect(); !st.OnPath || !st.Codex || st.Claude {
 		t.Fatal(st)
 	}
@@ -36,22 +64,19 @@ func TestInstall(t *testing.T) {
 	if e := os.Remove(filepath.Join(target, "SKILL.md")); e != nil {
 		t.Fatal(e)
 	}
-	if err := l.install(true, true, true); err != nil {
-		t.Fatal(err)
-	}
+	l.mustInstall(t, true, true, true)
 	one, _ := os.Readlink(l.skill(".agents"))
 	two, _ := os.Readlink(l.skill(".claude"))
 	if one != two || !l.inspect().Claude || !l.inspect().Codex {
 		t.Fatal("skill repair")
 	}
-	write(filepath.Join(l.resources, "winrei"), "upgrade")
-	if err := l.install(true, false, false); err != nil {
-		t.Fatal(err)
-	}
+	l.bundle(t, "winrei", "upgrade")
+	l.mustInstall(t, true, false, false)
 	if b, e := os.ReadFile(l.cli()); e != nil || string(b) != "upgrade" {
 		t.Fatal("upgrade")
 	}
 }
+
 func TestPreservesConflict(t *testing.T) {
 	l := layout{t.TempDir(), t.TempDir()}
 	for _, path := range []string{l.cli(), l.skill(".agents"), l.skill(".claude")} {
@@ -71,31 +96,11 @@ func TestPreservesConflict(t *testing.T) {
 	}
 }
 
-func setupHome(t *testing.T) layout {
-	t.Helper()
-	l := layout{t.TempDir(), t.TempDir()}
-	t.Setenv("HOME", l.home)
-	t.Setenv("PATH", filepath.Dir(l.cli()))
-	if err := os.Mkdir(filepath.Join(l.resources, "skill"), 0700); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"winrei", "skill/SKILL.md"} {
-		if err := os.WriteFile(filepath.Join(l.resources, name), []byte(name), 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return l
-}
-
 func TestComponentStates(t *testing.T) {
 	l := setupHome(t)
-	if s := l.inspect(); s.CLIState != Missing || s.CodexState != Missing || s.ClaudeState != Missing {
-		t.Fatal(s)
-	}
-	if err := l.install(true, true, true); err != nil {
-		t.Fatal(err)
-	}
-	if s := l.inspect(); s.CLIState != Installed || s.CodexState != Installed || s.ClaudeState != Installed || !s.OnPath {
+	l.expect(t, Missing, Missing, Missing)
+	l.mustInstall(t, true, true, true)
+	if s := l.expect(t, Installed, Installed, Installed); !s.OnPath {
 		t.Fatal(s)
 	}
 	t.Setenv("PATH", t.TempDir())
@@ -108,54 +113,35 @@ func TestComponentStates(t *testing.T) {
 	if err := os.Remove(filepath.Join(l.skill(".agents"), "SKILL.md")); err != nil {
 		t.Fatal(err)
 	}
-	if s := l.inspect(); s.CLIState != Repair || s.CodexState != Repair || s.ClaudeState != Repair || s.CLI || s.Codex || s.Claude {
+	if s := l.expect(t, Repair, Repair, Repair); s.CLI || s.Codex || s.Claude {
 		t.Fatal(s)
 	}
-	if err := l.install(true, true, false); err != nil {
-		t.Fatal(err)
-	}
-	if s := l.inspect(); s.CLIState != Installed || s.CodexState != Installed || s.ClaudeState != Installed {
-		t.Fatal(s)
-	}
-	for _, name := range []string{"winrei", "skill/SKILL.md"} {
-		if err := os.WriteFile(filepath.Join(l.resources, name), []byte("new "+name), 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if s := l.inspect(); s.CLIState != Update || s.CodexState != Update || s.ClaudeState != Update || !s.CLI || !s.Codex || !s.Claude {
+	l.mustInstall(t, true, true, false)
+	l.expect(t, Installed, Installed, Installed)
+	l.bundle(t, "winrei", "new CLI")
+	l.bundle(t, "skill/SKILL.md", "new skill")
+	if s := l.expect(t, Update, Update, Update); !s.CLI || !s.Codex || !s.Claude {
 		t.Fatal(s)
 	}
 	if s, err := Inspect(); err != nil || s.CLIState != Installed || s.CodexState != Installed || s.ClaudeState != Installed {
 		t.Fatal("standalone inspection", s, err)
 	}
-	if err := l.install(false, true, false); err != nil {
-		t.Fatal(err)
-	}
-	if s := l.inspect(); s.CLIState != Update || s.CodexState != Installed || s.ClaudeState != Update {
-		t.Fatal("replaced an unselected entry", s)
-	}
+	l.mustInstall(t, false, true, false)
+	l.expect(t, Update, Installed, Update) // unselected entries stay
 }
 
 func TestBlockedEntries(t *testing.T) {
 	l := setupHome(t)
-	if err := l.install(true, true, false); err != nil {
-		t.Fatal(err)
-	}
+	l.mustInstall(t, true, true, false)
 	if err := os.MkdirAll(l.skill(".claude"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	for _, path := range []string{l.cli(), filepath.Join(l.skill(".agents"), "SKILL.md")} {
-		if err := os.WriteFile(path, []byte("local edit"), 0600); err != nil {
-			t.Fatal(err)
-		}
+		write(t, path, "local edit", 0600)
 	}
-	if s := l.inspect(); s.CLIState != Blocked || s.CodexState != Blocked || s.ClaudeState != Blocked {
-		t.Fatal(s)
-	}
+	l.expect(t, Blocked, Blocked, Blocked)
 	// An update must not silently unlink an edited version.
-	if err := os.WriteFile(filepath.Join(l.resources, "winrei"), []byte("upgrade"), 0600); err != nil {
-		t.Fatal(err)
-	}
+	l.bundle(t, "winrei", "upgrade")
 	if err := l.install(true, false, false); err == nil {
 		t.Fatal("replaced edited CLI")
 	}
@@ -167,9 +153,7 @@ func TestBlockedEntries(t *testing.T) {
 func TestCommandConflict(t *testing.T) {
 	l := setupHome(t)
 	other := t.TempDir()
-	if err := os.WriteFile(filepath.Join(other, "winrei"), []byte("other"), 0700); err != nil {
-		t.Fatal(err)
-	}
+	write(t, filepath.Join(other, "winrei"), "other", 0700)
 	t.Setenv("PATH", other)
 	if s := l.inspect(); s.CLIState != Blocked || s.CLI || s.OnPath {
 		t.Fatal(s)
@@ -193,16 +177,12 @@ func TestConcurrentInstallation(t *testing.T) {
 			t.Error(err)
 		}
 	}
-	if s := l.inspect(); s.CLIState != Installed || s.CodexState != Installed || s.ClaudeState != Installed {
-		t.Fatal(s)
-	}
+	l.expect(t, Installed, Installed, Installed)
 }
 
 func TestRejectRedirectedPayload(t *testing.T) {
 	l := setupHome(t)
-	if err := l.install(false, true, false); err != nil {
-		t.Fatal(err)
-	}
+	l.mustInstall(t, false, true, false)
 	link := l.skill(".agents")
 	target, err := os.Readlink(link)
 	if err != nil {
@@ -225,13 +205,9 @@ func TestRejectRedirectedPayload(t *testing.T) {
 
 func TestInstalledCommandShadowed(t *testing.T) {
 	l := setupHome(t)
-	if err := l.install(true, false, false); err != nil {
-		t.Fatal(err)
-	}
+	l.mustInstall(t, true, false, false)
 	other := t.TempDir()
-	if err := os.WriteFile(filepath.Join(other, "winrei"), []byte("other"), 0700); err != nil {
-		t.Fatal(err)
-	}
+	write(t, filepath.Join(other, "winrei"), "other", 0700)
 	t.Setenv("PATH", other+string(os.PathListSeparator)+filepath.Dir(l.cli()))
 	if s := l.inspect(); s.CLIState != Blocked || s.CLI || s.OnPath {
 		t.Fatal(s)
@@ -253,14 +229,11 @@ func TestInstalledCommandShadowed(t *testing.T) {
 	if _, err := os.Lstat(l.cli()); !os.IsNotExist(err) {
 		t.Fatal("managed link remains", err)
 	}
-
 }
 
 func TestHardlinkCannotChangeOriginalPermissions(t *testing.T) {
 	l := setupHome(t)
-	if err := l.install(true, false, false); err != nil {
-		t.Fatal(err)
-	}
+	l.mustInstall(t, true, false, false)
 	dest, err := os.Readlink(l.cli())
 	if err != nil {
 		t.Fatal(err)
@@ -310,16 +283,12 @@ func TestDisallowRedirectedParents(t *testing.T) {
 
 func TestIncompleteBundleDoesNotActivateUpgrade(t *testing.T) {
 	l := setupHome(t)
-	if err := l.install(true, true, true); err != nil {
-		t.Fatal(err)
-	}
+	l.mustInstall(t, true, true, true)
 	before, err := os.Readlink(l.cli())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(l.resources, "winrei"), []byte("upgrade"), 0600); err != nil {
-		t.Fatal(err)
-	}
+	l.bundle(t, "winrei", "upgrade")
 	if err := os.Remove(filepath.Join(l.resources, "skill/SKILL.md")); err != nil {
 		t.Fatal(err)
 	}
@@ -333,9 +302,7 @@ func TestIncompleteBundleDoesNotActivateUpgrade(t *testing.T) {
 
 func TestUninstallSelectedLinks(t *testing.T) {
 	l := setupHome(t)
-	if err := l.install(true, true, true); err != nil {
-		t.Fatal(err)
-	}
+	l.mustInstall(t, true, true, true)
 	if _, err := Uninstall(false, false, false); err == nil {
 		t.Fatal("missing selection")
 	}
@@ -355,9 +322,7 @@ func TestUninstallSelectedLinks(t *testing.T) {
 
 func TestUninstallPreservesConflicts(t *testing.T) {
 	l := setupHome(t)
-	if err := l.install(true, true, false); err != nil {
-		t.Fatal(err)
-	}
+	l.mustInstall(t, true, true, false)
 	foreign := l.skill(".claude")
 	if err := os.MkdirAll(filepath.Dir(foreign), 0700); err != nil {
 		t.Fatal(err)
@@ -371,9 +336,7 @@ func TestUninstallPreservesConflicts(t *testing.T) {
 	if got, err := os.Readlink(foreign); err != nil || got != "foreign" {
 		t.Fatal(got, err)
 	}
-	if err := os.WriteFile(l.cli(), []byte("user edit"), 0600); err != nil {
-		t.Fatal(err)
-	}
+	write(t, l.cli(), "user edit", 0600)
 	if _, err := Uninstall(true, false, false); err == nil {
 		t.Fatal("unlinked an edited file")
 	}
@@ -387,9 +350,7 @@ func TestUninstallPreservesConflicts(t *testing.T) {
 
 func TestUninstallRejectsRedirectedParent(t *testing.T) {
 	l := setupHome(t)
-	if err := l.install(false, true, false); err != nil {
-		t.Fatal(err)
-	}
+	l.mustInstall(t, false, true, false)
 	parent := filepath.Dir(l.skill(".agents"))
 	relocated := filepath.Join(t.TempDir(), "skills")
 	if err := os.Rename(parent, relocated); err != nil {

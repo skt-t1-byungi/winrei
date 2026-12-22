@@ -95,9 +95,7 @@ func TestStreamRoundTrip(t *testing.T) {
 	}
 	x := phase0.Cases()["interrupted"]
 	for _, f := range x.Files {
-		if err := os.WriteFile(filepath.Join(r.root, f.Name), []byte(f.Source), 0600); err != nil {
-			t.Fatal(err)
-		}
+		r.source(f.Name, f.Source)
 	}
 	r.cli.Target = r.f.device.ID
 	m, err := r.cli.Preview(t.Context(), nil)

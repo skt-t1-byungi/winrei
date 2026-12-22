@@ -116,8 +116,7 @@ func (c console) value(v any, e error) int {
 
 func (c console) receipt(o client.Outcome, e error) int {
 	r := o.Result
-	var conflict *workspace.Conflict
-	if errors.As(e, &conflict) {
+	if conflict, ok := errors.AsType[*workspace.Conflict](e); ok {
 		if c.json {
 			c.value(map[string]string{"state": "conflict", "request": r.RequestID, "path": conflict.Path}, nil)
 		} else {

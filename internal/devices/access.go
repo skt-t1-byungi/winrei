@@ -52,7 +52,7 @@ func validAddress(address string) bool {
 	if len(host) > 253 || strings.Trim(host, "0123456789.") == "" {
 		return false
 	}
-	for _, part := range strings.Split(host, ".") {
+	for part := range strings.SplitSeq(host, ".") {
 		if !dnsLabel.MatchString(part) {
 			return false
 		}

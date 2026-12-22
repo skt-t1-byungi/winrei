@@ -95,7 +95,7 @@ func (l layout) safeDir(path string) bool {
 		return false
 	}
 	dir := l.home
-	for _, part := range strings.Split(rel, string(os.PathSeparator)) {
+	for part := range strings.SplitSeq(rel, string(os.PathSeparator)) {
 		dir = filepath.Join(dir, part)
 		info, err := os.Lstat(dir)
 		if errors.Is(err, os.ErrNotExist) {

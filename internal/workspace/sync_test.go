@@ -26,24 +26,10 @@ func pair(t *testing.T) (workspace.Options, *workspacetest.Host, string) {
 	return opts, host, host.Dir(id)
 }
 
-func put(t *testing.T, dir, name, text string) {
-	t.Helper()
-	file := filepath.Join(dir, name)
-	if err := os.MkdirAll(filepath.Dir(file), 0700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(file, []byte(text), 0600); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func check(t *testing.T, dir, name, text string) {
-	t.Helper()
-	b, err := os.ReadFile(filepath.Join(dir, name))
-	if err != nil || string(b) != text {
-		t.Fatalf("unexpected bytes at %s: %v", name, err)
-	}
-}
+var (
+	put   = workspacetest.Write
+	check = workspacetest.Check
+)
 
 func syncOK(t *testing.T, opts workspace.Options, peer workspace.Peer, writes, deletes int) workspace.Verified {
 	t.Helper()

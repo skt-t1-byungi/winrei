@@ -331,7 +331,7 @@ func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 			return nil
 		}
 	}
-	cmd := Launch{Request: contract.Request{Key: k, Dir: opt.Dir, Program: opt.Program, Args: opt.Args}, GUI: opt.GUI, Background: opt.Background || opt.GUI, NoRetain: opt.NoRetain}
+	cmd := Launch{Key: k, Dir: opt.Dir, Program: opt.Program, Args: opt.Args, GUI: opt.GUI, Background: opt.Background || opt.GUI, NoRetain: opt.NoRetain}
 	if opt.Replace {
 		cmd.ReplaceRun, e = c.replacement(ctx, k, opt.Dir, opt.Program)
 		if e != nil {

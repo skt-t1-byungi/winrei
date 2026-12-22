@@ -20,6 +20,7 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/devices"
 	"github.com/skt-t1-byungi/winrei/internal/transport/sshwire"
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
+	"github.com/skt-t1-byungi/winrei/internal/workspace/workspacetest"
 )
 
 // Exercise the production orchestration above the independently tested SSH
@@ -191,12 +192,10 @@ func (s *scriptedChannel) Call(_ context.Context, op string, req, res any) error
 }
 
 func scripted(t *testing.T) (Client, *scriptedPC) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", home)
+	workspacetest.Home(t)
 	root := t.TempDir()
-	writeSource(t, root, "한글.txt", "data")
-	writeSource(t, root, "empty", "")
+	workspacetest.Write(t, root, "한글.txt", "data")
+	workspacetest.Write(t, root, "empty", "")
 	pc := &scriptedPC{t: t}
 	t.Cleanup(func() {
 		if pc.opens != pc.closes {
@@ -295,7 +294,7 @@ func TestPreflightBeforeRemoteMutation(t *testing.T) {
 		}
 	}
 	c, pc := scripted(t)
-	writeSource(t, c.Root, "winrei.yaml", "architecture: arm64\n")
+	workspacetest.Write(t, c.Root, "winrei.yaml", "architecture: arm64\n")
 	if _, err := c.Run(t.Context(), Options{Program: "app", Dir: "."}); err == nil || pc.starts != 0 || len(pc.uploads) != 0 || len(pc.input) != 0 {
 		t.Fatal("incompatible input reached Host", err)
 	}
