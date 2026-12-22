@@ -3,8 +3,6 @@ package host
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
 	"encoding/binary"
 	"errors"
 	"net"
@@ -38,38 +36,12 @@ type loopback struct {
 	cfg    ssh.ClientConfig
 }
 
-func loopKey(t *testing.T) ssh.Signer {
-	_, k, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s, err := ssh.NewSignerFromKey(k)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return s
-}
-
 func newLoopback(t *testing.T, mode string) *loopback { return loopbackWith(t, mode, testPipes) }
 func loopbackWith(t *testing.T, mode string, connect func(*Gateway) Attach) *loopback {
 	h, _, req, in := fixture(t, mode)
-	server, mac := loopKey(t), loopKey(t)
-	e, err := h.Policy.Begin()
-	if err != nil {
-		t.Fatal(err)
-	}
-	pub := mac.PublicKey()
-	if err = e.Attempt(func() (string, string, error) { return "peer", ssh.FingerprintSHA256(pub), nil }); err != nil {
-		t.Fatal(err)
-	}
-	who, err := e.Decide("Synthetic Mac", true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = h.Policy.StoreCredential(who, pub.Marshal()); err != nil {
-		t.Fatal(err)
-	}
+	server, mac := signer(t), signer(t)
 	ledger := h.Policy
+	who := approveKey(t, ledger, "peer", mac.PublicKey())
 	h = &Host{Policy: access.Policy{Dir: t.TempDir()}, authority: ledger}
 	g, err := NewGateway(h, Budget{Connections: 6, Jobs: 2, Files: 256, InputBytes: 1 << 20, Handshake: 3 * time.Second, Lifetime: 90 * time.Second})
 	if err != nil {
@@ -103,6 +75,18 @@ func loopbackWith(t *testing.T, mode string, connect func(*Gateway) Attach) *loo
 		}
 	})
 	return &loopback{t, h, g, ledger, who, req, in, l.Addr().String(), ssh.ClientConfig{User: "test-user", Auth: []ssh.AuthMethod{ssh.PublicKeys(mac)}, HostKeyCallback: ssh.FixedHostKey(server.PublicKey()), Timeout: 3 * time.Second}}
+}
+
+// admitted waits for the current request to become a live run.
+func (l *loopback) admitted() *Job {
+	l.t.Helper()
+	for until := time.Now().Add(5 * time.Second); time.Now().Before(until); time.Sleep(10 * time.Millisecond) {
+		if _, job, _ := l.h.Lookup(l.who, l.req.Key); job != nil {
+			return job
+		}
+	}
+	l.t.Fatal("run was never admitted")
+	return nil
 }
 
 type peer struct {
@@ -298,16 +282,7 @@ func TestV1ObservationAfterPause(t *testing.T) {
 	lease := p.syncInput()
 	f := p.send("start", &v1.Start{LeaseID: lease.LeaseID, Request: p.req, Mode: "foreground"})
 	release := filepath.Join(l.h.base(l.who, l.req.Key), "work", l.req.Dir, "release")
-	var job *Job
-	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
-		_, job, _ = l.h.Lookup(l.who, l.req.Key)
-		if job != nil {
-			break
-		}
-	}
-	if job == nil {
-		t.Fatal("no job")
-	}
+	job := l.admitted()
 	defer job.Wait()
 	if l.ledger.Pause(true) != nil || os.WriteFile(release, nil, 0600) != nil {
 		t.Fatal("cannot finish test worker")
@@ -404,13 +379,19 @@ func TestServiceBoundary(t *testing.T) {
 	}
 }
 
+// memoryPipes connects both ends of one worker session in this process.
+func memoryPipes() (broker, worker WorkerPipes) {
+	broker.Control, worker.Control = net.Pipe()
+	broker.Objects, worker.Objects = net.Pipe()
+	broker.Grants, worker.Grants = net.Pipe()
+	return
+}
+
 func testPipes(g *Gateway) Attach {
 	return func(ctx context.Context) (WorkerPipes, error) {
-		ca, cb := net.Pipe()
-		oa, ob := net.Pipe()
-		ga, gb := net.Pipe()
-		go g.runPipes(ctx, WorkerPipes{cb, ob, gb})
-		return WorkerPipes{ca, oa, ga}, nil
+		broker, worker := memoryPipes()
+		go g.runPipes(ctx, worker)
+		return broker, nil
 	}
 }
 

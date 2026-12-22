@@ -16,6 +16,7 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/host/access"
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
 	"github.com/skt-t1-byungi/winrei/testdata/phase0"
+	"golang.org/x/crypto/ssh"
 )
 
 func TestWorker(t *testing.T) {
@@ -74,11 +75,26 @@ func TestWorker(t *testing.T) {
 
 func approve(t *testing.T, h *Host, name string) access.Principal {
 	t.Helper()
-	e, err := h.Policy.Begin()
+	return approveAs(t, h.Policy, name, "test-"+name, name)
+}
+
+// approveKey also stores the key, so this Mac can connect over SSH.
+func approveKey(t *testing.T, p access.Policy, mac string, key ssh.PublicKey) access.Principal {
+	t.Helper()
+	who := approveAs(t, p, mac, ssh.FingerprintSHA256(key), "Synthetic Mac")
+	if err := p.StoreCredential(who, key.Marshal()); err != nil {
+		t.Fatal(err)
+	}
+	return who
+}
+
+func approveAs(t *testing.T, p access.Policy, mac, fingerprint, name string) access.Principal {
+	t.Helper()
+	e, err := p.Begin()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = e.Attempt(func() (string, string, error) { return name, "test-" + name, nil }); err != nil {
+	if err = e.Attempt(func() (string, string, error) { return mac, fingerprint, nil }); err != nil {
 		t.Fatal(err)
 	}
 	who, err := e.Decide(name, true)
@@ -86,6 +102,22 @@ func approve(t *testing.T, h *Host, name string) access.Principal {
 		t.Fatal(err)
 	}
 	return who
+}
+
+func digestOf(b []byte) string { return fmt.Sprintf("%x", sha256.Sum256(b)) }
+
+func fileOf(path string, b []byte) workspace.File {
+	return workspace.File{Path: path, Size: int64(len(b)), SHA256: digestOf(b)}
+}
+
+// killLive ends a run that a failed test may have left behind.
+func killLive(j *Job) {
+	select {
+	case <-j.Done():
+	default:
+		j.child.Process().Kill()
+		<-j.Done()
+	}
 }
 
 func fixture(t *testing.T, mode string) (*Host, access.Principal, contract.Request, Input) {
@@ -109,7 +141,7 @@ func fixture(t *testing.T, mode string) (*Host, access.Principal, contract.Reque
 	for _, file := range ex.Files {
 		name := r.Dir + "/" + file.Name
 		data := []byte(file.Source)
-		in.Files = append(in.Files, workspace.File{Path: name, Size: int64(len(data)), SHA256: fmt.Sprintf("%x", sha256.Sum256(data))})
+		in.Files = append(in.Files, fileOf(name, data))
 		in.Payload[name] = data
 	}
 	r.InputID = workspace.InputID(in.Files)

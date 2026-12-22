@@ -3,8 +3,6 @@ package host
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -172,13 +170,11 @@ func (m *pairMac) acquire() (l v1.Lease) {
 
 func manifest(files map[string][]byte) (out []workspace.File) {
 	for name, b := range files {
-		out = append(out, workspace.File{Path: name, Size: int64(len(b)), SHA256: digestOf(b)})
+		out = append(out, fileOf(name, b))
 	}
 	slices.SortFunc(out, func(a, b workspace.File) int { return strings.Compare(a.Path, b.Path) })
 	return out
 }
-
-func digestOf(b []byte) string { h := sha256.Sum256(b); return hex.EncodeToString(h[:]) }
 
 // send uploads what differs, commits, and reads the result back.
 func (m *pairMac) send(files map[string][]byte) (uploads int) {

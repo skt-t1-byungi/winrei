@@ -2,9 +2,7 @@ package host
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -67,15 +65,7 @@ func TestSelfHost(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() {
-			select {
-			case <-j.done:
-				return
-			default:
-			}
-			j.child.Process().Kill()
-			<-j.done
-		})
+		t.Cleanup(func() { killLive(j) })
 		s, err := h.Bind(who)
 		if err != nil {
 			t.Fatal(err)
@@ -146,7 +136,7 @@ func TestSelfHost(t *testing.T) {
 	r.RequestID, r.Args = "replacement", []string{"setup", "ko"}
 	// An additional streamed edit exercises staged one-shot replacement.
 	edit := []byte("updated")
-	in.Files = append(in.Files, workspace.File{Path: "updated.txt", Size: int64(len(edit)), SHA256: fmt.Sprintf("%x", sha256.Sum256(edit))})
+	in.Files = append(in.Files, fileOf("updated.txt", edit))
 	in.Streams = map[string]io.Reader{"updated.txt": bytes.NewReader(edit)}
 	r.InputID = workspace.InputID(in.Files)
 	next, latest, nextRef := launch(j)
@@ -186,7 +176,7 @@ func trackedHostInput(t *testing.T) Input {
 		t.Fatal(err)
 	}
 	in := Input{Payload: map[string][]byte{}}
-	for _, name := range strings.Split(string(paths), "\x00") {
+	for name := range strings.SplitSeq(string(paths), "\x00") {
 		if name == "" || strings.HasSuffix(name, "_test.go") {
 			continue
 		}
@@ -194,7 +184,7 @@ func trackedHostInput(t *testing.T) Input {
 		if err != nil {
 			t.Fatal(err)
 		}
-		in.Files = append(in.Files, workspace.File{Path: name, Size: int64(len(b)), SHA256: fmt.Sprintf("%x", sha256.Sum256(b))})
+		in.Files = append(in.Files, fileOf(name, b))
 		in.Payload[name] = b
 	}
 	return in

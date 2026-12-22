@@ -2,7 +2,6 @@ package host
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -41,7 +40,7 @@ func TestRecheckReusedAndExisting(t *testing.T) {
 	}
 	// A malformed size on one unchanged file must also preserve its sibling.
 	bad := append([]workspace.File(nil), in.Files...)
-	bad[1].SHA256 = fmt.Sprintf("%x", sha256.Sum256([]byte("new")))
+	bad[1].SHA256 = digestOf([]byte("new"))
 	r.RequestID = "wrong-size-and-edit"
 	r.InputID = workspace.InputID(bad)
 	if _, result, e := h.Start(who, r, Input{Files: bad, Streams: map[string]io.Reader{bad[1].Path: strings.NewReader("new")}}, Options{}); e == nil || result.State != contract.TransferFailed {
@@ -54,7 +53,7 @@ func TestRecheckReusedAndExisting(t *testing.T) {
 	base := h.base(who, r.Key)
 	// Simulate a crash between committing tree ownership and accepted.dat.
 	added := []byte("new source")
-	in.Files = append(in.Files, workspace.File{Path: "added.txt", Size: int64(len(added)), SHA256: fmt.Sprintf("%x", sha256.Sum256(added))})
+	in.Files = append(in.Files, fileOf("added.txt", added))
 	in.Payload["added.txt"] = added
 	tr, err := tree.Open(base)
 	if err != nil {
@@ -167,7 +166,7 @@ func TestPhase1Receive(t *testing.T) {
 	source := phase0.Cases()["interrupted"].Files
 	in := Input{Streams: map[string]io.Reader{}}
 	for _, f := range source {
-		in.Files = append(in.Files, workspace.File{Path: f.Name, Size: int64(len(f.Source)), SHA256: fmt.Sprintf("%x", sha256.Sum256([]byte(f.Source)))})
+		in.Files = append(in.Files, fileOf(f.Name, []byte(f.Source)))
 	}
 	const id = "8f86eb2161c9b83f388937b7f29596fc0bf46d3a31a4e51a39a99a5e53921c3c"
 	if workspace.InputID(in.Files) != id {
@@ -373,7 +372,7 @@ func TestRecoverIdentityAfterHostCrash(t *testing.T) {
 
 func TestInputPreflight(t *testing.T) {
 	body := []byte("abc")
-	f := workspace.File{Path: "src/file", Size: 3, SHA256: fmt.Sprintf("%x", sha256.Sum256(body))}
+	f := fileOf("src/file", body)
 	alias := f
 	alias.Path = "SRC/file"
 	bad := f

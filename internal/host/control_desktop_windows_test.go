@@ -47,15 +47,7 @@ func TestV1DesktopLoopback(t *testing.T) {
 		if err != nil || j == nil {
 			t.Fatal("lost job")
 		}
-		t.Cleanup(func() {
-			select {
-			case <-j.Done():
-				return
-			default:
-				j.child.Process().Kill()
-				<-j.Done()
-			}
-		})
+		t.Cleanup(func() { killLive(j) })
 		p.call("close", lease)
 		if last != nil {
 			p.receive(p.send("capture", last), "stale")

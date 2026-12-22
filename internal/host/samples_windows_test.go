@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"errors"
-	"fmt"
 	"image"
 	"image/png"
 	"os"
@@ -67,7 +66,7 @@ func sampleFile(t *testing.T, dir, name string) []byte {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fmt.Sprintf("%x", sha256.Sum256(b)) != hashes[name] {
+	if digestOf(b) != hashes[name] {
 		t.Fatalf("unreviewed %s bytes, check revision and LF endings", name)
 	}
 	return b
@@ -126,7 +125,7 @@ func testSample(t *testing.T, dir, name, source, title string, build []string, e
 		in = Input{Payload: map[string][]byte{}}
 		add := func(file string, data []byte) {
 			path := r.Dir + "/" + file
-			in.Files = append(in.Files, workspace.File{Path: path, Size: int64(len(data)), SHA256: fmt.Sprintf("%x", sha256.Sum256(data))})
+			in.Files = append(in.Files, fileOf(path, data))
 			in.Payload[path] = data
 		}
 		data := bytes.Replace(src, []byte(name+"-A"), []byte(marker), 1)

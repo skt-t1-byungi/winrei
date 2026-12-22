@@ -132,14 +132,7 @@ func TestReplacementWriterReservation(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer func() {
-				select {
-				case <-old.Done():
-				default:
-					old.child.Process().Kill()
-					<-old.Done()
-				}
-			}()
+			defer killLive(old)
 			// Synthetic GUI marker on a windowless worker. Each case must
 			// fail before any desktop operation or new launch.
 			old.gui = true

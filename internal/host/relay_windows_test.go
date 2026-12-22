@@ -226,27 +226,16 @@ func TestV1DisconnectReleasesWorkerSlot(t *testing.T) {
 	l := loopbackWith(t, "crash-worker", func(g *Gateway) Attach {
 		g.connections, g.jobs = make(chan struct{}, 1), make(chan struct{}, 1)
 		return func(context.Context) (WorkerPipes, error) {
-			ca, cb := net.Pipe()
-			oa, ob := net.Pipe()
-			ga, gb := net.Pipe()
+			broker, worker := memoryPipes()
 			// Independent contexts mirror the service and the user process.
-			go func() { defer func() { done <- struct{}{} }(); g.runPipes(t.Context(), WorkerPipes{cb, ob, gb}) }()
-			return WorkerPipes{ca, oa, ga}, nil
+			go func() { defer func() { done <- struct{}{} }(); g.runPipes(t.Context(), worker) }()
+			return broker, nil
 		}
 	})
 	p := l.connect("workspace", "foreground")
 	lease := p.syncInput()
 	p.send("start", &v1.Start{LeaseID: lease.LeaseID, Request: l.req, Mode: "foreground"})
-	var job *Job
-	for deadline := time.Now().Add(4 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
-		_, job, _ = l.h.Lookup(l.who, l.req.Key)
-		if job != nil {
-			break
-		}
-	}
-	if job == nil {
-		t.Fatal("worker was never admitted")
-	}
+	job := l.admitted()
 	release := filepath.Join(l.h.base(l.who, l.req.Key), "work", l.req.Dir, "release")
 	defer func() { os.WriteFile(release, nil, 0600); job.Wait() }()
 	p.conn.Close()

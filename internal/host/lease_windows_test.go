@@ -3,9 +3,7 @@ package host
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -222,7 +220,7 @@ func TestV1LeaseSnapshotAndOwnership(t *testing.T) {
 func TestV1LeaseUploads(t *testing.T) {
 	h, who, r, _ := fixture(t, "exit-7")
 	l := acquireLease(t, h, who, r)
-	files := []workspace.File{{Path: "empty.bin", SHA256: fmt.Sprintf("%x", sha256.Sum256(nil))}}
+	files := []workspace.File{fileOf("empty.bin", nil)}
 	for _, bad := range []map[string]io.Reader{nil, {"empty.bin": bytes.NewReader([]byte("x"))}, {"empty.bin": bytes.NewReader(nil), "extra": bytes.NewReader(nil)}} {
 		_, q := proposed(t, l, files)
 		if _, err := l.Commit(t.Context(), q, bad); !errors.Is(err, ErrTransfer) {
@@ -284,14 +282,7 @@ func TestV1LeaseReplacementReservation(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer func() {
-				select {
-				case <-old.Done():
-				default:
-					old.child.Process().Kill()
-					<-old.Done()
-				}
-			}()
+			defer killLive(old)
 			old.gui = true
 			rep := v1.Replacement{Incumbent: v1.Target{Key: r.Key, RunID: "wrong"}, Program: r.Program, Dir: r.Dir}
 			q := v1.Acquire{DeviceID: r.DeviceID, WorkspaceID: r.WorkspaceID, Replace: &rep}
@@ -307,9 +298,8 @@ func TestV1LeaseReplacementReservation(t *testing.T) {
 			if _, err := l.Current(); !errors.Is(err, ErrStale) {
 				t.Fatal("exec bypassed reservation", err)
 			}
-			file := in.Files[0]
 			next := []byte("next")
-			file.Size, file.SHA256 = int64(len(next)), fmt.Sprintf("%x", sha256.Sum256(next))
+			file := fileOf(in.Files[0].Path, next)
 			_, commit := proposed(t, l, []workspace.File{file})
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
