@@ -31,7 +31,7 @@ func TestReplacementGuards(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(dir, r.Dir), 0700); err != nil {
 		t.Fatal(err)
 	}
-	child, err := process.Start(dir, r.Program, false, r.Args...)
+	child, err := process.Start(dir, r.Program, false, nil, r.Args...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +42,7 @@ func TestReplacementGuards(t *testing.T) {
 		if _, err := child.Wait(); err != nil {
 			t.Error(err)
 		}
-		if err := child.WaitFamily(); err != nil {
+		if err := child.WaitFamily(nil); err != nil {
 			t.Error(err)
 		}
 	}()

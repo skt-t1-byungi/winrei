@@ -335,7 +335,7 @@ func (h *Host) launch(ctx context.Context, who access.Principal, req contract.Re
 		if err := h.write(fence, record); err != nil {
 			return err
 		}
-		child, err := process.StartPinned(dir, req.Program, !opts.NoRetain, func() {
+		child, err := process.Start(dir, req.Program, !opts.NoRetain, func() {
 			release()
 			release = nil
 		}, req.Args...)
@@ -382,7 +382,7 @@ func (h *Host) finish(j *Job, base string, lease *os.File, r contract.Result, no
 	j.err = errors.Join(j.err, err)
 
 	if p.State == nil {
-		j.child.WaitFamilyObserved(publish)
+		j.child.WaitFamily(publish)
 		return
 	}
 	r.State, r.Reason = contract.Exited, ""
@@ -405,10 +405,10 @@ func (h *Host) finish(j *Job, base string, lease *os.File, r contract.Result, no
 	saved.Exit = &exit
 	if err = h.write(receipt(base, j.key), saved); err != nil {
 		j.err = errors.Join(j.err, err)
-		j.child.WaitFamilyObserved(publish)
+		j.child.WaitFamily(publish)
 		return
 	}
-	if err = j.child.WaitFamilyObserved(publish); err != nil {
+	if err = j.child.WaitFamily(publish); err != nil {
 		j.err = errors.Join(j.err, err)
 		return
 	}
