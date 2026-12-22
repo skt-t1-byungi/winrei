@@ -52,54 +52,73 @@ func (f fakeControls) Running() (bool, error)       { return true, nil }
 func (f fakeControls) Stop(context.Context) error   { return f.step("stop") }
 func (f fakeControls) Remove(context.Context) error { return f.step("remove-service") }
 
-// Files are real in a temporary directory. The service manager and Windows
-// Firewall are replaced, so the machine itself is never changed.
-func TestInstallAndRollback(t *testing.T) {
+// syntheticInstaller writes real files into dir as this account. The service
+// manager and Windows Firewall are replaced, so the machine itself is never
+// changed. Both accept everything until a test replaces run or stage.
+func syntheticInstaller(t *testing.T, dir string, control func(service.Installation) controls) installer {
+	t.Helper()
 	user, err := windows.GetCurrentProcessToken().GetTokenUser()
 	if err != nil {
 		t.Fatal(err)
 	}
-	source := filepath.Join(t.TempDir(), "setup.exe")
-	if err := os.WriteFile(source, []byte("synthetic image"), 0600); err != nil {
+	return installer{
+		run: func(context.Context, string) (int, error) { return 0, nil },
+		stage: func(_ context.Context, d [32]byte, record func(service.Installation) error) error {
+			return record(service.Installation{Path: filepath.Join(dir, "WinReiHost.exe"), Digest: d})
+		},
+		identity: func() (*windows.SID, error) { return windows.CreateWellKnownSid(windows.WinLocalServiceSid) },
+		control:  control,
+		owner:    user.User.Sid.String(),
+	}
+}
+
+func syntheticPlan(dir string, hash [32]byte) Plan {
+	p := Plan{Selection: synthetic(), Digest: hash, Dir: dir}
+	p.Rules = firewallRules(p.Network, "Wi-Fi", p.Image())
+	return p
+}
+
+func syntheticImage(t *testing.T, content string) (path string, hash [32]byte) {
+	t.Helper()
+	path = filepath.Join(t.TempDir(), "setup.exe")
+	if err := os.WriteFile(path, []byte(content), 0600); err != nil {
 		t.Fatal(err)
 	}
-	hash, err := digest(source)
+	hash, err := digest(path)
 	if err != nil {
 		t.Fatal(err)
 	}
+	return path, hash
+}
+
+func TestInstallAndRollback(t *testing.T) {
+	source, hash := syntheticImage(t, "synthetic image")
 	for _, mode := range []string{"ok", "image", "stage", "firewall", "provision", "start", "remove-service", "foreign-file", "exists"} {
 		t.Run(mode, func(t *testing.T) {
 			dir := filepath.Join(t.TempDir(), "WinRei")
 			var log []string
-			fail := mode
-			if mode == "remove-service" {
-				fail = "remove-service"
+			in := syntheticInstaller(t, dir, func(service.Installation) controls { return fakeControls{&log, mode, dir} })
+			in.run = func(_ context.Context, script string) (int, error) {
+				if strings.Contains(script, "New-NetFirewallRule") {
+					log = append(log, "firewall")
+					if mode == "firewall" {
+						return codeRule, nil
+					}
+				}
+				if strings.Contains(script, "Remove-NetFirewallRule") {
+					log = append(log, "remove-firewall")
+				}
+				return 0, nil
 			}
-			in := installer{owner: user.User.Sid.String(),
-				identity: func() (*windows.SID, error) { return windows.CreateWellKnownSid(windows.WinLocalServiceSid) },
-				control:  func(service.Installation) controls { return fakeControls{&log, fail, dir} },
-				run: func(_ context.Context, script string) (int, error) {
-					if strings.Contains(script, "New-NetFirewallRule") {
-						log = append(log, "firewall")
-						if mode == "firewall" {
-							return codeRule, nil
-						}
-					}
-					if strings.Contains(script, "Remove-NetFirewallRule") {
-						log = append(log, "remove-firewall")
-					}
-					return 0, nil
-				},
-				stage: func(_ context.Context, d [32]byte, record func(service.Installation) error) error {
-					log = append(log, "stage")
-					if mode == "stage" {
-						return errors.New("stage")
-					}
-					return record(service.Installation{Path: filepath.Join(dir, "WinReiHost.exe"), Digest: d})
-				},
+			stage := in.stage
+			in.stage = func(ctx context.Context, d [32]byte, record func(service.Installation) error) error {
+				log = append(log, "stage")
+				if mode == "stage" {
+					return errors.New("stage")
+				}
+				return stage(ctx, d, record)
 			}
-			p := Plan{Selection: synthetic(), Digest: hash, Dir: dir}
-			p.Rules = firewallRules(p.Network, "Wi-Fi", p.Image())
+			p := syntheticPlan(dir, hash)
 			switch mode {
 			case "image":
 				p.Digest[0]++
@@ -239,18 +258,7 @@ func TestNativePlan(t *testing.T) {
 
 // Every interruption leaves enough evidence for the same command to finish.
 func TestRemovalRetry(t *testing.T) {
-	user, err := windows.GetCurrentProcessToken().GetTokenUser()
-	if err != nil {
-		t.Fatal(err)
-	}
-	source := filepath.Join(t.TempDir(), "setup.exe")
-	if err := os.WriteFile(source, []byte("synthetic image"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	hash, err := digest(source)
-	if err != nil {
-		t.Fatal(err)
-	}
+	source, hash := syntheticImage(t, "synthetic image")
 	ledger := filepath.Join("Machine", "Ledger")
 	// "ledger-only" is the real state after the first removal: no rules and no
 	// service, everything else present.
@@ -260,33 +268,24 @@ func TestRemovalRetry(t *testing.T) {
 			t.Parallel()
 			dir := filepath.Join(t.TempDir(), "WinRei")
 			var log []string
-			blocked, exists := true, false
-			var fake fakeControls
-			in := installer{owner: user.User.Sid.String(),
-				identity: func() (*windows.SID, error) { return windows.CreateWellKnownSid(windows.WinLocalServiceSid) },
-				control: func(service.Installation) controls {
-					fake = fakeControls{log: &log, dir: dir}
-					if block == "service" && blocked {
-						fake.fail = "remove-service"
-					}
-					return fake
-				},
-				run: func(_ context.Context, script string) (int, error) {
-					if strings.Contains(script, "Remove-NetFirewallRule") && block == "firewall" && blocked {
-						return 1, nil
-					}
-					return 0, nil
-				},
-				stage: func(_ context.Context, d [32]byte, record func(service.Installation) error) error {
-					exists = true
-					return record(service.Installation{Path: filepath.Join(dir, "WinReiHost.exe"), Digest: d})
-				},
+			blocked := true
+			in := syntheticInstaller(t, dir, func(service.Installation) controls {
+				fake := fakeControls{log: &log, dir: dir}
+				if block == "service" && blocked {
+					fake.fail = "remove-service"
+				}
+				return fake
+			})
+			in.run = func(_ context.Context, script string) (int, error) {
+				if strings.Contains(script, "Remove-NetFirewallRule") && block == "firewall" && blocked {
+					return 1, nil
+				}
+				return 0, nil
 			}
-			p := Plan{Selection: synthetic(), Digest: hash, Dir: dir}
-			p.Rules = firewallRules(p.Network, "Wi-Fi", p.Image())
-			if err := in.install(t.Context(), p, source); err != nil {
+			if err := in.install(t.Context(), syntheticPlan(dir, hash), source); err != nil {
 				t.Fatal(err)
 			}
+			exists := true // the service, as Windows reports it
 			release := func() {}
 			if block != "firewall" && block != "service" && block != "ledger-only" {
 				// Like a running program, the holder refuses deletion.
@@ -384,40 +383,23 @@ func TestFirewallLimit(t *testing.T) {
 
 // The advice must match what --machine-remove can still do.
 func TestStrandedInstall(t *testing.T) {
-	user, err := windows.GetCurrentProcessToken().GetTokenUser()
-	if err != nil {
-		t.Fatal(err)
-	}
-	source := filepath.Join(t.TempDir(), "setup.exe")
-	if err := os.WriteFile(source, []byte("synthetic image"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	hash, err := digest(source)
-	if err != nil {
-		t.Fatal(err)
-	}
+	source, hash := syntheticImage(t, "synthetic image")
 	for _, recorded := range []bool{false, true} {
 		dir := filepath.Join(t.TempDir(), "WinRei")
 		var log []string
-		in := installer{owner: user.User.Sid.String(),
-			identity: func() (*windows.SID, error) { return windows.CreateWellKnownSid(windows.WinLocalServiceSid) },
-			control:  func(service.Installation) controls { return fakeControls{&log, "remove-service", dir} },
-			run: func(_ context.Context, script string) (int, error) {
-				if strings.Contains(script, "New-NetFirewallRule") {
-					return codeRule, nil
-				}
-				return 0, nil
-			},
-			stage: func(_ context.Context, d [32]byte, record func(service.Installation) error) error {
-				if !recorded {
-					return service.Mismatch("Type")
-				}
-				return record(service.Installation{Path: filepath.Join(dir, "WinReiHost.exe"), Digest: d})
-			},
+		in := syntheticInstaller(t, dir, func(service.Installation) controls { return fakeControls{&log, "remove-service", dir} })
+		in.run = func(_ context.Context, script string) (int, error) {
+			if strings.Contains(script, "New-NetFirewallRule") {
+				return codeRule, nil
+			}
+			return 0, nil
 		}
-		p := Plan{Selection: synthetic(), Digest: hash, Dir: dir}
-		p.Rules = firewallRules(p.Network, "Wi-Fi", p.Image())
-		if err := in.install(t.Context(), p, source); !errors.Is(err, ErrLeftover) || errors.Is(err, ErrManual) == recorded || errors.Is(err, ErrUndone) {
+		if !recorded {
+			in.stage = func(context.Context, [32]byte, func(service.Installation) error) error {
+				return service.Mismatch("Type")
+			}
+		}
+		if err := in.install(t.Context(), syntheticPlan(dir, hash), source); !errors.Is(err, ErrLeftover) || errors.Is(err, ErrManual) == recorded || errors.Is(err, ErrUndone) {
 			t.Fatal(recorded, err)
 		}
 	}
