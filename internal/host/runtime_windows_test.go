@@ -13,6 +13,7 @@ import (
 
 	"github.com/skt-t1-byungi/winrei/internal/host/access"
 	"github.com/skt-t1-byungi/winrei/internal/host/sshhost"
+	"github.com/skt-t1-byungi/winrei/internal/platform/windows/discovery"
 	"github.com/skt-t1-byungi/winrei/internal/platform/windows/service"
 	"golang.org/x/crypto/ssh"
 )
@@ -58,19 +59,19 @@ func TestRuntimeRoutesAndWorkers(t *testing.T) {
 	var routes atomic.Int32
 	r := &Runtime{policy: policy, consent: &access.Consent{}, retry: 20 * time.Millisecond}
 	r.server = sshhost.Server{HostKey: host, Account: "user", Authorize: policy.SSHPrincipal}
-	r.pick.Open = func(context.Context) (net.Listener, net.Listener, error) {
+	r.pick.Open = func(context.Context) (Route, error) {
 		if routes.Add(1) == 1 {
-			return nil, nil, errors.New("route not up yet")
+			return Route{}, discovery.ErrRouteLost
 		}
 		var p pair
 		for _, l := range []*net.Listener{&p.enrollment, &p.ssh} {
 			var err error
 			if *l, err = net.Listen("tcp4", "127.0.0.1:0"); err != nil {
-				return nil, nil, err
+				return Route{}, err
 			}
 		}
 		opened <- p
-		return p.enrollment, p.ssh, nil
+		return Route{Enrollment: p.enrollment, SSH: p.ssh, Address: "synthetic"}, nil
 	}
 	r.next = func(ctx context.Context) (*service.Launched, error) { <-ctx.Done(); return nil, ctx.Err() }
 
@@ -79,6 +80,11 @@ func TestRuntimeRoutesAndWorkers(t *testing.T) {
 	go func() { done <- r.run(ctx, new(service.Bridge), func() { close(ready) }) }()
 	<-ready
 	p := <-opened
+	for until := time.Now().Add(time.Second); r.route() != (RouteView{RouteListening, "synthetic"}); time.Sleep(time.Millisecond) {
+		if time.Now().After(until) {
+			t.Fatal("listening state not shown", r.route())
+		}
+	}
 
 	// Enrollment is off: the port accepts and closes without a byte.
 	c, err := net.Dial("tcp4", p.enrollment.Addr().String())
@@ -162,5 +168,115 @@ func TestRuntimeRoutesAndWorkers(t *testing.T) {
 func TestRunNeedsServiceIdentity(t *testing.T) {
 	if err := Run(t.Context(), new(service.Bridge), func() { t.Error("ready") }, t.TempDir(), Selection{}); err == nil {
 		t.Fatal("ran without an approved selection")
+	}
+}
+
+func TestRouteStates(t *testing.T) {
+	taken, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer taken.Close()
+	_, busy := net.Listen("tcp4", taken.Addr().String())
+	for want, err := range map[string]error{RoutePortBusy: busy, RouteElsewhere: errors.Join(discovery.ErrRouteLost, io.EOF), RouteFailed: io.EOF} {
+		if got := routeState(err); got != want {
+			t.Fatal(got, err)
+		}
+	}
+}
+
+// Nothing is announced while paused. An uncertain withdrawal ends discovery
+// but not the listeners, and ends the service only once the approved
+// network is gone.
+func TestAnnouncement(t *testing.T) {
+	for _, mode := range []string{"registration", "pause", "network"} {
+		t.Run(mode, func(t *testing.T) {
+			policy := access.Policy{Dir: t.TempDir()}
+			if err := errors.Join(policy.Initialize(), policy.Pause(true)); err != nil {
+				t.Fatal(err)
+			}
+			r := &Runtime{policy: policy, consent: &access.Consent{}, retry: 5 * time.Millisecond}
+			published, failed := make(chan struct{}, 8), make(chan struct{}, 8)
+			opened := make(chan net.Listener, 8)
+			var away atomic.Bool
+			r.pick.Open = func(context.Context) (Route, error) {
+				if away.Load() {
+					return Route{}, discovery.ErrRouteLost
+				}
+				a, err := net.Listen("tcp4", "127.0.0.1:0")
+				if err != nil {
+					return Route{}, err
+				}
+				b, err := net.Listen("tcp4", "127.0.0.1:0")
+				if err != nil {
+					return Route{}, err
+				}
+				opened <- b
+				return Route{Enrollment: a, SSH: b, Announce: func(ctx context.Context, allowed func() bool) error {
+					published <- struct{}{}
+					for mode != "registration" && allowed() && pause(ctx, time.Millisecond) {
+					}
+					failed <- struct{}{}
+					return errors.Join(context.DeadlineExceeded, discovery.ErrWithdrawal)
+				}}, nil
+			}
+			r.next = func(ctx context.Context) (*service.Launched, error) { <-ctx.Done(); return nil, ctx.Err() }
+			done := make(chan error, 1)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			go func() { done <- r.run(ctx, new(service.Bridge), func() {}) }()
+			ssh := <-opened
+			select {
+			case <-published:
+				t.Fatal("announced while paused")
+			case <-time.After(60 * time.Millisecond):
+			}
+			if err := policy.Pause(false); err != nil {
+				t.Fatal(err)
+			}
+			<-published
+			if mode == "pause" {
+				if err := policy.Pause(true); err != nil {
+					t.Fatal(err)
+				}
+			}
+			serving := func(l net.Listener) {
+				t.Helper()
+				select {
+				case err := <-done:
+					t.Fatal("service ended", err)
+				case <-published:
+					t.Fatal("announced again")
+				case <-time.After(60 * time.Millisecond):
+				}
+				c, err := net.Dial("tcp4", l.Addr().String())
+				if err != nil {
+					t.Fatal("listener closed", err)
+				}
+				c.Close()
+			}
+			if mode != "network" {
+				<-failed
+				if err := policy.Pause(false); err != nil {
+					t.Fatal(err)
+				}
+				serving(ssh)
+				// The same network with another address: serve, stay silent.
+				ssh.Close()
+				ssh = <-opened
+				serving(ssh)
+			}
+			away.Store(true)
+			ssh.Close()
+			select {
+			case err := <-done:
+				var step *service.StepError
+				if !errors.Is(err, discovery.ErrWithdrawal) || !errors.As(err, &step) || step.Step != service.StepDiscovery {
+					t.Fatal(err)
+				}
+			case <-time.After(3 * time.Second):
+				t.Fatal("kept running with a record that may appear elsewhere")
+			}
+		})
 	}
 }

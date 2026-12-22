@@ -11,6 +11,18 @@ The backend owns all changes. A tool found on disk indicates presence only.
 An RDP configuration flag does not prove a working connection. Keep display
 names separate from the stable, nonsecret device IDs used for revocation.
 
+## Registered Macs
+
+List registered Macs first. The row that connects a new one comes below them,
+without a device icon, and is hidden while paused or while an approval waits
+for the Mac. Show the owner's name for a Mac, then the name it sent, then the
+generated one. Keep the generated name visible under any other name, because
+two Macs can send the same name. The full key fingerprint is under Details.
+
+Use the section spacing, text sizes and lines of the Mac app. Each row has at
+most one bordered button. Put a note about the page's main action under the
+page title, not below a list it does not describe.
+
 ## Languages and layout
 
 The language selector uses native names. An empty preference follows Windows

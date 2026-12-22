@@ -19,7 +19,7 @@ type stagedFake struct {
 	config                  mgr.Config
 	exists, closed, deleted bool
 	onRestrict              func() error
-	denyDelete              bool
+	denyDelete, strange     bool
 }
 
 func (f *stagedFake) create(c mgr.Config) (createdService, error) {
@@ -28,11 +28,14 @@ func (f *stagedFake) create(c mgr.Config) (createdService, error) {
 	}
 	f.exists = true
 	f.config = c
+	if f.strange {
+		f.config.DisplayName += " other"
+	}
 	return f, nil
 }
 func (f *stagedFake) check(c mgr.Config) error {
 	if !reflect.DeepEqual(c, f.config) {
-		return ErrPreserved
+		return Mismatch("synthetic")
 	}
 	return nil
 }
@@ -79,7 +82,7 @@ func TestDisabledStage(t *testing.T) {
 }
 
 func TestStageInterruption(t *testing.T) {
-	for _, mode := range []string{"before", "cancel", "restrict", "uncertain", "record", "drift", "late", "rollback-failed"} {
+	for _, mode := range []string{"before", "cancel", "restrict", "uncertain", "record", "drift", "late", "rollback-failed", "strange", "strange-stuck"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
@@ -102,6 +105,8 @@ func TestStageInterruption(t *testing.T) {
 				}
 			case "rollback-failed":
 				f.denyDelete = true
+			case "strange", "strange-stuck":
+				f.strange, f.denyDelete = true, mode == "strange-stuck"
 			}
 			err := stage(ctx, Installation{}, f.create, func(Installation) error {
 				if mode == "late" {
@@ -113,9 +118,13 @@ func TestStageInterruption(t *testing.T) {
 				}
 				return fail
 			})
-			preserve := mode == "late" || mode == "drift" || mode == "uncertain" || mode == "rollback-failed"
+			preserve := mode == "late" || mode == "drift" || mode == "uncertain" || mode == "rollback-failed" || mode == "strange-stuck"
 			if err == nil || errors.Is(err, ErrPreserved) != preserve || f.exists != preserve || f.closed != (mode != "before") || f.deleted != (!preserve && mode != "before") {
 				t.Fatal(err, f)
+			}
+			var differs Mismatch
+			if f.strange && (!errors.As(err, &differs) || differs != "synthetic") {
+				t.Fatal("unnamed difference", err)
 			}
 		})
 	}
@@ -141,11 +150,11 @@ func TestStageInterruption(t *testing.T) {
 func TestRegistrationDrift(t *testing.T) {
 	cfg := mgr.Config{ServiceType: 16, StartType: 4, ErrorControl: 1, BinaryPathName: "\"host\"", DisplayName: "WinRei Host", ServiceStartName: "NT SERVICE\\WinReiHost", SidType: 3}
 	for _, mode := range []string{"exact", "extension", "trailing", "wrong-type", "enabled"} {
-		count := uint32(7)
+		names := []string{"Type", "Start", "ErrorControl", "ImagePath", "DisplayName", "ObjectName", "ServiceSidType"}
 		if mode == "extension" {
-			count++
+			names = append(names, "FailureActions")
 		}
-		ok := plainRegistration(cfg, count, func(name string, buf []byte) (int, uint32, error) {
+		got := plainRegistration(cfg, names, func(name string, buf []byte) (int, uint32, error) {
 			numbers := map[string]byte{"Type": 16, "Start": 4, "ServiceSidType": 3, "ErrorControl": 1}
 			if n, found := numbers[name]; found {
 				if mode == "enabled" && name == "Start" {
@@ -166,8 +175,8 @@ func TestRegistrationDrift(t *testing.T) {
 			}
 			return len(buf), registry.SZ, nil
 		})
-		if ok != (mode == "exact") {
-			t.Fatal(mode)
+		if want := map[string]string{"extension": "FailureActions", "trailing": "ImagePath", "wrong-type": "ImagePath", "enabled": "Start"}[mode]; got != want {
+			t.Fatal(mode, got)
 		}
 	}
 }

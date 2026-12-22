@@ -13,7 +13,7 @@ import (
 func TestReviewSurvivesLanguageWriteFailure(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := request("en")
-		f.Pair.Fingerprint = strings.Repeat("M", 256)
+		f.Pair.Check = strings.Repeat("M", 256)
 		a, tt := render(t, f, 484, 411)
 		m := a.data.Peek().words
 		tt.Advance(time.Second)

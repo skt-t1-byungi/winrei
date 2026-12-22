@@ -201,7 +201,7 @@ func (c *control) answer(ctx context.Context, f v1.Frame) v1.Frame {
 	// Even an invalid control operation ends the preceding read slot.
 	pending := c.store.Next()
 	if c.hello.CheckRequest(f, f.Seq) != nil {
-		full := v1.Hello{DeviceID: c.hello.DeviceID, Capabilities: []string{"workspace", "foreground", "live", "desktop", "replace", "pull", "logs"}}
+		full := v1.Hello{DeviceID: c.hello.DeviceID, Capabilities: []string{"workspace", "foreground", "live", "desktop", "replace", "pull", "logs", "force", "label"}}
 		if full.CheckRequest(f, f.Seq) == nil {
 			return fail("unsupported")
 		}
@@ -277,6 +277,8 @@ func (c *control) dispatch(ctx context.Context, f v1.Frame) (any, error) {
 		return &v1.Lease{LeaseID: l.ID}, nil
 	case *v1.Lookup:
 		return c.lookup(q.Key, q.InputID, q.RunID)
+	case *v1.Label:
+		return &v1.Empty{}, c.gate.host.grants().SetLabel(c.who, q.Name)
 	case *v1.Log, *v1.Selection, *v1.Placement, *v1.Target:
 		return c.evidence(f)
 	}

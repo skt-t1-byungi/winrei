@@ -32,7 +32,7 @@ func TestLocalConsent(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := &pairTest{fake: &fake{State: State{Installed: true, Pair: &access.PairView{}}}}
 		a, tt := render(t, f, width, height)
-		click(t, tt, "Pair a Mac")
+		click(t, tt, "Connect a new Mac")
 		if !tt.HasText("000 000") || tt.HasText("Allow access") {
 			t.Fatal(tt.Texts())
 		}
@@ -53,7 +53,7 @@ func TestLocalConsent(t *testing.T) {
 		if f.ticket != "waiting" || f.allow {
 			t.Fatal("cancel")
 		}
-		f.Pair = &access.PairView{Name: "Studio", Fingerprint: "sample-only", Ticket: "review"}
+		f.Pair = &access.PairView{Name: "Studio", Check: "sample-only", Ticket: "review"}
 		a.poll()
 		synctest.Wait()
 		tt.Frame()
@@ -94,7 +94,7 @@ func TestLocalConsent(t *testing.T) {
 func TestConsentRequiresExchange(t *testing.T) {
 	f := &fake{State: State{Installed: true, Pair: &access.PairView{Code: "000000", Ticket: "sample"}}}
 	_, tt := render(t, f, 500, 420)
-	if tt.HasText("000 000") || tt.HasText("Pair a Mac") {
+	if tt.HasText("000 000") || tt.HasText("Connect a new Mac") {
 		t.Fatal(tt.Texts())
 	}
 }
@@ -120,19 +120,24 @@ func request(lang string) *pairTest {
 		name = strings.Repeat("워크스테이션", 10)
 	}
 	return &pairTest{fake: &fake{State: State{Installed: true, Language: lang, Pair: &access.PairView{
-		Name: name, Ticket: "review", Fingerprint: "SHA256:ExampleOnly0123456789abcdefghijklmnopqrstuv",
+		Name: name, Ticket: "review", Check: "HKT-RWX",
 	}}}}
 }
 
 func TestReviewAtMinimumSize(t *testing.T) {
 	for _, lang := range []string{"en", "ko"} {
-		for _, scale := range []float32{1, 1.5, 2} {
+		for i, scale := range []float32{1, 1.5, 2, 1, 1.5, 2} {
 			f := request(lang)
+			f.Administrator = i > 2
 			a, tt := render(t, f, 484, 411)
 			tt.SetScale(scale)
 			tt.Advance(time.Second)
 			m := a.data.Peek().words
-			for _, label := range []string{f.Pair.Name, f.Pair.Fingerprint, m.Authority, m.FileScope, m.WindowScope} {
+			authority := m.Authority
+			if f.Administrator {
+				authority = m.FullControl
+			}
+			for _, label := range []string{f.Pair.Name, f.Pair.Check, authority, m.FileScope, m.WindowScope} {
 				r, ok := tt.Find(label)
 				if !ok || r.Y < 40 || r.Y+r.H > 342 || r.X < 0 || r.X+r.W > 484 {
 					t.Error(lang, scale, label, r)
@@ -218,7 +223,7 @@ func TestConsentTransitions(t *testing.T) {
 func TestReviewKeyboardOverflow(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := request("ko")
-		f.Pair.Fingerprint = strings.Repeat("M", 256)
+		f.Pair.Check = strings.Repeat("M", 256)
 		a, tt := render(t, f, 484, 411)
 		tt.Advance(time.Second)
 		m := a.data.Peek().words
@@ -233,7 +238,7 @@ func TestReviewKeyboardOverflow(t *testing.T) {
 		}
 		tt.Key(0, ui.KeyPageUp)
 		tt.Frame()
-		key, ok := tt.Find(f.Pair.Fingerprint)
+		key, ok := tt.Find(f.Pair.Check)
 		if !ok || key.Y < 40 || key.Y+key.H > 342 || key.X < 0 || key.X+key.W > 484 {
 			t.Fatal("missing key", key)
 		}
@@ -255,7 +260,7 @@ func TestReplacementTicketResetsConsent(t *testing.T) {
 		f := request("en")
 		a, tt := render(t, f, 484, 411)
 		tt.Advance(time.Second)
-		f.Pair = &access.PairView{Ticket: "other", Name: "Other", Fingerprint: strings.Repeat("W", 256)}
+		f.Pair = &access.PairView{Ticket: "other", Name: "Other", Check: strings.Repeat("W", 256)}
 		a.poll()
 		synctest.Wait()
 		tt.Frame()

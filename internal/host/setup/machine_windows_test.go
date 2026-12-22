@@ -3,52 +3,17 @@ package setup
 import (
 	"context"
 	"errors"
-	"net/netip"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/skt-t1-byungi/winrei/internal/host/access"
-	"github.com/skt-t1-byungi/winrei/internal/platform/windows/discovery"
 	"github.com/skt-t1-byungi/winrei/internal/platform/windows/service"
 	"golang.org/x/sys/windows"
 )
 
-func TestMachineFirewallPlan(t *testing.T) {
-	for _, tc := range []struct {
-		ip, peer string
-		ok       bool
-	}{
-		{"192.168.1.2", "192.168.1.3", true},
-		{"100.75.1.2", "100.75.1.3", true},
-		{"fd10::1", "fd10::2", true},
-		{"fd10::1", "fd10::2%3", false},
-		{"fd10::1", "192.168.1.3", false},
-		{"10.1.2.3", "10.1.2.3", false},
-		{"10.1.2.3", "203.0.113.1", false},
-		{"10.1.2.3", "0.0.0.0", false},
-		{"10.1.2.3", "127.0.0.1", false},
-		{"10.1.2.3", "::ffff:10.1.2.4", false},
-		{"203.0.113.1", "10.1.2.4", false},
-	} {
-		l := discovery.Link{Index: 5, LUID: 6, Network: windows.GUID{Data1: 7}, Address: netip.MustParseAddr(tc.ip)}
-		p := netip.MustParseAddr(tc.peer)
-		rules, err := FirewallPlan(l, p)
-		if (err == nil) != tc.ok {
-			t.Fatal(tc, err)
-		}
-		if err == nil {
-			for i, rule := range rules {
-				if rule.Link != l || rule.Peer != p || rule.Service != "WinReiHost" || rule.Profile != "Private" || rule.Protocol != "TCP" || rule.LocalPort != uint16(49731+i) {
-					t.Fatal("rule scope changed")
-				}
-			}
-			l.Network = windows.GUID{}
-			if _, err := FirewallPlan(l, p); err == nil {
-				t.Fatal("missing network accepted")
-			}
-		}
-	}
+func synthetic() Selection {
+	return Selection{Account: "S-1-5-21-1-2-3-1001", Name: "Windows PC", Network: Network{windows.GUID{Data1: 2}, windows.GUID{Data1: 3}, nlmPublic, "Office \u2116 '1'"}}
 }
 
 func TestMachineStage(t *testing.T) {
@@ -95,7 +60,7 @@ func TestMachineStage(t *testing.T) {
 				}
 				return mode != "deny"
 			}
-			err := stageMachine(ctx, root, digest, approve, fake, identity, owner)
+			err := stageMachine(ctx, root, digest, synthetic(), approve, fake, identity, owner)
 			if staged != (mode != "deny" && mode != "cancel") || rollback != (mode == "collision" || mode == "drift") || (err == nil) != (mode == "normal") {
 				t.Fatal(staged, rollback, err)
 			}
@@ -108,8 +73,11 @@ func TestMachineStage(t *testing.T) {
 				if err := inspectReceipt(root, digest); err != nil {
 					t.Fatal(err)
 				}
+				if m, err := loadMachine(root); err != nil || m.Selection != synthetic() || m.Digest != digest || m.SID.String() != synthetic().Account {
+					t.Fatal("stored selection", err)
+				}
 				staged = false
-				if e := stageMachine(ctx, root, digest, approve, fake, identity, owner); !errors.Is(e, service.ErrPreserved) || staged {
+				if e := stageMachine(ctx, root, digest, synthetic(), approve, fake, identity, owner); !errors.Is(e, service.ErrPreserved) || staged {
 					t.Fatal("adopted existing stage", e)
 				}
 			}

@@ -73,7 +73,8 @@ type Endpoints struct {
 // another Mac. Excess connections are closed, never queued.
 type limits struct{ total, peer int }
 
-var portLimits = [2]limits{{8, 3}, {16, 6}} // enrollment, SSH
+// The SSH total matches the worker's connection budget.
+var portLimits = [2]limits{{8, 3}, {8, 6}} // enrollment, SSH
 
 type scopedListener struct {
 	raw  net.Listener
@@ -117,13 +118,40 @@ func ListenV1(ctx context.Context, l Link, allowed func(Link) bool, peer func(Li
 func exclusive(_, _ string, c syscall.RawConn) error {
 	var setErr error
 	if err := c.Control(func(fd uintptr) {
-		const exclusiveAddrUse = ^windows.SO_REUSEADDR
 		setErr = windows.SetsockoptInt(windows.Handle(fd), windows.SOL_SOCKET, exclusiveAddrUse, 1)
 	}); err != nil {
 		return err
 	}
 	return setErr
 }
+
+// PortsFree binds both ports without listening, so no peer can connect and
+// Windows Firewall has nothing to ask about. The result can change later.
+func PortsFree(ip netip.Addr) error {
+	domain := windows.AF_INET
+	var sa windows.Sockaddr
+	for _, port := range []int{enrollmentPort, sshPort} {
+		if ip.Is4() {
+			sa = &windows.SockaddrInet4{Port: port, Addr: ip.As4()}
+		} else {
+			domain = windows.AF_INET6
+			sa = &windows.SockaddrInet6{Port: port, Addr: ip.As16()}
+		}
+		h, err := windows.Socket(domain, windows.SOCK_STREAM, windows.IPPROTO_TCP)
+		if err != nil {
+			return err
+		}
+		if err = windows.SetsockoptInt(h, windows.SOL_SOCKET, exclusiveAddrUse, 1); err == nil {
+			err = windows.Bind(h, sa)
+		}
+		if err = errors.Join(err, windows.Closesocket(h)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+const exclusiveAddrUse = ^windows.SO_REUSEADDR
 
 func bindPair(ctx context.Context, addr netip.Addr, ports [2]uint16, check func() error, peer func(netip.Addr) bool) (*Endpoints, error) {
 	if check == nil || peer == nil || addr.Is4In6() || (!privateRoute(addr.WithZone("")) && !addr.IsLoopback()) {

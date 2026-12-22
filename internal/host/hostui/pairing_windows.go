@@ -12,11 +12,11 @@ import (
 func (d screen) pending() bool { return d.Pair != nil && d.Pair.Ticket != "" }
 
 // Keep the code or verified peer as the focal point, separate from the
-// settings header. Never shorten a fingerprint to fit the window.
+// settings header. Never shorten the check value to fit the window.
 func pairing(d screen, body ui.Element, reviewed *ui.Signal[string]) {
 	p, m := *d.Pair, d.words
 	size := ui.Current().Size()
-	compact := func() bool { return size.Get().Height < 520 && p.Fingerprint != "" }
+	compact := func() bool { return size.Get().Height < 520 && p.Check != "" }
 	scroll := ui.NewScrollState()
 	body.TrackScroll(scroll)
 	page := func(dir float32) func() {
@@ -27,17 +27,20 @@ func pairing(d screen, body ui.Element, reviewed *ui.Signal[string]) {
 	ui.Column().Style(s.Width(s.Fill), s.Padding(28, 32, 24), s.When(compact, s.Padding(12, 32))).Children(func() {
 		_, title, _ := d.status()
 		ui.Text(title).Style(s.Font(face), s.FontWeight(s.Black), s.FontSize(24), s.ScaleX(.90), s.Origin(0, .5))
-		if p.Fingerprint == "" {
+		if p.Check == "" {
 			ui.Text(m.EnterCode).Style(s.MarginTop(8), s.MarginBottom(24))
 			seam()
 			ui.Text(m.OneTimeCode).Style(small, s.MarginTop(16))
 			codePanel(p, m.TimeLeft, m.Expired)
+			if d.Address != "" {
+				ui.Text(m.ManualAddress+" "+d.Address).Style(small, s.MarginBottom(8))
+			}
 			section("01", m.Macs)
 			if len(d.Macs) == 0 {
 				item("mac", m.NoMacs, func() {})
 			}
 			for _, mac := range d.Macs {
-				item("mac", mac.Name, func() { ui.Text(mac.ID).Style(small, s.MaxLines(1), s.Ellipsis("…")) })
+				item("mac", mac.title(), func() { ui.Text(mac.Name).Style(small, s.MaxLines(1), s.Ellipsis("…")) })
 			}
 			return
 		}
@@ -48,7 +51,7 @@ func pairing(d screen, body ui.Element, reviewed *ui.Signal[string]) {
 		seam()
 		ui.Text(m.Compare).Style(s.MarginTop(16), s.MarginBottom(10), s.When(compact, s.MarginTop(8), s.MarginBottom(6)))
 
-		// Never offer approval until the complete fingerprint and each
+		// Never offer approval until the complete check value and each
 		// permission have come into view, including for unusual text lengths.
 		remaining := 0
 		ui.OnCleanup(func() { reviewed.Set("") })
@@ -66,12 +69,16 @@ func pairing(d screen, body ui.Element, reviewed *ui.Signal[string]) {
 				}
 			})
 		}
-		ui.Column().Style(s.Width(s.Fill), s.Background(panel), s.Padding(16, 12), s.Align(s.Center), s.When(compact, s.PaddingY(10))).Children(func() {
-			require(ui.Text(p.Fingerprint).Style(s.Width(s.Fill), s.TextAlign(s.Center), s.Font("monospace"), s.FontSize(13), s.FontWeight(s.Semibold)))
+		ui.Column().Style(s.Width(s.Fill), s.Background(panel), s.Padding(16, 12), s.Align(s.Center), s.When(compact, s.PaddingY(6))).Children(func() {
+			require(ui.Text(p.Check).Style(s.Width(s.Fill), s.TextAlign(s.Center), s.Font("monospace"), s.FontSize(28), s.FontWeight(s.Semibold), s.When(compact, s.FontSize(18))))
 		})
 		section("01", m.MacRights).Style(s.When(compact, s.MarginTop(12), s.PaddingBottom(6)))
+		authority := m.Authority
+		if d.Administrator {
+			authority = m.FullControl
+		}
 		for _, permission := range []struct{ picture, name, scope string }{
-			{"terminal", m.RunCommand, m.Authority},
+			{"terminal", m.RunCommand, authority},
 			{"transfer", m.Transfer, m.FileScope},
 			{"window", m.Capture, m.WindowScope},
 		} {
@@ -94,12 +101,12 @@ func (a *app) pairActions(d screen, reviewed *ui.Signal[string], transition *ui.
 		if a.busy.Peek() || transition.Peek() || !current.pending() || *current.Pair != p || a.complete.Peek() || (!p.Expires.IsZero() && !time.Now().Before(p.Expires)) {
 			return
 		}
-		if allow && (p.Fingerprint == "" || reviewed.Peek() != p.Ticket) {
+		if allow && (p.Check == "" || reviewed.Peek() != p.Ticket) {
 			return
 		}
 		a.apply(m.PairFailure, func() error { return a.backend.(pairingBackend).DecidePairing(p.Ticket, allow) })
 	}
-	if p.Fingerprint == "" {
+	if p.Check == "" {
 		a.button(m.Cancel, false, func() { decide(false) })
 		return
 	}
@@ -112,23 +119,7 @@ func (a *app) pairActions(d screen, reviewed *ui.Signal[string], transition *ui.
 
 // Format the six ASCII digits for reading only. The exchange owns the value.
 func codePanel(p access.PairView, left, expired string) {
-	view := ui.Current()
-	remaining := ui.NewSignal(0)
-	var stop func()
-	var tick func()
-	tick = func() {
-		seconds := max(0, int((time.Until(p.Expires)+time.Second-1)/time.Second))
-		remaining.Set(seconds)
-		if seconds > 0 {
-			stop = view.After(time.Second, tick)
-		}
-	}
-	tick()
-	ui.OnCleanup(func() {
-		if stop != nil {
-			stop()
-		}
-	})
+	remaining := countdown(p.Expires)
 	ui.DynamicOn(func() bool { return remaining.Get() > 0 }, func(valid bool) {
 		if !valid || len(p.Code) != 6 {
 			ui.Text(expired).Style(s.MarginTop(16))

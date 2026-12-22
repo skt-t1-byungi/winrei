@@ -12,7 +12,7 @@ func TestTrayPanel(t *testing.T) {
 	for _, lang := range []string{"en", "ko"} {
 		t.Run(lang, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				f := &pairTest{fake: &fake{State: State{Installed: true, Arch: "x64", Desktop: true, Macs: []Mac{{ID: "private-id", Name: "private-name"}}, Pair: &access.PairView{Ticket: "private-ticket", Fingerprint: "private-print", Code: "000000", Name: "private-device"}}}}
+				f := &pairTest{fake: &fake{State: State{Installed: true, Arch: "x64", Desktop: true, Macs: []Mac{{ID: "private-id", Name: "private-name"}}, Pair: &access.PairView{Ticket: "private-ticket", Check: "private-print", Code: "000000", Name: "private-device"}}}}
 				a := newApp(f, lang)
 				m := a.data.Peek().words
 				shown, dismissed := false, 0

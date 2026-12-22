@@ -111,7 +111,10 @@ func startChild(dir, program string, retain, managed bool, release func(), args 
 	cmd := exec.Command(path, args...)
 	cmd.Dir = dir
 	if managed {
-		cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_SUSPENDED}
+		// The worker has no console. A new one would open a terminal window,
+		// which can also outlive the command. Windows of the program itself
+		// are not affected.
+		cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_SUSPENDED | windows.CREATE_NO_WINDOW}
 	}
 
 	// Own the pipes so a nonzero exit cannot mask a capture failure in Cmd.Wait.

@@ -8,6 +8,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
@@ -171,7 +173,7 @@ func plan(r Report) []Action {
 	case "standard":
 		add("identity-unverified", "Verify the selected account and isolated WinRei endpoint before enrollment.")
 	case "administrator":
-		add("administrator-account", "Use an eligible standard account. Do not register a key in an administrator-wide file.")
+		add("administrator-account", "WinRei can use this account. An approved Mac may then control the whole PC. Do not register a key in an administrator-wide file.")
 	default:
 		add("identity-unknown", "Stop enrollment and check the intended interactive Windows sign-in.")
 	}
@@ -220,10 +222,10 @@ func plan(r Report) []Action {
 	return actions
 }
 
-// StandardWorker requires the selected, non-administrative interactive
-// account. Session zero, UAC-filtered administrators and unknowns fail.
-func StandardWorker(sid *windows.SID) bool {
-	if sid == nil || !sid.IsValid() || identity() != "standard" {
+// SignedIn requires the selected account's own interactive sign-in with its
+// ordinary token. Session zero, elevated processes and unknowns fail.
+func SignedIn(sid *windows.SID) bool {
+	if sid == nil || !sid.IsValid() || !Ordinary(windows.GetCurrentProcessToken()) {
 		return false
 	}
 	var session uint32
@@ -232,5 +234,39 @@ func StandardWorker(sid *windows.SID) bool {
 	}
 	t := windows.GetCurrentProcessToken()
 	user, err := t.GetTokenUser()
-	return err == nil && user.User.Sid.Equals(sid) && !t.IsElevated()
+	if err != nil || !user.User.Sid.Equals(sid) {
+		return false
+	}
+	groups, err := t.GetTokenGroups()
+	return err == nil && slices.ContainsFunc(groups.AllGroups(), func(g windows.SIDAndAttributes) bool {
+		return g.Sid.IsWellKnown(windows.WinInteractiveSid) && g.Attributes&windows.SE_GROUP_ENABLED != 0
+	})
+}
+
+// Ordinary accepts the token Windows gives desktop programs by default. For
+// an administrator that is the limited half of the pair from User Account
+// Control. A full token is refused, elevated or not, and never looked up.
+func Ordinary(t windows.Token) bool {
+	elevated, kind := uint32(1), uint32(0)
+	for class, out := range map[uint32]*uint32{windows.TokenElevation: &elevated, windows.TokenElevationType: &kind} {
+		var n uint32
+		if windows.GetTokenInformation(t, class, (*byte)(unsafe.Pointer(out)), 4, &n) != nil || n != 4 {
+			return false
+		}
+	}
+	const plain, limited = 1, 3 // TokenElevationTypeDefault, TokenElevationTypeLimited
+	return elevated == 0 && (kind == plain || kind == limited) && mediumIntegrity(t)
+}
+
+func mediumIntegrity(t windows.Token) bool {
+	// TOKEN_MANDATORY_LABEL and its one-part SID, aligned for the pointer.
+	var label struct {
+		windows.Tokenmandatorylabel
+		sid [16]byte
+	}
+	var n uint32
+	if windows.GetTokenInformation(t, windows.TokenIntegrityLevel, (*byte)(unsafe.Pointer(&label)), uint32(unsafe.Sizeof(label)), &n) != nil {
+		return false
+	}
+	return label.Label.Sid.String() == "S-1-16-8192"
 }

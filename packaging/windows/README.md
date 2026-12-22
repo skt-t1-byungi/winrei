@@ -63,12 +63,144 @@ owned entries and pauses retained policy. State, receipts, logs, workspaces
 and unrelated files remain for review. A newer build requires deliberate
 removal of the old build. No automatic rollback or migration is claimed.
 
+## Machine setup for the first trial
+
+Follows [wire v1](../../docs/wire-v1.md). Separate from the
+per-user preview above. Use a setup EXE for these commands, never the
+installed program.
+
+| Command | Effect |
+|---|---|
+| `.\WinRei-Setup.exe --machine-plan \| Out-String` | Prints the exact plan. Needs no elevation and changes nothing. |
+| `.\WinRei-Setup.exe --machine-install` | Asks Windows for elevation, shows the same plan once, then installs, starts the service paused and opens the Host. |
+| `.\WinRei-Setup.exe --machine-update` | Asks for elevation, shows the installed and the new SHA-256, then replaces the program and restarts the service. Run it from the new setup file. |
+| `.\WinRei-Setup.exe --machine-remove` | Asks for elevation, then removes the rules, the service and known files. |
+
+Setup adds `C:\Program Files\WinRei`, the manual-start service `WinReiHost`
+and the firewall rules `WinReiHost-Enrollment` (TCP 49731) and
+`WinReiHost-SSH` (TCP 49732). Each rule names the service, program, adapter,
+current profile and local subnet. Setup never changes a network label, a
+default policy or an existing rule. It stops if inbound connections are
+blocked, policy ignores local rules, a port is in use or the names exist.
+
+- The account is the one signed in to the session, never the one approving
+  elevation. The network is the exact one in use. Choosing again means
+  removing and installing again, which also ends every Mac grant.
+- A failed step undoes the earlier ones: firewall first, then service, then
+  files. A service changed by someone else is preserved and reported.
+- An update first compares the service with the one setup created. If someone
+  changed it, for example its start type, nothing stops and nothing changes.
+- An update replaces only the program and the receipt with its digest.
+  Approved Macs, the pause state, the PC identity, firewall rules and
+  workspaces stay. Finish running commands first. One that is still running
+  continues and its result is recorded, but Macs can't connect until it ends
+  and `WinReiHost.exe` is opened again. If the new version doesn't start, the previous one is put back.
+  After a power loss, or if the way back fails too, run the same command
+  again. It continues from what is on disk. With the installed version it
+  only starts a stopped service.
+- Windows may keep the service account's empty profile folder. Workspaces
+  under the signed-in user's profile stay.
+- The service does not start with Windows in this trial. After a restart an
+  administrator runs `Start-Service WinReiHost`, then the user opens
+  `WinReiHost.exe`.
+
+Quit WinRei Host from its tray icon before removal, because Windows keeps
+the file of a running program. After any failure, fix the cause and run
+`--machine-remove` again. The receipt goes last, so a second run can finish.
+
+A failed start reports `step N (part), Windows code M`. Steps 1 to 9 are in
+the service. Steps 10 to 16 are in the program that the user opens, which
+shows them in a message if the worker or the window ends within 5 seconds.
+
+| Step | Part | Step | Part | Step | Part |
+|---|---|---|---|---|---|
+| 1 | stored selection | 7 | local pipe | 13 | sign-in |
+| 2 | receipt | 8 | network lookup | 14 | private pipe |
+| 3 | ledger | 9 | discovery withdrawal | 15 | worker folder |
+| 4 | key protection (DPAPI) | 10 | service connection | 16 | window |
+| 5 | account binding | 11 | helper start | | |
+| 6 | process access | 12 | service handle | | |
+
+On a normal start, step 3 can also mean that DPAPI could not read the ledger.
+
+### Who can open the approval window
+
+The service opens it only for the installed program, in the approved user's
+session, outside every job object. Windows can put a double-clicked program
+in a job of its own, so the program leaves that job once and checks again.
+
+Commands from a Mac run in a job that refuses this, so they can't open the
+window directly. That is the only thing the check stops. It is not a boundary
+against code of the same account: a command can ask Explorer to open the
+installed program. Approval still takes an action in the window.
+
+Locking the PC, switching users or stopping the service ends the window and
+its tray icon and cancels an open pairing. Open `WinReiHost.exe` again.
+
+If Windows doesn't confirm that a discovery record was added or removed,
+the Host stops announcing until the next service start and keeps serving.
+Enter the address on the Mac instead. If the approved network then goes
+away, the service ends with step 9, because the record could show up on
+another network. Start it again as after a restart.
+
+### Manual cleanup
+
+Needed only if setup was killed or lost power before it wrote the receipt,
+or if removal reports a preserved service. Setup then finds a folder or a
+disabled service that it cannot prove is its own. Look first, in an
+elevated PowerShell:
+
+```powershell
+sc.exe qc WinReiHost
+Get-NetFirewallRule -Name WinReiHost-Enrollment, WinReiHost-SSH
+Get-ChildItem -Recurse 'C:\Program Files\WinRei'
+```
+
+If all of it is WinRei's, quit the tray app. Then check for links, because
+the commands below could follow one out of the folder. Stop and review if
+this lists anything ("File Not Found" is the good result):
+
+```powershell
+cmd.exe /c dir /AL /S 'C:\Program Files\WinRei'
+```
+
+Without a `Machine` folder, this is enough:
+
+```powershell
+sc.exe delete WinReiHost
+Remove-Item -Recurse 'C:\Program Files\WinRei'
+```
+
+With one, the following ends every Mac grant and cannot be undone. The
+ledger admits only the service, so an administrator takes ownership of that
+folder alone. Skip those two lines if `Machine\Ledger` does not exist:
+
+```powershell
+Remove-NetFirewallRule -Name WinReiHost-Enrollment, WinReiHost-SSH
+sc.exe stop WinReiHost
+sc.exe delete WinReiHost
+takeown.exe /F 'C:\Program Files\WinRei\Machine\Ledger' /A /R /D Y
+icacls.exe 'C:\Program Files\WinRei\Machine\Ledger' /grant '*S-1-5-32-544:(OI)(CI)F' /T
+Remove-Item -Recurse 'C:\Program Files\WinRei'
+```
+
+### Known gaps
+
+- The service keeps the default privileges of a virtual account, including
+  impersonation. `RequiredPrivileges` is not set, because its exact stored
+  form is unproven and a mismatch would strand a first install.
+- Seen on one real install: service start, DPAPI, process access, network
+  lookup, both listeners, the firewall rules, the worker and the window.
+- Not proven yet: an update of a real install. Its steps are tested with real
+  files in a temporary folder and a replaced service manager.
+
 ## Local execution boundary
 
 The harness accepts a principal and selected manifest. It reuses the
 repository input calculation and foreground examples. The v1 adapter tests
 use ephemeral SSH keys, approved synthetic identities and an isolated Windows worker.
-Machine setup, real enrollment and trusted worker launch are still pending.
+The first paired trial uses [machine setup](#machine-setup-for-the-first-trial). No real
+enrollment has run yet.
 Approved programs run with the signed-in user's permissions. Workspaces are not a sandbox.
 
 - Policy, accepted manifests, receipts and logs use per-user DPAPI. New

@@ -12,15 +12,15 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-func (c *Consent) attempt(ticket string, exchange func(string) (string, []byte, error)) error {
+func (c *Consent) attempt(ticket string, exchange func(string) (string, []byte, string, error)) error {
 	if exchange == nil {
 		return c.verify(context.Background(), ticket, nil, nil)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
-	return c.verify(ctx, ticket, nil, func(code string, begin func() error) (string, []byte, error) {
+	return c.verify(ctx, ticket, nil, func(code string, begin func() error) (string, []byte, string, error) {
 		if err := begin(); err != nil {
-			return "", nil, err
+			return "", nil, "", err
 		}
 		return exchange(code)
 	})
@@ -47,7 +47,7 @@ func consentFixture(t *testing.T) (*ServiceLedger, *Consent) {
 		t.Fatal(err)
 	}
 	if c.Supported() || c.View() != (PairView{}) {
-		t.Fatal("unexpected provider or active prompt")
+		t.Fatal("enrollment is active or a prompt is open")
 	}
 	if _, err = c.Start(); err != ErrUnsupported {
 		t.Fatal("enrollment enabled without review")
@@ -82,16 +82,16 @@ func pendingConsent(t *testing.T, c *Consent, pub ssh.PublicKey) PairView {
 		t.Fatal("no code prompt", err)
 	}
 	blob := pub.Marshal()
-	err = c.attempt(first.Ticket, func(code string) (string, []byte, error) {
+	err = c.attempt(first.Ticket, func(code string) (string, []byte, string, error) {
 		if code != first.Code {
 			t.Fatal("wrong provider input")
 		}
-		return "테스트 Mac", blob, nil
+		return "테스트 Mac", blob, "HKT-RWX", nil
 	})
 	clear(blob) // the provider owns its scratch space
 	view := c.View()
 	if err != nil || view.Ticket == "" || view.Ticket == first.Ticket || view.Expires != first.Expires || view.Name != "테스트 Mac" ||
-		view.Code != "" || view.Fingerprint != ssh.FingerprintSHA256(pub) {
+		view.Code != "" || view.Check != "HKT-RWX" {
 		t.Fatal("bad verified prompt", err)
 	}
 	if _, err := c.Decide(first.Ticket, true); err == nil {
@@ -129,7 +129,7 @@ func TestConsentExactGrant(t *testing.T) {
 	}
 	p := Policy{Dir: l.Policy.Dir}
 	if who, err := p.SSHPrincipal(pub); err != nil || who != granted ||
-		who.Fingerprint != pending.Fingerprint || who.Generation == "" || who.Mac == "" {
+		who.Fingerprint != ssh.FingerprintSHA256(pub) || who.Generation == "" || who.Mac == "" {
 		t.Fatal("did not persist verified key with generation")
 	}
 	if state, err := p.Snapshot(); err != nil || state.Macs[granted.Mac].Name != pending.Name {
@@ -201,8 +201,8 @@ func TestConsentRejectionBoundaries(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if c.attempt(v.Ticket, func(string) (string, []byte, error) {
-			return tc.name, tc.blob, nil
+		if c.attempt(v.Ticket, func(string) (string, []byte, string, error) {
+			return tc.name, tc.blob, "HKT-RWX", nil
 		}) != ErrDenied || c.View().Ticket != "" {
 			t.Fatal("invalid identity accepted or verified code retained")
 		}
@@ -217,9 +217,9 @@ func TestConsentRejectionBoundaries(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if other.attempt(v.Ticket, func(string) (string, []byte, error) {
+		if other.attempt(v.Ticket, func(string) (string, []byte, string, error) {
 			calls++
-			return "", nil, errors.New("private provider failure")
+			return "", nil, "", errors.New("private provider failure")
 		}) != ErrDenied {
 			t.Fatal("provider error leaked")
 		}
@@ -272,16 +272,16 @@ func TestConsentInterruptedExchange(t *testing.T) {
 	defer close(release)
 	done := make(chan error, 1)
 	go func() {
-		done <- c.attempt(v.Ticket, func(string) (string, []byte, error) {
+		done <- c.attempt(v.Ticket, func(string) (string, []byte, string, error) {
 			close(entered)
 			<-release
-			return "old", pub.Marshal(), nil
+			return "old", pub.Marshal(), "HKT-RWX", nil
 		})
 	}()
 	<-entered
-	if c.attempt(v.Ticket, func(string) (string, []byte, error) {
+	if c.attempt(v.Ticket, func(string) (string, []byte, string, error) {
 		t.Fatal("concurrent exchange")
-		return "", nil, nil
+		return "", nil, "", nil
 	}) == nil {
 		t.Fatal("unserialized attempt")
 	}

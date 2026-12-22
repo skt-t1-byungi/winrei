@@ -167,12 +167,20 @@ func TestRegisteredFingerprint(t *testing.T) {
 	for _, size := range [][2]float32{{width, height}, {484, 411}} {
 		f := &fake{State: State{Installed: true, Macs: []Mac{mac("internal-id", "Mac ABCD")}}}
 		_, tt := render(t, f, size[0], size[1])
+		if tt.HasText(print) {
+			t.Fatal("fingerprint belongs in the details")
+		}
+		if err := tt.Focus("Details · Mac ABCD · internal-id"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(0, ui.KeySpace)
+		tt.Frame()
 		r, ok := tt.Find(print)
 		action, found := tt.Find("Revoke… · Mac ABCD · internal-id")
 		if !ok || !found {
 			t.Fatal("fingerprint missing", tt.Texts())
 		}
-		if r.X < 0 || r.X+r.W > action.X || !r.Intersect(action).Empty() {
+		if r.X < 0 || r.X+r.W > size[0] || !r.Intersect(action).Empty() {
 			t.Fatal("fingerprint clipped or covered", size, r, action)
 		}
 	}

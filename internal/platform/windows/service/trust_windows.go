@@ -1,6 +1,7 @@
 package service
 
 import (
+	"errors"
 	"runtime"
 	"strings"
 	"unsafe"
@@ -51,8 +52,8 @@ func expose(process windows.Handle, owner *windows.SID, session uint32, reader *
 		return ErrHelper
 	}
 	var token windows.Token
-	if windows.OpenProcessToken(process, windows.READ_CONTROL|windows.WRITE_DAC, &token) != nil {
-		return ErrHelper
+	if err := windows.OpenProcessToken(process, windows.READ_CONTROL|windows.WRITE_DAC, &token); err != nil {
+		return errors.Join(ErrHelper, err)
 	}
 	defer token.Close()
 	if permit(windows.Handle(token), reader, windows.TOKEN_QUERY) != nil || permit(process, reader, peerRights) != nil {

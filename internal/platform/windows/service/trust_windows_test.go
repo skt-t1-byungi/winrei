@@ -201,7 +201,16 @@ func TestEndpointLauncher(t *testing.T) {
 	}
 	defer conn.Close()
 	path, _ := os.Executable()
-	w, err := request(conn, WorkerMode, func(digest [sha256.Size]byte, bootstrap string, admit func(windows.Handle) error) (*Worker, error) {
+	ask := WorkerMode
+	if mode == "panel-in-job" {
+		// What a command started by a Mac would look like to the service.
+		job, err := windows.CreateJobObject(nil, nil)
+		if err != nil || windows.AssignProcessToJobObject(job, windows.CurrentProcess()) != nil {
+			t.Fatal("job", err)
+		}
+		ask = PanelMode
+	}
+	w, err := request(conn, ask, func(digest [sha256.Size]byte, bootstrap string, admit func(windows.Handle) error) (*Worker, error) {
 		if digest != [32]byte{7} {
 			t.Error("digest changed")
 		}
@@ -268,12 +277,22 @@ func TestEndpointWorker(t *testing.T) {
 
 func TestEndpointHandoff(t *testing.T) {
 	me, session := syntheticSession(t)
-	for _, mode := range []string{"good", "other", "abandon", "service", "reused-id"} {
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []string{"good", "other", "abandon", "service", "reused-id", "wrong-image", "panel-in-job"} {
 		t.Run(mode, func(t *testing.T) {
 			t.Parallel()
 			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 			defer cancel()
-			e, err := newEndpoint(pipePrefix+"test-"+rand.Text(), me, me, [32]byte{7}, session)
+			image := func() (string, func(), error) {
+				if mode == "wrong-image" {
+					return self + "x", func() {}, nil
+				}
+				return self, func() {}, nil
+			}
+			e, err := newEndpoint(pipePrefix+"test-"+rand.Text(), me, me, [32]byte{7}, session, image)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -328,5 +347,70 @@ func TestEndpointHandoff(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
+	}
+}
+
+// The launcher dies while its child is still suspended.
+func TestAbandonedChildEnds(t *testing.T) {
+	me, session := syntheticSession(t)
+	if len(os.Args) == 4 && os.Args[2] == "--" {
+		self, err := pinProcess(windows.CurrentProcess())
+		if err != nil {
+			t.Fatal(err)
+		}
+		path, _ := os.Executable()
+		startWorker(t.Context(), path, []string{"-test.run=^$"}, self, func(_ PinnedPeer, h windows.Handle) bool {
+			id, _ := windows.GetProcessId(h)
+			binary.Write(os.Stdout, binary.BigEndian, id)
+			io.ReadFull(os.Stdin, make([]byte, 1))
+			windows.TerminateProcess(windows.CurrentProcess(), 9)
+			return false
+		})
+		return
+	}
+	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestAbandonedChildEnds$", "--", "launcher")
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	var id uint32
+	if err := binary.Read(out, binary.BigEndian, &id); err != nil {
+		t.Fatal(err)
+	}
+	child, err := pinID(func() (uint32, error) { return id, nil }, func(p Peer, id uint32) bool { return matchesProcess(p, id, session, me) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer child.Close()
+	in.Write([]byte{1})
+	cmd.Wait()
+	for until := time.Now().Add(3 * time.Second); LivePeer(child); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(until) {
+			t.Fatal("suspended child outlived its launcher")
+		}
+	}
+}
+
+// The right process, but an object that another identity owns.
+func TestPipeOwner(t *testing.T) {
+	me, session := syntheticSession(t)
+	p, err := listen(me, me, session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	system, err := windows.CreateWellKnownSid(windows.WinLocalSystemSid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ownedBy(p.handle, me) || ownedBy(p.handle, system) || ownedBy(0, me) {
+		t.Fatal("pipe owner")
 	}
 }

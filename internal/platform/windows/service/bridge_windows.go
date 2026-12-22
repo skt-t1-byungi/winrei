@@ -3,10 +3,11 @@ package service
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"unsafe"
 
-	"github.com/skt-t1-byungi/winrei/internal/platform/windows/desktop"
+	"github.com/skt-t1-byungi/winrei/internal/host/prereq"
 	"golang.org/x/sys/windows"
 )
 
@@ -31,6 +32,10 @@ type Binding struct {
 // local process. Session and account must come from trusted local selection,
 // never a remote request. Keep the process until the binding is closed.
 // A successful check alone cannot authenticate a helper or authorize work.
+//
+// Bind can't ask whether the session is locked: Windows refuses a restricted
+// service account that question. A session change ends the binding instead,
+// and the helper checks its own desktop before each request.
 func (b *Bridge) Bind(helper Peer, session uint32, account *windows.SID) (*Binding, error) {
 	if !validPeer(helper) || session == 0 || session == ^uint32(0) || account == nil || !account.IsValid() {
 		return nil, ErrHelper
@@ -47,7 +52,7 @@ func (b *Bridge) Bind(helper Peer, session uint32, account *windows.SID) (*Bindi
 		if !matchesProcess(helper, 0, session, owner) {
 			return ErrHelper
 		}
-		return desktop.SessionReady(session)
+		return nil
 	})
 	if err != nil {
 		windows.CloseHandle(event)
@@ -184,11 +189,13 @@ func matchesProcess(helper Peer, pid, session uint32, owner *windows.SID) bool {
 		if err != nil || !user.User.Sid.Equals(owner) {
 			return
 		}
-		var id, elevated, n uint32
+		var id, n uint32
 		if windows.GetTokenInformation(token, windows.TokenSessionId, (*byte)(unsafe.Pointer(&id)), 4, &n) != nil || n != 4 || id != session {
 			return
 		}
-		if windows.GetTokenInformation(token, windows.TokenElevation, (*byte)(unsafe.Pointer(&elevated)), 4, &n) != nil || n != 4 || elevated != 0 {
+		// Elevation separates two tokens of one interactive account. A service
+		// account has a single token, which Windows may report either way.
+		if !strings.HasPrefix(owner.String(), "S-1-5-80-") && !prereq.Ordinary(token) {
 			return
 		}
 		state, err := windows.WaitForSingleObject(process, 0)

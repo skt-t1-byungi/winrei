@@ -9,14 +9,15 @@ import (
 	"math/big"
 	"sync"
 
+	"github.com/skt-t1-byungi/winrei/internal/transport/enroll"
 	"golang.org/x/crypto/ssh"
 )
 
 var ErrUnsupported = errors.New("WinRei enrollment is unavailable")
 
 // randomCode is the only production source for a one-time code: six uniform
-// digits, leading zeros included. It stays unused until both sides pin the
-// reviewed enrollment revision and newCode is set.
+// digits, leading zeros included. No ledger uses it yet: a ledger without a
+// code source reports enrollment as unsupported.
 func randomCode() (string, error) {
 	n, err := rand.Int(rand.Reader, big.NewInt(1_000_000))
 	if err != nil {
@@ -32,7 +33,7 @@ type Consent struct {
 	pair   *Pairing
 	device string
 	host   []byte
-	// Remains nil in production until the common provider is approved.
+	// Nil means enrollment is unsupported, as in every opened ledger.
 	newCode func() (string, error)
 }
 
@@ -77,53 +78,50 @@ func (c *Consent) Start() (PairView, error) {
 	if !c.Supported() {
 		return PairView{}, ErrUnsupported
 	}
-	p := c.pair
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.current() != nil || p.Policy.Dir == "" {
-		return PairView{}, ErrDenied
-	}
 	code, err := c.newCode()
-	if err != nil || p.start(code) != nil || p.active.device != c.device {
-		p.clear(false)
+	if err != nil {
 		return PairView{}, ErrDenied
 	}
-	return p.view, nil
+	return c.pair.start(code, c.device)
 }
 
 // verify is an internal integration point for the reviewed provider, not
 // an IPC operation. The provider authenticates both endpoints and binds the
-// name and complete SSH blob before returning. Derive the displayed key
-// fingerprint locally. The ledger's relationship ID never comes from a peer.
-func (c *Consent) verify(ctx context.Context, ticket string, link *confirmation, exchange func(code string, begin func() error) (name string, key []byte, err error)) error {
+// name and complete SSH blob before returning, and derives the check value
+// from both sides. Derive the pinned key fingerprint locally. The ledger's
+// relationship ID never comes from a peer.
+func (c *Consent) verify(ctx context.Context, ticket string, link *confirmation, exchange func(code string, begin func() error) (name string, key []byte, check string, err error)) error {
 	if !c.Supported() {
 		return ErrUnsupported
 	}
 	if exchange == nil {
 		return ErrDenied
 	}
-	return c.pair.attempt(ctx, ticket, link, func(code string, begin func() (*Enrollment, error)) (string, string, string, error) {
+	return c.pair.attempt(ctx, ticket, link, func(code string, begin func() (*Enrollment, error)) (string, string, string, string, error) {
 		var e *Enrollment
-		name, blob, err := exchange(code, func() (err error) { e, err = begin(); return })
+		name, blob, check, err := exchange(code, func() (err error) { e, err = begin(); return })
+		if e != nil && errors.Is(err, enroll.ErrVerified) {
+			e.consumed = true // the peer proved the code before it failed
+		}
 		if err != nil || e == nil {
-			return "", "", "", ErrDenied
+			return "", "", "", "", ErrDenied
 		}
 		// A verified exchange consumes the code even for an unusable key
 		// or an unsafe display label.
 		e.consumed = true
 		// Both roles require canonical Ed25519 SSH public key blobs.
 		if len(blob) != len(c.host) || bytes.Equal(blob, c.host) {
-			return "", "", "", ErrDenied
+			return "", "", "", "", ErrDenied
 		}
 		key, err := ssh.ParsePublicKey(blob)
 		if err != nil || key.Type() != ssh.KeyAlgoED25519 {
-			return "", "", "", ErrDenied
+			return "", "", "", "", ErrDenied
 		}
 		e.credential = key.Marshal()
 		if !bytes.Equal(e.credential, blob) {
-			return "", "", "", ErrDenied
+			return "", "", "", "", ErrDenied
 		}
-		return name, rand.Text(), ssh.FingerprintSHA256(key), nil
+		return name, rand.Text(), ssh.FingerprintSHA256(key), check, nil
 	})
 }
 

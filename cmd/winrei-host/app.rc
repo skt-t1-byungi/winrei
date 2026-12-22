@@ -1,0 +1,2 @@
+// llvm-windres -F pe-x86-64 app.rc rsrc_windows_amd64.syso
+1 24 "app.manifest"

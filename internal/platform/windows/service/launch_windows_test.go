@@ -34,8 +34,13 @@ func TestWorkerLaunchChild(t *testing.T) {
 		os.Exit(103)
 	}
 	p.Close()
-	if os.Args[3] == "failure" {
+	switch os.Args[3] {
+	case "failure":
 		os.Exit(11)
+	case "step":
+		os.Exit(HelperExit(At(StepChannel, windows.ERROR_ACCESS_DENIED)))
+	case "busy":
+		os.Exit(HelperBusy)
 	}
 	os.Exit(0)
 }
@@ -111,6 +116,45 @@ func TestWorkerLaunchPinned(t *testing.T) {
 			}
 			if worker.Close() != nil || worker.Close() != nil || !errors.Is(worker.Wait(ctx), ErrHelper) {
 				t.Fatal("closed observation handle")
+			}
+		})
+	}
+}
+
+// The launcher learns why a helper ended early. A helper that still runs is
+// fine, and so is one that found another instance.
+func TestWorkerEarlyExit(t *testing.T) {
+	self, err := pinProcess(windows.CurrentProcess())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer self.Close()
+	path, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for mode, want := range map[string]*StepError{"success": nil, "busy": nil, "failure": {Step: StepStart, Code: 11}, "step": {Step: StepChannel, Code: uint16(windows.ERROR_ACCESS_DENIED)}} {
+		t.Run(mode, func(t *testing.T) {
+			worker, err := startWorker(t.Context(), path, []string{"-test.run=^TestWorkerLaunchChild$", "--", mode, "0"}, self, func(p PinnedPeer, _ windows.Handle) bool {
+				ctx, cancel := context.WithTimeout(t.Context(), 5*time.Millisecond)
+				defer cancel()
+				if err := (&Worker{Peer: p}).Early(ctx); err != nil {
+					t.Error("live helper reported", err)
+				}
+				return true
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer worker.Close()
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			var got *StepError
+			if err = worker.Early(ctx); want == nil && err != nil || want != nil && (!errors.As(err, &got) || got.Step != want.Step || got.Code != want.Code) {
+				t.Fatal(err)
+			}
+			if ctx.Err() != nil {
+				t.Fatal("helper did not exit")
 			}
 		})
 	}

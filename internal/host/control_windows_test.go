@@ -387,9 +387,9 @@ func TestServiceBoundary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pick := Selection{Account: user.User.Sid, Digest: [32]byte{1}, Open: func(context.Context) (net.Listener, net.Listener, error) {
+	pick := Selection{Account: user.User.Sid, Digest: [32]byte{1}, Open: func(context.Context) (Route, error) {
 		t.Error("opened a route outside the service")
-		return nil, nil, access.ErrDenied
+		return Route{}, access.ErrDenied
 	}}
 	if Run(t.Context(), new(service.Bridge), func() { t.Error("ready") }, l.ledger.Dir, pick) == nil {
 		t.Fatal("preview account started a service")

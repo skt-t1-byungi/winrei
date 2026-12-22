@@ -7,10 +7,12 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"time"
 
+	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
 	"github.com/skt-t1-byungi/winrei/internal/host/local"
 	"golang.org/x/sys/windows"
 )
@@ -40,6 +42,13 @@ type Grant struct {
 	Name, Fingerprint string
 	// Fresh on every approval. Re-enrollment cannot revive a reused session.
 	Generation string
+	// Display only, never part of a decision. Label is what the approved Mac
+	// calls itself. Alias is what the owner typed on this PC and wins.
+	Label string `json:",omitempty"`
+	Alias string `json:",omitempty"`
+	// Waiting is when this approval lapses unless its Mac connects first.
+	// Snapshots fill it in. It is never stored here.
+	Waiting time.Time `json:",omitzero"`
 }
 
 type Principal struct{ Device, Mac, Fingerprint, Generation string }
@@ -76,6 +85,20 @@ type policyRecord struct {
 	// The Windows account behind State.Account. Local evidence only, never
 	// part of a snapshot, a panel message or an enrollment record.
 	AccountSID string `json:",omitempty"`
+	// Approvals whose Mac has not yet proved its key, by generation. The Mac
+	// waits for its own user first and may refuse, so an unproven grant ends
+	// with the enrollment that made it, also across a service restart.
+	Unproven map[string]time.Time `json:",omitempty"`
+}
+
+// lapse drops every grant that ran out before its Mac used it. A deadline
+// beyond a whole enrollment means that the clock was set back.
+func (r *policyRecord) lapse(now time.Time) {
+	for id, g := range r.Macs {
+		if end, ok := r.Unproven[g.Generation]; ok && (!now.Before(end) || end.Sub(now) > EnrollmentLifetime) {
+			delete(r.Macs, id)
+		}
+	}
 }
 
 func (p Policy) with(write bool, fn func(*State) error) error {
@@ -100,30 +123,36 @@ func (p Policy) record(write bool, fn func(*policyRecord) error) error {
 	if local.Read(p.path(), &state) != nil || state.Device == "" || state.Macs == nil {
 		return ErrLedger
 	}
+	state.lapse(time.Now())
 	if err = fn(&state); err != nil {
 		return err
 	}
 	if write {
+		live := map[string]bool{}
+		for _, grant := range state.Macs {
+			live[grant.Generation] = grant.Generation != ""
+		}
 		for generation, data := range state.Credentials {
-			keep := false
-			for _, grant := range state.Macs {
-				if generation != "" && generation == grant.Generation {
-					keep = true
-					break
-				}
-			}
-			if !keep {
+			if !live[generation] {
 				clear(data)
 				delete(state.Credentials, generation)
 			}
 		}
+		maps.DeleteFunc(state.Unproven, func(generation string, _ time.Time) bool { return !live[generation] })
 		return local.Write(p.path(), state)
 	}
 	return nil
 }
 
 func (p Policy) Snapshot() (s State, err error) {
-	err = p.with(false, func(state *State) error { s = *state; return nil })
+	err = p.record(false, func(r *policyRecord) error {
+		for id, g := range r.Macs {
+			g.Waiting = r.Unproven[g.Generation]
+			r.Macs[id] = g
+		}
+		s = r.State
+		return nil
+	})
 	return
 }
 
@@ -196,6 +225,41 @@ func (p Policy) RevokeEnrollment(who Principal) error {
 			return ErrDenied
 		}
 		delete(s.Macs, who.Mac)
+		return nil
+	})
+}
+
+// SetLabel stores the name an approved Mac gives itself. It ends with the
+// grant and never replaces a name typed on this PC.
+func (p Policy) SetLabel(who Principal, name string) error {
+	if !v1.ValidName(name) {
+		return ErrDenied
+	}
+	return p.rename(who, func(s *State, g *Grant) bool {
+		ok := !s.Paused
+		g.Label = name
+		return ok
+	})
+}
+
+// SetAlias is a local action. An empty name removes the alias.
+func (p Policy) SetAlias(who Principal, name string) error {
+	if name != "" && !v1.ValidName(name) {
+		return ErrDenied
+	}
+	return p.rename(who, func(_ *State, g *Grant) bool { g.Alias = name; return true })
+}
+
+func (p Policy) rename(who Principal, set func(*State, *Grant) bool) error {
+	return p.with(true, func(s *State) error {
+		if !s.matches(who) {
+			return ErrDenied
+		}
+		g := s.Macs[who.Mac]
+		if !set(s, &g) {
+			return ErrDenied
+		}
+		s.Macs[who.Mac] = g
 		return nil
 	})
 }
@@ -311,8 +375,12 @@ func (e *Enrollment) decide(helper, peer context.Context, name string, approve b
 				r.Credentials = make(map[string][]byte)
 			}
 			r.Credentials[who.Generation] = key
+			if r.Unproven == nil {
+				r.Unproven = make(map[string]time.Time)
+			}
+			r.Unproven[who.Generation] = e.expires
 		}
-		r.Macs[who.Mac] = Grant{name, who.Fingerprint, who.Generation}
+		r.Macs[who.Mac] = Grant{Name: name, Fingerprint: who.Fingerprint, Generation: who.Generation}
 		return nil
 	})
 	if err != nil {

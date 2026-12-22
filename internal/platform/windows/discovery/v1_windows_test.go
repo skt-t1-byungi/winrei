@@ -21,24 +21,30 @@ func targetLink() Link { return Link{Index: 42, LUID: 1, Address: netip.MustPars
 
 func TestV1PublicRecords(t *testing.T) {
 	for machine, arch := range map[uint16]string{pe.IMAGE_FILE_MACHINE_AMD64: "x64", pe.IMAGE_FILE_MACHINE_ARM64: "arm64"} {
-		r, err := v1Record("실험 PC", "lab-1", testOS(), machine)
-		want := record{"실험 PC._winrei._tcp.local.", "lab-1.local.", 49731, [3]string{"v=1", "os=Windows 11", "arch=" + arch}}
+		r, err := v1Record("실험 PC", "lab-1", targetLink().Address, testOS(), machine)
+		want := record{"실험 PC._winrei._tcp.local.", "lab-1.local.", 49731, [4]string{"v=1", "os=Windows 11", "arch=" + arch, "ip4=192.168.0.5"}}
 		if err != nil || r != want {
 			t.Fatal("discovery record", r, err)
 		}
 	}
+	// Anything but a unicast IPv4 of the opened route is left out.
+	for _, addr := range []string{"fe80::2", "fd00::2", "::ffff:192.168.0.5", "224.0.0.251", "255.255.255.255", "0.0.0.0", "127.0.0.1"} {
+		if r, err := v1Record("lab", "lab", netip.MustParseAddr(addr), testOS(), pe.IMAGE_FILE_MACHINE_AMD64); err != nil || r.txt[3] != "" {
+			t.Fatal("address hint", addr, r.txt[3], err)
+		}
+	}
 	for _, display := range []string{"", "x\n", "x\u202e", "x\x00", "x\xff", "a.b", "a\\b", "a/b", "a@b", strings.Repeat("실", 22)} {
-		if _, err := v1Record(display, "lab", testOS(), pe.IMAGE_FILE_MACHINE_AMD64); err == nil {
+		if _, err := v1Record(display, "lab", targetLink().Address, testOS(), pe.IMAGE_FILE_MACHINE_AMD64); err == nil {
 			t.Fatal("unsafe display")
 		}
 	}
 	for _, host := range []string{"", "lab.local.", "-x", "x-", "x y", "x\r", "x\x00", "x@lab", "x_y", strings.Repeat("a", 64)} {
-		if _, err := v1Record("lab", host, testOS(), pe.IMAGE_FILE_MACHINE_AMD64); err == nil {
+		if _, err := v1Record("lab", host, targetLink().Address, testOS(), pe.IMAGE_FILE_MACHINE_AMD64); err == nil {
 			t.Fatal("unsafe target")
 		}
 	}
 	for _, machine := range []uint16{0, pe.IMAGE_FILE_MACHINE_I386} {
-		if _, err := v1Record("lab", "lab", testOS(), machine); err == nil {
+		if _, err := v1Record("lab", "lab", targetLink().Address, testOS(), machine); err == nil {
 			t.Fatal("unsupported architecture")
 		}
 	}
@@ -48,7 +54,7 @@ func TestV1PublicRecords(t *testing.T) {
 	} {
 		v := testOS()
 		change(v)
-		if _, err := v1Record("lab", "lab", v, pe.IMAGE_FILE_MACHINE_AMD64); err == nil {
+		if _, err := v1Record("lab", "lab", targetLink().Address, v, pe.IMAGE_FILE_MACHINE_AMD64); err == nil {
 			t.Fatal("unsupported OS")
 		}
 	}
@@ -57,7 +63,7 @@ func TestV1PublicRecords(t *testing.T) {
 // Construction and release are local allocation operations. Tests never call
 // DnsServiceRegister, DnsServiceDeRegister or DnsServiceRegisterCancel.
 func TestWindowsDNSInstanceAllocation(t *testing.T) {
-	r, err := v1Record("실험 PC", "lab-1", testOS(), pe.IMAGE_FILE_MACHINE_AMD64)
+	r, err := v1Record("실험 PC", "lab-1", targetLink().Address, testOS(), pe.IMAGE_FILE_MACHINE_AMD64)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +110,7 @@ func TestDNSRegistrationLifecycle(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			f := &fakeDNS{}
-			rec, err := v1Record("lab", "lab-1", testOS(), pe.IMAGE_FILE_MACHINE_ARM64)
+			rec, err := v1Record("lab", "lab-1", targetLink().Address, testOS(), pe.IMAGE_FILE_MACHINE_ARM64)
 			if err != nil {
 				t.Fatal(err)
 			}

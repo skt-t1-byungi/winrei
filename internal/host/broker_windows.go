@@ -19,6 +19,7 @@ type Authority interface {
 	Admit(access.Principal, func() error) error
 	AdmitGeneration(access.Principal, string, func() error) error
 	RevokeEnrollment(access.Principal) error
+	SetLabel(access.Principal, string) error
 }
 
 func (h *Host) grants() Authority {
@@ -44,7 +45,7 @@ func OpenWorker(dir string, account *windows.SID, b Budget) (func(context.Contex
 }
 
 func openWorker(dir string, account *windows.SID, b Budget) (*Gateway, error) {
-	if account == nil || !account.IsValid() || !filepath.IsAbs(dir) || filepath.Clean(dir) != dir || !prereq.StandardWorker(account) {
+	if account == nil || !account.IsValid() || !filepath.IsAbs(dir) || filepath.Clean(dir) != dir || !prereq.SignedIn(account) {
 		return nil, access.ErrDenied
 	}
 	fi, err := os.Lstat(dir)

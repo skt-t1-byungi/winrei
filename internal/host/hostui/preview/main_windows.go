@@ -78,16 +78,36 @@ func (f *fixture) Revoke(mac hostui.Mac) error {
 	return nil
 }
 
-func (f *fixture) StartPairing() error { return f.pair.Start("000000") }
+func (f *fixture) StartPairing() error {
+	if f.pair == nil {
+		return errors.New("unavailable")
+	}
+	return f.pair.Start("000000")
+}
 func (f *fixture) DecidePairing(ticket string, approve bool) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.pair == nil {
+		return errors.New("unavailable")
+	}
 	v := f.pair.View()
 	who, err := f.pair.Decide(ticket, approve)
 	if err == nil && approve {
-		f.state.Macs = append(slices.Clone(f.state.Macs), hostui.Mac{ID: who.Mac, Name: v.Name, Enrollment: who})
+		f.state.Macs = append(slices.Clone(f.state.Macs), hostui.Mac{ID: who.Mac, Name: v.Name, Enrollment: who, Waiting: v.Expires})
 	}
 	return err
+}
+
+func (f *fixture) Rename(mac hostui.Mac, name string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.state.Macs = slices.Clone(f.state.Macs)
+	for i := range f.state.Macs {
+		if f.state.Macs[i].ID == mac.ID {
+			f.state.Macs[i].Alias = name
+		}
+	}
+	return nil
 }
 
 func main() {
@@ -112,7 +132,7 @@ func main() {
 			if f.StartPairing() != nil {
 				panic("pairing unavailable")
 			}
-			err = f.pair.Attempt(f.pair.View().Ticket, func() (string, string, string, error) {
+			err = f.pair.Attempt(f.pair.View().Ticket, func() (string, string, string, string, error) {
 				name := "Studio Mac"
 				if os.Args[1] == "long-approval" {
 					name = strings.Repeat("워크스테이션", 10)
@@ -120,7 +140,7 @@ func main() {
 						name = strings.Repeat("W", 256)
 					}
 				}
-				return name, "lab-01", "SHA256:ExampleOnly0123456789abcdefghijklmnopqrstuv", nil
+				return name, "lab-01", "SHA256:ExampleOnly0123456789abcdefghijklmnopqrstuv", "HKT-RWX", nil
 			})
 			if err != nil {
 				panic("sample unavailable")
@@ -129,9 +149,16 @@ func main() {
 	case "settings", "paused", "long":
 		s.Installed = true
 		s.Paused = os.Args[1] == "paused"
-		s.Macs = []hostui.Mac{{Name: "studio-mac", ID: "lab-01"}, {Name: "work-mac", ID: "lab-02"}}
+		print := "SHA256:ExampleOnly0123456789abcdefghijklmnopqrstuv"
+		s.Macs = []hostui.Mac{
+			{ID: "lab-01", Name: "Mac AB2C", Label: "Studio Mac", Enrollment: access.Principal{Mac: "lab-01", Fingerprint: print}},
+			{ID: "lab-02", Name: "Mac XY7Z", Enrollment: access.Principal{Mac: "lab-02", Fingerprint: print}},
+		}
+		if os.Args[1] == "settings" {
+			s.Pair = &access.PairView{} // offers the action, which has no exchange here
+		}
 		if os.Args[1] == "long" {
-			s.Macs[0].Name = strings.Repeat("가", 80)
+			s.Macs[0].Label = strings.Repeat("가", 64)
 			s.Desktop = false
 		}
 	case "repair":
@@ -145,7 +172,7 @@ func main() {
 		os.Exit(2)
 	}
 	f.state = s
-	if hostui.Run(f, "WinRei Host QA") != nil {
+	if hostui.Run(f, "WinRei Host QA", "WinRei Host QA") != nil {
 		panic("preview failed")
 	}
 }

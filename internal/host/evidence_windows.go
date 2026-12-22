@@ -96,6 +96,26 @@ func (c *control) lookup(key contract.Key, input, run string) (*contract.Result,
 	return &r, nil
 }
 
+// stop is the user's explicit request to force, so it also ends children that
+// outlived a recorded exit. Only an empty job and a free workspace confirm it.
+func (c *control) stop(q v1.Target) (*contract.Result, error) {
+	before, err := c.lookup(q.Key, "", q.RunID)
+	if err != nil {
+		return nil, err
+	}
+	h := c.gate.host
+	// The run may also have ended on its own. Judge by what is left of it.
+	gone := h.Cancel(c.who, q.Key, q.RunID, true) == nil || h.vacant(c.who, q.Key)
+	if gone {
+		after, err := c.lookup(q.Key, before.VerifiedInputID, q.RunID)
+		if err == nil && after.State == contract.Exited && after.Exit != nil {
+			return after, nil
+		}
+	}
+	before.State, before.Exit, before.Reason = contract.Unknown, nil, "unknown"
+	return before, nil
+}
+
 func (c *control) evidence(f v1.Frame) (any, error) {
 	h := c.gate.host
 	s := &Session{h: h, who: c.who}
@@ -110,6 +130,9 @@ func (c *control) evidence(f v1.Frame) (any, error) {
 		}
 		return &v1.Logs{Stdout: l.Stdout, Stderr: l.Stderr}, err
 	case *v1.Target:
+		if f.Op == "stop" {
+			return c.stop(*q)
+		}
 		if f.Op == "cancel" {
 			before, err := c.lookup(q.Key, "", q.RunID)
 			if err != nil {

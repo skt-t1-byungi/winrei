@@ -3,11 +3,14 @@ package host
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/skt-t1-byungi/winrei/internal/contract"
 	"github.com/skt-t1-byungi/winrei/internal/host/access"
+	"github.com/skt-t1-byungi/winrei/internal/host/local"
 	"github.com/skt-t1-byungi/winrei/internal/host/tree"
 	"github.com/skt-t1-byungi/winrei/internal/platform/windows/desktop"
 	"golang.org/x/sys/windows"
@@ -82,6 +85,22 @@ func (h *Host) Capture(who access.Principal, k contract.Key, id string, w deskto
 // addressable window needs explicit force approval. Never rediscover by PID.
 func (h *Host) Cancel(who access.Principal, k contract.Key, id string, force bool) error {
 	return h.cancel(who, k, id, force, nil, nil)
+}
+
+// vacant reports whether another run could take this workspace right now.
+func (h *Host) vacant(who access.Principal, k contract.Key) bool {
+	base := h.base(who, k)
+	return h.check(who, k, func() error {
+		f, err := local.Lock(filepath.Join(base, "workspace.lock"), false)
+		if err != nil {
+			return ErrBusy
+		}
+		defer f.Close()
+		if _, err = os.Lstat(filepath.Join(base, "active")); !errors.Is(err, os.ErrNotExist) {
+			return ErrBusy
+		}
+		return nil
+	}) == nil
 }
 
 // Check the incumbent before consuming any replacement input. Repeat the

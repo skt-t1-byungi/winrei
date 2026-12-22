@@ -20,10 +20,14 @@ type confirmation struct {
 // context keeps the prompt's original deadline for the local decision.
 const exchangeLimit = 10 * time.Second
 
+// policyCheck is how soon a pause closes a connection that is mid-exchange.
+// The decision itself never relies on it.
+const policyCheck = 500 * time.Millisecond
+
 // HostExchange performs the authenticated exchange. It must call begin once
 // a complete request has arrived and before using the code, and stop if
 // begin fails.
-type HostExchange func(ctx context.Context, conn net.Conn, code string, begin func() error) (name string, key []byte, err error)
+type HostExchange func(ctx context.Context, conn net.Conn, code string, begin func() error) (name string, key []byte, check string, err error)
 
 // exchange takes ownership of the connection. Host and Complete are
 // private integration seams for the future shared adapter. They do all
@@ -68,14 +72,14 @@ func (c *Consent) exchange(parent context.Context, conn net.Conn, ticket string,
 	}()
 	queue, leave := context.WithTimeout(ctx, exchangeLimit)
 	defer leave()
-	err := c.verify(queue, ticket, link, func(code string, begin func() error) (string, []byte, error) {
+	err := c.verify(queue, ticket, link, func(code string, begin func() error) (string, []byte, string, error) {
 		if ctx.Err() != nil {
-			return "", nil, ErrDenied
+			return "", nil, "", ErrDenied
 		}
 		// Check policy independently of UI polling, including during a
 		// blocked provider call. Pause generations survive a quick resume.
 		readers.Go(func() {
-			ticker := time.NewTicker(100 * time.Millisecond)
+			ticker := time.NewTicker(policyCheck)
 			defer ticker.Stop()
 			for {
 				select {
@@ -88,7 +92,7 @@ func (c *Consent) exchange(parent context.Context, conn net.Conn, ticket string,
 				}
 			}
 		})
-		name, key, err := host(ctx, conn, code, func() error {
+		name, key, check, err := host(ctx, conn, code, func() error {
 			if err := begin(); err != nil {
 				return err
 			}
@@ -111,7 +115,7 @@ func (c *Consent) exchange(parent context.Context, conn net.Conn, ticket string,
 				cancel()
 			})
 		}
-		return name, key, err
+		return name, key, check, err
 	})
 	if err != nil {
 		return ErrDenied

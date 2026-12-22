@@ -187,11 +187,16 @@ func (nativeDNS) build(l Link, r record) (uintptr, error) {
 			return 0, err
 		}
 	}
-	var keys, values [3]*uint16
-	for i, txt := range r.txt {
+	var keys, values [len(r.txt)]*uint16
+	n := 0
+	for _, txt := range r.txt {
+		if txt == "" {
+			continue
+		}
 		k, v, _ := strings.Cut(txt, "=")
-		keys[i], _ = windows.UTF16PtrFromString(k)
-		values[i], _ = windows.UTF16PtrFromString(v)
+		keys[n], _ = windows.UTF16PtrFromString(k)
+		values[n], _ = windows.UTF16PtrFromString(v)
+		n++
 	}
 	name, _ := windows.UTF16PtrFromString(r.instance)
 	host, _ := windows.UTF16PtrFromString(r.target)
@@ -203,7 +208,7 @@ func (nativeDNS) build(l Link, r record) (uintptr, error) {
 		v6 = &addr[0]
 	}
 	instance, _, _ := construct.Call(uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(host)),
-		uintptr(unsafe.Pointer(v4)), uintptr(unsafe.Pointer(v6)), uintptr(r.port), 0, 0, uintptr(len(keys)),
+		uintptr(unsafe.Pointer(v4)), uintptr(unsafe.Pointer(v6)), uintptr(r.port), 0, 0, uintptr(n),
 		uintptr(unsafe.Pointer(&keys[0])), uintptr(unsafe.Pointer(&values[0])))
 	if instance == 0 {
 		return 0, ErrUnavailable

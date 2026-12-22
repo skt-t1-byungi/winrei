@@ -3,10 +3,12 @@ package access
 import (
 	"context"
 	"net"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/skt-t1-byungi/winrei/internal/host/local"
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/sys/windows"
 )
@@ -14,18 +16,18 @@ import (
 // readThenBegin stands in for the shared adapter: one byte is a complete
 // request, and only then may the attempt be charged.
 func readThenBegin(accept bool, name string, key ssh.PublicKey) HostExchange {
-	return func(_ context.Context, c net.Conn, _ string, begin func() error) (string, []byte, error) {
+	return func(_ context.Context, c net.Conn, _ string, begin func() error) (string, []byte, string, error) {
 		var b [1]byte
 		if _, err := c.Read(b[:]); err != nil {
-			return "", nil, err
+			return "", nil, "", err
 		}
 		if err := begin(); err != nil {
-			return "", nil, err
+			return "", nil, "", err
 		}
 		if !accept {
-			return "", nil, ErrDenied
+			return "", nil, "", ErrDenied
 		}
-		return name, key.Marshal(), nil
+		return name, key.Marshal(), "HKT-RWX", nil
 	}
 }
 
@@ -92,26 +94,26 @@ func TestAttemptsAreSerialized(t *testing.T) {
 	inside, release := make(chan struct{}), make(chan struct{})
 	first := make(chan error, 1)
 	go func() {
-		first <- c.verify(t.Context(), v.Ticket, nil, func(_ string, begin func() error) (string, []byte, error) {
+		first <- c.verify(t.Context(), v.Ticket, nil, func(_ string, begin func() error) (string, []byte, string, error) {
 			err := begin()
 			close(inside)
 			<-release
 			if err == nil {
 				err = ErrDenied
 			}
-			return "", nil, err
+			return "", nil, "", err
 		})
 	}()
 	<-inside
 	short, cancel := context.WithTimeout(t.Context(), 30*time.Millisecond)
 	defer cancel()
 	waited := func(ctx context.Context) error {
-		return c.verify(ctx, v.Ticket, nil, func(_ string, begin func() error) (string, []byte, error) {
+		return c.verify(ctx, v.Ticket, nil, func(_ string, begin func() error) (string, []byte, string, error) {
 			err := begin()
 			if err == nil {
 				t.Error("two attempts ran together")
 			}
-			return "", nil, err
+			return "", nil, "", err
 		})
 	}
 	if waited(short) != ErrDenied || c.pair.active.attempts != 4 {
@@ -122,8 +124,8 @@ func TestAttemptsAreSerialized(t *testing.T) {
 		t.Fatal("charge count")
 	}
 	// Reporting success without a charge must never verify a peer.
-	if c.verify(t.Context(), v.Ticket, nil, func(string, func() error) (string, []byte, error) {
-		return "uncharged", testMacKey(t).Marshal(), nil
+	if c.verify(t.Context(), v.Ticket, nil, func(string, func() error) (string, []byte, string, error) {
+		return "uncharged", testMacKey(t).Marshal(), "HKT-RWX", nil
 	}) != ErrDenied || c.View() != v {
 		t.Fatal("uncharged exchange verified")
 	}
@@ -191,5 +193,110 @@ func TestRandomCode(t *testing.T) {
 		if n < 240 || n > 560 {
 			t.Fatal("leading digit is not uniform", digit, n)
 		}
+	}
+}
+
+// Another process holds the ledger. Neither a waiting peer nor the local
+// window may hang on it, and nothing is charged or granted meanwhile.
+func TestBusyLedgerHoldsNobody(t *testing.T) {
+	l, c := consentFixture(t)
+	v, err := c.Start()
+	if err != nil {
+		t.Fatal(err)
+	}
+	lock, err := local.Lock(filepath.Join(l.Policy.Dir, "access.lock"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	held := true
+	defer func() {
+		if held {
+			lock.Close()
+		}
+	}()
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() {
+		done <- c.verify(ctx, v.Ticket, nil, func(string, func() error) (string, []byte, string, error) {
+			t.Error("exchange started without a readable ledger")
+			return "", nil, "", ErrDenied
+		})
+	}()
+	time.Sleep(50 * time.Millisecond)
+	free := make(chan struct{})
+	go func() { c.pair.mu.Lock(); c.pair.mu.Unlock(); close(free) }()
+	select {
+	case <-free:
+	case <-time.After(time.Second):
+		t.Fatal("prompt locked while waiting for the ledger")
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if err != ErrDenied {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("cancel ignored while waiting for the ledger")
+	}
+	lock.Close()
+	held = false
+	if c.View() != v || c.pair.active.attempts != 5 {
+		t.Fatal("busy ledger changed the prompt")
+	}
+}
+
+// Events between the click and the ledger write.
+func TestDecisionGap(t *testing.T) {
+	for _, event := range []string{"none", "pause", "pause-resume", "panel-exit", "disconnect", "start", "expiry"} {
+		t.Run(event, func(t *testing.T) {
+			l, c := consentFixture(t)
+			pub := testMacKey(t)
+			pending := pendingConsent(t, c, pub)
+			link, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			c.pair.link = &confirmation{ctx: link, cancel: cancel, approved: make(chan struct{})}
+			panel, leave := context.WithCancel(t.Context())
+			defer leave()
+			d, err := c.pair.take(panel, pending.Ticket, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			switch event {
+			case "pause", "pause-resume":
+				err = l.Policy.Pause(true)
+				if event == "pause-resume" && err == nil {
+					err = l.Policy.Pause(false)
+				}
+			case "panel-exit":
+				leave()
+			case "disconnect":
+				cancel()
+			case "expiry":
+				d.expires = time.Now()
+			case "start":
+				if _, e := c.Start(); e != ErrDenied {
+					t.Fatal("prompt opened over an approval", e)
+				}
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			kept := event == "none" || event == "start"
+			if _, err := c.pair.commit(panel, d); (err == nil) != kept {
+				t.Fatal("commit", err)
+			}
+			if _, err := l.Policy.SSHPrincipal(pub); (err == nil) != kept {
+				t.Fatal("grant", err)
+			}
+			if link.Err() == nil && !kept {
+				t.Fatal("refused connection stays open")
+			}
+			if event == "none" {
+				if _, err := c.Start(); err != nil {
+					t.Fatal("prompt stays blocked", err)
+				}
+			}
+		})
 	}
 }

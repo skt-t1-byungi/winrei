@@ -2,7 +2,6 @@ package hostui
 
 import (
 	"embed"
-	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -37,10 +36,12 @@ var (
 	row        = s.Of(s.Width(s.Fill), s.Align(s.Center), s.Gap(10))
 	grow       = s.Of(s.Width(0), s.Grow(1))
 	bottom     = s.Of(s.BorderWidth(0, 0, 1, 0), s.BorderColor(rule))
-	small      = s.Of(s.FontSize(12), s.TextColor(slate))
-	secondary  = s.Of(s.MinHeight(36), s.MinWidth(96), s.PaddingX(16), s.Background(paper), s.BorderWidth(1), s.BorderColor(s.Hex("#CFD8E0")), s.Radius(4), s.Hover(s.Background(panel)), s.Pressed(s.Background(rule)), s.Focused(s.BorderColor(ink), s.BorderWidth(2)))
-	icons      = map[string]*ui.SVG{}
-	wordmark   *ui.Bitmap
+	// quiet is for actions inside a row, so the row's name leads.
+	quiet     = s.Of(s.MinHeight(36), s.PaddingX(10), s.Gap(6), s.Align(s.Center), s.BorderWidth(1), s.BorderColor(paper), s.Radius(4), s.Hover(s.Background(panel)), s.Pressed(s.Background(rule)), s.Focused(s.BorderColor(ink), s.BorderWidth(2)))
+	small     = s.Of(s.FontSize(12), s.TextColor(slate))
+	secondary = s.Of(s.MinHeight(36), s.MinWidth(96), s.PaddingX(16), s.Background(paper), s.BorderWidth(1), s.BorderColor(s.Hex("#CFD8E0")), s.Radius(4), s.Hover(s.Background(panel)), s.Pressed(s.Background(rule)), s.Focused(s.BorderColor(ink), s.BorderWidth(2)))
+	icons     = map[string]*ui.SVG{}
+	wordmark  *ui.Bitmap
 )
 
 func init() {
@@ -187,12 +188,16 @@ func header(d screen, complete bool) {
 			detail = d.words.Expired
 		}
 	}
+	// A note about the page's main action, not about any row below.
+	if detail == "" && d.Installed && !d.Paused && len(d.Macs) > 0 {
+		detail = d.words.PauseHint
+	}
 	if complete {
 		title, detail = d.words.Completed, d.words.Installed
 	}
 	seam()
 	compact := compactSetup(d)
-	titlePanel := ui.Column().Style(s.Width(s.Fill), s.Padding(16, 0, 28), s.Gap(6), s.When(compact, s.Padding(8, 0, 12)))
+	titlePanel := ui.Column().Style(s.Width(s.Fill), s.Padding(16, 0, 20), s.Gap(6), s.When(compact, s.Padding(8, 0, 12)))
 	switch {
 	case d.Paused:
 		titlePanel.Draw(cells(s.Hex("#3E5266")))
@@ -245,13 +250,16 @@ func cells(tint s.Color) func(*ui.Painter, ui.Rect) {
 	}
 }
 
+// Sections stand 28 DIP apart, as on the Mac. No gap inside one comes close.
 func section(number, title string) ui.Element {
-	return ui.Row().Style(row, bottom, s.MarginTop(20), s.PaddingBottom(10)).Children(func() {
-		if number != "" {
-			ui.Text(number).Style(s.Font(face), s.FontSize(12), s.TextColor(faint))
-		}
-		ui.Text(title).Style(grow, s.FontSize(13), s.FontWeight(s.Semibold))
-	})
+	return ui.Row().Style(row, bottom, s.MarginTop(28), s.PaddingBottom(10)).Children(func() { sectionTitle(number, title).Style(grow) })
+}
+
+func sectionTitle(number, title string) ui.Element {
+	if number != "" {
+		ui.Text(number).Style(s.Font(face), s.FontSize(12), s.TextColor(faint))
+	}
+	return ui.Text(title).Style(s.FontSize(13), s.FontWeight(s.Semibold))
 }
 
 func item(iconID, label string, content func()) {
@@ -285,11 +293,10 @@ func (a *app) checks(d screen) {
 	m := d.words
 	var details *ui.CollapsibleParts
 	var end ui.Element
-	ui.Row().Style(row, bottom, s.MarginTop(20), s.PaddingBottom(4)).Children(func() {
+	ui.Row().Style(row, bottom, s.MarginTop(18)).Children(func() {
 		details = ui.CollapsibleBase(a.expanded)
 		details.Trigger.Label(m.Environment).Style(grow, s.MinHeight(36), s.Gap(10), s.Align(s.Center), s.Radius(4), s.Hover(s.Background(panel)), s.Focused(s.BorderWidth(1), s.BorderColor(ink))).Children(func() {
-			ui.Text("02").Style(s.Font(face), s.FontSize(12), s.TextColor(faint))
-			ui.Text(m.Environment).Style(s.FontSize(13), s.FontWeight(s.Semibold))
+			sectionTitle("02", m.Environment)
 			arrow := ui.Box().Style(s.Size(16)).Draw(func(p *ui.Painter, r ui.Rect) {
 				var path ui.Path
 				if a.expanded.Peek() {
@@ -488,67 +495,6 @@ func changes(d screen) {
 	item("power", m.Login, func() { ui.Text(m.Startup) })
 	ui.Text(m.Preview).Style(small, s.MarginTop(16))
 	ui.Box().Style(s.Height(16))
-}
-
-func (a *app) macs(d screen) {
-	m := d.words
-	section("01", m.Macs)
-	if d.Pair != nil {
-		label := m.NoMacs
-		if len(d.Macs) > 0 {
-			label = m.NewMac
-		}
-		item("mac", label, func() {
-			a.button(m.PairMac, false, func() { a.apply(m.PairFailure, a.backend.(pairingBackend).StartPairing) })
-		})
-	} else if len(d.Macs) == 0 {
-		item("mac", m.NoMacs, func() {})
-	}
-	for _, mac := range d.Macs {
-		var toggle ui.Element
-		confirm := ui.NewSignal(false)
-		ui.Row().Style(row, bottom, s.PaddingY(12)).OnKey(func(e ui.KeyEvent) bool {
-			if e.Key != ui.KeyEscape || !confirm.Peek() {
-				return false
-			}
-			confirm.Set(false)
-			toggle.Focus()
-			return true
-		}).Children(func() {
-			icon("mac")
-			ui.Column().Style(grow, s.Gap(5)).Children(func() {
-				ui.Text(mac.Name).Style(s.SingleLine(true), s.Ellipsis("…"))
-				// The Mac shows the same fingerprint. Wrap it, never shorten it.
-				if key := mac.Enrollment.Fingerprint; key != "" {
-					ui.Text(key).Style(small, s.Font("monospace"))
-				} else {
-					ui.Text(mac.ID).Style(small, s.SingleLine(true), s.Ellipsis("…"))
-				}
-			})
-
-			// Keep the original action under the pointer as Cancel. Confirm is
-			// inserted to its left, outside the double-click target.
-			action := func() string {
-				if confirm.Get() {
-					return m.Cancel
-				}
-				return m.Review
-			}
-			label := func(name string) string { return fmt.Sprintf("%s · %s · %s", name, mac.Name, mac.ID) }
-			ui.Show(confirm, func() {
-				a.button(m.Revoke, true, func() {
-					a.apply(m.RevokeFailure, func() error { return a.backend.Revoke(mac) })
-					confirm.Set(false)
-				}).Label(label(m.Revoke))
-			})
-			toggle = ui.ButtonBase().Label(func() string { return label(action()) }).OnClick(func() { confirm.Set(!confirm.Peek()) }).Disabled(a.busy).Style(secondary, s.MinWidth(108)).Children(func() { ui.Text(action) })
-		})
-	}
-	if d.Paused {
-		ui.Text(m.ResumeHint).Style(small, s.MarginTop(12))
-	} else if len(d.Macs) > 0 {
-		ui.Text(m.PauseHint).Style(small, s.MarginTop(12))
-	}
 }
 
 func (a *app) language() {

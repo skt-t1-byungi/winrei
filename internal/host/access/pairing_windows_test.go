@@ -18,8 +18,8 @@ func newPairing(t *testing.T) *Pairing {
 	return p
 }
 
-func syntheticExchange() (string, string, string, error) {
-	return "테스트 Mac", "sample-mac", "test-key", nil
+func syntheticExchange() (string, string, string, string, error) {
+	return "테스트 Mac", "sample-mac", "test-key", "HKT-RWX", nil
 }
 
 func request(t *testing.T, p *Pairing) PairView {
@@ -28,7 +28,7 @@ func request(t *testing.T, p *Pairing) PairView {
 		t.Fatal(err)
 	}
 	initial := p.View()
-	if initial.Ticket == "" || initial.Code != "000123" || initial.Name != "" || initial.Fingerprint != "" || initial.Expired {
+	if initial.Ticket == "" || initial.Code != "000123" || initial.Name != "" || initial.Check != "" || initial.Expired {
 		t.Fatal("invalid initial prompt")
 	}
 	if p.Start("000124") == nil {
@@ -41,7 +41,7 @@ func request(t *testing.T, p *Pairing) PairView {
 		t.Fatal(err)
 	}
 	view := p.View()
-	if view.Code != "" || view.Ticket == "" || view.Ticket == initial.Ticket || view.Name != "테스트 Mac" || view.Fingerprint != "test-key" || view.Expired {
+	if view.Code != "" || view.Ticket == "" || view.Ticket == initial.Ticket || view.Name != "테스트 Mac" || view.Check != "HKT-RWX" || view.Expired {
 		t.Fatal("invalid approval prompt")
 	}
 	if _, err := p.Decide(initial.Ticket, true); err == nil || p.View() != view {
@@ -108,9 +108,9 @@ func TestPairingLimits(t *testing.T) {
 	ticket := p.View().Ticket
 	calls := 0
 	for range 8 {
-		err := p.Attempt(ticket, func() (string, string, string, error) {
+		err := p.Attempt(ticket, func() (string, string, string, string, error) {
 			calls++
-			return "private", "", "", errors.New("sensitive adapter response")
+			return "private", "", "", "", errors.New("sensitive adapter response")
 		})
 		if err != ErrDenied {
 			t.Fatal("adapter failure was exposed")
@@ -129,7 +129,10 @@ func TestPairingLimits(t *testing.T) {
 	}
 	ticket = p.View().Ticket
 	p.active.expires = time.Now().Add(-time.Second)
-	if p.Attempt(ticket, func() (string, string, string, error) { t.Fatal("ran expired exchange"); return syntheticExchange() }) == nil || p.View() != (PairView{Expired: true}) {
+	if p.Attempt(ticket, func() (string, string, string, string, error) {
+		t.Fatal("ran expired exchange")
+		return syntheticExchange()
+	}) == nil || p.View() != (PairView{Expired: true}) {
 		t.Fatal("expired code")
 	}
 }
@@ -145,10 +148,10 @@ func TestUnsafeLabels(t *testing.T) {
 		t.Fatal(err)
 	}
 	initial := p.View()
-	for i := range 3 {
-		fields := []string{"mac", "mac-id", "key"}
+	for i := range 4 {
+		fields := []string{"mac", "mac-id", "key", "check"}
 		fields[i] = "name\u202eX"
-		err := p.Attempt(initial.Ticket, func() (string, string, string, error) { return fields[0], fields[1], fields[2], nil })
+		err := p.Attempt(initial.Ticket, func() (string, string, string, string, error) { return fields[0], fields[1], fields[2], fields[3], nil })
 		if err == nil || p.View() != initial {
 			t.Fatal("untrusted field displayed")
 		}
@@ -199,7 +202,7 @@ func TestCancelDuringExchange(t *testing.T) {
 	defer close(release)
 	done := make(chan error, 1)
 	go func() {
-		done <- p.Attempt(ticket, func() (string, string, string, error) {
+		done <- p.Attempt(ticket, func() (string, string, string, string, error) {
 			close(entered)
 			<-release
 			return syntheticExchange()

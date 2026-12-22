@@ -3,6 +3,8 @@ package process
 import (
 	"errors"
 	"os"
+	"path/filepath"
+	"strings"
 	"time"
 	"unsafe"
 
@@ -74,7 +76,11 @@ func resumeChild(pid uint32, release func()) error {
 // are still running, even when they did not inherit either output pipe.
 func (c *Child) WaitFamily() error { return c.WaitFamilyObserved(nil) }
 
+// Windows ends the console host of a command shortly after the command.
+const consoleLimit = 2 * time.Second
+
 // WaitFamilyObserved calls live once if descendants survive the direct exit.
+// The command's own console host is not one of them, so wait for it first.
 func (c *Child) WaitFamilyObserved(live func()) error {
 	if c.family == 0 {
 		return nil
@@ -85,17 +91,57 @@ func (c *Child) WaitFamilyObserved(live func()) error {
 		User, Kernel, PeriodUser, PeriodKernel int64
 		PageFaults, Total, Active, Terminated  uint32
 	}
-	for {
+	for start := time.Now(); ; {
 		err := windows.QueryInformationJobObject(job, windows.JobObjectBasicAccountingInformation, uintptr(unsafe.Pointer(&stats)), uint32(unsafe.Sizeof(stats)), nil)
 		if err != nil || stats.Active == 0 {
 			return err
 		}
 		if live != nil {
+			if time.Since(start) < consoleLimit && onlyConsole(job) {
+				time.Sleep(2 * time.Millisecond)
+				continue
+			}
 			live()
 			live = nil
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
+}
+
+// onlyConsole reports whether nothing but console hosts is left in the job.
+// A process that is ending does not count. The caller checks again.
+func onlyConsole(job windows.Handle) bool {
+	system, err := windows.GetSystemDirectory()
+	if err != nil {
+		return false
+	}
+	var list struct {
+		Assigned, Listed uint32
+		IDs              [8]uintptr
+	}
+	if windows.QueryInformationJobObject(job, windows.JobObjectBasicProcessIdList, uintptr(unsafe.Pointer(&list)), uint32(unsafe.Sizeof(list)), nil) != nil || list.Assigned != list.Listed {
+		return false
+	}
+	for _, id := range list.IDs[:list.Listed] {
+		h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(id))
+		if err == windows.ERROR_INVALID_PARAMETER {
+			continue // already gone
+		}
+		if err != nil {
+			return false
+		}
+		var buf [windows.MAX_PATH]uint16
+		n := uint32(len(buf))
+		err = windows.QueryFullProcessImageName(h, 0, &buf[0], &n)
+		windows.CloseHandle(h)
+		if err != nil {
+			continue // Windows no longer names a process that is ending
+		}
+		if !strings.EqualFold(windows.UTF16ToString(buf[:n]), filepath.Join(system, "conhost.exe")) {
+			return false
+		}
+	}
+	return true
 }
 
 // StopFamily requires separate approval after graceful close was attempted.
