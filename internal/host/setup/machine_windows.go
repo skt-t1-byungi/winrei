@@ -3,7 +3,6 @@ package setup
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
 	"errors"
 	"io"
 	"net/netip"
@@ -16,8 +15,6 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/platform/windows/service"
 	"golang.org/x/sys/windows"
 )
-
-const hostService = service.Name
 
 func privateAddress(a netip.Addr) bool {
 	return a.Zone() == "" && !a.Is4In6() && (a.IsPrivate() || netip.MustParsePrefix("100.64.0.0/10").Contains(a))
@@ -40,29 +37,18 @@ func MachineLedgerDir() (string, error) {
 }
 
 func virtualSID() (*windows.SID, error) {
-	sid, _, _, err := windows.LookupSID("", "NT SERVICE\\"+hostService)
+	sid, _, _, err := windows.LookupSID("", "NT SERVICE\\"+service.Name)
 	if err != nil || sid == nil || !sid.IsValid() {
 		return nil, access.ErrDenied
 	}
 	return sid, nil
 }
 
-// StageMachine is only for an explicitly approved privileged installer.
-// An independent digest and an already deployed, trusted machine image are
-// required. Never use this as a repair operation or a path to activation.
-func StageMachine(ctx context.Context, digest [sha256.Size]byte, pick Selection, approve func() bool) error {
-	if !windows.GetCurrentProcessToken().IsElevated() {
-		return access.ErrDenied
-	}
-	root, err := machineRoot()
-	if err != nil {
-		return err
-	}
-	return stageMachine(ctx, root, digest, pick, approve, service.StageDisabled, virtualSID, "BA")
-}
-
 type stageDisabled func(context.Context, [32]byte, func(service.Installation) error) error
 
+// stageMachine is only for an explicitly approved privileged installer.
+// An independent digest and an already deployed, trusted machine image are
+// required. Never use this as a repair operation or a path to activation.
 func stageMachine(ctx context.Context, root string, digest [32]byte, pick Selection, approve func() bool, stage stageDisabled, identity func() (*windows.SID, error), installer string) error {
 	chosen, err := pick.encode()
 	if err != nil || digest == ([32]byte{}) || approve == nil {
@@ -101,7 +87,7 @@ func stageMachine(ctx context.Context, root string, digest [32]byte, pick Select
 		defer pin.Close()
 		file := recordACL(installer, sid)
 		if err = writeRecord(root, selectionFile, chosen, file); err == nil {
-			err = writeReceipt(root, digest, file)
+			err = writeRecord(root, stageReceipt, digest[:], file)
 		}
 		if err != nil {
 			return errors.Join(service.ErrPreserved, err)
@@ -152,13 +138,9 @@ func machineFile(path, acl string, directory bool) (*os.File, error) {
 	return os.NewFile(uintptr(h), path), nil
 }
 
+// stageReceipt keeps only image identity. A receipt, even if exact, cannot
+// authorize automatic adoption, repair, or creation of a replacement key.
 const stageReceipt = "disabled-service.dat"
-
-// Keep only image identity. A receipt, even if exact, cannot authorize
-// automatic adoption, repair, or creation of a replacement key.
-func writeReceipt(root string, digest [32]byte, acl string) error {
-	return writeRecord(root, stageReceipt, digest[:], acl)
-}
 
 func writeRecord(root, name string, data []byte, acl string) error {
 	f, err := machineFile(filepath.Join(root, name), acl, false)

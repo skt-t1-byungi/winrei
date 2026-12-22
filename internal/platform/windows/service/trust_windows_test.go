@@ -242,7 +242,7 @@ func TestEndpointLauncher(t *testing.T) {
 		t.Fatal("launch result", mode, err)
 	}
 	if err == nil {
-		defer w.Close()
+		defer w.Peer.Close()
 		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 		defer cancel()
 		if err := w.Wait(ctx); (err == nil) != (mode == "good") {

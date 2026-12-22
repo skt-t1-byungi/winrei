@@ -13,16 +13,10 @@ import (
 )
 
 // Worker retains the exact process returned by the selected user's launcher.
-// Its lifetime is independent of the UI. Close releases the observation handle
-// only. No exit, even a successful one, proves the result of an admitted job.
+// Its lifetime is independent of the UI. Closing Peer releases the observation
+// handle only. No exit, even a successful one, proves the result of an
+// admitted job.
 type Worker struct{ Peer PinnedPeer }
-
-func (w *Worker) Close() error {
-	if w == nil || w.Peer == nil {
-		return nil
-	}
-	return w.Peer.Close()
-}
 
 // Wait can be retried after observer cancellation. Never reopen by PID.
 func (w *Worker) Wait(ctx context.Context) error {

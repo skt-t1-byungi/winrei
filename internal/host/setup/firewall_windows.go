@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode/utf16"
 
+	"github.com/skt-t1-byungi/winrei/internal/platform/windows/service"
 	"golang.org/x/sys/windows"
 )
 
@@ -80,7 +81,7 @@ func addFirewall(ctx context.Context, run powershell, rules [2]Rule) error {
 		}
 		b.WriteString("$null = New-NetFirewallRule -Name " + quote(r.ID) + " -DisplayName " + quote(r.Title) + " -Group " + quote(ruleGroup) +
 			" -Direction Inbound -Action Allow -Enabled True -Profile " + r.Profile + " -Protocol TCP -LocalPort " + strconv.Itoa(int(r.Port)) +
-			" -RemoteAddress LocalSubnet -InterfaceAlias " + quote(r.Interface) + " -Program " + quote(r.Program) + " -Service " + hostService +
+			" -RemoteAddress LocalSubnet -InterfaceAlias " + quote(r.Interface) + " -Program " + quote(r.Program) + " -Service " + service.Name +
 			" -EdgeTraversalPolicy Block\n")
 	}
 	// Read both rules back. A rule wider than requested must not stay.
@@ -90,7 +91,7 @@ func addFirewall(ctx context.Context, run powershell, rules [2]Rule) error {
 			"$f = $r | Get-NetFirewallPortFilter; $ok = $ok -and \"$($f.Protocol) $($f.LocalPort)\" -eq 'TCP " + strconv.Itoa(int(r.Port)) + "'\n" +
 			"$f = $r | Get-NetFirewallAddressFilter; $ok = $ok -and \"$($f.RemoteAddress)\" -like 'LocalSubnet*'\n" +
 			"$f = $r | Get-NetFirewallInterfaceFilter; $ok = $ok -and \"$($f.InterfaceAlias)\" -eq " + quote(r.Interface) + "\n" +
-			"$f = $r | Get-NetFirewallServiceFilter; $ok = $ok -and \"$($f.Service)\" -eq " + quote(hostService) + "\n" +
+			"$f = $r | Get-NetFirewallServiceFilter; $ok = $ok -and \"$($f.Service)\" -eq " + quote(service.Name) + "\n" +
 			"$f = $r | Get-NetFirewallApplicationFilter; $ok = $ok -and \"$($f.Program)\" -eq " + quote(r.Program) + "\n" +
 			"if (-not $ok) { exit " + strconv.Itoa(codeRule) + " }\n")
 	}
