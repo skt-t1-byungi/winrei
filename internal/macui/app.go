@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/skt-t1-byungi/winrei/internal/activity"
 	"github.com/skt-t1-byungi/winrei/internal/client"
+	"github.com/skt-t1-byungi/winrei/internal/design"
 	"github.com/skt-t1-byungi/winrei/internal/devices"
 	"github.com/skt-t1-byungi/winrei/internal/setup"
 )
@@ -87,10 +88,7 @@ func (a *app) glyph(d snapshot) (string, string) {
 			return "running", a.state("running")
 		}
 	}
-	pc := d.find(d.defaultID)
-	if d.defaultID == "" && len(d.pcs) == 1 {
-		pc = d.pcs[0]
-	}
+	pc := d.target()
 	if pc.ID == "" {
 		if len(d.pcs) == 0 && !a.canPair() {
 			return "normal", t("연결된 PC 없음", "No paired PCs")
@@ -115,7 +113,7 @@ const (
 )
 
 func (a *app) launch() error {
-	if err := ui.RegisterFont(asset("display.ttf"), face); err != nil {
+	if err := design.RegisterFont(); err != nil {
 		return err
 	}
 	mygo.App.WhenReady(func() {
@@ -156,7 +154,7 @@ func (a *app) launch() error {
 			}
 		})
 		mygo.App.OnSecondInstance(func([]string, string) { w.Show(); w.Focus() })
-		tray, err := mygo.NewTray(mygo.TrayOptions{ID: "winrei", Icon: asset("glyph-16-normal.png"), IconIsTemplate: true, ToolTip: "WinRei"})
+		tray, err := mygo.NewTray(mygo.TrayOptions{ID: "winrei", Icon: design.Glyph("normal"), IconIsTemplate: true, ToolTip: "WinRei"})
 		if err != nil {
 			a.note.Set(a.t("메뉴 막대를 사용할 수 없습니다.", "Menu bar unavailable."))
 			a.hide = a.quit
@@ -182,7 +180,7 @@ func (a *app) launch() error {
 		update := func() {
 			glyph, label := a.glyph(a.data.Peek())
 			if glyph != previous {
-				_ = tray.SetIconSize(asset("glyph-16-"+glyph+".png"), glyph != "needs-you", 16, 16)
+				_ = tray.SetIconSize(design.Glyph(glyph), glyph != "needs-you", 16, 16)
 				previous = glyph
 			}
 			tray.SetToolTip("WinRei · " + label)

@@ -33,7 +33,7 @@ the typeface, long labels, keyboard navigation and the narrow layout before
 shipping another locale. Run `go test -mod=readonly ./internal/host/locale`
 to check for missing strings and duplicate tags.
 
-Compare the [Windows redesign](../../../packaging/windows/design.md) and [earlier Windows captures](../../../packaging/windows/ux.md)
+Compare the [native view evidence](../../../packaging/windows/verification.md#native-view-qa)
 with the [Mac examples](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7913987963).
 Keep the title divider full width. Reserve the outer inset for scrolling
 and keep the per-device confirmation attached to the selected row.
@@ -56,9 +56,10 @@ $env:MYGO_AUTOMATION_SESSION = "host-qa"
 The QA window uses synthetic state and a separate single-instance lock.
 Choose `setup`, `repair`, `settings`, `paused`, `long`, `error`, `pair`,
 `approval` or `long-approval` with `en`, `ko` or `system`. Pairing previews
-use disposable policy data, a sample code and a synthetic exchange. The
-packaged backend has no enrollment exchange and cannot offer these controls. An initial read error has no saved language and uses the system
-default.
+use disposable policy data, a sample code and a synthetic exchange. In the
+packaged app only the [machine setup](../../../packaging/windows/README.md#machine-setup-for-the-first-trial)
+offers these controls. An initial read error has no saved language and uses
+the system default.
 To open the status panel in an isolated QA session, set
 `$env:MYGO_TRAY_PREVIEW = '1'` before launching the `settings` or `paused`
 scene. Reset the variable after the run. This hook only builds with `e2e`.
@@ -69,7 +70,5 @@ and real installation separately.
 
 ## Artwork
 
-Icons, wordmark and state glyphs follow the [design boards](../../../docs/design/README.md).
-The copies here use the [Mac artwork and font subset](../../macui/README.md#artwork-and-attribution)
-from the same repository. WinRei Display embeds a renamed subset of Noto
-Serif KR under the [SIL Open Font License](assets/OFL.txt).
+Shared artwork, colors and shapes are in `internal/design`. See the
+[design boards and attribution](../../../docs/design/README.md#artwork-and-attribution).

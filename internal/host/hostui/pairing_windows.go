@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/skt-t1-byungi/winrei/internal/design"
 	"github.com/skt-t1-byungi/winrei/internal/host/access"
 )
 
@@ -26,29 +27,29 @@ func pairing(d screen, body ui.Element, reviewed *ui.Signal[string]) {
 	ui.Shortcut(0, ui.KeyPageUp, page(-1))
 	ui.Column().Style(s.Width(s.Fill), s.Padding(28, 32, 24), s.When(compact, s.Padding(12, 32))).Children(func() {
 		_, title, _ := d.status()
-		ui.Text(title).Style(s.Font(face), s.FontWeight(s.Black), s.FontSize(24), s.ScaleX(.90), s.Origin(0, .5))
+		ui.Text(title).Style(design.Display, s.FontSize(24), s.ScaleX(.90))
 		if p.Check == "" {
 			ui.Text(m.EnterCode).Style(s.MarginTop(8), s.MarginBottom(24))
-			seam()
-			ui.Text(m.OneTimeCode).Style(small, s.MarginTop(16))
+			design.Seam(design.Ink)
+			ui.Text(m.OneTimeCode).Style(design.Small, s.MarginTop(16))
 			codePanel(p, m.TimeLeft, m.Expired)
 			if d.Address != "" {
-				ui.Text(m.ManualAddress+" "+d.Address).Style(small, s.MarginBottom(8))
+				ui.Text(m.ManualAddress+" "+d.Address).Style(design.Small, s.MarginBottom(8))
 			}
-			section("01", m.Macs)
+			section(1, m.Macs)
 			if len(d.Macs) == 0 {
-				item("mac", m.NoMacs, func() {})
+				item("mac", m.NoMacs, nil)
 			}
 			for _, mac := range d.Macs {
-				item("mac", mac.title(), func() { ui.Text(mac.Name).Style(small, s.MaxLines(1), s.Ellipsis("…")) })
+				item("mac", mac.title(), func() { ui.Text(mac.Name).Style(design.Small, s.MaxLines(1), s.Ellipsis("…")) })
 			}
 			return
 		}
-		ui.Row().Style(row, s.MarginTop(12), s.MarginBottom(20), s.When(compact, s.MarginTop(4), s.MarginBottom(8))).Children(func() {
-			icon("mac")
-			ui.Text(p.Name).Style(grow, s.FontWeight(s.Semibold), s.SingleLine(true), s.Ellipsis("…")).Tooltip(p.Name)
+		ui.Row().Style(design.Row, s.MarginTop(12), s.MarginBottom(20), s.When(compact, s.MarginTop(4), s.MarginBottom(8))).Children(func() {
+			design.Icon("mac", 16)
+			ui.Text(p.Name).Style(design.Grow, s.FontWeight(s.Semibold), s.SingleLine(true), s.Ellipsis("…")).Tooltip(p.Name)
 		})
-		seam()
+		design.Seam(design.Ink)
 		ui.Text(m.Compare).Style(s.MarginTop(16), s.MarginBottom(10), s.When(compact, s.MarginTop(8), s.MarginBottom(6)))
 
 		// Never offer approval until the complete check value and each
@@ -69,10 +70,10 @@ func pairing(d screen, body ui.Element, reviewed *ui.Signal[string]) {
 				}
 			})
 		}
-		ui.Column().Style(s.Width(s.Fill), s.Background(panel), s.Padding(16, 12), s.Align(s.Center), s.When(compact, s.PaddingY(6))).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Background(design.Panel), s.Padding(16, 12), s.Align(s.Center), s.When(compact, s.PaddingY(6))).Children(func() {
 			require(ui.Text(p.Check).Style(s.Width(s.Fill), s.TextAlign(s.Center), s.Font("monospace"), s.FontSize(28), s.FontWeight(s.Semibold), s.When(compact, s.FontSize(18))))
 		})
-		section("01", m.MacRights).Style(s.When(compact, s.MarginTop(12), s.PaddingBottom(6)))
+		section(1, m.MacRights).Style(s.When(compact, s.MarginTop(12), s.PaddingBottom(6)))
 		authority := m.Authority
 		if d.Administrator {
 			authority = m.FullControl
@@ -82,10 +83,10 @@ func pairing(d screen, body ui.Element, reviewed *ui.Signal[string]) {
 			{"transfer", m.Transfer, m.FileScope},
 			{"window", m.Capture, m.WindowScope},
 		} {
-			require(ui.Row().Style(row, bottom, s.MinHeight(48), s.PaddingY(12), s.When(compact, s.MinHeight(32), s.PaddingY(6))).Children(func() {
-				icon(permission.picture)
+			require(ui.Row().Style(design.Row, design.Bottom, s.MinHeight(48), s.PaddingY(12), s.When(compact, s.MinHeight(32), s.PaddingY(6))).Children(func() {
+				design.Icon(permission.picture, 16)
 				ui.Text(permission.name).Style(s.MinWidth(108))
-				ui.Text(permission.scope).Style(small, grow, s.TextAlign(s.End))
+				ui.Text(permission.scope).Style(design.Small, design.Grow, s.TextAlign(s.End))
 			}))
 		}
 	})
@@ -125,14 +126,14 @@ func codePanel(p access.PairView, left, expired string) {
 			ui.Text(expired).Style(s.MarginTop(16))
 			return
 		}
-		ui.Text(p.Code[:3]+" "+p.Code[3:]).Style(s.Font(face), s.FontSize(64), s.FontWeight(s.Black), s.ScaleX(.84), s.Origin(0, .5), s.LetterSpacing(1.2), s.MarginTop(8))
-		ui.Row().Style(row, s.MarginTop(6), s.MarginBottom(16)).Children(func() {
+		ui.Text(p.Code[:3]+" "+p.Code[3:]).Style(design.Display, s.FontSize(64), s.LetterSpacing(1.2), s.MarginTop(8))
+		ui.Row().Style(design.Row, s.MarginTop(6), s.MarginBottom(16)).Children(func() {
 			ui.Text(func() string {
 				n := remaining.Get()
 				return fmt.Sprintf("%d:%02d", n/60, n%60)
-			}).Style(s.Font(face), s.FontSize(22), s.FontWeight(s.Black), s.ScaleX(.84), s.Origin(0, .5), s.MinWidth(50))
-			ui.Text(left).Style(small)
-			ruler := ui.Box().Style(grow, s.Height(10)).Draw(func(p *ui.Painter, r ui.Rect) {
+			}).Style(design.Display, s.FontSize(22), s.MinWidth(50))
+			ui.Text(left).Style(design.Small)
+			ruler := ui.Box().Style(design.Grow, s.Height(10)).Draw(func(p *ui.Painter, r ui.Rect) {
 				var ticks, base, fill ui.Path
 				y := r.Y + r.H - 1
 				for i := 0; float32(i*8) < r.W; i++ {
@@ -145,10 +146,10 @@ func codePanel(p access.PairView, left, expired string) {
 				}
 				p.StrokePath(&ticks, 1, s.Hex("#C8D2DB"))
 				base.MoveTo(r.X, y).LineTo(r.X+r.W, y)
-				p.StrokePath(&base, 1, rule)
+				p.StrokePath(&base, 1, design.Line)
 				fraction := min(1, float32(remaining.Peek())/float32(access.EnrollmentLifetime.Seconds()))
 				fill.MoveTo(r.X, y).LineTo(r.X+r.W*fraction, y)
-				p.StrokePath(&fill, 1, ink)
+				p.StrokePath(&fill, 1, design.Ink)
 			})
 			ui.Watch(remaining.Get, func(_, _ int) { ruler.Repaint() })
 		})

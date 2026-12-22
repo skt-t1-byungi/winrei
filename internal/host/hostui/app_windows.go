@@ -11,6 +11,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/skt-t1-byungi/winrei/internal/design"
 	"github.com/skt-t1-byungi/winrei/internal/host/access"
 	"github.com/skt-t1-byungi/winrei/internal/host/locale"
 	"github.com/skt-t1-byungi/winrei/internal/host/prereq"
@@ -376,7 +377,7 @@ func Run(b Backend, id, title string) error {
 		return nil
 	}
 	mygo.App.SetName(title)
-	if err := ui.RegisterFont(asset("display.ttf"), face); err != nil {
+	if err := design.RegisterFont(); err != nil {
 		return err
 	}
 	a := newApp(b, mygo.App.Locale())
@@ -387,7 +388,7 @@ func Run(b Backend, id, title string) error {
 		}
 	}
 	mygo.App.WhenReady(func() {
-		tray, err := mygo.NewTray(mygo.TrayOptions{ID: "winrei-host", Icon: asset("glyph-16-attention.png"), IconIsTemplate: true, ToolTip: title})
+		tray, err := mygo.NewTray(mygo.TrayOptions{ID: "winrei-host", Icon: design.Glyph("attention"), IconIsTemplate: true, ToolTip: title})
 		d := a.data.Peek()
 		h := d.preferredHeight()
 		if available := mygo.Screen.PrimaryDisplay().WorkArea.Height; available > 0 {
@@ -448,7 +449,7 @@ func Run(b Backend, id, title string) error {
 				}
 				previous = s
 				glyph, title, _ := s.status()
-				_ = tray.SetIcon(asset("glyph-16-"+glyph+".png"), glyph != "needs-you")
+				_ = tray.SetIcon(design.Glyph(glyph), glyph != "needs-you")
 				tray.SetToolTip(a.title + " · " + title)
 				tray.SetAccessibilityLabel(a.title + " · " + title)
 			}

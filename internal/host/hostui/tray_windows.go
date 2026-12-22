@@ -2,11 +2,11 @@ package hostui
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/skt-t1-byungi/winrei/internal/design"
 )
 
 const trayWidth, trayHeight = 352, 484
@@ -57,32 +57,26 @@ func (a *app) attachTray(tray *mygo.Tray) {
 // area. Approval details and identities remain inside the main window.
 func (a *app) trayPanel(dismiss func()) {
 	ui.Shortcut(0, ui.KeyEscape, dismiss)
-	t := ui.LightTheme().WithAccent(ink)
-	t.Background, t.Text, t.TextMuted = paper, ink, slate
-	ui.Current().SetTheme(t)
-	ui.Current().Root().Style(s.Background(paper), s.TextColor(ink), s.FontSize(13))
+	design.Theme(13)
 	ui.Dynamic(func() {
 		d := a.data.Get()
 		m := d.words
 		ui.ScrollView().Style(s.Width(s.Fill), s.Height(0), s.Grow(1)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(0, 16, 16)).Children(func() {
-				ui.Row().Style(row, s.Height(48)).Children(func() {
-					icon("mark-color")
-					ui.Image(wordmark).Label("win:rei").Style(s.Size(61, 18))
+				ui.Row().Style(design.Row, s.Height(48)).Children(func() {
+					design.Lockup(16, 61, 18)
 					ui.Spacer()
-					ui.Text("Windows").Style(small, s.Font(face))
+					ui.Text("Windows").Style(design.Small, s.Font(design.Face))
 				})
-				seam()
+				design.Seam(design.Ink)
 				if !d.Installed {
 					_, title, detail := d.status()
 					ui.Text(title).Style(s.MarginTop(16))
-					ui.Text(detail).Style(small, s.MarginTop(8))
+					ui.Text(detail).Style(design.Small, s.MarginTop(8))
 					return
 				}
-				tint := s.Hex("#7F9AB3")
 				state := m.Unsupported
 				if d.Paused {
-					tint = s.Hex("#3E5266")
 					state = m.PausedTitle
 				} else if d.Pair != nil {
 					state = m.Unverified
@@ -90,35 +84,35 @@ func (a *app) trayPanel(dismiss func()) {
 						_, state, _ = d.status()
 					}
 				}
-				ui.Column().Style(s.Width(s.Fill), s.PaddingY(12), s.Gap(6)).Draw(cells(tint)).Children(func() {
-					ui.Row().Style(row).Children(func() {
-						ui.Text(m.ThisPC).Style(small, grow)
-						ui.Text(strings.ToUpper(d.Arch)).Style(s.Background(paper), s.PaddingX(3), small, s.Font("monospace"), s.FontSize(10), s.LetterSpacing(1.6))
+				ui.Column().Style(s.Width(s.Fill), s.PaddingY(12), s.Gap(6)).Draw(cells(d.Paused)).Children(func() {
+					ui.Row().Style(design.Row).Children(func() {
+						ui.Text(m.ThisPC).Style(design.Small, design.Grow)
+						archTag(d.Arch)
 					})
-					ui.Text("WinRei Host").Style(s.Font(face), s.FontWeight(s.Black), s.FontSize(30), s.ScaleX(.84), s.Origin(0, .5))
+					ui.Text("WinRei Host").Style(design.Display, s.FontSize(30))
 					badge(state, false, d.Paused)
 				})
 				if d.Paused {
-					section("01", m.Held)
+					section(1, m.Held)
 					trayLine("terminal", m.NewCommands, "transfer", m.Transfer)
 					trayLine("window", m.Capture, "", "")
-					section("02", m.Continues)
+					section(2, m.Continues)
 					trayLine("power", m.RunningJobs, "mac", m.Registration)
-					ui.Text(m.ResumeHint).Style(small, s.MarginTop(12))
+					ui.Text(m.ResumeHint).Style(design.Small, s.MarginTop(12))
 				} else {
-					section("01", m.LocalStatus)
+					section(1, m.LocalStatus)
 					item("display", m.Desktop, func() { badge(d.desktopStatus(), d.Desktop, !d.Desktop) })
 					item("window", m.RDP, func() { badge(d.rdpStatus(), d.RDP, false) })
-					section("02", m.Macs)
+					section(2, m.Macs)
 					label := m.NoMacs
 					if len(d.Macs) > 0 {
 						label = fmt.Sprintf(m.MacCount, len(d.Macs))
 					}
-					ui.Row().Style(row, s.PaddingY(12)).Children(func() { icon("mac"); ui.Text(label).Style(grow) })
+					ui.Row().Style(design.Row, s.PaddingY(12)).Children(func() { design.Icon("mac", 16); ui.Text(label).Style(design.Grow) })
 				}
 			})
 		})
-		ui.Row().Style(row, s.Padding(14, 16), s.Background(footerTint), s.BorderWidth(1, 0, 0, 0), s.BorderColor(rule)).Children(func() {
+		ui.Row().Style(design.Row, s.Padding(14, 16), s.Background(design.Rail), s.BorderWidth(1, 0, 0, 0), s.BorderColor(design.Line)).Children(func() {
 			if d.Installed {
 				a.button(d.toggle(), d.Paused, func() {
 					dismiss()
@@ -132,12 +126,12 @@ func (a *app) trayPanel(dismiss func()) {
 }
 
 func trayLine(pic, label, pic2, label2 string) {
-	ui.Row().Style(row, s.MinHeight(36), s.PaddingY(8)).Children(func() {
-		icon(pic)
-		ui.Text(label).Style(grow)
+	ui.Row().Style(design.Row, s.MinHeight(36), s.PaddingY(8)).Children(func() {
+		design.Icon(pic, 16)
+		ui.Text(label).Style(design.Grow)
 		if pic2 != "" {
-			icon(pic2)
-			ui.Text(label2).Style(grow)
+			design.Icon(pic2, 16)
+			ui.Text(label2).Style(design.Grow)
 		}
 	})
 }

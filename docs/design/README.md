@@ -5,7 +5,7 @@ The [product specifications](../README.md) govern behavior.
 
 ![Three pale blue-gray panes and a red ring, app icons and seven 16 px menu and tray states](screens/identity.png)
 
-The [mark](assets/logo/mark-color.svg) is a flat 2 × 2 window grid: three
+The [mark](../../internal/design/assets/mark-color.svg) is a flat 2 × 2 window grid: three
 pale blue-gray panes (`#BACAD8`) and a thin red ring (`#C8323C`, zero) in
 place of the lower-left pane. No tilt or rounding beyond 2 units. Use it
 directly on Windows and inside both apps. The
@@ -26,7 +26,7 @@ connection. Use [MyGo Native UI](../architecture.md#mygo-native-ui) widgets
 and a 4/8 spacing grid. Preserve keyboard focus and accessible names when
 styling controls.
 
-Give each row a [16 px line icon](assets/icons/) when it names an action or
+Give each row a [16 px line icon](../../internal/design/assets/) when it names an action or
 a capability. Show state with a small point that echoes the mark: filled
 for ready, hatched for held, hollow for offline, a ring for busy, dashed for
 pending and a red hexagon for a stop. Write labels as plain Korean a user
@@ -115,13 +115,29 @@ unknown and the command is never retried automatically. [Syntax is illustrative]
 
 Open [screens.html](screens.html) locally. The boards live in
 [boards.js](boards.js), shared with the playground, and use
-[shared CSS](screens.css) and local assets. Capture each changed `section` at 1× as `screens/<id>.png`
-with Noto Serif KR and Noto Sans KR installed. The [wordmark PNGs](assets/png/)
-preserve the lettering across systems.
+[shared CSS](screens.css). Capture each changed `section` at 1× as `screens/<id>.png`
+with Noto Serif KR and Noto Sans KR installed.
 
 [playground.html](playground.html) pairs each board with a user story, its
 requirement IDs and spec-derived variant states. Review criteria, edit copy or
 tokens there, then export the feedback as Markdown to apply to `boards.js`.
+
+## Artwork and attribution
+
+Both apps embed the one folder [internal/design/assets](../../internal/design/assets),
+and the boards use the same files. [assets](assets/) here holds what no app
+embeds: the macOS icon, icons of planned features, earlier candidates and the
+SVG sources of rendered PNGs. Render the menu bar and tray glyphs with
+`rsvg-convert -w 48 -h 48` and show them at 16 points. The wordmark PNGs
+preserve the lettering across systems.
+
+WinRei Display is a renamed 900-weight subset of
+[Noto Serif KR](https://github.com/google/fonts/tree/main/ofl/notoserifkr)
+by Google and Adobe, under the [SIL Open Font License](../../internal/design/assets/OFL.txt).
+Source file `NotoSerifKR[wght].ttf` has SHA-256
+`11f8d5de6f1b79195efba3828aaa2ec95c1178f5ae976fb23c8d53250a9938f3`.
+The subset retains printable ASCII, punctuation and the characters used by
+the views. MyGo falls back to system fonts for other device-name characters.
 
 MyGo rendering on both platforms, dark bars, motion and trademark clearance
 remain unverified.

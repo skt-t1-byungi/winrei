@@ -16,6 +16,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/skt-t1-byungi/winrei/internal/activity"
 	"github.com/skt-t1-byungi/winrei/internal/client"
+	"github.com/skt-t1-byungi/winrei/internal/design"
 	"github.com/skt-t1-byungi/winrei/internal/devices"
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
 )
@@ -112,10 +113,10 @@ func (a *app) reviewReceipt(entry activity.Entry, pc string) {
 		title = t("파일 1개 충돌", "1 file conflict")
 	}
 	ui.Row().Style(s.Size(s.Fill, s.Fill)).Children(func() {
-		ui.Column().Style(s.Width(212), s.Height(s.Fill), s.Padding(0, 16, 24), s.Background(rail), s.BorderWidth(0, 1, 0, 0), s.BorderColor(line)).Children(func() {
+		ui.Column().Style(s.Width(212), s.Height(s.Fill), s.Padding(0, 16, 24), s.Background(design.Rail), s.BorderWidth(0, 1, 0, 0), s.BorderColor(design.Line)).Children(func() {
 			ui.Box().DragWindow().Style(s.Width(s.Fill), s.Height(44))
 			a.backToActivity()
-			ui.Text(t("충돌 검토", "Review conflicts")).Style(small, s.Margin(22, 8, 9))
+			ui.Text(t("충돌 검토", "Review conflicts")).Style(design.Small, s.Margin(22, 8, 9))
 			list := ui.List(pending, func(i int) int { return i }, func(i int, row ui.ListRow) {
 				file := entry.Conflicts[i]
 				status := func() string {
@@ -126,14 +127,14 @@ func (a *app) reviewReceipt(entry activity.Entry, pc string) {
 				}
 				row.Element().Description(status).Tooltip(file.Path)
 				ui.Row().Style(selectable, s.PaddingY(12), s.When(row.Selected, chosen)).Children(func() {
-					icon("log", 16)
-					ui.Column().Style(grow, s.Gap(5)).Children(func() {
+					design.Icon("log", 16)
+					ui.Column().Style(design.Grow, s.Gap(5)).Children(func() {
 						ui.Text(file.Path).Style(s.FontSize(12), s.MaxLines(2), s.Ellipsis("…"))
-						ui.Text(status).Style(small)
+						ui.Text(status).Style(design.Small)
 					})
 				})
 			}).Select(r.current).Label(t("충돌 파일", "Conflicting files")).RowLabel(func(i int) string { return entry.Conflicts[i].Path }).
-				SelectionColor(selected).SelectionTextColor(ink).EstimatedRowHeight(60).Style(listScroll)
+				SelectionColor(selected).SelectionTextColor(design.Ink).EstimatedRowHeight(60).Style(listScroll)
 			list.Disabled(func() bool { return a.working() || r.confirming.Get() })
 			initial := true
 			ui.Watch(r.current.Get, func(i, prev int) {
@@ -146,7 +147,7 @@ func (a *app) reviewReceipt(entry activity.Entry, pc string) {
 				list.ScrollTo(slices.Index(pending, i), 0)
 			})
 		})
-		ui.Column().Style(grow, s.Height(s.Fill), s.PaddingBottom(24)).Children(func() {
+		ui.Column().Style(design.Grow, s.Height(s.Fill), s.PaddingBottom(24)).Children(func() {
 			ui.Box().DragWindow().Style(s.Width(s.Fill), s.Height(32))
 			ui.ScrollView().Style(scroll).Children(func() {
 				plate(filepath.Base(entry.ProjectRoot)+" · "+pc, title, t("PC의 변경 사항을 보호하기 위해 전송을 멈췄습니다.", "Work stopped before any files were overwritten."), "", "stop")
@@ -211,7 +212,7 @@ type comparisonResult struct {
 func (r *reviewPane) file(i int, pending []int) {
 	t := r.t
 	f := r.entry.Conflicts[i]
-	sectionHeader(slices.Index(pending, i)+1, f.Path, 20)
+	design.Section(slices.Index(pending, i)+1, f.Path, 20)
 	result := ui.NewSignal[*comparisonResult](nil)
 	c := ui.Current()
 	size := c.Size()
@@ -247,10 +248,10 @@ func (r *reviewPane) file(i int, pending []int) {
 		case v.Binary:
 			reason = t("텍스트로 비교할 수 없습니다. PC 사본을 저장해 확인하세요.", "No text preview. Save a PC copy to inspect it.")
 		}
-		ui.Column().Style(s.Width(s.Fill), s.MarginTop(16), s.BorderWidth(1), s.BorderColor(line)).Children(func() {
-			ui.Row().Style(row, s.Gap(0), s.Background(panel), bottom).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.MarginTop(16), s.BorderWidth(1), s.BorderColor(design.Line)).Children(func() {
+			ui.Row().Style(design.Row, s.Gap(0), s.Background(design.Panel), design.Bottom).Children(func() {
 				for _, name := range []string{"Mac", r.pc} {
-					ui.Text(name).Style(grow, s.Padding(8, 12), s.SingleLine(true), s.Ellipsis("…"))
+					ui.Text(name).Style(design.Grow, s.Padding(8, 12), s.SingleLine(true), s.Ellipsis("…"))
 				}
 			})
 			if v == nil {
@@ -268,11 +269,11 @@ func (r *reviewPane) file(i int, pending []int) {
 				})
 				return
 			}
-			diff := &editor.DiffState{Old: editor.NewBuffer(v.Mac), New: editor.NewBuffer(v.Windows), Wrap: true, Font: editor.Font{Family: "monospace", Size: 12}, LineHeight: 2.1, Theme: &editor.Theme{Text: ink, Added: s.Hex("#447697"), Deleted: s.Hex("#647489"), Background: paper}}
+			diff := &editor.DiffState{Old: editor.NewBuffer(v.Mac), New: editor.NewBuffer(v.Windows), Wrap: true, Font: editor.Font{Family: "monospace", Size: 12}, LineHeight: 2.1, Theme: &editor.Theme{Text: design.Ink, Added: s.Hex("#447697"), Deleted: s.Hex("#647489"), Background: design.Paper}}
 			editor.DiffView(diff).Label(t("Mac과 PC 파일 비교", "Compare Mac and PC files")).Style(s.Width(s.Fill), previewHeight)
 		})
-		ui.Row().Style(row, s.MarginTop(24), s.Gap(8)).Children(func() {
-			button(t("PC 버전을 사본으로 저장…", "Save PC copy…"), false, func() { r.save(i) }).Style(grow).Disabled(func() bool { return r.working() || v == nil || f.Windows == nil })
+		ui.Row().Style(design.Row, s.MarginTop(24), s.Gap(8)).Children(func() {
+			button(t("PC 버전을 사본으로 저장…", "Save PC copy…"), false, func() { r.save(i) }).Style(design.Grow).Disabled(func() bool { return r.working() || v == nil || f.Windows == nil })
 			ui.Dynamic(func() {
 				selected := r.choices.Get()
 				on := slices.Contains(selected, i)
@@ -357,7 +358,7 @@ func (r *reviewPane) summary() {
 
 func (r *reviewPane) footer() {
 	t := r.t
-	ui.Row().Style(row, s.PaddingTop(16), s.Justify(s.End)).Children(func() {
+	ui.Row().Style(design.Row, s.PaddingTop(16), s.Justify(s.End)).Children(func() {
 		ui.Dynamic(func() {
 			ids := r.choices.Get()
 			if r.confirming.Get() {
