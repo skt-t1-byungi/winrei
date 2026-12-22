@@ -3,6 +3,7 @@
 package devices
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -13,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/skt-t1-byungi/winrei/internal/projectpath"
+	"github.com/skt-t1-byungi/winrei/internal/transport/sshwire"
 )
 
 var (
@@ -45,6 +47,7 @@ type Store struct {
 	removeCredential func(string, []byte) error
 	keychainID       func(string) (string, error)
 	exchange         exchangeFunc
+	introduce        func(context.Context, sshwire.Config)
 }
 
 type pairing struct {
@@ -91,6 +94,7 @@ func Open(dir string) (*Store, error) {
 		s.addCredential = addKeychainCredential
 		s.removeCredential = deleteKeychainCredential
 		s.keychainID = keychainIdentity
+		s.introduce = sendName
 	}
 	return s, nil
 }

@@ -18,6 +18,10 @@ Mac owns route selection, client credentials and the approved PC pin.
 
 1. Browse `_winrei._tcp.local.` with instance display name, SRV target and
    TCP port 49731, TXT `v=1`, `os=Windows 11`, `arch=x64` or `arch=arm64`.
+   Add `ip4=` with the IPv4 address of the opened route in dotted form.
+   Register it again when the route changes. Windows answers address queries
+   only for its own computer name, so keep a neutral SRV target instead.
+   A client prefers a valid unicast `ip4` over the target. It proves nothing.
    The same port applies to a manually entered hostname or IP. Never publish
    account names, codes or credentials. Records are hints only. On a port
    conflict report setup failure. Do not displace an existing service.
@@ -33,23 +37,27 @@ Mac owns route selection, client credentials and the approved PC pin.
    Both use a single reviewed provider for the password profile and exchange.
    Bind A to the Mac's per-PC public key and displayed name, B to the stable
    DeviceID, service address port, account and full SSH host public key.
-   Bind version and protocol purpose to the exchange. Compare the Mac key
-   fingerprint locally on Windows and approve the exact pending identity once.
-   A new approval creates a fresh generation. Never use a code as an SSH
-   password, trust a bare approval reply, or implement primitives in an adapter.
+   Bind version and protocol purpose to the exchange. The user confirms the
+   same [check value](#check-value) on Mac and approves the exact pending
+   identity once on Windows, in either order. Pins, grants and SSH keep the
+   complete keys. A new approval creates a fresh generation. It lapses at the
+   end of the enrollment window unless a verified SSH login with that key came
+   first, also across a service restart. Never use a code as an SSH password,
+   trust a bare approval reply, or implement primitives in an adapter.
    Provider selection, the provider's password parameters and bootstrap byte
    vectors require independent security review before enabling enrollment.
    Until then return unsupported. Neither side may invent a fallback.
 4. Windows provisions an isolated SSH endpoint on TCP 49732 for an eligible
-   existing standard Windows account with explicit consent. Use the account
-   chosen during setup only. No new login, global administrator key file,
+   existing Windows account with explicit consent. Setup selects the
+   signed-in account, [standard or administrator](#account-selection).
+   Use that account only. No new login, global administrator key file,
    personal SSH configuration, general shell, forwarding, agent or password
    fallback. Reuse compatible OpenSSH facilities only with equivalent isolation.
    The endpoint admits only the [SSH subsystems](https://www.rfc-editor.org/rfc/rfc4254#section-6.5)
    `winrei-v1` and restricted `sftp` on the same authenticated connection.
    SFTP is a Host-controlled object namespace, never unrestricted account SFTP.
    Refuse setup if the boundary cannot be enforced. Restrict inbound access
-   to approved local or VPN routes. No public port mapping.
+   to [approved local or VPN routes](#approved-network). No public port mapping.
 5. Use separate Ed25519 SSH key pairs for the installation and each Mac-PC
    approval. Use SSH public key blobs and OpenSSH SHA-256 fingerprints.
    Keep private keys in the Mac Keychain and Windows service-protected storage.
@@ -57,6 +65,12 @@ Mac owns route selection, client credentials and the approved PC pin.
    on every connection. A change requires explicit re-enrollment. Preserve
    pending revocation until Windows confirms removal. A missed approval
    response permits only a pinned authentication check, never code replay.
+   A public-key authentication failure from the pinned Host means that it
+   holds no grant for this key and account. If the ledger cannot be read,
+   the Host closes the connection without that failure. During an explicit
+   revoke only, Mac accepts a received failure as confirmed removal. A
+   lost, altered or interrupted reply never counts. Paused Hosts still
+   admit status and revoke.
 6. A dedicated least-privilege Windows service identity (service SID
    `NT SERVICE\WinReiHost`) owns the machine key and authoritative grant
    ledger, ACL-restricted to the service and system. The interactive helper
@@ -66,6 +80,42 @@ Mac owns route selection, client credentials and the approved PC pin.
    the approved user token. If policy or a token is unavailable before login,
    report unavailable. Do not execute as the service, save passwords or log in
    automatically. Closing the UI leaves the service policy in force.
+
+## Account selection
+
+CON-03 · [D-002](changes.md#subsequent-decisions). Setup defaults to the
+account signed in to the interactive session that starts it, standard or
+administrator. If another administrator approves elevation, the selection
+stays with the signed-in account. Show the account before the one setup
+approval and store it with the machine selection. A Mac, helper or later
+login never changes it. Changing it needs setup again and clears its grants.
+
+For an administrator, the service accepts only the account's ordinary
+interactive token from User Account Control (UAC): not elevated, elevation
+type limited, medium integrity. Refuse a full or elevated token, which also
+excludes a disabled UAC and usually the built-in Administrator. Never request,
+pass on or store the linked full token, and never answer an elevation prompt.
+
+UAC is [not a security boundary](https://learn.microsoft.com/en-us/windows/win32/secauthz/user-account-control).
+Commands from an approved Mac may gain full control of the PC, including the
+WinRei service and its ledger. Pause and revoke then stop an honest Mac but
+cannot contain a hostile one. For an administrator, state this in the setup
+approval and on each Mac approval, without a separate opt-in step. No wire
+field changes, so Mac shows the general warning.
+
+## Approved network
+
+CON-01 · [D-003](changes.md#subsequent-decisions). Setup approves the exact
+network in use, shown by name, whether Windows labels it Private or Public.
+Never change that label or require the user to. For a Public label, say so in
+the setup approval. The approval covers that network only. On any other
+network, including another Public one, close both listeners and stop
+advertising, even where the firewall rule would still match.
+
+Scope each firewall rule to the WinRei service, its port, the approved
+interface and private addresses in that network. Never add an any-address
+rule, change a default policy or turn off "block all incoming connections".
+Discovery may fail on a Public network. A manual address still works.
 
 ## Enrollment review
 
@@ -78,12 +128,18 @@ login or fallback to an older peer. Check the
 and [RFC 9382](https://www.rfc-editor.org/rfc/rfc9382). Successful fixtures
 are evidence of interoperability only. No external audit is claimed.
 
-1. The Host charges the attempt under its original two-minute deadline.
-   B sends the offer including a fresh random 16-byte salt and A replies
-   with the request. These public records carry only non-personal labels,
+1. B sends the offer including a fresh random 16-byte salt and A replies
+   with the request and PA. The Host charges one serialized attempt once
+   both are well formed, before any work that uses the code. The peer has
+   ten seconds to reach that charge and ten more to confirm, apart from
+   the consent wait. The Host also caps waiting connections and keeps the
+   original two-minute deadline over all of it. These public records carry only non-personal labels,
    identifiers and full SSH public blobs. User is an opaque account binding
    of 26 uppercase RFC 4648 base32 characters. The actual account stays local.
-   Changing accounts invalidates that binding and its grants.
+   Changing accounts invalidates that binding and its grants. The Mac
+   name is `Mac ` and the first four characters of its random MacID.
+   The Host rejects any other form. Both screens show that name with the
+   [check value](#check-value).
 2. Each frame is a four-byte big-endian length followed by 1 through 4096
    bytes of compact JSON, using Go 1.27 encoding/json/v2 defaults in record
    field order. Require a canonical round trip. The full prefixed request
@@ -93,11 +149,13 @@ are evidence of interoperability only. No external audit is claimed.
    to x/crypto/scrypt with the offer salt, N=32768, r=8, p=1, output 32 bytes.
    Pass the output directly to backkem/spake2-go v0.0.1, which applies
    its own SHA-256 password conversion. No caller-selectable parameters.
-3. A sends PA, B sends PB, A sends CA and B sends CB. Each frame has exactly
+3. After that charge B sends PB, A sends CA and B sends CB. Each frame has exactly
    one named byte field, encoded with padded standard base64. The provider
-   verifies both confirmations. An error closes the connection. On success
-   Host returns the pending Mac, leaving the connection to the Windows
-   consent controller. No further client application bytes are expected.
+   verifies both confirmations. B then sends Commit, A sends NA and B sends
+   NB in the same form, for the [check value](#check-value). An error closes
+   the connection. On success Host returns the pending Mac and the value,
+   leaving the connection to the Windows consent controller. No further
+   client application bytes are expected.
 4. The Host monitors disconnect and invalidates the exact ticket on
    cancellation, unexpected bytes, expiry, refusal or session change.
    Only after local consent and durable storage of the key and fresh grant
@@ -106,8 +164,63 @@ are evidence of interoperability only. No external audit is claimed.
    loss after confirmation permits only a pinned SSH authentication check.
    Never infer approval from the marker, replay a code or retry a grant.
 
+### Check value
+
+Binding version 2. The value covers one case: somebody saw or guessed the
+code and runs a separate exchange with each side. A short hash of the keys
+would let them search offline for keys that match. A commitment prevents it.
+
+1. After CB, B draws a random 32-byte NB and sends
+   `Commit = SHA-256("winrei.enroll.v2.commit" || 0x00 || IdentityA || IdentityB || NB)`.
+   The identities are the full prefixed request and offer.
+2. A sends its random 32-byte NA. Only then B reveals NB. A checks Commit
+   before it shows anything.
+3. Both take `SHA-256("winrei.enroll.v2.check" || 0x00 || IdentityA || IdentityB || NA || NB)`,
+   read the first eight bytes as a big-endian integer and emit six base-20
+   digits, least significant first, as `XXX-XXX` in the letters
+   `BCDFGHJKLMNPQRSTVWXZ` ([RFC 8628](https://www.rfc-editor.org/rfc/rfc8628#section-6.1)).
+   Without digits it does not look like the code.
+
+Each exchange gives such a peer one blind guess in 64 million. The value
+grants nothing.
+
+**Both sides wait for the user.** A fake PC that knows the code can complete
+and accept any key. Mac therefore authenticates and stores nothing until the
+user has said that the PC shows the same letters. The CLI asks on the
+terminal, never through the pipe that carries the code. A refusal, a closed
+prompt or expiry on Mac closes the connection and reports a possibly unused
+approval on Windows, which lapses by itself. The CLI discards anything typed
+before the letters appear.
+
+Show the value only with its own approval and only after the last frame
+succeeded. Never store, log or send it. The ten-second limit for the peer
+includes these frames, on Mac too except while the Host serializes attempts
+before PB. Host returns ErrVerified when these frames fail after a valid CA.
+That attempt consumes the code. A version 1 peer fails on the first frame it
+reads, before an attempt is charged. There is no fallback.
+
+### Review status
+
+A separate AI review of version 2 at `8e67aba` on 2026-12-22 found the
+commitment sound and accepted it with conditions. It showed a fake PC paired
+before the user could compare. The confirmation on Mac, ErrVerified and tests
+for each reported gap followed. The same reviewer accepted `092e2dd` once the
+CLI ignored type-ahead, which it now does. That is not a formal audit either.
+
+Two separate AI reviews of the
+version 1 profile at `426f885` on 2026-12-22 accepted it
+with conditions. They are not a formal audit, and the owner has not yet
+accepted them as the independent review. The exchange bytes matched a second
+implementation and the RFC vectors. Keep the provider and its dependencies
+at their exact pins and keep the [reference peer](../internal/transport/enroll/reference_test.go)
+passing on both platforms. Before activation Windows still needs uniform
+random codes, grants bound to the account, one owner for the ledger, listener
+and panel, connection caps and native evidence. It must also verify the
+helper image before giving it the consent panel, and the owner of the launch
+pipe. A reinstalled PC has no recovery on Mac yet.
+
 The [hex fixture](../internal/transport/enroll/testdata/identity.hex) holds
-a synthetic offer, request and completion. The [tests](../internal/transport/enroll/exchange_test.go)
+a synthetic offer, request, completion, Commit, NA and NB. The [tests](../internal/transport/enroll/exchange_test.go)
 also compare the password input with an independent synthetic scrypt vector.
 Run `go test -mod=readonly -count=1 ./internal/transport/enroll` on both
 platforms. These tests use in-memory pipes. They cannot prove installation,
@@ -137,10 +250,12 @@ Never use a truncated response as evidence of failure before submission.
   Dir dot, Program redacted and no Args to CheckResult. Do not persist the
   command to perform validation. Decoding only checks shape. Each adapter must also
   validate arguments, current policy, resources, operation state and replies.
-- Status and revoke need only hello. Foreground lookup can use foreground
-  alone. Start needs workspace and foreground. Live requires foreground,
-  desktop requires live, replace requires desktop and workspace. Pull needs
-  workspace and pull. Logs needs logs. Unknown or duplicate features fail.
+- Status and revoke need only hello. A lookup without live reports a running
+  process as unknown. Mac asks for live, so it can still cancel a foreground
+  run after its connection was lost. That run itself still ends as unknown.
+  Start needs workspace and foreground. Live requires foreground, desktop and
+  force require live, replace requires desktop and workspace. Label stands
+  alone. Pull needs workspace and pull. Logs needs logs. Unknown or duplicate features fail.
 - Derive the principal from the authenticated key and grant generation.
   Authorize every request, object open, read, write, commit and launch,
   including on reused channels. Pause persists, invalidates pending transfers
@@ -157,6 +272,9 @@ Never use a truncated response as evidence of failure before submission.
   attempts, delays 250 ms then 1 s). Retry content only from a newly inspected
   snapshot. Never retry approval, start, cancel, replacement or revocation
   automatically. A fault after possible submission requires lookup.
+- A direct exit can precede the end of its console host or descendants. Until
+  then an acquire is busy and starts nothing. A client may repeat only that
+  acquire, every 100 ms for at most 2 seconds, then reports busy.
 - Status Access is allowed, paused, denied or unknown. Desktop and RDP are
   independent (ready, locked, disconnected, unavailable, unsupported, disabled,
   unknown). Use unknown without evidence. Development readiness requires a
@@ -164,6 +282,20 @@ Never use a truncated response as evidence of failure before submission.
   cleanup under the same grant. Reserve a fresh random probe workspace.
   Retire its file with an empty manifest, verify deletion and close. A failed
   cleanup is a failed check. A locked desktop cannot reverse an exit.
+
+### Mac name
+
+CON-02/03 · [D-005](changes.md#subsequent-decisions). Before approval only the
+generated `Mac XXXX` crosses the network. After a pairing whose first check
+succeeded, Mac sends the computer name from its own settings once with
+`label`, over the pinned SSH connection. A failure changes nothing.
+
+ValidName allows 1 to 64 printable characters on one line, without surrounding
+spaces, blank fillers, joiners or direction overrides. Any approved Mac can choose any name, so
+it is a hint. Keep the generated name visible next to it, keep equal names
+distinguishable and never use it to decide or authorize anything. A name typed
+by the owner on the PC wins and is not overwritten. Store it with that grant,
+delete it with that grant and never log it. Label is refused while paused.
 
 ## Workspace transaction
 
@@ -242,8 +374,15 @@ desktop and the approved interactive session. Wire modes are lowercase
 3. Live adds running, cancelled and interrupted with the confirmed RunID,
    verified input and no exit. Running needs positive direct-process evidence.
    A request to cancel is not proof. Cancel requests graceful termination of
-   the exact instance only. No forced termination in v1. Never reverse a
+   the exact instance only and never forces. Never reverse a
    terminal outcome. A direct exit can coexist with a busy descendant lease.
+   Stop ([D-005](changes.md#subsequent-decisions)) is the user's separate,
+   explicit request to force. It repeats the checks of cancel, asks for a
+   graceful close first and then ends only that run's own job object, never a
+   PID or a program name. If the direct process has already exited, stop ends
+   its remaining children and keeps the recorded exit. Reply exited with the
+   observed exit only once the job is empty and its workspace can be acquired
+   again. Otherwise reply unknown. Never repeat a stop automatically.
 4. Preserve unsigned 32-bit exit, 64 KiB per raw stream excerpt and separate
    incomplete/truncated flags. Optional logs are bounded to 4 MiB per stream
    and the last eight owned pairs per workspace. NoRetain omits logs and

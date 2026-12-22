@@ -2,6 +2,7 @@ package macui
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -16,13 +17,13 @@ import (
 
 type testStore struct {
 	service
-	pair func(context.Context, string, string) (devices.Device, error)
+	pair func(context.Context, string, string, devices.Confirm) (devices.Device, error)
 }
 
 func (testStore) PairingAvailable() bool { return true }
 
-func (s testStore) Pair(c context.Context, addr, pin string) (devices.Device, error) {
-	return s.pair(c, addr, pin)
+func (s testStore) Pair(c context.Context, addr, pin string, confirm devices.Confirm) (devices.Device, error) {
+	return s.pair(c, addr, pin, confirm)
 }
 
 func render(t *testing.T, view func()) *ui.Tester {
@@ -61,7 +62,7 @@ func TestSetupAndManualAddress(t *testing.T) {
 			return d.setup, nil
 		}
 		a.browse = func(context.Context) ([]devices.Candidate, error) { return nil, devices.ErrLocalNetwork }
-		a.store = testStore{pair: func(_ context.Context, addr, pin string) (devices.Device, error) {
+		a.store = testStore{pair: func(_ context.Context, addr, pin string, _ devices.Confirm) (devices.Device, error) {
 			if addr != "pc.local" || pin != "012345" {
 				t.Error("wrong pairing submission")
 			}
@@ -101,7 +102,7 @@ func TestLateApprovalDoesNotReplaceNewSearch(t *testing.T) {
 		a.address.Set("pc.local")
 		a.pin.Set("012345")
 		release := make(chan struct{})
-		a.store = testStore{pair: func(context.Context, string, string) (devices.Device, error) {
+		a.store = testStore{pair: func(context.Context, string, string, devices.Confirm) (devices.Device, error) {
 			<-release
 			return devices.Device{ID: "late"}, nil
 		}}
@@ -383,5 +384,143 @@ func TestCheckFailureDoesNotReuseCachedReady(t *testing.T) {
 		if _, label := a.glyph(snapshot{}); label != "No paired PCs" {
 			t.Fatal(label)
 		}
+	})
+}
+
+func TestRequestKeyWhileWaiting(t *testing.T) {
+	const check = "KMR-TWX"
+	for _, end := range []string{"approved", "failed", "other device", "canceled"} {
+		t.Run(end, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				a := newApp(false, snapshot{})
+				a.screen.Set(code)
+				a.address.Set("pc.local")
+				a.pin.Set("012345")
+				a.browse = func(context.Context) ([]devices.Candidate, error) { return nil, nil }
+				d := snapshot{}
+				a.load = func() (snapshot, error) { return d, nil }
+				release, compared := make(chan struct{}), false
+				a.store = testStore{pair: func(ctx context.Context, _, _ string, confirm devices.Confirm) (devices.Device, error) {
+					if left, ok := ctx.Deadline(); !ok || time.Until(left) <= 2*time.Minute {
+						t.Error("shorter than the approval window")
+					}
+					if err := confirm(ctx, "Mac ABCD", check); err != nil {
+						return devices.Device{}, errors.Join(err, devices.ErrUntracked)
+					}
+					compared = true
+					<-release
+					if end == "other device" {
+						return devices.Device{}, errors.Join(devices.ErrIdentity, devices.ErrUntracked)
+					}
+					if end != "approved" {
+						return devices.Device{}, errors.Join(devices.ErrDenied, devices.ErrUntracked)
+					}
+					d.pcs = []devices.Device{{ID: "pc", Alias: "lab-pc", State: "ready"}}
+					return d.pcs[0], nil
+				}}
+				tt := render(t, a.window)
+				click(t, tt, "Request approval")
+				synctest.Wait()
+				tt.Frame()
+				if !tt.HasText("Mac ABCD") || !tt.HasText(check) {
+					t.Fatalf("nothing to compare: %v", tt.Texts())
+				}
+				if compared || !tt.HasText("Compare with the PC") {
+					t.Fatal("continued without the comparison")
+				}
+				if end != "canceled" {
+					click(t, tt, "Same on PC")
+					a.same() // a double click
+					synctest.Wait()
+					tt.Frame()
+					if !compared || !tt.HasText(check) || !tt.HasText("Waiting for PC approval") {
+						t.Fatal("comparison ignored", tt.Texts())
+					}
+				}
+				if end == "canceled" {
+					click(t, tt, "Cancel")
+				}
+				close(release)
+				synctest.Wait()
+				tt.Frame()
+				if tt.HasText(check) || a.request.Peek() != (request{}) {
+					t.Fatal("stale key")
+				}
+				want := map[string]page{"approved": ready, "failed": code, "other device": code, "canceled": pick}[end]
+				if a.screen.Peek() != want || (end == "approved") == tt.HasText("remove it there") || (end == "other device") != tt.HasText("different device") {
+					t.Fatalf("wrong recovery on %s: %v", a.screen.Peek(), tt.Texts())
+				}
+			})
+		})
+	}
+}
+
+func TestStalePairingResult(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		err    error
+		screen page
+		warn   bool
+	}{
+		{"approved before cancel", errors.Join(context.Canceled, devices.ErrUntracked), pick, true},
+		{"canceled before approval", context.Canceled, pick, false},
+		{"paired since", errors.Join(context.Canceled, devices.ErrUntracked), ready, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				a := newApp(false, snapshot{})
+				a.screen.Set(code)
+				a.address.Set("pc.local")
+				a.pin.Set("012345")
+				a.browse = func(context.Context) ([]devices.Candidate, error) { return nil, nil }
+				a.load = func() (snapshot, error) { return snapshot{}, nil }
+				release := make(chan struct{})
+				a.store = testStore{pair: func(ctx context.Context, _, _ string, confirm devices.Confirm) (devices.Device, error) {
+					<-release
+					if confirm(ctx, "Mac ABCD", "BCD-FGH") == nil {
+						t.Error("accepted a canceled request")
+					}
+					return devices.Device{}, tc.err
+				}}
+				tt := render(t, a.window)
+				click(t, tt, "Request approval")
+				synctest.Wait()
+				click(t, tt, "Cancel")
+				synctest.Wait()
+				tt.Frame()
+				a.screen.Set(tc.screen)
+				close(release)
+				synctest.Wait()
+				tt.Frame()
+				if a.request.Peek() != (request{}) || (a.note.Peek() != "") != tc.warn {
+					t.Fatalf("request=%v note=%q", a.request.Peek(), a.note.Peek())
+				}
+			})
+		})
+	}
+}
+
+func TestComparisonEnds(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := newApp(false, snapshot{})
+		a.screen.Set(code)
+		a.address.Set("pc.local")
+		a.pin.Set("012345")
+		a.load = func() (snapshot, error) { return snapshot{}, nil }
+		start := time.Now()
+		a.store = testStore{pair: func(ctx context.Context, _, _ string, confirm devices.Confirm) (devices.Device, error) {
+			attempt, cancel := context.WithTimeout(ctx, 2*time.Minute)
+			defer cancel()
+			return devices.Device{}, confirm(attempt, "Mac ABCD", "KMR-TWX")
+		}}
+		tt := render(t, a.window)
+		click(t, tt, "Request approval")
+		time.Sleep(2*time.Minute + time.Second)
+		synctest.Wait()
+		tt.Frame()
+		if a.working() || tt.HasText("KMR-TWX") || a.note.Peek() == "" {
+			t.Fatal("comparison outlived the attempt", time.Since(start))
+		}
+		a.same() // a late click has nothing to confirm
 	})
 }

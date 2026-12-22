@@ -21,8 +21,12 @@ type previewStore struct{ pairing bool }
 
 func (s previewStore) PairingAvailable() bool { return s.pairing }
 
-func (previewStore) Pair(context.Context, string, string) (devices.Device, error) {
-	return devices.Device{}, devices.ErrProtocol
+func (previewStore) Pair(ctx context.Context, _, _ string, confirm devices.Confirm) (devices.Device, error) {
+	if err := confirm(ctx, "Mac DEMO", "KMR-TWX"); err != nil {
+		return devices.Device{}, err
+	}
+	<-ctx.Done()
+	return devices.Device{}, devices.ErrUntracked
 }
 
 func (previewStore) Check(context.Context, string) (devices.Device, error) {

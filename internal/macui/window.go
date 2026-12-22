@@ -340,9 +340,23 @@ func (a *app) code() {
 		ui.Row().Style(row, s.Padding(16, 5)).Children(func() {
 			ui.OneTimeCodeInput(a.pin).Groups(3, 3).OnSubmit(a.pair).Label(t("페어링 코드", "Pairing code")).Style(s.Font(face), s.FontSize(24), s.Radius(3), s.Gap(6)).Disabled(a.working)
 		})
-		mutedText(t("PC에 표시된 Mac 이름을 확인한 뒤 연결을 승인하세요.", "Verify the requesting Mac on the PC before approving."))
+		ui.Dynamic(func() {
+			q := a.request.Get()
+			if q.check == "" {
+				mutedText(t("다음 단계에서 PC와 같은 확인 문자가 보이는지 비교합니다.", "Next, compare the check letters with the PC."))
+				return
+			}
+			item("key", q.name, t("PC에도 이 문자가 보이면 [PC와 같음]을 누르고 PC에서 승인하세요. 다르면 양쪽 모두 취소하세요.", "If the PC shows these letters, choose Same on PC here and approve there. If not, cancel on both."), func() {
+				if q.same != nil {
+					button(t("PC와 같음", "Same on PC"), true, a.same)
+				} else {
+					ui.Text(t("✓  확인함", "✓  Compared")).Style(s.FontWeight(s.Semibold), s.FontSize(12))
+				}
+			})
+			ui.Text(q.check).Style(mono, s.Width(s.Fill), s.PaddingTop(10), s.TextAlign(s.Center), s.FontSize(24), s.FontWeight(s.Semibold))
+		})
 		section(2, t("이 Mac에 허용하는 작업", "What this Mac can do"))
-		item("terminal", t("명령 실행", "Run commands"), t("작업 폴더 밖에서도 Windows 계정 권한으로 명령을 실행합니다.", "Use the Windows account’s privileges, even outside the workspace."), nil)
+		item("terminal", t("명령 실행", "Run commands"), t("작업 폴더 밖에서도 Windows 계정 권한으로 실행합니다. 관리자 계정이면 PC 전체를 제어할 수 있습니다.", "Use the Windows account’s privileges, even outside the workspace. An administrator account can control the whole PC."), nil)
 		item("transfer", t("파일 전송", "Transfer files"), t("프로젝트를 보내고 결과를 받습니다.", "Send project files and retrieve results."), nil)
 		item("window", t("화면 캡처", "Capture windows"), t("지정한 앱의 창을 캡처합니다.", "Inspect the requested app window."), nil)
 	})

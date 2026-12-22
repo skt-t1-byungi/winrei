@@ -287,17 +287,19 @@ func (h *remote) Lookup(ctx context.Context, k contract.Key) (contract.Result, e
 	if err != nil || keyFor(e) != k || e.InputID == "" {
 		return r, ErrScope
 	}
-	caps := []string{"foreground"}
-	if e.Background || e.GUI || e.State == "running" || e.State == "interrupted" || e.State == "cancelled" {
-		caps = append(caps, "live")
-	}
-	err = h.call(ctx, k, caps, "lookup", &v1.Lookup{Key: k, InputID: e.InputID, RunID: e.RunID}, &r)
+	// A foreground run also outlives a lost observer. Without live the Host
+	// may only call it unknown, and it could never be cancelled.
+	err = h.call(ctx, k, []string{"foreground", "live"}, "lookup", &v1.Lookup{Key: k, InputID: e.InputID, RunID: e.RunID}, &r)
 	return r, err
 }
 
-func (h *remote) Cancel(ctx context.Context, k contract.Key, id string) (contract.Result, error) {
+func (h *remote) Cancel(ctx context.Context, k contract.Key, id string, force bool) (contract.Result, error) {
 	var r contract.Result
-	err := h.call(ctx, k, []string{"foreground", "live"}, "cancel", &v1.Target{Key: k, RunID: id}, &r)
+	op, caps := "cancel", []string{"foreground", "live"}
+	if force {
+		op, caps = "stop", append(caps, "force")
+	}
+	err := h.call(ctx, k, caps, op, &v1.Target{Key: k, RunID: id}, &r)
 	return r, err
 }
 

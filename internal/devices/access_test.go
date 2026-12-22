@@ -85,7 +85,7 @@ func testStore(t *testing.T) *Store {
 func enroll(t *testing.T, s *Store, h *fakeHost) Device {
 	t.Helper()
 	s.host = h
-	d, err := s.Pair(t.Context(), h.Address, "003456")
+	d, err := s.Pair(t.Context(), h.Address, "003456", nil)
 	if err != nil || d.State != "ready" {
 		t.Fatalf("enroll failed: %v, %s", err, d.State)
 	}
@@ -109,7 +109,7 @@ func TestEnrollmentRejectsBeforeProbe(t *testing.T) {
 			s, h := testStore(t), host("one")
 			s.host = h
 			tc.change(h)
-			_, err := s.Pair(t.Context(), h.Address, "003456")
+			_, err := s.Pair(t.Context(), h.Address, "003456", nil)
 			if err != tc.want || h.enrolls != 1 || h.commands != 0 {
 				t.Fatal("expected single sanitized rejection")
 			}
@@ -147,7 +147,7 @@ func TestNoProductionFallback(t *testing.T) {
 		{"pc:22", "123456", ErrAddress}, {"pc\n", "123456", ErrAddress}, {"ssh://pc", "123456", ErrAddress},
 		{"admin@pc", "123456", ErrAddress}, {"999.1.0.1", "123456", ErrAddress}, {"-oProxy", "123456", ErrAddress},
 	} {
-		if _, err := s.Pair(ctx, tc.address, tc.code); err != tc.want {
+		if _, err := s.Pair(ctx, tc.address, tc.code, nil); err != tc.want {
 			t.Errorf("unexpected validation error %v", err)
 		}
 	}
@@ -218,7 +218,7 @@ func TestProbeFailures(t *testing.T) {
 			s, h := testStore(t), host("one")
 			s.host = h
 			tc.change(h)
-			d, err := s.Pair(t.Context(), h.Address, "003456")
+			d, err := s.Pair(t.Context(), h.Address, "003456", nil)
 			if !errors.Is(err, tc.want) || d.State == "ready" || d.ID != "one" || h.removes != tc.cleanup || h.commands != 1 || h.enrolls != 1 || h.closes != 1 {
 				t.Fatalf("wrong probe result: %v", err)
 			}

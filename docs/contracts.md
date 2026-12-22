@@ -107,6 +107,7 @@ A second payload of just `74 77` yields no verified ID. The Phase 0 placeholder
 capability, v1 permits `running`, `cancelled` and `interrupted` observations carrying
 the original key, verified input and stable run ID, with no exit data. A cancel
 request alone cannot prove cancellation. Never revive a terminal observation.
+A forced stop is a separate request and capability.
 Cancel and GUI replacement require the exact live owned instance. Revalidate
 the program and directory before replacement. An older peer rejects these
 operations before dispatch. Native job lifetime and reconnection still need

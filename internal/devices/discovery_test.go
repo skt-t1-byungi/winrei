@@ -24,3 +24,14 @@ func TestHandoff(t *testing.T) {
 		t.Fatal("command check enabled RDP")
 	}
 }
+
+func TestAnnouncedAddress(t *testing.T) {
+	for ip4, want := range map[string]string{
+		"192.0.2.7": "192.0.2.7", "": "pc.local.", "127.0.0.1": "pc.local.", "0.0.0.0": "pc.local.",
+		"224.0.0.251": "pc.local.", "2001:db8::1": "pc.local.", "::ffff:192.0.2.7": "pc.local.", "192.0.2.7:80": "pc.local.", "other.local": "pc.local.",
+	} {
+		if got := announced("pc.local.", ip4); got != want {
+			t.Errorf("%q: got %q", ip4, got)
+		}
+	}
+}

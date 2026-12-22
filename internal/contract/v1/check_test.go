@@ -73,7 +73,7 @@ func TestNegotiation(t *testing.T) {
 			t.Fatal(other)
 		}
 	}
-	for _, caps := range [][]string{{"desktop"}, {"live"}, {"foreground", "foreground"}, {"xyz"}, {"replace"}} {
+	for _, caps := range [][]string{{"desktop"}, {"live"}, {"foreground", "foreground"}, {"xyz"}, {"replace"}, {"foreground", "force"}} {
 		bad := v1.Hello{DeviceID: h.DeviceID, Capabilities: caps}
 		if bad.Accept(bad) == nil {
 			t.Fatal(caps)
@@ -153,7 +153,7 @@ func TestResults(t *testing.T) {
 }
 
 func TestOptionalOperations(t *testing.T) {
-	h := v1.Hello{DeviceID: "lab-pc", Capabilities: []string{"workspace", "foreground", "live", "desktop", "replace", "logs", "pull"}}
+	h := v1.Hello{DeviceID: "lab-pc", Capabilities: []string{"workspace", "foreground", "live", "desktop", "replace", "logs", "pull", "force", "label"}}
 	req := phase1.Transcript()[18].Body.(*v1.Start).Request
 	target := v1.Target{Key: req.Key, RunID: "run"}
 	sel := v1.Selection{Target: target, WindowID: "choice"}
@@ -171,6 +171,8 @@ func TestOptionalOperations(t *testing.T) {
 		{"current", &v1.Lease{LeaseID: "lease"}, &v1.Verified{InputID: req.InputID}},
 		{"lookup", &v1.Lookup{Key: req.Key, InputID: req.InputID}, obs},
 		{"cancel", &target, obs},
+		{"stop", &target, obs},
+		{"label", &v1.Label{Name: "작업용 Mac"}, &v1.Empty{}},
 		{"logs", &v1.Log{Target: target, LogRef: "ref"}, &v1.Logs{}},
 		{"pull", &v1.Pull{LeaseID: "lease", Path: "out/file"}, &slot},
 		{"windows", &target, &v1.List{Target: target, Windows: []v1.Window{{ID: "choice", Bounds: v1.Rect{Width: 640, Height: 360}}}}},
@@ -283,5 +285,37 @@ func TestVerificationFrameSize(t *testing.T) {
 	}
 	if q.Preflight(nil) == nil {
 		t.Fatal("oversize follow-up reply")
+	}
+}
+
+func TestAddedOperationsNeedTheirCapability(t *testing.T) {
+	h := v1.Hello{DeviceID: "pc", Capabilities: []string{"foreground", "live"}}
+	target := &v1.Target{Key: contract.Key{DeviceID: "pc", WorkspaceID: "ws", RequestID: "q"}, RunID: "run"}
+	stop := v1.Frame{Version: 1, Seq: 2, Op: "stop", Body: target}
+	name := v1.Frame{Version: 1, Seq: 2, Op: "label", Body: &v1.Label{Name: "Mac"}}
+	if h.CheckRequest(stop, 2) == nil || h.CheckRequest(name, 2) == nil {
+		t.Fatal("not negotiated")
+	}
+	h.Capabilities = []string{"foreground", "live", "force"}
+	if h.CheckRequest(stop, 2) != nil || h.CheckRequest(name, 2) == nil {
+		t.Fatal("force")
+	}
+	h.Capabilities = []string{"label"}
+	blank := v1.Frame{Version: 1, Seq: 2, Op: "label", Body: &v1.Label{Name: "\u3164"}}
+	if h.Accept(h) != nil || h.CheckRequest(name, 2) != nil || h.CheckRequest(blank, 2) == nil || h.CheckRequest(stop, 2) == nil {
+		t.Fatal("label")
+	}
+}
+
+func TestValidName(t *testing.T) {
+	for _, s := range []string{"M", "정현 Mac", "Kim’s MacBook Pro (2)", strings.Repeat("가", 64)} {
+		if !v1.ValidName(s) {
+			t.Error("refused", s)
+		}
+	}
+	for _, s := range []string{"", " ", " Mac", "Mac ", "a\nb", "a\tb", "a\x00b", "\xff", "Mac\u202e", "Mac\u200b", "a\u2028b", "a\u00a0b", "\u3164", "Mac\u3164", "\u115f", "\u1160", "\uffa0", "\u2800", "Mac\u034f", "\u17b4", "Mac\u180b", "Mac\ufe0f", "Mac\U000e0100", "\U0001d159", "\U00016fe4", "\U00013441", "\U00013442", strings.Repeat("가", 65)} {
+		if v1.ValidName(s) {
+			t.Errorf("accepted %q", s)
+		}
 	}
 }
