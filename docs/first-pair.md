@@ -14,7 +14,7 @@ disabled on `main`. Only the trial branches enable it.
 |---|---|
 | `codex/first-pair-mac` | Mac client, CLI, contract and docs for `main`. Enrollment off |
 | `codex/first-pair-windows`, [PR #16](https://github.com/skt-t1-byungi/winrei/pull/16) | Windows Host for `main`. Merge after the Mac side |
-| `codex/first-pair-trial` | The Mac branch plus one line in [store.go](../internal/devices/store.go) that enables enrollment. **Never merge it** |
+| `codex/first-pair-trial` | The Mac branch, an early Windows candidate and one line in [store.go](../internal/devices/store.go) that enables enrollment on the Mac. **Never merge it** |
 | `codex/first-pair-trial-windows` | Both sides together, as installed on the PC. **Never merge it** |
 
 The PC runs the Host from `7be83a5`, setup EXE SHA-256 `66946B65…FFF416E8`.
