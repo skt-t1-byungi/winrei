@@ -20,9 +20,20 @@ Host-free mode, edit unrelated SSH entries or expose remote ports publicly.
 
 **Pair and prove readiness** · Alpha
 
-The user starts pairing on Windows, chooses the PC on Mac, enters the single-use
-six-digit code displayed on Windows and approves the requesting Mac on Windows.
+The user starts pairing on Windows, chooses the PC on Mac and enters the
+single-use six-digit code displayed on Windows. Then both are connected.
 No manual keys, port numbers or firewall editing on the normal path.
+
+**Entering the code is the only confirmation.** Ask for no comparison and no
+second approval on either device. Say what matters before the code is used:
+
+- Windows shows what a Mac may do next to the code.
+- Mac shows [which stored PC](#con-03) the new one may replace.
+- Windows then names the Mac that connected and offers to disconnect it.
+
+Whoever sees the code and reaches the approved network can use it first or pose
+as the PC. The owner accepted this. The code therefore lasts two minutes, works
+once, allows five attempts and is never sent or logged.
 
 Use an established authenticated pairing design with a short expiry, bounded
 attempts, replay prevention and authenticated binding to the SSH host key.
@@ -44,7 +55,7 @@ Clearly scope any necessary elevation and obtain approval. Do not assume SSH
 commands mapped to an administrator will prompt for consent. Avoid silent
 registration in an administrator-wide key file. When safe enrollment cannot be established, stop
 and explain the narrow action needed. No WinRei account creation subsystem.
-For an administrator login, setup and each approval explain the
+For an administrator login, setup and the screen with the code explain the
 [wider authority](../wire-v1.md#account-selection).
 
 SSH grants the underlying account's permissions. A workspace boundary controls
@@ -61,18 +72,18 @@ Mac on the PC.
 
 Pairing again is the way to repair any connection. No cleanup comes first:
 
-- **A PC that was installed again** has a new identity. Once its code, letters
-  and approval succeed, it takes the place of the PC stored at that address,
-  including the default and project choices. Next to the letters, show the ID
-  of the replaced PC and the choices that move, because every PC starts with the
-  same name. If it could be one of several, replace none.
+- **A PC that was installed again** has a new identity. With its code it takes
+  the place of the PC stored at that address, including the default and project
+  choices. Before the code, show the ID of the stored PC and the choices that
+  would move, because every PC starts with the same name. Replace only the PC
+  that was shown, and none if several share the address.
 - **Another PC at a reused address** is no replacement. Look for the stored PC
   at the other announced addresses first. If it proves its pinned key there,
   keep it with its new address and add the other PC beside it.
-- **A PC that still accepts this Mac** connects without a second approval.
-  Windows would keep both, so retire a key only after the PC has given it up.
-  If this copy of WinRei can't use the key, tell the user to remove this Mac
-  on the PC first.
+- **A PC that still accepts this Mac** keeps its key. Windows would hold a
+  second one beside it, so retire a key only after the PC has given it up. If
+  this copy of WinRei can't use the key, tell the user before the code to
+  remove this Mac on the PC first.
 - A failed attempt drops no stored PC. Only a verified new address may stay.
 
 The PC lists each Mac by its [own name](../wire-v1.md#mac-name) next to the

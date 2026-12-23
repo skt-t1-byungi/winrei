@@ -2,7 +2,6 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"flag"
@@ -41,13 +40,13 @@ const help = `winrei · Mac development preview
 
 Options precede positional arguments. Use --target ID, --project DIR and --json.
 Pairing codes are accepted only via "pair --code-stdin ADDRESS" from a pipe.
-It asks on the terminal whether the PC shows the same letters.
+It connects at once and first names a stored PC that the new one may replace.
 Run supports --allow-once PATH, --exclude GLOB and --resolve CONFLICT_ID.
 Use conflict --list REQUEST to get one ID per file. Repeat --resolve per choice.
 Use --dir DIR for the remote working directory. --raw requests sensitive bytes.
 --no-retain disables retained Host logs. Never retry an unknown run.
 Cancel asks a program to close. --force then ends that run and its children.
-Every new PC needs its code, the same letters on both screens and approval there.
+Every new PC needs the code from its screen.
 `
 
 func main() {
@@ -230,12 +229,12 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 				return c.fail("usage", errors.New("use a pipe for the code"))
 			}
 		}
-		// The comparison needs a person. Never take the answer from the pipe.
-		tty, e := os.OpenFile("/dev/tty", os.O_RDWR, 0)
+		// Say it before the code is read. A caller can still stop here.
+		old, e := store.Stored(id)
 		if e != nil {
-			return c.fail("usage", errors.New("pair in a terminal or use the WinRei app; the letters on the PC must be compared"))
+			return c.fail("pairing", e)
 		}
-		defer tty.Close()
+		describe(stderr, old)
 		code, e := readCode(ctx, in)
 		defer clear(code)
 		if ctx.Err() != nil {
@@ -245,9 +244,7 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 			return c.fail("pairing", devices.ErrCode)
 		}
 		digits := strings.TrimSuffix(strings.TrimSuffix(string(code), "\n"), "\r")
-		return c.value(store.Pair(ctx, id, digits, func(ctx context.Context, q devices.Request) error {
-			return compare(ctx, tty, q)
-		}))
+		return c.value(store.Pair(ctx, id, digits, old))
 	case "allow", "forget":
 		return c.value("local input permission updated", cli.Permission(ctx, id, cmd == "allow"))
 	case "default":
@@ -333,44 +330,23 @@ func validDir(dir string) bool {
 	return filepath.IsLocal(dir) && !strings.Contains(dir, ":") && !slices.Contains(strings.Split(dir, "/"), "..")
 }
 
-// compare asks on the terminal whether the PC shows the same letters.
-// Anything typed before they appear is no answer.
-func compare(ctx context.Context, tty *os.File, q devices.Request) error {
-	if err := discardInput(tty); err != nil {
-		return err
+// describe names the stored PC that a new one may replace. Every Host starts
+// with the same name, so the ID and the choices have to tell them apart.
+func describe(w io.Writer, old *devices.Former) {
+	if old == nil {
+		return
 	}
-	if old := q.Replaces; old != nil {
-		fmt.Fprintf(tty, "\nThis PC takes the place of %q (%s).\n", old.Alias, old.ID)
-		if old.Default {
-			fmt.Fprint(tty, "  Moves along: default PC\n")
-		}
-		for _, root := range old.Projects {
-			fmt.Fprintf(tty, "  Moves along: %s\n", root)
-		}
-		if q.Leftover {
-			fmt.Fprint(tty, "If they are different PCs, answer no. This copy of WinRei cannot use its key\nfor that PC, so it can't find it or remove its access.\n")
-		} else {
-			fmt.Fprint(tty, "If they are different PCs, answer no, turn the stored one on and pair again.\n")
-		}
-	} else if q.Leftover {
-		fmt.Fprint(tty, "\nThis copy of WinRei cannot use its earlier key for this PC. If the PC already\nlists this Mac, answer no, remove it there and pair again.\n")
+	fmt.Fprintf(w, "%q (%s) is stored at this address. If it was installed again, the new\nconnection takes its place.\n", old.Alias, old.ID)
+	if old.Default {
+		fmt.Fprintln(w, "  Moves along: default PC")
 	}
-	if _, err := fmt.Fprintf(tty, "\n  %s  ·  %s\n\nDoes the PC show the same letters? Type yes, then approve there: ", q.Check, q.Name); err != nil {
-		return err
+	for _, root := range old.Projects {
+		fmt.Fprintf(w, "  Moves along: %s\n", root)
 	}
-	answer := make(chan string, 1)
-	go func() {
-		line, _ := bufio.NewReader(io.LimitReader(tty, 64)).ReadString('\n')
-		answer <- strings.ToLower(strings.TrimSpace(line))
-	}()
-	select {
-	case a := <-answer:
-		if a != "yes" && a != "y" {
-			return devices.ErrCheck
-		}
-		return ctx.Err()
-	case <-ctx.Done():
-		return ctx.Err()
+	if old.NoKey {
+		fmt.Fprintln(w, "This copy of WinRei cannot use its key for the stored PC. If that PC still lists\nthis Mac, remove it there.")
+	} else {
+		fmt.Fprintln(w, "If they are different PCs, turn the stored one on first to keep both.")
 	}
 }
 

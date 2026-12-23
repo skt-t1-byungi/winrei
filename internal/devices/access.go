@@ -30,7 +30,6 @@ var (
 	ErrCommand       = errors.New("command check failed; verify command access on Windows")
 	ErrTransfer      = errors.New("file check failed; verify transfer permissions and available space on Windows")
 	ErrCredential    = errors.New("could not finish Keychain setup")
-	ErrCheck         = errors.New("not confirmed; decline on the PC and start again with a new code")
 	ErrUntracked     = errors.New("registration incomplete. Check Windows and remove any unused approval before trying again")
 	ErrLocalRemoval  = errors.New("Windows confirmed the removal. This Mac still has to delete its key")
 	ErrCleanup       = errors.New("test file cleanup failed; check the Host temporary directory")
@@ -109,7 +108,7 @@ type status struct {
 // Never surface arbitrary backend errors: enrollment diagnostics in particular
 // can contain secrets. Only return known recovery actions.
 func safeError(err, fallback error) error {
-	for _, known := range []error{context.Canceled, context.DeadlineExceeded, ErrCode, ErrCheck, ErrExpired, ErrLocalNetwork, ErrIdentity, ErrPaused, ErrOffline, errRefused, ErrNoKey, ErrDenied, ErrPending, ErrCleanup, ErrProbeUnknown} {
+	for _, known := range []error{context.Canceled, context.DeadlineExceeded, ErrCode, ErrExpired, ErrLocalNetwork, ErrIdentity, ErrPaused, ErrOffline, errRefused, ErrNoKey, ErrDenied, ErrPending, ErrCleanup, ErrProbeUnknown} {
 		if errors.Is(err, known) {
 			return known
 		}
@@ -128,33 +127,55 @@ func (noKey) Error() string {
 }
 func (noKey) Is(err error) bool { return err == ErrDenied }
 
-// Request is what the user has to judge before this Mac trusts a PC.
-type Request struct {
-	Name, Check string  // on both screens
-	Replaces    *Former // the stored PC whose place the new one takes
-	// Leftover means that the stored PC, replaced or paired again, may still
-	// accept a key that this copy of WinRei cannot use. The user can only
-	// remove that on the PC.
-	Leftover bool
-}
-
-// Former tells one stored PC from another, because every Host starts with the
-// same name. The choices move to the new PC.
+// Former is the stored PC at an address where the user is about to pair. Every
+// Host starts with the same name, so the ID and the choices tell PCs apart.
 type Former struct {
 	Device
 	Default  bool
 	Projects []string // sorted
+	// NoKey means that this copy of WinRei cannot use the stored key, so only
+	// the user can remove it, on the PC.
+	NoKey bool
 }
 
-// Confirm shows a request. It returns nil only after the user has seen the
-// name and the letters on the PC. Anybody who knows the code can impersonate
-// the PC, and nothing else on this Mac would notice.
-type Confirm func(context.Context, Request) error
+// Stored tells before the code is used which PC a new one would replace. It
+// is nil if there is none, or if several share the address. No PC is asked.
+func (s *Store) Stored(address string) (*Former, error) {
+	if !validAddress(address) {
+		return nil, ErrAddress
+	}
+	cfg, err := s.read()
+	if err != nil {
+		return nil, err
+	}
+	var old *Former
+	for _, p := range cfg.Paired {
+		if p.pending() || routeKey(p.Address) != routeKey(address) {
+			continue
+		}
+		if old != nil {
+			return nil, nil
+		}
+		old = &Former{Device: p.Device, Default: cfg.Default == p.ID}
+		if s.credential != nil {
+			_, err := s.config(context.Background(), p)
+			old.NoKey = errors.Is(err, ErrNoKey)
+		}
+		for root, id := range cfg.Projects {
+			if id == p.ID {
+				old.Projects = append(old.Projects, root)
+			}
+		}
+		slices.Sort(old.Projects)
+	}
+	return old, nil
+}
 
-// Pair trusts and stores the PC only after both the local comparison and the
-// approval on Windows, in either order. It is also how a user repairs any
-// connection, so no stored PC stands in its way.
-func (s *Store) Pair(ctx context.Context, address, code string, confirm Confirm) (Device, error) {
+// Pair trusts and stores the PC that proves the code from its screen. Nothing
+// else is asked, so whoever knows the code can pose as that PC. It is also how
+// a user repairs any connection, so no stored PC stands in its way. Only the
+// one that Stored has shown, if any, may be replaced.
+func (s *Store) Pair(ctx context.Context, address, code string, shown *Former) (Device, error) {
 	if !validAddress(address) {
 		return Device{}, ErrAddress
 	}
@@ -172,7 +193,7 @@ func (s *Store) Pair(ctx context.Context, address, code string, confirm Confirm)
 		return Device{}, err
 	}
 	if s.host == nil {
-		return s.register(ctx, macID, address, code, confirm, proveGrant)
+		return s.register(ctx, macID, address, code, shown, proveGrant)
 	}
 	a, err := s.host.enroll(ctx, macID, address, code)
 	if err != nil {
@@ -182,7 +203,7 @@ func (s *Store) Pair(ctx context.Context, address, code string, confirm Confirm)
 		return Device{}, ErrDenied
 	}
 	a.Scope = rand.Text()
-	next, _, err := s.settle(ctx, a.pairing)
+	next, err := s.settle(ctx, a.pairing, shown)
 	if errors.Is(err, errPaired) {
 		return s.check(ctx, a.ID, "")
 	}
@@ -195,30 +216,28 @@ func (s *Store) Pair(ctx context.Context, address, code string, confirm Confirm)
 	return s.check(ctx, a.ID, a.Scope)
 }
 
-// succession is what approving a verified PC means for the stored ones. Both
+// succession is what trusting a verified PC means for the stored ones. Both
 // fields hold the scope of one exact pairing.
 type succession struct {
 	repeats  string // the same installation, whose stored key is finished
 	replaces string // the former installation at this address
-	leftover bool   // Windows may still accept a key that is unusable here
+	leftover bool   // Windows may still accept the key of repeats
 }
 
 // settle runs once the exchange has proved which installation answers. It
-// also describes the PC to be replaced, or returns errPaired if Windows still
-// accepts this Mac. Nothing usable is lost if the user stops here.
-func (s *Store) settle(ctx context.Context, pc pairing) (next succession, former *Former, err error) {
+// returns errPaired if Windows still accepts the key that is stored here.
+func (s *Store) settle(ctx context.Context, pc pairing, shown *Former) (next succession, err error) {
 	cfg, err := s.read()
 	if err != nil {
-		return next, nil, err
+		return next, err
 	}
 	// A PC that is already stored can't be another one installed again.
 	for _, p := range cfg.Paired {
 		if p.ID == pc.ID && p.HostKey == pc.HostKey {
-			next, err = s.again(ctx, p, pc.Address)
-			return next, nil, err
+			return s.again(ctx, p, pc.Address)
 		}
 		if p.ID == pc.ID || p.HostKey == pc.HostKey {
-			return next, nil, ErrIdentity
+			return next, ErrIdentity
 		}
 	}
 	var missing []pairing
@@ -226,34 +245,26 @@ func (s *Store) settle(ctx context.Context, pc pairing) (next succession, former
 		if p.pending() || routeKey(p.Address) != routeKey(pc.Address) {
 			continue
 		}
-		address, conn, err := s.elsewhere(ctx, p)
+		address, conn, _ := s.elsewhere(ctx, p)
 		if conn != nil {
 			conn.close()
 		}
 		if address == "" {
 			missing = append(missing, p)
-			next.leftover = errors.Is(err, ErrNoKey)
 		} else if err = s.move(p, address); err != nil {
-			return next, nil, err
+			return next, err
 		}
 	}
 	// With several, nobody can tell which one was installed again. Keep all.
-	if len(missing) != 1 {
-		return succession{}, nil, ctx.Err()
+	if len(missing) == 1 && shown != nil && missing[0].Scope == shown.Enrollment {
+		next.replaces = shown.Enrollment
 	}
-	old := missing[0]
-	next.replaces, former = old.Scope, &Former{Device: old.Device, Default: cfg.Default == old.ID}
-	for root, id := range cfg.Projects {
-		if id == old.ID {
-			former.Projects = append(former.Projects, root)
-		}
-	}
-	slices.Sort(former.Projects)
-	return next, former, ctx.Err()
+	return next, ctx.Err()
 }
 
-// again handles a stored installation that shows a new code. Windows would
-// approve a second key beside the first, so find out what became of that one.
+// again handles a stored installation that shows a new code. Windows holds a
+// second key beside the first, so find out what became of that one. A new key
+// that stays unused lapses on Windows.
 func (s *Store) again(ctx context.Context, p pairing, address string) (succession, error) {
 	next := succession{repeats: p.Scope}
 	conn, err := s.reach(ctx, p, address)

@@ -57,7 +57,9 @@ ready while the desktop stays locked ([CON-02](../spec/connection.md#con-02),
 
 [Set up both apps](../spec/distribution.md). Keep existing tools and keys.
 [Pair the chosen PC](../spec/connection.md) and show the account's authority
-before approval. The code, timer and comparison phrase are illustrative.
+next to the code. The code and timer are illustrative. **The two pictures with
+a code are outdated:** the comparison phrase and the approval are gone since
+[D-008](../changes.md#subsequent-decisions).
 
 ![Mac terminal and agent setup with an existing skill folder](screens/setup.png)
 ![Windows installation changes and optional RDP](screens/install.png)

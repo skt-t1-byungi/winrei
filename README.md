@@ -19,7 +19,7 @@ processes.
 ## One development loop
 
 1. Install the Mac app and Windows Host. Pick the nearby PC, enter its six-digit
-   code and approve on Windows. WinRei checks command execution and file transfer.
+   code. WinRei checks command execution and file transfer.
 2. Edit locally. A single request transfers the changes, runs the Windows build
    and returns the result, including a reference to the full log.
 3. Launch the app in a Windows desktop session. Retrieve a window screenshot or

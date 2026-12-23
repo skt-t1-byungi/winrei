@@ -17,9 +17,8 @@ import (
 
 // An exchange must mutually authenticate the exact identity records before
 // returning. Open sets it only for the store of the current user.
-// Call known with the confirmed identity and check value before waiting
-// for approval.
-type exchangeFunc func(ctx context.Context, address, code, macID string, publicKey []byte, known func(pc verifiedPC, check string) error) (verifiedPC, error)
+// Call known with the confirmed identity before waiting for the grant.
+type exchangeFunc func(ctx context.Context, address, code, macID string, publicKey []byte, known func(verifiedPC) error) (verifiedPC, error)
 
 type verifiedPC struct {
 	id, name, arch, user string
@@ -42,8 +41,8 @@ func proveGrant(ctx context.Context, cfg sshwire.Config) error {
 	return (status{access: st.Access}).authorized()
 }
 
-func (s *Store) register(ctx context.Context, macID, address, code string, confirm Confirm, prove func(context.Context, sshwire.Config) error) (Device, error) {
-	if s.exchange == nil || s.credential == nil || s.addCredential == nil || s.removeCredential == nil || s.keychainID == nil || confirm == nil {
+func (s *Store) register(ctx context.Context, macID, address, code string, shown *Former, prove func(context.Context, sshwire.Config) error) (Device, error) {
+	if s.exchange == nil || s.credential == nil || s.addCredential == nil || s.removeCredential == nil || s.keychainID == nil {
 		return Device{}, ErrProtocol
 	}
 	ref := rand.Text()
@@ -61,7 +60,7 @@ func (s *Store) register(ctx context.Context, macID, address, code string, confi
 		return Device{}, ErrDenied
 	}
 	// The Host's original deadline is authoritative. This is an additional
-	// local upper bound on the single attempt, including user consent.
+	// local upper bound on the single attempt.
 	expires := time.Now().Add(2 * time.Minute)
 	attempt, cancel := context.WithDeadline(ctx, expires)
 	defer cancel()
@@ -70,19 +69,10 @@ func (s *Store) register(ctx context.Context, macID, address, code string, confi
 	}
 	var verified string
 	var next succession
-	pc, err := s.exchange(attempt, address, code, macID, signer.PublicKey().Marshal(), func(pc verifiedPC, check string) error {
+	pc, err := s.exchange(attempt, address, code, macID, signer.PublicKey().Marshal(), func(pc verifiedPC) (err error) {
 		verified = pc.id
-		var former *Former
-		var err error
-		next, former, err = s.settle(attempt, pairing{Device: Device{ID: pc.id, Address: address}, HostKey: base64.StdEncoding.EncodeToString(pc.hostKey)})
-		if err != nil {
-			return err
-		}
-		// The user may already have approved on Windows by the time this ends.
-		if err := confirm(attempt, Request{macName(macID), check, former, next.leftover}); err != nil {
-			return errors.Join(err, ErrUntracked)
-		}
-		return nil
+		next, err = s.settle(attempt, pairing{Device: Device{ID: pc.id, Address: address}, HostKey: base64.StdEncoding.EncodeToString(pc.hostKey)}, shown)
+		return err
 	})
 	if errors.Is(err, errPaired) {
 		return s.check(ctx, verified, "")

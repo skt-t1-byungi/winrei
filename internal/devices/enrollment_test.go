@@ -55,7 +55,7 @@ func enrollmentFixture(t *testing.T) (*Store, *fakeHost, map[string][]byte, veri
 		delete(vault, ref)
 		return nil
 	}
-	s.exchange = func(context.Context, string, string, string, []byte, func(verifiedPC, string) error) (verifiedPC, error) {
+	s.exchange = func(context.Context, string, string, string, []byte, func(verifiedPC) error) (verifiedPC, error) {
 		return peer, nil
 	}
 	return s, h, vault, peer
@@ -68,10 +68,9 @@ func TestApprovedKeyLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	var public []byte
-	var shown string
-	s.exchange = func(_ context.Context, addr, code, mac string, pub []byte, known func(verifiedPC, string) error) (verifiedPC, error) {
-		if mac != id || code != "000017" || addr != h.Address || known(pc, "KMR-TWX") != nil || shown != macName(id)+" KMR-TWX" {
-			t.Fatal("wrong local comparison")
+	s.exchange = func(_ context.Context, addr, code, mac string, pub []byte, known func(verifiedPC) error) (verifiedPC, error) {
+		if mac != id || code != "000017" || addr != h.Address || known(pc) != nil {
+			t.Fatal("wrong attempt")
 		}
 		public = bytes.Clone(pub)
 		return pc, nil
@@ -83,7 +82,7 @@ func TestApprovedKeyLifecycle(t *testing.T) {
 		return nil
 	}
 	pair := func() (Device, error) {
-		return s.register(t.Context(), id, h.Address, "000017", func(_ context.Context, q Request) error { shown = q.Name + " " + q.Check; return nil }, proof)
+		return s.register(t.Context(), id, h.Address, "000017", nil, proof)
 	}
 	h.commandErr = ErrCommand
 	d, err := pair()
@@ -148,7 +147,7 @@ func TestApprovedKeyLifecycle(t *testing.T) {
 }
 
 func TestRegistrationFailureDoesNotPublish(t *testing.T) {
-	for _, mode := range []string{"display", "cancel-display", "exchange", "pin", "cancel", "unproven", "after-proof", "create", "verify", "settings", "replaced"} {
+	for _, mode := range []string{"exchange", "pin", "cancel", "unproven", "after-proof", "create", "verify", "settings", "replaced"} {
 		t.Run(mode, func(t *testing.T) {
 			s, h, vault, pc := enrollmentFixture(t)
 			id, err := s.MacID()
@@ -173,9 +172,9 @@ func TestRegistrationFailureDoesNotPublish(t *testing.T) {
 				s.credential = func(ref string) ([]byte, error) { vault[ref] = []byte("mismatch"); return bytes.Clone(vault[ref]), nil }
 			}
 			s.removeCredential = func(ref string, expected []byte) error { removals++; delete(vault, ref); return nil }
-			s.exchange = func(_ context.Context, addr, code, mac string, pub []byte, known func(verifiedPC, string) error) (verifiedPC, error) {
+			s.exchange = func(_ context.Context, addr, code, mac string, pub []byte, known func(verifiedPC) error) (verifiedPC, error) {
 				attempts++
-				if err := known(pc, "KMR-TWX"); err != nil {
+				if err := known(pc); err != nil {
 					return verifiedPC{}, err
 				}
 				switch mode {
@@ -192,15 +191,6 @@ func TestRegistrationFailureDoesNotPublish(t *testing.T) {
 				}
 				return pc, nil
 			}
-			show := func(context.Context, Request) error {
-				if mode == "cancel-display" {
-					cancel()
-				}
-				if mode == "display" {
-					return errors.New("private 000017")
-				}
-				return nil
-			}
 			proof := func(context.Context, sshwire.Config) error {
 				proofs++
 				if mode == "after-proof" {
@@ -211,7 +201,7 @@ func TestRegistrationFailureDoesNotPublish(t *testing.T) {
 				}
 				return nil
 			}
-			_, err = s.register(ctx, id, h.Address, "000017", show, proof)
+			_, err = s.register(ctx, id, h.Address, "000017", nil, proof)
 			devices, listErr := s.List()
 			if err == nil || strings.Contains(err.Error(), "000017") || listErr != nil || len(devices) != 0 || (mode != "verify" && len(vault) != 0) || h.commands != 0 || attempts > 1 || proofs > 1 {
 				t.Fatal("published, replayed or disclosed")
@@ -220,10 +210,6 @@ func TestRegistrationFailureDoesNotPublish(t *testing.T) {
 				t.Fatal("no remediation")
 			}
 			switch mode {
-			case "display", "cancel-display":
-				if attempts != 1 || proofs != 0 {
-					t.Fatal("continued after failed display")
-				}
 			case "exchange", "pin", "cancel":
 				if proofs != 0 {
 					t.Fatal("unverified peer dialed")
@@ -257,7 +243,7 @@ func TestRemovalRetryMissingItem(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, err := s.register(t.Context(), id, h.Address, "000017", func(context.Context, Request) error { return nil }, func(context.Context, sshwire.Config) error { return nil })
+	d, err := s.register(t.Context(), id, h.Address, "000017", nil, func(context.Context, sshwire.Config) error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -291,7 +277,7 @@ func TestRevokeAfterWindowsRemoval(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		d, err := s.register(t.Context(), id, h.Address, "000017", func(context.Context, Request) error { return nil }, func(context.Context, sshwire.Config) error { return nil })
+		d, err := s.register(t.Context(), id, h.Address, "000017", nil, func(context.Context, sshwire.Config) error { return nil })
 		if err != nil {
 			t.Fatal(err)
 		}

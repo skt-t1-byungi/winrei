@@ -174,13 +174,13 @@ func (a *app) footer(p page, pc devices.Device, d snapshot) {
 		switch p {
 		case pick:
 			button(t("이전", "Back"), false, func() { a.navigate(tools) }).Disabled(a.working)
-			button(t("계속", "Continue"), true, func() { a.navigate(code) }).Disabled(func() bool { return a.working() || strings.TrimSpace(a.address.Get()) == "" })
+			button(t("계속", "Continue"), true, a.enter).Disabled(func() bool { return a.working() || strings.TrimSpace(a.address.Get()) == "" })
 		case code:
 			button(t("취소", "Cancel"), false, func() {
 				a.cancelWork()
 				a.navigate(pick)
 			})
-			button(t("승인 요청", "Request approval"), true, a.pair).Disabled(func() bool { return a.working() || len(a.pin.Get()) != 6 })
+			button(t("연결", "Connect"), true, a.pair).Disabled(func() bool { return a.working() || len(a.pin.Get()) != 6 })
 		case ready:
 			button(t("완료", "Done"), true, a.hide).Disabled(func() bool { return a.working() || pc.State != "ready" })
 		case settings:
@@ -330,12 +330,10 @@ func (a *app) pick() {
 		section(2, t("주소 직접 입력", "Enter an address"))
 		ui.Row().Style(design.Row, s.PaddingY(12)).Children(func() {
 			ui.TextInput(a.address).MaxLength(254).Placeholder("lab-pc.local").OnSubmit(func() {
-				if strings.TrimSpace(a.address.Peek()) != "" {
-					a.navigate(code)
-				}
+				a.enter()
 			}).Label(t("PC 주소", "PC address")).Style(design.Grow, mono, s.Height(32))
 		})
-		mutedText(t("PC 이름이나 IP 주소를 입력하세요. 연결하려면 PC에서 승인해야 합니다.", "Enter a hostname, IP or VPN address. Approval on the PC is still required."))
+		mutedText(t("PC 이름이나 IP 주소를 입력하세요. 연결하려면 PC에 표시된 코드가 필요합니다.", "Enter a hostname, IP or VPN address. You still need the code from the PC."))
 	})
 }
 
@@ -347,21 +345,9 @@ func (a *app) code() {
 		ui.Row().Style(design.Row, s.Padding(16, 5)).Children(func() {
 			ui.OneTimeCodeInput(a.pin).Groups(3, 3).OnSubmit(a.pair).Label(t("페어링 코드", "Pairing code")).Style(s.Font(design.Face), s.FontSize(24), s.Radius(3), s.Gap(6)).Disabled(a.working)
 		})
+		mutedText(t("코드를 입력하면 바로 연결됩니다. 다른 사람이 이 코드를 보지 못하게 하세요.", "The code connects this Mac at once. Keep it away from others."))
 		ui.Dynamic(func() {
-			q := a.request.Get()
-			if q.Check == "" {
-				mutedText(t("다음 단계에서 PC와 같은 확인 문자가 보이는지 비교합니다.", "Next, compare the check letters with the PC."))
-				return
-			}
-			item("key", q.Name, t("PC에도 이 문자가 보이면 [PC와 같음]을 누르고 PC에서 승인하세요. 다르면 양쪽 모두 취소하세요.", "If the PC shows these letters, choose Same on PC here and approve there. If not, cancel on both."), func() {
-				if q.same != nil {
-					button(t("PC와 같음", "Same on PC"), true, a.same)
-				} else {
-					ui.Text(t("✓  확인함", "✓  Compared")).Style(s.FontWeight(s.Semibold), s.FontSize(12))
-				}
-			})
-			ui.Text(q.Check).Style(mono, s.Width(s.Fill), s.PaddingTop(10), s.TextAlign(s.Center), s.FontSize(24), s.FontWeight(s.Semibold))
-			if note := a.caution(q.Request); note != "" {
+			if note := a.caution(a.former.Get()); note != "" {
 				ui.Text(note).Style(design.Small, s.PaddingTop(10))
 			}
 		})
@@ -372,17 +358,13 @@ func (a *app) code() {
 	})
 }
 
-// caution tells which stored PC the user is about to give up. Every Host has
-// the same name at first, so the choices and the ID have to tell them apart.
-func (a *app) caution(q devices.Request) string {
-	t := a.t
-	old := q.Replaces
+// caution tells which stored PC the user may be about to give up. Every Host
+// has the same name at first, so the choices and the ID have to tell them apart.
+func (a *app) caution(old *devices.Former) string {
 	if old == nil {
-		if q.Leftover {
-			return t("이 앱은 이 PC의 예전 키를 쓸 수 없습니다. PC의 Mac 목록에 이 Mac이 이미 있으면 취소하고, 거기서 지운 뒤 다시 연결하세요.", "This app can’t use its earlier key for this PC. If the PC already lists this Mac, cancel, remove it there and pair again.")
-		}
 		return ""
 	}
+	t := a.t
 	var moves []string
 	if old.Default {
 		moves = append(moves, t("기본 PC", "default PC"))
@@ -394,12 +376,12 @@ func (a *app) caution(q devices.Request) string {
 		}
 		moves = append(moves, filepath.Base(root))
 	}
-	note := fmt.Sprintf(t("이 PC가 저장된 ‘%s’(%s)의 자리를 이어받습니다.", "This PC takes the place of “%s” (%s)."), old.Alias, old.ID)
+	note := fmt.Sprintf(t("이 주소에는 ‘%s’(%s)가 저장돼 있습니다. PC를 다시 설치했다면 새 연결이 그 자리를 이어받습니다.", "“%s” (%s) is stored at this address. If you reinstalled that PC, the new connection takes its place."), old.Alias, old.ID)
 	if len(moves) > 0 {
 		note += fmt.Sprintf(t(" 옮겨지는 연결: %s.", " Moves along: %s."), strings.Join(moves, ", "))
 	}
-	if q.Leftover {
-		return note + t(" 서로 다른 PC라면 취소하세요. 이 앱은 그 PC의 키를 쓸 수 없어 찾거나 권한을 지울 수 없습니다.", " If they are different PCs, cancel. This app can’t use its key for that PC, so it can’t find it or remove its access.")
+	if old.NoKey {
+		return note + t(" 이 앱은 저장된 PC의 키를 쓸 수 없습니다. 그 PC의 Mac 목록에 이 Mac이 있으면 먼저 지우세요.", " This app can’t use its key for the stored PC. If that PC still lists this Mac, remove it there first.")
 	}
-	return note + t(" 서로 다른 PC라면 취소하고, 저장된 PC를 켠 뒤 다시 연결하세요.", " If they are different PCs, cancel, turn the stored one on and pair again.")
+	return note + t(" 서로 다른 PC라면 저장된 PC를 먼저 켜세요. 그러면 둘 다 남습니다.", " If they are different PCs, turn the stored one on first to keep both.")
 }

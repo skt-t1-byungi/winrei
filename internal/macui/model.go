@@ -28,7 +28,8 @@ const (
 )
 
 type service interface {
-	Pair(ctx context.Context, address, code string, confirm devices.Confirm) (devices.Device, error)
+	Stored(address string) (*devices.Former, error)
+	Pair(ctx context.Context, address, code string, shown *devices.Former) (devices.Device, error)
 	Check(context.Context, string) (devices.Device, error)
 	Revoke(context.Context, string) error
 	SetDefault(string) error
@@ -39,13 +40,6 @@ type snapshot struct {
 	defaultID string
 	jobs      []activity.Entry
 	setup     setup.Status
-}
-
-// request is what Windows must display before the user approves this Mac.
-// same is open until the user has compared it here.
-type request struct {
-	devices.Request
-	same chan struct{}
 }
 
 type app struct {
@@ -64,7 +58,7 @@ type app struct {
 	nearby                   *ui.Signal[[]devices.Candidate]
 	address, pin, note, busy *ui.Signal[string]
 	job                      *ui.Signal[string]
-	request                  *ui.Signal[request]
+	former                   *ui.Signal[*devices.Former] // shown on the code page
 	cancel                   context.CancelFunc
 	generation               uint64
 	failedChecks             map[string]string
@@ -78,7 +72,7 @@ func newApp(ko bool, data snapshot) *app {
 			return x.defaultID == y.defaultID && x.setup == y.setup && slices.Equal(x.pcs, y.pcs) && reflect.DeepEqual(x.jobs, y.jobs)
 		}),
 		nearby:  ui.NewSignalFunc([]devices.Candidate(nil), slices.Equal[[]devices.Candidate]),
-		address: ui.NewSignal(""), pin: ui.NewSignal(""), note: ui.NewSignal(""), busy: ui.NewSignal(""), job: ui.NewSignal(""), request: ui.NewSignal(request{}),
+		address: ui.NewSignal(""), pin: ui.NewSignal(""), note: ui.NewSignal(""), busy: ui.NewSignal(""), job: ui.NewSignal(""), former: ui.NewSignal[*devices.Former](nil),
 		failedChecks: map[string]string{}, hide: func() {}, quit: func() {}}
 	if len(data.pcs) > 0 {
 		a.screen.Set(settings)
@@ -185,7 +179,7 @@ func (a *app) message(err error) string {
 	case errors.Is(err, devices.ErrNoKey):
 		return a.t("이 앱은 이 PC의 키를 쓸 수 없습니다. PC의 Mac 목록에서 이 Mac을 지우고 다시 연결하세요.", "This app can’t use its key for this PC. Remove this Mac from the list there and reconnect.")
 	case errors.Is(err, devices.ErrDenied):
-		return a.t("접근이 거부됐습니다. PC에서 승인을 확인하세요.", "Access denied. Check approval on the PC.")
+		return a.t("접근이 거부됐습니다. PC의 Mac 목록에 이 Mac이 있는지 확인하세요.", "Access denied. Check that the PC lists this Mac.")
 	case errors.Is(err, devices.ErrPaused):
 		return a.t("PC에서 WinRei를 재개하세요. 실행 중인 작업은 계속됩니다.", "Resume WinRei on the PC. Running jobs continue.")
 	case errors.Is(err, devices.ErrOffline), errors.Is(err, context.DeadlineExceeded):
@@ -218,8 +212,8 @@ func (a *app) runFor(limit time.Duration, label string, work func(context.Contex
 		data, loadErr := a.load()
 		c.Post(func() {
 			if a.generation != current {
-				// Windows may have approved just before the user canceled.
-				// After a later success the advice would name the good approval.
+				// Windows may have connected just before the user canceled.
+				// After a later success the advice would name the good one.
 				if s := a.screen.Peek(); errors.Is(err, devices.ErrUntracked) && (s == pick || s == code) {
 					a.note.Set(a.message(devices.ErrUntracked))
 				}
@@ -251,7 +245,6 @@ func (a *app) cancelWork() {
 	a.cancel()
 	a.cancel = nil
 	a.busy.Set("")
-	a.request.Set(request{})
 }
 
 func (a *app) search() {
@@ -259,6 +252,22 @@ func (a *app) search() {
 	a.run(a.t("주변 PC 찾는 중…", "Looking for PCs…"), func(ctx context.Context) (func(), error) {
 		found, err := a.browse(ctx)
 		return func() { a.nearby.Set(found) }, err
+	})
+}
+
+// enter opens the code page. Whatever stored PC the new one may replace has to
+// be on it before the code is used.
+func (a *app) enter() {
+	address := strings.TrimSpace(a.address.Peek())
+	if address == "" || !a.canPair() {
+		return
+	}
+	a.run(a.t("주소 확인 중…", "Checking the address…"), func(context.Context) (func(), error) {
+		old, err := a.store.Stored(address)
+		if err != nil {
+			return nil, err
+		}
+		return func() { a.former.Set(old); a.navigate(code) }, nil
 	})
 }
 
@@ -272,25 +281,11 @@ func (a *app) pair() {
 		return
 	}
 	a.pin.Set("")
-	c := ui.Current()
-	// The two-minute approval window, then the first readiness check.
+	old := a.former.Peek()
+	// The code lasts two minutes, then the first readiness check follows.
 	a.runFor(3*time.Minute, a.t("PC에 연결하는 중…", "Connecting to the PC…"), func(ctx context.Context) (func(), error) {
-		d, err := a.store.Pair(ctx, address, pin, func(attempt context.Context, q devices.Request) error {
-			same := make(chan struct{})
-			c.Post(func() {
-				if ctx.Err() == nil {
-					a.request.Set(request{q, same})
-					a.busy.Set(a.t("PC 화면과 비교해 주세요…", "Compare with the PC…"))
-				}
-			})
-			select {
-			case <-same:
-			case <-attempt.Done():
-			}
-			return attempt.Err()
-		})
+		d, err := a.store.Pair(ctx, address, pin, old)
 		return func() {
-			a.request.Set(request{})
 			if d.ID != "" {
 				a.selected.Set(d.ID)
 				a.navigate(ready)
@@ -298,18 +293,6 @@ func (a *app) pair() {
 			}
 		}, err
 	})
-}
-
-// same records that the user has seen these letters on the PC.
-func (a *app) same() {
-	q := a.request.Peek()
-	if q.same == nil {
-		return
-	}
-	close(q.same)
-	q.same = nil
-	a.request.Set(q)
-	a.busy.Set(a.t("PC의 승인을 기다리는 중…", "Waiting for PC approval…"))
 }
 
 // A failed check can leave the last stored observation unchanged (for

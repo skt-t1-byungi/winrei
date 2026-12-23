@@ -17,7 +17,8 @@ import (
 
 type testStore struct {
 	service
-	pair   func(context.Context, string, string, devices.Confirm) (devices.Device, error)
+	pair   func(context.Context, string, string, *devices.Former) (devices.Device, error)
+	stored func(string) (*devices.Former, error)
 	revoke func(context.Context, string) error
 }
 
@@ -25,8 +26,15 @@ func (s testStore) Revoke(c context.Context, id string) error { return s.revoke(
 
 func (testStore) PairingAvailable() bool { return true }
 
-func (s testStore) Pair(c context.Context, addr, pin string, confirm devices.Confirm) (devices.Device, error) {
-	return s.pair(c, addr, pin, confirm)
+func (s testStore) Stored(address string) (*devices.Former, error) {
+	if s.stored == nil {
+		return nil, nil
+	}
+	return s.stored(address)
+}
+
+func (s testStore) Pair(c context.Context, addr, pin string, shown *devices.Former) (devices.Device, error) {
+	return s.pair(c, addr, pin, shown)
 }
 
 func render(t *testing.T, view func()) *ui.Tester {
@@ -51,7 +59,7 @@ func click(t *testing.T, tt *ui.Tester, label string) {
 	}
 }
 
-// codeEntered is an app whose user only has to request approval.
+// codeEntered is an app whose user only has to press Connect.
 func codeEntered() *app {
 	a := newApp(false, snapshot{})
 	a.screen.Set(code)
@@ -74,7 +82,7 @@ func TestSetupAndManualAddress(t *testing.T) {
 			return d.setup, nil
 		}
 		a.browse = func(context.Context) ([]devices.Candidate, error) { return nil, devices.ErrLocalNetwork }
-		a.store = testStore{pair: func(_ context.Context, addr, pin string, _ devices.Confirm) (devices.Device, error) {
+		a.store = testStore{pair: func(_ context.Context, addr, pin string, _ *devices.Former) (devices.Device, error) {
 			if addr != "pc.local" || pin != "012345" {
 				t.Error("wrong pairing submission")
 			}
@@ -94,9 +102,10 @@ func TestSetupAndManualAddress(t *testing.T) {
 		click(t, tt, "PC address")
 		tt.Type("pc.local")
 		click(t, tt, "Continue")
+		settle(tt)
 		click(t, tt, "Pairing code")
 		tt.Type("012345")
-		click(t, tt, "Request approval")
+		click(t, tt, "Connect")
 		settle(tt)
 		if a.screen.Peek() != code || a.pin.Peek() != "" || !tt.HasText("can’t connect to a Windows PC") {
 			t.Fatalf("unsupported pairing advanced or retained input: %v", tt.Texts())
@@ -108,7 +117,7 @@ func TestLateApprovalDoesNotReplaceNewSearch(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		a := codeEntered()
 		release := make(chan struct{})
-		a.store = testStore{pair: func(context.Context, string, string, devices.Confirm) (devices.Device, error) {
+		a.store = testStore{pair: func(context.Context, string, string, *devices.Former) (devices.Device, error) {
 			<-release
 			return devices.Device{ID: "late"}, nil
 		}}
@@ -117,7 +126,7 @@ func TestLateApprovalDoesNotReplaceNewSearch(t *testing.T) {
 			return []devices.Candidate{{Name: "found", Address: "new.local"}}, nil
 		}
 		tt := render(t, a.window)
-		click(t, tt, "Request approval")
+		click(t, tt, "Connect")
 		synctest.Wait()
 		click(t, tt, "Cancel")
 		settle(tt)
@@ -256,36 +265,64 @@ func TestUnpairInOneStep(t *testing.T) {
 	}
 }
 
+// The code page names the stored PC before the code can be used, and only that
+// PC may be replaced.
 func TestReconnect(t *testing.T) {
 	for _, state := range []string{"identity-changed", "denied"} {
 		synctest.Test(t, func(t *testing.T) {
 			d := snapshot{pcs: []devices.Device{{ID: "pc", Alias: "desk", Address: "192.0.2.7", State: state}}}
+			old := &devices.Former{Device: d.pcs[0], Default: true, Projects: []string{"/src/one", "/src/two", "/src/three", "/src/four", "/src/five"}, NoKey: state == "denied"}
 			a := newApp(false, d)
 			a.load = func() (snapshot, error) { return d, nil }
 			a.browse = func(context.Context) ([]devices.Candidate, error) { return nil, nil }
-			a.store = testStore{pair: func(ctx context.Context, address, _ string, confirm devices.Confirm) (devices.Device, error) {
-				if address != "192.0.2.7" {
-					t.Error("another address", address)
-				}
-				q := devices.Request{Name: "Mac ABCD", Check: "KMR-TWX", Leftover: state == "denied"}
-				if !q.Leftover {
-					q.Replaces = &devices.Former{Device: d.pcs[0], Default: true, Projects: []string{"/src/one", "/src/two", "/src/three", "/src/four", "/src/five"}}
-				}
-				return devices.Device{}, confirm(ctx, q)
-			}}
+			var used *devices.Former
+			a.store = testStore{
+				stored: func(address string) (*devices.Former, error) {
+					switch address {
+					case "192.0.2.7":
+						return old, nil
+					case "new.local":
+						return nil, nil
+					}
+					return nil, devices.ErrAddress
+				},
+				pair: func(_ context.Context, _, _ string, shown *devices.Former) (devices.Device, error) {
+					used = shown
+					return devices.Device{}, devices.ErrCode
+				},
+			}
 			tt := render(t, a.window)
 			click(t, tt, "Reconnect…")
 			settle(tt)
-			click(t, tt, "Continue")
-			a.pin.Set("012345")
-			tt.Frame()
-			click(t, tt, "Request approval")
-			settle(tt)
-			if !tt.HasText("KMR-TWX") || tt.HasText("“desk” (pc). Moves along: default PC, one, two, three, 2 more. If they are different PCs, cancel, turn") != (state == "identity-changed") || tt.HasText("can’t use its earlier key") != (state == "denied") {
+			for _, address := range []string{"new.local", "https://pc", "192.0.2.7"} {
+				a.address.Set(address)
+				tt.Frame()
+				click(t, tt, "Continue")
+				settle(tt)
+				if address == "https://pc" {
+					if a.screen.Peek() != pick || !tt.HasText("hostname or IP address") {
+						t.Fatal("accepted a bad address", tt.Texts())
+					}
+					continue
+				}
+				if a.screen.Peek() != code || tt.HasText("“desk” (pc) is stored") != (address == "192.0.2.7") {
+					t.Fatal(address, tt.Texts())
+				}
+				if address == "new.local" {
+					click(t, tt, "Cancel")
+					settle(tt)
+				}
+			}
+			if !tt.HasText("Moves along: default PC, one, two, three, 2 more.") || tt.HasText("turn the stored one on first") != (state == "identity-changed") || tt.HasText("can’t use its key") != (state == "denied") {
 				t.Fatal(tt.Texts())
 			}
-			click(t, tt, "Cancel")
+			a.pin.Set("012345")
+			tt.Frame()
+			click(t, tt, "Connect")
 			settle(tt)
+			if used != old || !tt.HasText("“desk” (pc) is stored") {
+				t.Fatal("paired without what was shown", used, tt.Texts())
+			}
 		})
 	}
 }
@@ -463,61 +500,43 @@ func TestCheckFailureDoesNotReuseCachedReady(t *testing.T) {
 	})
 }
 
-func TestRequestKeyWhileWaiting(t *testing.T) {
-	const check = "KMR-TWX"
-	for _, end := range []string{"approved", "failed", "other device", "canceled"} {
+// The code is the only thing that the user is asked for.
+func TestPairingEnds(t *testing.T) {
+	for _, end := range []string{"connected", "failed", "other device", "canceled"} {
 		t.Run(end, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				a := codeEntered()
 				a.browse = func(context.Context) ([]devices.Candidate, error) { return nil, nil }
 				d := snapshot{}
 				a.load = func() (snapshot, error) { return d, nil }
-				release, compared := make(chan struct{}), false
-				a.store = testStore{pair: func(ctx context.Context, _, _ string, confirm devices.Confirm) (devices.Device, error) {
+				release := make(chan struct{})
+				a.store = testStore{pair: func(ctx context.Context, _, _ string, _ *devices.Former) (devices.Device, error) {
 					if left, ok := ctx.Deadline(); !ok || time.Until(left) <= 2*time.Minute {
-						t.Error("shorter than the approval window")
+						t.Error("shorter than the life of the code")
 					}
-					if err := confirm(ctx, devices.Request{Name: "Mac ABCD", Check: check}); err != nil {
-						return devices.Device{}, errors.Join(err, devices.ErrUntracked)
-					}
-					compared = true
 					<-release
-					if end == "other device" {
+					switch end {
+					case "connected":
+						d.pcs = []devices.Device{{ID: "pc", Alias: "lab-pc", State: "ready"}}
+						return d.pcs[0], nil
+					case "other device":
 						return devices.Device{}, errors.Join(devices.ErrIdentity, devices.ErrUntracked)
 					}
-					if end != "approved" {
-						return devices.Device{}, errors.Join(devices.ErrDenied, devices.ErrUntracked)
-					}
-					d.pcs = []devices.Device{{ID: "pc", Alias: "lab-pc", State: "ready"}}
-					return d.pcs[0], nil
+					return devices.Device{}, errors.Join(devices.ErrDenied, devices.ErrUntracked)
 				}}
 				tt := render(t, a.window)
-				click(t, tt, "Request approval")
+				click(t, tt, "Connect")
 				settle(tt)
-				if !tt.HasText("Mac ABCD") || !tt.HasText(check) {
-					t.Fatalf("nothing to compare: %v", tt.Texts())
-				}
-				if compared || !tt.HasText("Compare with the PC") {
-					t.Fatal("continued without the comparison")
-				}
-				if end != "canceled" {
-					click(t, tt, "Same on PC")
-					a.same() // a double click
-					settle(tt)
-					if !compared || !tt.HasText(check) || !tt.HasText("Waiting for PC approval") {
-						t.Fatal("comparison ignored", tt.Texts())
-					}
+				if !tt.HasText("Connecting to the PC") {
+					t.Fatal(tt.Texts())
 				}
 				if end == "canceled" {
 					click(t, tt, "Cancel")
 				}
 				close(release)
 				settle(tt)
-				if tt.HasText(check) || a.request.Peek() != (request{}) {
-					t.Fatal("stale key")
-				}
-				want := map[string]page{"approved": ready, "failed": code, "other device": code, "canceled": pick}[end]
-				if a.screen.Peek() != want || (end == "approved") == tt.HasText("remove it there") || (end == "other device") != tt.HasText("different device") {
+				want := map[string]page{"connected": ready, "failed": code, "other device": code, "canceled": pick}[end]
+				if a.screen.Peek() != want || (end == "connected") == tt.HasText("remove it there") || (end == "other device") != tt.HasText("different device") {
 					t.Fatalf("wrong recovery on %s: %v", a.screen.Peek(), tt.Texts())
 				}
 			})
@@ -532,8 +551,8 @@ func TestStalePairingResult(t *testing.T) {
 		screen page
 		warn   bool
 	}{
-		{"approved before cancel", errors.Join(context.Canceled, devices.ErrUntracked), pick, true},
-		{"canceled before approval", context.Canceled, pick, false},
+		{"connected before cancel", errors.Join(context.Canceled, devices.ErrUntracked), pick, true},
+		{"canceled before that", context.Canceled, pick, false},
 		{"paired since", errors.Join(context.Canceled, devices.ErrUntracked), ready, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -542,46 +561,22 @@ func TestStalePairingResult(t *testing.T) {
 				a.browse = func(context.Context) ([]devices.Candidate, error) { return nil, nil }
 				a.load = func() (snapshot, error) { return snapshot{}, nil }
 				release := make(chan struct{})
-				a.store = testStore{pair: func(ctx context.Context, _, _ string, confirm devices.Confirm) (devices.Device, error) {
+				a.store = testStore{pair: func(context.Context, string, string, *devices.Former) (devices.Device, error) {
 					<-release
-					if confirm(ctx, devices.Request{Name: "Mac ABCD", Check: "BCD-FGH"}) == nil {
-						t.Error("accepted a canceled request")
-					}
 					return devices.Device{}, tc.err
 				}}
 				tt := render(t, a.window)
-				click(t, tt, "Request approval")
+				click(t, tt, "Connect")
 				synctest.Wait()
 				click(t, tt, "Cancel")
 				settle(tt)
 				a.screen.Set(tc.screen)
 				close(release)
 				settle(tt)
-				if a.request.Peek() != (request{}) || (a.note.Peek() != "") != tc.warn {
-					t.Fatalf("request=%v note=%q", a.request.Peek(), a.note.Peek())
+				if (a.note.Peek() != "") != tc.warn {
+					t.Fatalf("note=%q", a.note.Peek())
 				}
 			})
 		})
 	}
-}
-
-func TestComparisonEnds(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		a := codeEntered()
-		a.load = func() (snapshot, error) { return snapshot{}, nil }
-		start := time.Now()
-		a.store = testStore{pair: func(ctx context.Context, _, _ string, confirm devices.Confirm) (devices.Device, error) {
-			attempt, cancel := context.WithTimeout(ctx, 2*time.Minute)
-			defer cancel()
-			return devices.Device{}, confirm(attempt, devices.Request{Name: "Mac ABCD", Check: "KMR-TWX"})
-		}}
-		tt := render(t, a.window)
-		click(t, tt, "Request approval")
-		time.Sleep(2*time.Minute + time.Second)
-		settle(tt)
-		if a.working() || tt.HasText("KMR-TWX") || a.note.Peek() == "" {
-			t.Fatal("comparison outlived the attempt", time.Since(start))
-		}
-		a.same() // a late click has nothing to confirm
-	})
 }

@@ -720,3 +720,37 @@ func TestInspectFinishesRemoval(t *testing.T) {
 		t.Fatal("left before the removal was finished")
 	}
 }
+
+func TestDescribeStoredPC(t *testing.T) {
+	var out bytes.Buffer
+	if describe(&out, nil); out.Len() != 0 {
+		t.Fatal(out.String())
+	}
+	old := &devices.Former{Device: devices.Device{ID: "wr-1", Alias: "Windows PC"}, Default: true, Projects: []string{"/src/demo"}}
+	for noKey, last := range map[bool]string{false: "turn the stored one on", true: "remove it there"} {
+		out.Reset()
+		old.NoKey = noKey
+		describe(&out, old)
+		for _, want := range []string{`"Windows PC" (wr-1)`, "takes its place", "default PC", "/src/demo", last} {
+			if !strings.Contains(out.String(), want) {
+				t.Fatalf("%q is missing: %s", want, out.String())
+			}
+		}
+	}
+}
+
+// The code comes from a pipe only, and no terminal is needed for it.
+func TestPairReadsPipe(t *testing.T) {
+	workspacetest.Home(t)
+	in, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer in.Close()
+	w.WriteString("12345\n")
+	w.Close()
+	var out, stderr bytes.Buffer
+	if execute(t.Context(), []string{"pair", "--code-stdin", "pc.local"}, in, &out, &stderr, nil) == 0 || !strings.Contains(stderr.String(), devices.ErrCode.Error()) || strings.Contains(stderr.String(), "12345") {
+		t.Fatal(stderr.String())
+	}
+}

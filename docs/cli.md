@@ -14,9 +14,11 @@ or personal SSH identity.
   include that pairing's remembered permissions.
 - `inspect` checks a disposable command and a temporary file round trip
   including removal. A successful connection alone does not mark the PC ready.
-- `pair` also repairs a PC that was installed again at the same address. It
-  shows the ID, default and project choices of the PC that it replaces before
-  the comparison. If several stored PCs share the address, it replaces none.
+- `pair` connects with the code from the PC and asks nothing else. Anybody who
+  can run it with that code can connect, so treat the code like a password.
+- `pair` also repairs a PC that was installed again at the same address. Before
+  it reads the code from the pipe, it prints the ID, default and project choices
+  of the stored PC to stderr. If several share the address, it replaces none.
 - `revoke` ends local use at once and exits 0. If the PC did not answer, it says
   that the removal is unconfirmed. The app or a later `inspect` from the same
   build finishes it, and `run` and `exec` try it on the side. If this copy
