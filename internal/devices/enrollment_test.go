@@ -83,7 +83,7 @@ func TestApprovedKeyLifecycle(t *testing.T) {
 		return nil
 	}
 	pair := func() (Device, error) {
-		return s.register(t.Context(), id, h.Address, "000017", func(_ context.Context, name, check string) error { shown = name + " " + check; return nil }, proof)
+		return s.register(t.Context(), id, h.Address, "000017", func(_ context.Context, name, check string, _ bool) error { shown = name + " " + check; return nil }, proof)
 	}
 	h.commandErr = ErrCommand
 	d, err := pair()
@@ -192,7 +192,7 @@ func TestRegistrationFailureDoesNotPublish(t *testing.T) {
 				}
 				return pc, nil
 			}
-			show := func(context.Context, string, string) error {
+			show := func(context.Context, string, string, bool) error {
 				if mode == "cancel-display" {
 					cancel()
 				}
@@ -257,7 +257,7 @@ func TestRemovalRetryMissingItem(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, err := s.register(t.Context(), id, h.Address, "000017", func(context.Context, string, string) error { return nil }, func(context.Context, sshwire.Config) error { return nil })
+	d, err := s.register(t.Context(), id, h.Address, "000017", func(context.Context, string, string, bool) error { return nil }, func(context.Context, sshwire.Config) error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -291,14 +291,14 @@ func TestRevokeAfterWindowsRemoval(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		d, err := s.register(t.Context(), id, h.Address, "000017", func(context.Context, string, string) error { return nil }, func(context.Context, sshwire.Config) error { return nil })
+		d, err := s.register(t.Context(), id, h.Address, "000017", func(context.Context, string, string, bool) error { return nil }, func(context.Context, sshwire.Config) error { return nil })
 		if err != nil {
 			t.Fatal(err)
 		}
 		h.connectErr = tc.connect
 		err = s.Revoke(t.Context(), d.ID)
-		list, listErr := s.List()
-		if listErr != nil || h.revokes != 0 || (err == nil) != tc.gone || (len(list) == 0) != tc.gone || (len(vault) == 0) != tc.gone || !tc.gone && !errors.Is(err, ErrPending) {
+		list := stored(t, s).Paired
+		if h.revokes != 0 || (err == nil) != tc.gone || (len(list) == 0) != tc.gone || (len(vault) == 0) != tc.gone || !tc.gone && !errors.Is(err, ErrPending) {
 			t.Fatal(tc.connect, err, list, len(vault))
 		}
 	}

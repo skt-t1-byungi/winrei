@@ -23,7 +23,7 @@ type previewStore struct{ pairing bool }
 func (s previewStore) PairingAvailable() bool { return s.pairing }
 
 func (previewStore) Pair(ctx context.Context, _, _ string, confirm devices.Confirm) (devices.Device, error) {
-	if err := confirm(ctx, "Mac DEMO", "KMR-TWX"); err != nil {
+	if err := confirm(ctx, "Mac DEMO", "KMR-TWX", false); err != nil {
 		return devices.Device{}, err
 	}
 	<-ctx.Done()
@@ -58,7 +58,7 @@ func Preview(screen, lang string) error {
 	nearby := []devices.Candidate{{Name: "lab-pc", OS: "Windows 11 Pro", Address: "lab-pc.local", Arch: "x64"}, {Name: "test-arm", OS: "Windows 11 Home", Address: "test-arm.local", Arch: "ARM64"}, {Name: "media-pc", OS: "Windows 11 Pro", Address: "media-pc.local", Arch: "x64"}}
 	if screen != "setup" && screen != "pick" && screen != "code" {
 		d.defaultID = "wr-3f9c-e21"
-		d.pcs = []devices.Device{{ID: d.defaultID, Alias: "lab-pc", OS: "Windows 11 Pro", Address: "lab-pc.local", Arch: "x64", State: "ready", Desktop: "locked", RDP: "disabled"}, {ID: "wr-1201-222", Alias: "test-arm", Arch: "ARM64", State: "offline", OS: "Windows 11 Home", Address: "test-arm.local"}, {ID: "wr-a71e-09b", Alias: "media-pc", Arch: "x64", State: "revocation-pending", OS: "Windows 11 Pro", Address: "media-pc.local"}}
+		d.pcs = []devices.Device{{ID: d.defaultID, Alias: "lab-pc", OS: "Windows 11 Pro", Address: "lab-pc.local", Arch: "x64", State: "ready", Desktop: "locked", RDP: "disabled"}, {ID: "wr-1201-222", Alias: "test-arm", Arch: "ARM64", State: "offline", OS: "Windows 11 Home", Address: "test-arm.local"}, {ID: "wr-a71e-09b", Alias: "media-pc", Arch: "x64", State: "paused", OS: "Windows 11 Pro", Address: "media-pc.local"}}
 		d.jobs = []activity.Entry{{DeviceID: d.defaultID, RequestID: "request-3B250E", RunID: "run-7f3a2", State: "running", Updated: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)}}
 	}
 	switch screen {

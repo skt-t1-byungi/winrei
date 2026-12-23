@@ -54,7 +54,7 @@ func TestCompare(t *testing.T) {
 		keys.WriteString(tc.early)
 		time.Sleep(50 * time.Millisecond)
 		done := make(chan error, 1)
-		go func() { done <- compare(t.Context(), tty, "Mac ABCD", "KMR-TWX") }()
+		go func() { done <- compare(t.Context(), tty, "Mac ABCD", "KMR-TWX", tc.early == "") }()
 		var shown strings.Builder
 		for r := bufio.NewReader(keys); !strings.HasSuffix(shown.String(), "approve there: "); {
 			b, err := r.ReadByte()
@@ -64,14 +64,14 @@ func TestCompare(t *testing.T) {
 			shown.WriteByte(b)
 		}
 		keys.WriteString(tc.answer)
-		if err := <-done; err != tc.want || !strings.Contains(shown.String(), "KMR-TWX") || !strings.Contains(shown.String(), "Mac ABCD") {
+		if err := <-done; err != tc.want || !strings.Contains(shown.String(), "KMR-TWX") || !strings.Contains(shown.String(), "Mac ABCD") || strings.Contains(shown.String(), "will replace") != (tc.early == "") {
 			t.Errorf("%q then %q: %v", tc.early, tc.answer, err)
 		}
 	}
 	_, tty := terminal(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if err := compare(ctx, tty, "Mac ABCD", "KMR-TWX"); err != context.Canceled {
+	if err := compare(ctx, tty, "Mac ABCD", "KMR-TWX", false); err != context.Canceled {
 		t.Fatal(err)
 	}
 }

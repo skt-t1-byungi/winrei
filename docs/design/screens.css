@@ -97,15 +97,13 @@ button .ic { width: 14px; height: 14px }
 .i-mac { background-image: url(../../internal/design/assets/mac.svg) }
 
 /* Status points borrow the mark's grid: filled ready, hatched held,
-   hollow offline, ring busy, dashed pending, red hexagon stop. */
+   hollow offline, ring busy, red hexagon stop. */
 .st { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; color: var(--ink); white-space: nowrap }
 .st::before { content: ""; width: 8px; height: 8px; flex: none; background: var(--ink) }
 .st.hold::before { background: repeating-linear-gradient(-45deg, var(--ink) 0 1px, transparent 1px 3px); box-shadow: inset 0 0 0 1px var(--ink) }
 .st.off { color: var(--muted); font-weight: 400 }
 .st.off::before { background: none; box-shadow: inset 0 0 0 1px var(--faint) }
 .st.run::before { background: none; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--ink) }
-.st.wait { color: var(--muted) }
-.st.wait::before { background: none; outline: 1px dashed var(--muted); outline-offset: -1px }
 .st.stop::before { width: 10px; height: 9px; background: var(--red); clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%) }
 .st:empty { gap: 0 }
 .chips { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 4px }

@@ -52,8 +52,22 @@ WinRei file operations and does not sandbox arbitrary commands. The pairing
 experience must communicate the authority being granted.
 
 Keep distinct credentials per Mac/PC relationship, separate from personal SSH.
-Users can revoke one Mac without disturbing others. Confirm remote removal or
-display revocation pending if unreachable. Do not claim success on local deletion.
+Users can revoke one Mac without disturbing others. Unpairing on the Mac takes
+the PC off every list and stops its use at once. If the PC can't confirm, say so
+plainly and finish the removal without the user as soon as it answers. Keep the
+key for that purpose only, and never claim that an unreachable PC removed anything.
+
+Pairing again is the way to repair any connection. No cleanup comes first:
+
+- **A PC that was installed again** has a new identity. Once its code, letters
+  and approval succeed, it takes the place of the PC stored at that address,
+  including the default and project choices. Say so next to the letters.
+- **Another PC at a reused address** is no replacement. Look for the stored PC
+  at the other announced addresses first. If it proves its pinned key there,
+  keep it with its new address and add the other PC beside it.
+- **A PC that still accepts this Mac** connects without a second approval.
+- A failed attempt drops no stored PC. Only a verified new address may stay.
+
 The PC lists each Mac by its [own name](../wire-v1.md#mac-name) next to the
 generated one, with the full key fingerprint in the details.
 

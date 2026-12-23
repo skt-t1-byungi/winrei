@@ -45,6 +45,7 @@ type snapshot struct {
 // same is open until the user has compared it here.
 type request struct {
 	name, check string
+	replaces    bool
 	same        chan struct{}
 }
 
@@ -143,6 +144,11 @@ func (a *app) message(err error) string {
 	switch {
 	case err == nil:
 		return ""
+	// First, because it also carries the reason why the PC did not confirm.
+	case errors.Is(err, devices.ErrPending):
+		return a.t("이 Mac에서 연결을 끊었습니다. PC가 다시 보이면 PC에 남은 권한도 자동으로 지웁니다.", "Unpaired on this Mac. When the PC is back, WinRei removes the access left on it.")
+	case errors.Is(err, devices.ErrLocalRemoval):
+		return a.t("페어링을 해제했습니다. 이 Mac에 남은 키는 자동으로 지웁니다.", "Unpaired. WinRei will delete the key left on this Mac.")
 	case errors.Is(err, devices.ErrLocalNetwork):
 		return a.t("로컬 네트워크 접근을 허용한 뒤 다시 찾아보세요.", "Allow Local Network access, then search again.")
 	case errors.Is(err, devices.ErrUntracked) && errors.Is(err, devices.ErrIdentity):
@@ -174,9 +180,7 @@ func (a *app) message(err error) string {
 	case errors.Is(err, devices.ErrAddress):
 		return a.t("PC의 호스트 이름이나 IP 주소를 입력하세요.", "Enter the PC’s hostname or IP address.")
 	case errors.Is(err, devices.ErrIdentity):
-		return a.t("다른 기기가 응답했습니다. PC에서 기기 ID를 확인하세요.", "Different device responded. Verify the device ID on the PC.")
-	case errors.Is(err, devices.ErrPending):
-		return a.t("PC가 키 삭제를 확인해야 해제가 끝납니다. PC를 켜고 다시 시도하세요.", "Awaiting key removal on the PC. Turn it on and try again.")
+		return a.t("다른 기기가 응답했습니다. PC를 다시 설치했다면 다시 연결하세요.", "A different device responded. If you reinstalled the PC, reconnect it.")
 	case errors.Is(err, devices.ErrDenied):
 		return a.t("접근이 거부됐습니다. PC에서 승인을 확인하세요.", "Access denied. Check approval on the PC.")
 	case errors.Is(err, devices.ErrPaused):
@@ -268,11 +272,11 @@ func (a *app) pair() {
 	c := ui.Current()
 	// The two-minute approval window, then the first readiness check.
 	a.runFor(3*time.Minute, a.t("PC에 연결하는 중…", "Connecting to the PC…"), func(ctx context.Context) (func(), error) {
-		d, err := a.store.Pair(ctx, address, pin, func(attempt context.Context, name, check string) error {
+		d, err := a.store.Pair(ctx, address, pin, func(attempt context.Context, name, check string, replaces bool) error {
 			same := make(chan struct{})
 			c.Post(func() {
 				if ctx.Err() == nil {
-					a.request.Set(request{name, check, same})
+					a.request.Set(request{name, check, replaces, same})
 					a.busy.Set(a.t("PC 화면과 비교해 주세요…", "Compare with the PC…"))
 				}
 			})

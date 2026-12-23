@@ -28,8 +28,8 @@ styling controls.
 
 Give each row a [16 px line icon](../../internal/design/assets/) when it names an action or
 a capability. Show state with a small point that echoes the mark: filled
-for ready, hatched for held, hollow for offline, a ring for busy, dashed for
-pending and a red hexagon for a stop. Write labels as plain Korean a user
+for ready, hatched for held, hollow for offline, a ring for busy and a red
+hexagon for a stop. Write labels as plain Korean a user
 would say; state what the Mac may do rather than what WinRei is not.
 
 A light accent layer adds stylistic cues: a short seam with a cut end on
@@ -83,9 +83,8 @@ concurrent states in the menu. Keep the device visible when
 | 실행 중 | Show the selected run and its log. A launch alone proves no GUI result. |
 | PC 잠김 | Unlock the PC and recheck the desktop. |
 | 로컬 네트워크 권한 필요 | Show attention and offer to open System Settings. |
-| 다른 기기가 응답함 | Stop before sending anything. Ask the user to verify the PC. |
+| 다른 기기가 응답함 | Stop before sending anything. Offer to reconnect if the PC was installed again. |
 | 일시 중지됨 | Resume on the PC. Existing jobs continue. |
-| 해제 대기 · 확인 대기 | The PC has yet to confirm key removal. Retry revocation. |
 | 오프라인 / 응답 없음 | Keep the target. Recheck connectivity and authorization. |
 
 <details>

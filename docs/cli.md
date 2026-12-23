@@ -14,6 +14,11 @@ or personal SSH identity.
   include that pairing's remembered permissions.
 - `inspect` checks a disposable command and a temporary file round trip
   including removal. A successful connection alone does not mark the PC ready.
+- `pair` also repairs a PC that was installed again. It says so before the
+  comparison and keeps the default and project choices.
+- `revoke` ends local use at once and exits 0. If the PC did not answer, it says
+  that the removal is unconfirmed. The app or a later `run`, `exec` or `inspect`
+  from the same build finishes it.
 - `unlink --codex`, `--claude` or `--cli`, alone or combined, removes selected
   managed links. Version caches, shell profiles and device data stay. If
   another tool comes first on PATH, use the CLI by its absolute path.

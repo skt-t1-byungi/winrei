@@ -1,6 +1,7 @@
 package macui
 
 import (
+	"context"
 	"embed"
 	"errors"
 	"os"
@@ -65,6 +66,17 @@ func Run() error {
 	a.browse = devices.Browse
 	a.desktop = devices.OpenDesktop
 	a.note.Set(a.message(loadErr))
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		for ctx.Err() == nil {
+			store.Tidy(ctx)
+			select {
+			case <-ctx.Done():
+			case <-time.After(5 * time.Minute):
+			}
+		}
+	}()
 	return a.launch()
 }
 
@@ -77,11 +89,6 @@ func (a *app) glyph(d snapshot) (string, string) {
 	}
 	if len(d.jobs) > 0 && d.jobs[0].State == "conflict" {
 		return "needs-you", a.state("conflict")
-	}
-	for _, pc := range d.pcs {
-		if pc.State == "revocation-pending" {
-			return "unpair-pending", a.state(pc.State)
-		}
 	}
 	for _, j := range d.jobs {
 		if j.State == "running" {

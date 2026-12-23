@@ -6,7 +6,6 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
-	"encoding/base64"
 	"errors"
 	"net"
 	"testing"
@@ -67,7 +66,7 @@ func TestExchangeFailures(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, err = s.register(ctx, id, h.Address, tc.code, func(context.Context, string, string) error { return nil }, func(context.Context, sshwire.Config) error {
+			_, err = s.register(ctx, id, h.Address, tc.code, func(context.Context, string, string, bool) error { return nil }, func(context.Context, sshwire.Config) error {
 				t.Error("authenticated after a failed exchange")
 				return nil
 			})
@@ -92,30 +91,6 @@ func TestExchangeRoute(t *testing.T) {
 	cancel()
 	if _, err := exchangePC(ctx, "127.0.0.1", "012345", "M1", nil, nil); err != context.Canceled {
 		t.Fatal(err)
-	}
-}
-
-func TestAlreadyPaired(t *testing.T) {
-	s, _, _, pc := enrollmentFixture(t)
-	key := base64.StdEncoding.EncodeToString(pc.hostKey)
-	for _, tc := range []struct {
-		id, key, state string
-		want           error
-	}{
-		{"other", "other", "", nil},
-		{pc.id, "other", "", ErrIdentity},
-		{"other", key, "", ErrIdentity},
-		{"other", key, "revocation-pending", ErrPending},
-	} {
-		if err := s.update(func(c *settings) error {
-			c.Paired = []pairing{{Scope: "old", Device: Device{ID: tc.id, Alias: "lab-pc", Address: "old.local", OS: "Windows 11", Arch: "x64", State: tc.state}, HostKey: tc.key, Credential: "old"}}
-			return nil
-		}); err != nil {
-			t.Fatal(err)
-		}
-		if err := s.unpaired(pc); err != tc.want {
-			t.Fatal(tc, err)
-		}
 	}
 }
 
@@ -154,7 +129,7 @@ func TestCompareBeforeTrust(t *testing.T) {
 				t.Fatal(err)
 			}
 			proofs := 0
-			_, err = s.register(t.Context(), id, h.Address, "012345", func(context.Context, string, string) error {
+			_, err = s.register(t.Context(), id, h.Address, "012345", func(context.Context, string, string, bool) error {
 				time.Sleep(50 * time.Millisecond) // the marker is already on its way
 				if proofs != 0 || len(vault) != 0 {
 					t.Error("trusted before the comparison")
@@ -198,7 +173,7 @@ func TestExpiredComparison(t *testing.T) {
 	s.exchange = func(_ context.Context, _, _, _ string, _ []byte, known func(verifiedPC, string) error) (verifiedPC, error) {
 		return identity, known(identity, "KMR-TWX")
 	}
-	_, err = s.register(ctx, id, h.Address, "012345", func(context.Context, string, string) error { cancel(); return nil },
+	_, err = s.register(ctx, id, h.Address, "012345", func(context.Context, string, string, bool) error { cancel(); return nil },
 		func(context.Context, sshwire.Config) error { t.Error("proved after the end"); return nil })
 	if !errors.Is(err, context.Canceled) || !errors.Is(err, ErrUntracked) || len(vault) != 0 {
 		t.Fatal(err)

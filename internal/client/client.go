@@ -223,8 +223,6 @@ func (c Client) checkScope(ctx context.Context, k contract.Key) error {
 		return devices.ErrIdentity
 	case "offline":
 		return devices.ErrOffline
-	case "revocation-pending":
-		return devices.ErrPending
 	case "ready":
 	default:
 		return devices.ErrDenied

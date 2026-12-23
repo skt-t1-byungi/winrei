@@ -19,9 +19,12 @@ EXE SHA-256 `B9FED514…0FCC5B0D`. It is paused, has a new identity and lists no
 Mac.
 
 The Mac still stores the former installation, paired with a CLI from `main` at
-`0d08bf3`. The PC can't confirm its removal any more, and the Mac refuses a new
-pairing at an address it already stores. That is
-[#22](https://github.com/skt-t1-byungi/winrei/issues/22).
+`0d08bf3`. Builds up to #27 refuse a new pairing at that address.
+[D-007](changes.md#subsequent-decisions) lifts that
+([#22](https://github.com/skt-t1-byungi/winrei/issues/22)): pair again at the
+same address and the new installation takes its place. This is tested with
+synthetic PCs only. The former key stays in the Keychain, since no PC can
+confirm its removal and only the old CLI binary can read it.
 
 - After a PC restart, start the service `WinReiHost` and open
   `C:\Program Files\WinRei\WinReiHost.exe`. Neither starts with Windows.
@@ -50,13 +53,11 @@ Each side tests natively. Preserve the Host that serves the active pairing.
 This list keeps the order. A change to the pairing exchange or its pins needs
 a new review.
 
-1. **A PC that was reinstalled or lost** needs an owner decision about CON-03
-   ([#22](https://github.com/skt-t1-byungi/winrei/issues/22)). It blocks a
-   new pairing at the same address. Until then the owner can remove the old
-   entry, which stays pending, and pair by another address, such as the name
-   of the PC instead of its number.
-2. **Pair the Mac with the new installation** and repeat the checks with builds
-   from [#27](https://github.com/skt-t1-byungi/winrei/pull/27) on both devices.
+1. **Pair the Mac with the new installation** at the stored address, using a
+   build that contains #22, and repeat the checks with builds from
+   [#27](https://github.com/skt-t1-byungi/winrei/pull/27) on both devices.
+2. **Unpair while the PC is off**, turn it on and confirm that its list loses
+   the Mac without another step (AT-06).
 3. **Keep pairings across Mac builds** ([#18](https://github.com/skt-t1-byungi/winrei/issues/18)).
 4. **Start at sign-in on Windows** and finish update recovery ([#19](https://github.com/skt-t1-byungi/winrei/issues/19)).
 5. **Agent loop with a real window** ([#20](https://github.com/skt-t1-byungi/winrei/issues/20)).

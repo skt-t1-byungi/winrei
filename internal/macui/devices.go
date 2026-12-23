@@ -2,7 +2,9 @@ package macui
 
 import (
 	"context"
+	"errors"
 	"strings"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -21,8 +23,6 @@ func (a *app) state(v string) string {
 		return t("일시 중지됨", "Paused")
 	case "offline":
 		return t("오프라인", "Offline")
-	case "revocation-pending":
-		return t("해제 대기", "Removal pending")
 	case "identity-changed":
 		return t("다른 기기가 응답함", "Identity changed")
 	case "denied":
@@ -212,46 +212,44 @@ func (a *app) settings(pc devices.Device, d snapshot) {
 	plate(label, pc.Alias, pc.OS+" · "+pc.Address+" · "+pc.ID, strings.ToUpper(pc.Arch), surface(pc.State))
 	inset(func() {
 		ui.Box().Style(s.Height(16))
-		pending := pc.State == "revocation-pending"
-		if !pending {
-			a.checks(pc, false)
-			if pc.State == "identity-changed" {
-				mutedText(a.message(devices.ErrIdentity))
-			}
-			section(1, t("일반", "General"))
-			a.common(pc, d)
-			section(2, t("보안", "Security"))
-		} else {
-			section(1, t("해제 상태", "Removal status"))
-			item("key", t("PC에 등록된 키", "Key on PC"), a.message(devices.ErrPending), func() { badge(pc.State, a.state(pc.State)) })
+		a.checks(pc, false)
+		// A PC that was installed again, or that removed this Mac.
+		if pc.State == "identity-changed" || pc.State == "denied" {
+			item("refresh", t("다시 연결", "Reconnect"), t("PC를 다시 설치했거나 PC에서 이 Mac을 지웠다면 새 코드로 다시 연결하세요. 기본 PC와 프로젝트 연결은 유지됩니다.", "If you reinstalled the PC or removed this Mac there, pair again with a new code. Your default PC and project links stay."), func() {
+				button(t("다시 연결…", "Reconnect…"), false, func() { a.address.Set(pc.Address); a.navigate(pick) }).Disabled(func() bool { return a.working() || !a.canPair() })
+			})
 		}
-		confirming := ui.NewSignal(pending)
+		section(1, t("일반", "General"))
+		a.common(pc, d)
+		section(2, t("보안", "Security"))
+		confirming := ui.NewSignal(false)
 		item("key", t("이 Mac의 접근 권한", "Access from this Mac"), t("다른 Mac의 연결과 개인 SSH 설정은 유지됩니다.", "Other Macs and personal SSH are unaffected."), func() {
 			ui.Show(confirming, func() {
-				label := t("해제", "Unpair")
-				if pending {
-					label = t("다시 시도", "Retry")
-				}
-				button(label, true, func() {
-					a.run(t("키 삭제 확인 중…", "Checking key removal…"), func(ctx context.Context) (func(), error) {
-						if err := a.store.Revoke(ctx, pc.ID); err != nil {
+				button(t("해제", "Unpair"), true, func() {
+					// A PC that answers confirms well within this time. The
+					// store finishes the removal later for one that does not.
+					a.runFor(3*time.Second, t("해제하는 중…", "Unpairing…"), func(ctx context.Context) (func(), error) {
+						err := a.store.Revoke(ctx, pc.ID)
+						note := t("페어링 해제됨", "Unpaired")
+						if errors.Is(err, devices.ErrPending) || errors.Is(err, devices.ErrLocalRemoval) {
+							note, err = a.message(err), nil
+						}
+						if err != nil {
 							return nil, err
 						}
-						return func() { a.selected.Set(""); a.note.Set(t("페어링 해제됨", "Unpaired")) }, nil
+						return func() { a.selected.Set(""); a.note.Set(note) }, nil
 					})
 				}).Disabled(a.working)
 			})
 			// Keep the original button's identity, focus and hit area. Repeating
 			// Space or double-clicking now cancels instead of revoking access.
-			if !pending {
-				name := func() string {
-					if confirming.Get() {
-						return t("취소", "Cancel")
-					}
-					return t("페어링 해제…", "Unpair…")
+			name := func() string {
+				if confirming.Get() {
+					return t("취소", "Cancel")
 				}
-				ui.ButtonBase().Label(name).OnClick(func() { confirming.Set(!confirming.Peek()) }).Disabled(a.working).Style(secondary, s.Width(116)).Children(func() { ui.Text(name).Style(s.FontSize(13)) })
+				return t("페어링 해제…", "Unpair…")
 			}
+			ui.ButtonBase().Label(name).OnClick(func() { confirming.Set(!confirming.Peek()) }).Disabled(a.working).Style(secondary, s.Width(116)).Children(func() { ui.Text(name).Style(s.FontSize(13)) })
 		})
 	})
 }

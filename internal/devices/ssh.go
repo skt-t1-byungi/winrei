@@ -36,13 +36,13 @@ func (s *Store) SSHConfig(ctx context.Context, deviceID, enrollment string) (ssh
 	if p.Enrollment != enrollment || enrollment == "" {
 		return sshwire.Config{}, ErrIdentity
 	}
-	if p.State == "revocation-pending" {
+	if p.pending() {
 		return sshwire.Config{}, ErrPending
 	}
 	return s.config(ctx, *p)
 }
 
-func (s *Store) checkBinding(before pairing, address string) error {
+func (s *Store) checkBinding(before pairing) error {
 	cfg, err := s.read()
 	if err != nil {
 		return err
@@ -51,13 +51,13 @@ func (s *Store) checkBinding(before pairing, address string) error {
 	if err != nil {
 		return err
 	}
-	if p.State == "revocation-pending" && before.State != p.State {
+	if p.pending() && !before.pending() {
 		return ErrPending
 	}
 	if p.Credential != before.Credential || p.Scope != before.Scope || p.HostKey != before.HostKey || p.Address != before.Address {
 		return ErrIdentity
 	}
-	return cfg.routeAvailable(p.ID, address)
+	return nil
 }
 
 func (s *Store) config(ctx context.Context, p pairing) (sshwire.Config, error) {
@@ -89,7 +89,7 @@ func (s *Store) config(ctx context.Context, p pairing) (sshwire.Config, error) {
 	if err := ctx.Err(); err != nil {
 		return out, err
 	}
-	if err := s.checkBinding(p, p.Address); err != nil {
+	if err := s.checkBinding(p); err != nil {
 		return out, err
 	}
 	return sshwire.Config{DeviceID: p.ID, User: item.User, Address: net.JoinHostPort(p.Address, "49732"), Signer: signer, HostKey: bytes.Clone(item.HostKey)}, nil
@@ -123,14 +123,14 @@ func (s *Store) connectSSH(ctx context.Context, p pairing, capabilities []string
 		pin := cfg
 		pin.Address = net.JoinHostPort(address, "49732")
 		open := func(ctx context.Context) (channel, error) {
-			if err := s.checkBinding(p, address); err != nil {
+			if err := s.checkBinding(p); err != nil {
 				return nil, err
 			}
 			c, err := sshwire.Dial(ctx, pin, capabilities)
 			if err != nil {
 				return nil, wireError(err)
 			}
-			if err := s.checkBinding(p, address); err != nil {
+			if err := s.checkBinding(p); err != nil {
 				c.Close()
 				return nil, err
 			}
@@ -152,7 +152,7 @@ func (s *Store) connectSSH(ctx context.Context, p pairing, capabilities []string
 func (s *Store) reconnect(ctx context.Context, p pairing, capabilities []string, dial func(string) (session, error), discover func(context.Context) ([]Candidate, error)) (session, error) {
 	// An explicit revoke marks the pairing pending before connecting.
 	// Rediscover for that one operation, never for passive authorization.
-	if len(capabilities) == 0 && p.State != "revocation-pending" {
+	if len(capabilities) == 0 && !p.pending() {
 		return dial(p.Address)
 	}
 	conn, err := dial(p.Address)
@@ -184,7 +184,7 @@ func (s *Store) reconnect(ctx context.Context, p pairing, capabilities []string,
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if err := s.checkBinding(p, address); err != nil {
+		if err := s.checkBinding(p); err != nil {
 			return nil, err
 		}
 		conn, err = dial(address)
@@ -192,13 +192,44 @@ func (s *Store) reconnect(ctx context.Context, p pairing, capabilities []string,
 	return conn, err
 }
 
-func (cfg *settings) routeAvailable(id, address string) error {
-	for _, other := range cfg.Paired {
-		if other.ID != id && routeKey(other.Address) == routeKey(address) {
-			return ErrIdentity
+// reach authenticates p with its pin and stored key at one address.
+func (s *Store) reach(ctx context.Context, p pairing, address string) (session, error) {
+	if s.host != nil {
+		p.Address = address
+		return s.host.connect(ctx, p)
+	}
+	cfg, err := s.config(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	cfg.Address = net.JoinHostPort(address, "49732")
+	c, err := sshwire.Dial(ctx, cfg, nil)
+	if err != nil {
+		return nil, wireError(err)
+	}
+	p.Address = address
+	return &sshSession{channel: c, pair: p}, nil
+}
+
+// elsewhere looks for p after another PC answered at its stored address. PCs
+// announce equal names, so try every other one of the same kind. The pin is
+// checked before this Mac identifies itself to any of them.
+func (s *Store) elsewhere(ctx context.Context, p pairing) (session, string) {
+	if s.nearby == nil {
+		return nil, ""
+	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	found, _ := s.nearby(ctx)
+	for _, c := range found {
+		if c.Arch != p.Arch || routeKey(c.Address) == routeKey(p.Address) {
+			continue
+		}
+		if conn, err := s.reach(ctx, p, c.Address); err == nil {
+			return conn, c.Address
 		}
 	}
-	return nil
+	return nil, ""
 }
 
 func (s *sshSession) status(ctx context.Context) (status, error) {

@@ -127,7 +127,7 @@ func TestEnrollmentGrantBridge(t *testing.T) {
 			}
 			// Readiness after storage uses the synthetic Host. Only the
 			// registration and the separate SSH grant check are exercised here.
-			_, err = s.register(ctx, id, h.Address, "012345", func(_ context.Context, name, check string) error { shown = name + " " + check; return nil }, prove)
+			_, err = s.register(ctx, id, h.Address, "012345", func(_ context.Context, name, check string, _ bool) error { shown = name + " " + check; return nil }, prove)
 			if !errors.Is(err, tc.want) || attempts != 1 || proofs != 1 || (len(vault) == 1) != (tc.want == nil) || (h.commands == 1) != (tc.want == nil) {
 				t.Fatalf("grant %v, %d attempts, %d checks, %d keys", err, attempts, proofs, len(vault))
 			}

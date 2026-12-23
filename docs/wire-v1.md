@@ -65,15 +65,18 @@ Mac owns route selection, client credentials and the approved PC pin.
    approval. Use SSH public key blobs and OpenSSH SHA-256 fingerprints.
    Keep private keys in the Mac Keychain and Windows service-protected storage.
    Mac pins the complete approved Host key **before** client authentication
-   on every connection. A change requires explicit re-enrollment. Preserve
-   pending revocation until Windows confirms removal. A missed approval
-   response permits only a pinned authentication check, never code replay.
+   on every connection. A change requires explicit re-enrollment. The address
+   is only a route, so two stored PCs may share one. When another key answers
+   there, Mac may look for the pinned one at the announced addresses for up
+   to 15 seconds. Preserve pending revocation until Windows confirms removal.
+   A missed approval response permits only a pinned authentication check,
+   never code replay.
    A public-key authentication failure from the pinned Host means that it
    holds no grant for this key and account. If the ledger cannot be read,
-   the Host closes the connection without that failure. During an explicit
-   revoke only, Mac accepts a received failure as confirmed removal. A
-   lost, altered or interrupted reply never counts. Paused Hosts still
-   admit status and revoke.
+   the Host closes the connection without that failure. Only while it removes
+   a PC that the user unpaired, Mac accepts a received failure as confirmed
+   removal. A lost, altered or interrupted reply never counts. Paused Hosts
+   still admit status and revoke.
 6. A dedicated least-privilege Windows service identity (service SID
    `NT SERVICE\WinReiHost`) owns the machine key and authoritative grant
    ledger, ACL-restricted to the service and system. The interactive helper
@@ -284,8 +287,10 @@ Never use a truncated response as evidence of failure before submission.
   → unknown. These are lowercase tokens as listed in the codec. Never send
   arbitrary error text. Use bounded discovery or reconnect (three total
   attempts, delays 250 ms then 1 s). Retry content only from a newly inspected
-  snapshot. Never retry approval, start, cancel, replacement or revocation
-  automatically. A fault after possible submission requires lookup.
+  snapshot. Never retry approval, start, cancel or replacement automatically.
+  A fault after possible submission requires lookup. Only a revocation may
+  repeat until the PC confirms it. It names one key and one generation, so a
+  late or second request can't touch a newer grant.
 - A direct exit can precede the end of its console host or descendants. Until
   then an acquire is busy and starts nothing. A client may repeat only that
   acquire, every 100 ms for at most 2 seconds, then reports busy.

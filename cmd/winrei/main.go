@@ -211,6 +211,11 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 		cli = client.New(store, cli.Root, cli.Target)
 	}
 	switch cmd {
+	case "run", "exec", "inspect":
+		// Exiting in the middle is safe. The next command goes on from there.
+		go store.Tidy(ctx)
+	}
+	switch cmd {
 	case "list":
 		return c.value(store.List())
 	case "pair":
@@ -237,8 +242,8 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 			return c.fail("pairing", devices.ErrCode)
 		}
 		digits := strings.TrimSuffix(strings.TrimSuffix(string(code), "\n"), "\r")
-		return c.value(store.Pair(ctx, id, digits, func(ctx context.Context, name, check string) error {
-			return compare(ctx, tty, name, check)
+		return c.value(store.Pair(ctx, id, digits, func(ctx context.Context, name, check string, replaces bool) error {
+			return compare(ctx, tty, name, check, replaces)
 		}))
 	case "allow", "forget":
 		return c.value("local input permission updated", cli.Permission(ctx, id, cmd == "allow"))
@@ -247,7 +252,11 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 	case "map":
 		return c.value("project mapping updated", store.Map(cli.Root, id))
 	case "revoke":
-		return c.value("revoked", store.Revoke(ctx, id))
+		e := store.Revoke(ctx, id)
+		if errors.Is(e, devices.ErrPending) || errors.Is(e, devices.ErrLocalRemoval) {
+			return c.value(e.Error(), nil)
+		}
+		return c.value("revoked", e)
 	case "desktop", "inspect":
 		d, e := cli.Registry.Resolve(cli.Target, cli.Root)
 		if e != nil {
@@ -317,9 +326,12 @@ func validDir(dir string) bool {
 
 // compare asks on the terminal whether the PC shows the same letters.
 // Anything typed before they appear is no answer.
-func compare(ctx context.Context, tty *os.File, name, check string) error {
+func compare(ctx context.Context, tty *os.File, name, check string, replaces bool) error {
 	if err := discardInput(tty); err != nil {
 		return err
+	}
+	if replaces {
+		fmt.Fprint(tty, "\nThis PC will replace the one stored at this address. If that is another PC,\nanswer no, turn it on and pair again. Both will stay.\n")
 	}
 	if _, err := fmt.Fprintf(tty, "\n  %s  ·  %s\n\nDoes the PC show the same letters? Type yes, then approve there: ", check, name); err != nil {
 		return err

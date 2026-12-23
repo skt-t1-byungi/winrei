@@ -74,14 +74,6 @@ func badge(kind, label string) {
 			box.Style(s.Radius(4), s.BorderWidth(1.5), s.BorderColor(design.Ink))
 		case "paused", "locked":
 			box.Style(s.BorderWidth(1), s.BorderColor(design.Ink)).Draw(design.Stripes(design.Ink, 3))
-		case "revocation-pending":
-			box.Draw(func(p *ui.Painter, r ui.Rect) {
-				for _, x := range []float32{0, 5} {
-					for _, y := range []float32{0, 5} {
-						p.Fill(ui.Rect{X: r.X + x, Y: r.Y + y, W: 3, H: 3}, design.Muted, 0)
-					}
-				}
-			})
 		default:
 			box.Style(s.BorderWidth(1), s.BorderColor(design.Faint))
 		}

@@ -17,8 +17,11 @@ import (
 
 type testStore struct {
 	service
-	pair func(context.Context, string, string, devices.Confirm) (devices.Device, error)
+	pair   func(context.Context, string, string, devices.Confirm) (devices.Device, error)
+	revoke func(context.Context, string) error
 }
+
+func (s testStore) Revoke(c context.Context, id string) error { return s.revoke(c, id) }
 
 func (testStore) PairingAvailable() bool { return true }
 
@@ -213,6 +216,75 @@ func TestRepeatedClickCannotConfirmUnpair(t *testing.T) {
 	}
 }
 
+// One step for the user, whether or not the PC can answer.
+func TestUnpairInOneStep(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err  error
+		note string
+		left int
+	}{
+		"confirmed":   {nil, "Unpaired", 0},
+		"PC off":      {errors.Join(devices.ErrPending, context.DeadlineExceeded), "When the PC is back, WinRei removes the access left on it.", 0},
+		"reinstalled": {errors.Join(devices.ErrPending, devices.ErrIdentity), "When the PC is back, WinRei removes the access left on it.", 0},
+		"key left":    {devices.ErrLocalRemoval, "WinRei will delete the key left on this Mac.", 0},
+		"failed":      {errors.New("disk"), "Couldn’t finish.", 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				d := snapshot{pcs: []devices.Device{{ID: "pc", Alias: "desk", State: "offline"}}}
+				a := newApp(false, d)
+				a.load = func() (snapshot, error) { return d, nil }
+				a.store = testStore{revoke: func(ctx context.Context, id string) error {
+					if left, ok := ctx.Deadline(); !ok || time.Until(left) > 5*time.Second || id != "pc" {
+						t.Error("keeps the user waiting")
+					}
+					if tc.left == 0 {
+						d.pcs = nil
+					}
+					return tc.err
+				}}
+				tt := render(t, a.window)
+				click(t, tt, "Unpair…")
+				click(t, tt, "Unpair")
+				settle(tt)
+				if !strings.Contains(a.note.Peek(), tc.note) || len(a.data.Peek().pcs) != tc.left || tt.HasText("desk") != (tc.left == 1) {
+					t.Fatal(a.note.Peek(), tt.Texts())
+				}
+			})
+		})
+	}
+}
+
+func TestReconnect(t *testing.T) {
+	for _, state := range []string{"identity-changed", "denied"} {
+		synctest.Test(t, func(t *testing.T) {
+			d := snapshot{pcs: []devices.Device{{ID: "pc", Alias: "desk", Address: "192.0.2.7", State: state}}}
+			a := newApp(false, d)
+			a.load = func() (snapshot, error) { return d, nil }
+			a.browse = func(context.Context) ([]devices.Candidate, error) { return nil, nil }
+			a.store = testStore{pair: func(ctx context.Context, address, _ string, confirm devices.Confirm) (devices.Device, error) {
+				if address != "192.0.2.7" {
+					t.Error("another address", address)
+				}
+				return devices.Device{}, confirm(ctx, "Mac ABCD", "KMR-TWX", state == "identity-changed")
+			}}
+			tt := render(t, a.window)
+			click(t, tt, "Reconnect…")
+			settle(tt)
+			click(t, tt, "Continue")
+			a.pin.Set("012345")
+			tt.Frame()
+			click(t, tt, "Request approval")
+			settle(tt)
+			if !tt.HasText("KMR-TWX") || tt.HasText("will replace the one stored at this address") != (state == "identity-changed") {
+				t.Fatal(tt.Texts())
+			}
+			click(t, tt, "Cancel")
+			settle(tt)
+		})
+	}
+}
+
 func TestMenuScrollClearance(t *testing.T) {
 	for _, ko := range []bool{true, false} {
 		for _, state := range []string{"ready", "identity-changed"} {
@@ -220,7 +292,7 @@ func TestMenuScrollClearance(t *testing.T) {
 				d := snapshot{defaultID: "pc", pcs: []devices.Device{
 					{ID: "pc", Alias: "lab-pc", State: state, Arch: "x64", Desktop: "locked"},
 					{ID: "arm", Alias: "test-arm", State: "offline", Arch: "ARM64"},
-					{ID: "two", Alias: "media-pc", State: "revocation-pending", Arch: "x64"},
+					{ID: "two", Alias: "media-pc", State: "paused", Arch: "x64"},
 				}, jobs: []activity.Entry{{DeviceID: "pc", RequestID: "request-3B250E", State: "running"}}}
 				a := newApp(ko, d)
 				tt := ui.NewTester(a.menu, menuWidth, menuHeight)
@@ -255,7 +327,7 @@ func TestMenuScrollClearance(t *testing.T) {
 				a.data.Set(d)
 				tt.Frame()
 				viewport = scrollArea()
-				item := find("media-pc x64 " + a.state("revocation-pending"))
+				item := find("media-pc x64 " + a.state("paused"))
 				if viewport.X+viewport.W-(item.X+item.W) < 12 {
 					t.Fatal("no scrollbar gutter", viewport, item)
 				}
@@ -400,7 +472,7 @@ func TestRequestKeyWhileWaiting(t *testing.T) {
 					if left, ok := ctx.Deadline(); !ok || time.Until(left) <= 2*time.Minute {
 						t.Error("shorter than the approval window")
 					}
-					if err := confirm(ctx, "Mac ABCD", check); err != nil {
+					if err := confirm(ctx, "Mac ABCD", check, false); err != nil {
 						return devices.Device{}, errors.Join(err, devices.ErrUntracked)
 					}
 					compared = true
@@ -467,7 +539,7 @@ func TestStalePairingResult(t *testing.T) {
 				release := make(chan struct{})
 				a.store = testStore{pair: func(ctx context.Context, _, _ string, confirm devices.Confirm) (devices.Device, error) {
 					<-release
-					if confirm(ctx, "Mac ABCD", "BCD-FGH") == nil {
+					if confirm(ctx, "Mac ABCD", "BCD-FGH", false) == nil {
 						t.Error("accepted a canceled request")
 					}
 					return devices.Device{}, tc.err
@@ -496,7 +568,7 @@ func TestComparisonEnds(t *testing.T) {
 		a.store = testStore{pair: func(ctx context.Context, _, _ string, confirm devices.Confirm) (devices.Device, error) {
 			attempt, cancel := context.WithTimeout(ctx, 2*time.Minute)
 			defer cancel()
-			return devices.Device{}, confirm(attempt, "Mac ABCD", "KMR-TWX")
+			return devices.Device{}, confirm(attempt, "Mac ABCD", "KMR-TWX", false)
 		}}
 		tt := render(t, a.window)
 		click(t, tt, "Request approval")

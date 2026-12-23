@@ -183,7 +183,7 @@ func (a *app) footer(p page, pc devices.Device, d snapshot) {
 		case ready:
 			button(t("완료", "Done"), true, a.hide).Disabled(func() bool { return a.working() || pc.State != "ready" })
 		case settings:
-			if pc.ID != "" && pc.State != "revocation-pending" {
+			if pc.ID != "" {
 				button(t("연결 다시 확인", "Check connection"), false, func() { a.check(pc.ID) }).Disabled(a.working)
 				ui.Spacer()
 			}
@@ -360,6 +360,9 @@ func (a *app) code() {
 				}
 			})
 			ui.Text(q.check).Style(mono, s.Width(s.Fill), s.PaddingTop(10), s.TextAlign(s.Center), s.FontSize(24), s.FontWeight(s.Semibold))
+			if q.replaces {
+				ui.Text(t("이 주소에 저장된 PC를 이 PC로 바꿉니다. 서로 다른 PC라면 취소하고, 저장된 PC를 켠 뒤 다시 연결하세요. 둘 다 유지됩니다.", "This PC will replace the one stored at this address. If that is another PC, cancel, turn it on and pair again. Both will stay.")).Style(design.Small, s.PaddingTop(10))
+			}
 		})
 		section(2, t("이 Mac에 허용하는 작업", "What this Mac can do"))
 		item("terminal", t("명령 실행", "Run commands"), t("작업 폴더 밖에서도 Windows 계정 권한으로 실행합니다. 관리자 계정이면 PC 전체를 제어할 수 있습니다.", "Use the Windows account’s privileges, even outside the workspace. An administrator account can control the whole PC."), nil)

@@ -68,16 +68,23 @@ func (s *Store) register(ctx context.Context, macID, address, code string, confi
 	if err := attempt.Err(); err != nil {
 		return Device{}, err
 	}
+	var verified, replaces string
 	pc, err := s.exchange(attempt, address, code, macID, signer.PublicKey().Marshal(), func(pc verifiedPC, check string) error {
-		if err := s.unpaired(pc); err != nil {
+		verified = pc.id
+		var err error
+		replaces, err = s.settle(attempt, pairing{Device: Device{ID: pc.id, Address: address}, HostKey: base64.StdEncoding.EncodeToString(pc.hostKey)})
+		if err != nil {
 			return err
 		}
 		// The user may already have approved on Windows by the time this ends.
-		if err := confirm(attempt, macName(macID), check); err != nil {
+		if err := confirm(attempt, macName(macID), check, replaces != ""); err != nil {
 			return errors.Join(err, ErrUntracked)
 		}
 		return nil
 	})
+	if errors.Is(err, errPaired) {
+		return s.check(ctx, verified, "")
+	}
 	if err != nil {
 		safe := safeError(err, ErrDenied)
 		if errors.Is(err, ErrUntracked) {
@@ -120,7 +127,7 @@ func (s *Store) register(ctx context.Context, macID, address, code string, confi
 		// A different item may now occupy the reference. Do not delete it.
 		return Device{}, errors.Join(ErrCredential, ErrUntracked)
 	}
-	if err := s.remember(attempt, macID, p, expires); err != nil {
+	if err := s.remember(attempt, macID, p, replaces, expires); err != nil {
 		if !s.sameKeychain(p) || s.removeCredential(p.Credential, raw) != nil {
 			err = errors.Join(err, ErrCredential)
 		}
@@ -132,24 +139,6 @@ func (s *Store) register(ctx context.Context, macID, address, code string, confi
 		s.introduce(ctx, cfg)
 	}
 	return d, err
-}
-
-// A PC can answer at a second address. Stop before Windows is asked to save
-// a grant that this Mac would then have to reject.
-func (s *Store) unpaired(pc verifiedPC) error {
-	cfg, err := s.read()
-	if err != nil {
-		return err
-	}
-	for _, p := range cfg.Paired {
-		if p.ID == pc.id || p.HostKey == base64.StdEncoding.EncodeToString(pc.hostKey) {
-			if p.State == "revocation-pending" {
-				return ErrPending
-			}
-			return ErrIdentity
-		}
-	}
-	return nil
 }
 
 // The reference alone does not identify the default Keychain. Only count
