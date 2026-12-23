@@ -136,16 +136,7 @@ func (d snapshot) target() devices.Device {
 	return d.find(d.defaultID)
 }
 
-// saved is the note about a PC that was already connected when the user
-// canceled. Without it the new PC would only turn up in the list.
-type saved string
-
-func (s saved) Error() string { return string(s) }
-
 func (a *app) message(err error) string {
-	if s, ok := errors.AsType[saved](err); ok {
-		return string(s)
-	}
 	switch {
 	case err == nil:
 		return ""
@@ -181,7 +172,7 @@ func (a *app) message(err error) string {
 	case errors.Is(err, devices.ErrUnknown):
 		return a.t("접근 권한 미확인 · PC에서 WinRei를 열어 다시 확인하세요.", "Access unknown. Open WinRei on the PC and recheck.")
 	case errors.Is(err, devices.ErrCode):
-		return a.t("코드를 확인한 후 다시 입력하세요. PC에 Mac이 연결됐다고 나오면 그 Mac의 연결을 끊으세요.", "Check the code on the PC and enter it again. If the PC says that a Mac connected, disconnect that one there.")
+		return a.t("코드를 확인한 후 다시 입력하세요. PC에 모르는 Mac이 연결됐다고 나오면 그 연결을 끊으세요.", "Check the code on the PC and enter it again. If the PC says that a Mac you don’t know connected, disconnect that one there.")
 	case errors.Is(err, devices.ErrExpired):
 		return a.t("코드가 만료됐습니다. PC에서 새 코드를 받으세요.", "Code expired. Request a new one on the PC.")
 	case errors.Is(err, devices.ErrAddress):
@@ -204,10 +195,12 @@ func (a *app) message(err error) string {
 // Work never mutates signals. Only the active request may publish a result.
 // Reload even after failure: a revocation may now be pending on the Host.
 func (a *app) run(label string, work func(context.Context) (func(), error)) {
-	a.runFor(90*time.Second, label, work)
+	a.runFor(90*time.Second, label, work, nil)
 }
 
-func (a *app) runFor(limit time.Duration, label string, work func(context.Context) (func(), error)) {
+// runFor also asks late, if there is one, what to say about a result that came
+// after the user had canceled.
+func (a *app) runFor(limit time.Duration, label string, work func(context.Context) (func(), error), late func(error) string) {
 	if a.busy.Peek() != "" {
 		return
 	}
@@ -224,15 +217,11 @@ func (a *app) runFor(limit time.Duration, label string, work func(context.Contex
 		data, loadErr := a.load()
 		c.Post(func() {
 			if a.generation != current {
-				// Windows may have connected just before the user canceled.
 				// After a later success the advice would name the good one.
-				if _, late := errors.AsType[saved](err); errors.Is(err, devices.ErrUntracked) {
-					err = devices.ErrUntracked
-				} else if !late {
-					return
-				}
-				if s := a.screen.Peek(); s == pick || s == code {
-					a.note.Set(a.message(err))
+				if s := a.screen.Peek(); late != nil && (s == pick || s == code) {
+					if note := late(err); note != "" {
+						a.note.Set(note)
+					}
 				}
 				return
 			}
@@ -308,22 +297,27 @@ func (a *app) pair() {
 	}
 	a.pin.Set("")
 	old := a.former.Peek()
+	var pc devices.Paired // set before the result is posted
 	// The code lasts two minutes, then the first readiness check follows.
-	a.runFor(3*time.Minute, a.t("PC에 연결하는 중…", "Connecting to the PC…"), func(ctx context.Context) (func(), error) {
-		pc, err := a.store.Pair(ctx, address, pin, old)
+	a.runFor(3*time.Minute, a.t("PC에 연결하는 중…", "Connecting to the PC…"), func(ctx context.Context) (_ func(), err error) {
+		pc, err = a.store.Pair(ctx, address, pin, old)
 		if pc.ID == "" {
 			return nil, err
-		}
-		note := a.outcome(pc, old)
-		if errors.Is(ctx.Err(), context.Canceled) {
-			return nil, saved(strings.TrimSpace(a.t("취소하기 전에 이미 연결됐습니다. 원하지 않으면 설정에서 페어링을 해제하세요. ", "The PC was connected before you canceled. Unpair it in Settings if you don’t want it. ") + note))
 		}
 		return func() {
 			a.selected.Set(pc.ID)
 			a.navigate(ready)
 			a.address.Set("")
-			a.note.Set(note)
+			a.note.Set(a.outcome(pc, old))
 		}, err
+	}, func(err error) string {
+		switch {
+		case errors.Is(err, devices.ErrUntracked):
+			return a.message(devices.ErrUntracked)
+		case pc.ID == "" || pc.Kept:
+			return ""
+		}
+		return strings.TrimSpace(fmt.Sprintf(a.t("취소하기 전에 ‘%s’(%s)에 이미 연결됐습니다. 원하지 않으면 설정에서 페어링을 해제하세요. ", "“%s” (%s) was connected before you canceled. Unpair it in Settings if you don’t want it. "), pc.Alias, pc.ID) + a.outcome(pc, old))
 	})
 }
 

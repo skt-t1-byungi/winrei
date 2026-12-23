@@ -54,7 +54,19 @@ a new review.
 
 1. **Pair with the code only, in the Host** (CON-02, AT-04, AT-05). Grant after
    a verified exchange, show the authority next to the code, then name the Mac
-   and offer to disconnect it. Needs its own AI review and a Host update.
+   and offer to disconnect it. The conditions are in
+   [Grant without a click](wire-v1.md#grant-without-a-click). Needs its own AI
+   review and a Host update. Places in the Host at `aee471d` to watch:
+   - `take` clears the link before the ledger write, so neither a cancel nor the
+     release of the panel reaches that write. `AcquirePanel` takes no context.
+   - Hiding the window keeps the helper attached and the code open. `perform`
+     drops an action while another one runs, so a hide during the start is lost.
+   - The ticket changes once the exchange is verified. A cancel with the earlier
+     one is refused, so read the state again instead of reporting a failure.
+   - `PairView` is cleared on lock and panel loss, so the notice can't live there.
+   - The text for a lapsed grant asks to connect again.
+   - The Mac list is sorted by a random ID and a grant has no date.
+   - No test fails if the owner of the launch pipe is not checked.
 2. **Unpair while the PC is off**, turn it on and confirm that its list loses
    the Mac without another step (AT-06). Then pair again with the code only.
 3. **Keep pairings across Mac builds** ([#18](https://github.com/skt-t1-byungi/winrei/issues/18)).

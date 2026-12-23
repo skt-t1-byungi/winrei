@@ -76,7 +76,7 @@ func (s *Store) register(ctx context.Context, macID, address, code string, shown
 	})
 	if errors.Is(err, errPaired) {
 		d, err := s.check(ctx, verified, "")
-		return Paired{Device: d}, err
+		return Paired{Device: d, Kept: true}, err
 	}
 	if err != nil {
 		safe := safeError(err, ErrDenied)

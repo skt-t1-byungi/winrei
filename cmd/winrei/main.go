@@ -354,7 +354,7 @@ func describe(w io.Writer, mac string, old *devices.Former) {
 	if old.NoKey {
 		fmt.Fprintln(w, "This copy of WinRei cannot use its key for the stored PC, so any PC that answers\ntakes its place. If it is a different PC, stop and pair the stored one again\nfirst. If it is the same PC and still lists this Mac, remove it there first.")
 	} else {
-		fmt.Fprintln(w, "If it is a different PC, stop and pair again once winrei discover lists the\nstored one. Then both stay.")
+		fmt.Fprintln(w, "If it is a different PC, stop and pair again once winrei discover lists the\nstored one at another address. Then both stay.")
 	}
 }
 
@@ -364,7 +364,7 @@ func report(w io.Writer, pc devices.Paired, old *devices.Former, err error) {
 	if pc.ID == "" {
 		return
 	}
-	if err != nil {
+	if err != nil && !pc.Kept {
 		fmt.Fprintf(w, "%q (%s) is connected, but its check did not finish. To undo it, use winrei revoke.\n", pc.Alias, pc.ID)
 	}
 	if pc.Replaced {

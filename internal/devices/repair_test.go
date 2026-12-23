@@ -294,7 +294,7 @@ func TestPairAgain(t *testing.T) {
 			if tc.want != nil && !slices.Equal(after.Paired, was.Paired) {
 				t.Fatal("a failed attempt changed a stored PC")
 			}
-			if d.Replaced != (tc.rows == 2) || d.Twice != (tc.rows == 1 && tc.keys == 2) {
+			if d.Kept != (tc.want == nil && !tc.newKey) || d.Replaced != (tc.rows == 2) || d.Twice != (tc.rows == 1 && tc.keys == 2) {
 				t.Fatal("told", d)
 			}
 			if tc.want == nil && (d.ID != pc.id || d.State != "ready" || (d.Enrollment != first.Scope) != tc.newKey) {

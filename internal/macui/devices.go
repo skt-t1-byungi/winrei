@@ -238,7 +238,7 @@ func (a *app) settings(pc devices.Device, d snapshot) {
 							return nil, err
 						}
 						return func() { a.selected.Set(""); a.note.Set(note) }, nil
-					})
+					}, nil)
 				}).Disabled(a.working)
 			})
 			// Keep the original button's identity, focus and hit area. Repeating

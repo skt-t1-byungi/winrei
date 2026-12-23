@@ -315,7 +315,7 @@ func TestReconnect(t *testing.T) {
 					settle(tt)
 				}
 			}
-			if !tt.HasText("Moves along: default PC, one, two, three, 2 more.") || !tt.HasText("show it as “Mac K7QX”") || tt.HasText("appears under Nearby PCs") != (state == "identity-changed") || tt.HasText("any PC that answers takes its place") != (state == "denied") {
+			if !tt.HasText("Moves along: default PC, one, two, three, 2 more.") || !tt.HasText("show it as “Mac K7QX”") || tt.HasText("under Nearby PCs at another address") != (state == "identity-changed") || tt.HasText("any PC that answers takes its place") != (state == "denied") {
 				t.Fatal(tt.Texts())
 			}
 			a.pin.Set("012345")
@@ -562,7 +562,8 @@ func TestPairingOutcome(t *testing.T) {
 		{name: "both kept", pc: devices.Paired{Device: fresh}, want: []string{"“desk” (old) stays"}},
 		{name: "older key left", pc: devices.Paired{Device: old.Device, Twice: true}, want: []string{"remove the older entry there"}},
 		{name: "failed check", pc: devices.Paired{Device: fresh, Replaced: true}, err: devices.ErrPaused, want: []string{"took the place of", "Resume WinRei"}},
-		{name: "canceled too late", pc: devices.Paired{Device: fresh, Replaced: true}, cancel: true, want: []string{"connected before you canceled", "took the place of"}},
+		{name: "canceled too late", pc: devices.Paired{Device: fresh, Replaced: true}, cancel: true, want: []string{"“desk” (new) was connected before you canceled", "took the place of"}},
+		{name: "canceled, nothing changed", pc: devices.Paired{Device: old.Device, Kept: true}, cancel: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -595,6 +596,35 @@ func TestPairingOutcome(t *testing.T) {
 			})
 		})
 	}
+}
+
+// The PC can be stored already while the app still reloads its list.
+func TestCancelDuringReload(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := codeEntered()
+		a.browse = func(context.Context) ([]devices.Candidate, error) { return nil, nil }
+		release, first := make(chan struct{}), true
+		a.load = func() (snapshot, error) {
+			if first {
+				first = false
+				<-release
+			}
+			return snapshot{}, nil
+		}
+		a.store = testStore{pair: func(context.Context, string, string, *devices.Former) (devices.Paired, error) {
+			return devices.Paired{Device: devices.Device{ID: "new", Alias: "desk"}}, nil
+		}}
+		tt := render(t, a.window)
+		click(t, tt, "Connect")
+		synctest.Wait()
+		click(t, tt, "Cancel")
+		settle(tt)
+		close(release)
+		settle(tt)
+		if a.screen.Peek() != pick || !tt.HasText("“desk” (new) was connected before you canceled") {
+			t.Fatal(a.screen.Peek(), tt.Texts())
+		}
+	})
 }
 
 // A pick made while the first address is checked must not mix two PCs.

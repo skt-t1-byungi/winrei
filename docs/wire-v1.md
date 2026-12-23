@@ -181,8 +181,8 @@ PC. That click guarded more than the choice of the Mac. The Host keeps the rest:
 2. **Show code and authority together.** Both are visible without scrolling, at
    the smallest window height and with large text. Use the
    [administrator text](#account-selection) where it applies.
-3. **A code that nobody sees is closed.** Hiding or closing the window, leaving
-   the page, locking the session or losing the panel cancels it.
+3. **A code that nobody sees is closed.** Hiding, minimizing or closing the
+   window, leaving the page, locking the session or losing the panel cancels it.
 4. **One code gives at most one grant.** Take it out of every view before the
    grant. If the ledger write fails, do not retry and accept no other Mac with it.
 5. **Check again inside the ledger transaction** that stores the grant: panel
@@ -195,11 +195,16 @@ PC. That click guarded more than the choice of the Mac. The Host keeps the rest:
 7. **Call a Mac connected only after its first verified login.** Until then it is
    still connecting. A grant that lapses there was never used. Do not ask for a
    new pairing, because that Mac may still work with its earlier key.
-8. **Keep the notice** in the service until the user dismisses it, and bring back
-   a hidden window for it. A Mac can log in between two polls of the window.
+8. **Keep one notice per grant** until the user dismisses it, also across a
+   service restart, and bring back a hidden window for it. Another code neither
+   dismisses nor replaces it, or a Mac that used the first code goes unnoticed.
+   A Mac can log in between two polls of the window.
 9. **Disconnect the exact generation**, also before its first login, and refuse
-   further work on open connections. A Mac that pairs again has the same
-   generated name as its older entry, so mark which one is new.
+   further work on open connections. Say next to it that programs which already
+   run may go on.
+10. **Store when each grant was made** and show it in the list. A Mac that pairs
+    again has the same names as its older entry, and the user is asked to remove
+    that one. A grant without a date is older than any with one.
 
 The grant follows only when `enroll.Host` returns without an error. Hiding the
 code from screen capture is a useful addition, not a condition.
@@ -240,7 +245,17 @@ the first frame it reads, before an attempt is charged. There is no fallback.
 
 The reviews below cover pairing with the letters and an approval on the PC.
 [D-008](changes.md#subsequent-decisions) drops both, so each half needs its own
-AI review before it reaches `main`. The Windows half is open.
+AI review before it reaches `main`. **The Windows half is open.** Until then a
+Host asks for letters that a newer Mac does not show.
+
+The Mac half had its AI review on 2026-12-24, at `10983a5` and again at
+`85e6351`. It found no way to trust, store or use a key without a verified
+exchange, and no replacement of a PC that was not shown. It found that the Mac no
+longer said when another PC took a stored one's place, when the PC kept an older
+key, or when a cancel came too late. The Mac now says so. The reviewer
+accepted this for private builds, and the
+[conditions for the Host](#grant-without-a-click) with two additions that are in.
+It only read the Windows code. Minor fixes after `85e6351` had no further review.
 
 A separate AI review of version 2 at `8e67aba` on 2026-12-22 found the
 commitment sound and accepted it with conditions. It showed a fake PC paired
@@ -278,7 +293,7 @@ without a way to tell which, and that a key could go while the PC still accepted
 it. Now the prompt shows the ID, default and projects of the PC to be replaced,
 and a key goes only after the PC refused or revoked it. Synthetic PCs cover both,
 no run on the real pair does yet. Discovery can miss a stored PC, for example on
-a VPN or when somebody floods the network. Then the user's answer decides.
+a VPN or when somebody floods the network. Then the PC that answers takes the place, and the user is told so before the code.
 
 The [hex fixture](../internal/transport/enroll/testdata/identity.hex) holds
 a synthetic offer, request, completion, Commit, NA and NB. The [tests](../internal/transport/enroll/exchange_test.go)

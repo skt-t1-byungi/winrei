@@ -16,7 +16,7 @@ import (
 
 var (
 	ErrAddress       = errors.New("enter a hostname or IP address without a scheme, port or account")
-	ErrCode          = errors.New("enter the six digits displayed by the Windows Host; if it says that a Mac connected, disconnect that one there")
+	ErrCode          = errors.New("enter the six digits displayed by the Windows Host; if it says that a Mac you don't know connected, disconnect that one there")
 	ErrExpired       = errors.New("pairing expired; request a new code on Windows")
 	ErrProtocol      = errors.New("new PC pairing is unavailable in this build")
 	ErrDenied        = errors.New("access denied; check approval and account permissions on Windows")
@@ -175,6 +175,7 @@ func (s *Store) Stored(address string) (*Former, error) {
 // before the code. It is filled even if the first readiness check failed.
 type Paired struct {
 	Device
+	Kept     bool // nothing changed, because the stored key still works
 	Replaced bool // the PC that was shown gave up its place
 	// Twice means that the PC may still accept an older key of this Mac, which
 	// is unusable here. Only the user can remove that entry, on the PC.
@@ -223,7 +224,7 @@ func (s *Store) Pair(ctx context.Context, address, code string, shown *Former) (
 	next, err := s.settle(ctx, a.pairing, shown)
 	if errors.Is(err, errPaired) {
 		d, err := s.check(ctx, a.ID, "")
-		return Paired{Device: d}, err
+		return Paired{Device: d, Kept: true}, err
 	}
 	if err != nil {
 		return Paired{}, err
@@ -232,7 +233,8 @@ func (s *Store) Pair(ctx context.Context, address, code string, shown *Former) (
 	if err != nil {
 		return Paired{}, err
 	}
-	return pc, s.first(ctx, &pc)
+	err = s.first(ctx, &pc)
+	return pc, err
 }
 
 // first checks a PC right after it was saved. A failed check keeps it.

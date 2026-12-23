@@ -383,5 +383,5 @@ func (a *app) caution(old *devices.Former) string {
 	if old.NoKey {
 		return note + t(" 이 앱은 저장된 PC의 키를 쓸 수 없어서 다른 PC가 응답해도 그 자리를 이어받습니다. 다른 PC라면 취소하고 저장된 PC부터 다시 연결하세요. 같은 PC의 Mac 목록에 이 Mac이 있으면 먼저 지우세요.", " This app can’t use its key for the stored PC, so any PC that answers takes its place. If it is a different PC, cancel and connect the stored one again first. If it is the same PC and still lists this Mac, remove it there first.")
 	}
-	return note + t(" 다른 PC라면 취소하고, 저장된 PC가 ‘주변 PC’에 보일 때 다시 연결하세요. 그러면 둘 다 남습니다.", " If it is a different PC, cancel and connect again once the stored one appears under Nearby PCs. Then both stay.")
+	return note + t(" 다른 PC라면 취소하고, 저장된 PC가 ‘주변 PC’에 다른 주소로 보일 때 다시 연결하세요. 그러면 둘 다 남습니다.", " If it is a different PC, cancel and connect again once the stored one appears under Nearby PCs at another address. Then both stay.")
 }
