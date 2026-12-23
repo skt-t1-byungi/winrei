@@ -331,6 +331,10 @@ func TestPairedRoundTrip(t *testing.T) {
 			t.Fatal("no code", err)
 		}
 		key := signer(t)
+		early := sshwire.Config{Address: route.SSH.Addr().String(), User: account, HostKey: ledger.HostKey.PublicKey().Marshal(), Signer: key, DeviceID: "pc"}
+		if _, err := sshwire.Dial(t.Context(), early, []string{"workspace"}); !errors.Is(err, sshwire.ErrRefused) {
+			t.Fatal("connected before entering the code", err)
+		}
 		conn, err := net.Dial("tcp4", route.Enrollment.Addr().String())
 		if err != nil {
 			t.Fatal(err)

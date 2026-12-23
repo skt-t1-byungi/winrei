@@ -1,6 +1,7 @@
 package hostui
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -26,7 +27,7 @@ func (a *app) button(label string, primary bool, action func()) ui.Element {
 func (a *app) guardedButton(label string, primary bool, blocked func() bool, action func()) ui.Element {
 	disabled := func() bool { return a.busy.Get() || blocked != nil && blocked() }
 	el := design.Button(label, primary, secondary).OnClick(func() {
-		if !disabled() {
+		if !disabled() && !a.early() {
 			action()
 		}
 	}).Disabled(disabled).Style(s.Disabled(s.Opacity(.62)))
@@ -420,19 +421,32 @@ func (a *app) language() {
 	})
 }
 
+// rows changes whenever a button on the page may have moved or changed: a Mac
+// came or went, connected or lost its access.
+func (d screen) rows() string {
+	var b strings.Builder
+	for _, n := range d.Notices {
+		fmt.Fprintln(&b, "notice", n.Mac.Enrollment, n.Live)
+	}
+	for _, m := range d.Macs {
+		fmt.Fprintln(&b, "mac", m.ID, m.Enrollment, m.Waiting.IsZero())
+	}
+	return b.String()
+}
+
 func (a *app) footerGuard() *ui.Signal[bool] {
 	// Start the guard when the replacement actions appear, even after slow
 	// writes or spontaneous updates. A new transition cancels the old timer.
 	type actions struct {
 		setup, repair, complete, paused, failed bool
 		ticket                                  string
-		notices                                 int
+		rows                                    string
 	}
 	guard := ui.NewSignal(false)
 	first := true
 	ui.Watch(func() actions {
 		d := a.data.Get()
-		state := actions{setup: !d.Installed, repair: d.Repairable, complete: a.complete.Get(), paused: d.Paused, failed: d.failed, notices: len(d.Notices)}
+		state := actions{setup: !d.Installed, repair: d.Repairable, complete: a.complete.Get(), paused: d.Paused, failed: d.failed, rows: d.rows()}
 		if d.pending() {
 			state.ticket = d.Pair.Ticket
 		}
@@ -443,7 +457,7 @@ func (a *app) footerGuard() *ui.Signal[bool] {
 			return
 		}
 		guard.Set(true)
-		ui.OnCleanup(ui.Current().After(500*time.Millisecond, func() { guard.Set(false) }))
+		ui.OnCleanup(ui.Current().After(settling, func() { guard.Set(false) }))
 	})
 	return guard
 }

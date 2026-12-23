@@ -175,31 +175,21 @@ func (p *PanelServer) apply(ctx context.Context, req panelRequest) panelReply {
 	return out
 }
 
-// status never shows a code next to the grant that it led to. The prompt
-// must read the same before and after the ledger. After a failed read the
-// window has no code to show, so the code ends here.
 func (p *PanelServer) status(ctx context.Context) (access.State, *localView, error) {
-	v, err := p.flow.Settled(ctx)
-	for err == nil {
-		var state access.State
-		if state, err = p.policy.Snapshot(); err != nil {
-			break
-		}
-		var after access.PairView
-		if after, err = p.flow.Settled(ctx); err != nil {
-			break
-		}
-		if after != v {
-			v = after
-			continue
-		}
-		if state.Paused || !p.flow.Supported() {
-			return state, nil, nil
-		}
-		return state, &localView{v.Ticket, v.Code, v.Expires, v.Expired, v.Exhausted, v.Failed}, nil
+	if !p.flow.Supported() {
+		state, err := p.policy.Snapshot()
+		return state, nil, err
 	}
-	p.flow.Cancel()
-	return access.State{}, nil, err
+	state, v, err := p.flow.Status(ctx)
+	if err != nil {
+		// The window has no code to show now, so the code ends here.
+		p.flow.Cancel()
+		return access.State{}, nil, err
+	}
+	if state.Paused {
+		return state, nil, nil
+	}
+	return state, &localView{v.Ticket, v.Code, v.Expires, v.Expired, v.Exhausted, v.Failed}, nil
 }
 
 // Panel has no fallback to the interactive user's preview ledger. A lost
@@ -253,6 +243,11 @@ func OpenPanel(ctx context.Context, name string, broker service.Peer) (*Panel, e
 
 func (p *Panel) Close() error { return p.pipe.Close() }
 
+// panelLimit leaves room for the operations of a Mac that a request may have
+// to wait for: one for each of its two looks at the ledger at most, and a
+// window capture takes up to three seconds.
+const panelLimit = 10 * time.Second
+
 func (p *Panel) call(req panelRequest) (panelReply, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -260,7 +255,7 @@ func (p *Panel) call(req panelRequest) (panelReply, error) {
 		p.pipe.Close()
 		return panelReply{}, service.ErrHelper
 	}
-	stop := time.AfterFunc(4*time.Second, func() { p.pipe.Close() })
+	stop := time.AfterFunc(panelLimit, func() { p.pipe.Close() })
 	defer stop.Stop()
 	var reply panelReply
 	if sendLocal(p.pipe, req) != nil {

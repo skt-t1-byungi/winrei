@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 	"time"
 
 	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
@@ -195,7 +196,7 @@ func (p Policy) BindAccount(sid *windows.SID) (string, error) {
 		user = rand.Text()
 		r.AccountSID, r.Account = id, user
 		clear(r.Macs)
-		r.Notices = nil
+		r.Notices = nil // of another account's Macs, which all lose access here
 		return nil
 	})
 	if err != nil {
@@ -320,9 +321,23 @@ func (s *State) matches(who Principal) bool {
 	return ok && who.Device == s.Device && who.Generation != "" && who.Generation == g.Generation && who.Fingerprint != "" && who.Fingerprint == g.Fingerprint
 }
 
+var queues sync.Map // one *sync.Mutex per ledger folder
+
+// queue lets only one operation of a Mac at a time wait for the ledger lock.
+// Such an operation can hold it for seconds, for example during a capture.
+// Several in line would keep the user of this PC from seeing a new Mac,
+// pausing or disconnecting it. Now a local request waits for one at most.
+func (p Policy) queue() (done func()) {
+	v, _ := queues.LoadOrStore(filepath.Clean(p.Dir), new(sync.Mutex))
+	q := v.(*sync.Mutex)
+	q.Lock()
+	return q.Unlock
+}
+
 // Admit serializes a new operation with pause and revocation. Never hold the
 // policy lock while waiting for a process or remote client.
 func (p Policy) Admit(who Principal, op func() error) error {
+	defer p.queue()()
 	return p.with(false, func(s *State) error {
 		if s.Paused || !s.matches(who) {
 			return ErrDenied
@@ -334,6 +349,7 @@ func (p Policy) Admit(who Principal, op func() error) error {
 // AdmitGeneration invalidates transfers that outlive a pause, including
 // when the user has already resumed before the next operation arrives.
 func (p Policy) AdmitGeneration(who Principal, pauseGeneration string, op func() error) error {
+	defer p.queue()()
 	return p.with(false, func(s *State) error {
 		if s.Paused || !s.matches(who) || s.PauseGeneration != pauseGeneration {
 			return ErrDenied

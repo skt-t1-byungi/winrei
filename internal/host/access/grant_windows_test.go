@@ -6,12 +6,15 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/skt-t1-byungi/winrei/internal/host/local"
 	"github.com/skt-t1-byungi/winrei/internal/transport/enroll"
 	"golang.org/x/crypto/ssh"
+	"golang.org/x/sys/windows"
 )
 
 // These tests cover "Grant without a click" in docs/wire-v1.md.
@@ -157,8 +160,9 @@ func TestFailedGrantIsFinal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The file is free again right after the first failure, so that any later
-	// try would succeed.
+	// The file is free again as soon as the failure shows, so that any later
+	// try would succeed. Within one write there is nothing left to try, see
+	// TestDecisionIsUsedUp.
 	freed := make(chan struct{})
 	go func() {
 		defer close(freed)
@@ -184,6 +188,172 @@ func TestFailedGrantIsFinal(t *testing.T) {
 	}
 	if v, err := c.Start(); err != nil || v.Failed {
 		t.Fatal("no new code after a failure", err)
+	}
+}
+
+func TestDecisionIsUsedUp(t *testing.T) {
+	l, c, _ := panelFixture(t)
+	_, d, _ := verified(t, c, testMacKey(t))
+	f, err := os.Open(l.Policy.path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = d.Enrollment.decide(t.Context(), t.Context(), d.name, true)
+	f.Close()
+	if err == nil {
+		t.Fatal("stored while the ledger could not be replaced")
+	}
+	if _, err := d.Enrollment.decide(t.Context(), t.Context(), d.name, true); err == nil || len(grants(t, l).Macs) != 0 {
+		t.Fatal("second try with the same code")
+	}
+}
+
+// Condition 6. The window reads the ledger just while a Mac proves the code.
+// It must get either the open code or the new Mac, never neither.
+func TestStatusIsOneMoment(t *testing.T) {
+	l, c, _ := panelFixture(t)
+	code, err := c.Start()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s, v, err := c.Status(t.Context()); err != nil || v != code || len(s.Notices) != 0 {
+		t.Fatal("open code", err)
+	}
+	lock, err := local.Lock(filepath.Join(l.Policy.Dir, "access.lock"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type reading struct {
+		s State
+		v PairView
+	}
+	done := make(chan reading, 1)
+	go func() {
+		s, v, err := c.Status(t.Context())
+		if err != nil {
+			t.Error(err)
+		}
+		done <- reading{s, v}
+	}()
+	time.Sleep(50 * time.Millisecond) // it waits for the ledger now
+	key := testMacKey(t)
+	c.pair.mu.Lock()
+	trial := *c.pair.active
+	trial.credential = key.Marshal()
+	trial.pending = &Principal{trial.device, "mac", ssh.FingerprintSHA256(key), "generation"}
+	d := c.pair.hand(&trial, "Mac AAAA")
+	d.panel = c.pair.holder
+	c.pair.mu.Unlock()
+	lock.Close()
+	select {
+	case r := <-done:
+		t.Fatal("answered before the outcome", len(r.s.Notices), r.v.Code != "")
+	case <-time.After(100 * time.Millisecond):
+	}
+	if _, err := c.pair.commit(d.panel, d); err != nil {
+		t.Fatal(err)
+	}
+	if r := <-done; len(r.s.Notices) != 1 || r.v != (PairView{}) {
+		t.Fatal("neither code nor Mac")
+	}
+}
+
+// Conditions 8 and 9. A Mac that keeps the ledger busy must not keep the user
+// of this PC from seeing, pausing or disconnecting it.
+func TestBusyMacLeavesRoom(t *testing.T) {
+	l, c, _ := panelFixture(t)
+	_, d, _ := verified(t, c, testMacKey(t))
+	who, err := c.pair.commit(d.panel, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const hold = 150 * time.Millisecond
+	var work sync.WaitGroup
+	var ran atomic.Int32
+	for i := range 8 {
+		work.Go(func() {
+			for {
+				op := func() error { ran.Add(1); time.Sleep(hold); return nil }
+				var err error
+				if i%2 == 0 {
+					err = l.Policy.Admit(who, op)
+				} else {
+					err = l.Policy.AdmitGeneration(who, "", op)
+				}
+				if err != nil {
+					return // disconnected
+				}
+			}
+		})
+	}
+	for ran.Load() < 2 {
+		time.Sleep(time.Millisecond)
+	}
+	for name, request := range map[string]func() error{
+		"see":     func() error { _, _, err := c.Status(t.Context()); return err },
+		"dismiss": func() error { return l.Policy.Dismiss(who) },
+	} {
+		start := time.Now()
+		err := request()
+		if d := time.Since(start); err != nil || d > 3*hold {
+			t.Error(name, d, err)
+		}
+	}
+	before := ran.Load()
+	for ran.Load() < before+2 {
+		time.Sleep(time.Millisecond) // the Mac goes on in between
+	}
+	if err := l.Policy.Disconnect(who); err != nil {
+		t.Error(err)
+	}
+	work.Wait()
+}
+
+// The Mac can also spoil its own grant through the connection. The ledger is
+// busy long enough for the Host to see that.
+func TestGrantNeedsQuietMac(t *testing.T) {
+	for name, spoil := range map[string]func(net.Conn){
+		"hangs up":    func(c net.Conn) { c.Close() },
+		"sends input": func(c net.Conn) { c.Write([]byte{0}) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			l, c, _ := panelFixture(t)
+			code, err := c.Start()
+			if err != nil {
+				t.Fatal(err)
+			}
+			server, mac := net.Pipe()
+			defer mac.Close()
+			pub := testMacKey(t)
+			err = c.exchange(t.Context(), server, code.Ticket, func(ctx context.Context, conn net.Conn, code string, begin func() error) (string, []byte, string, error) {
+				name, key, check, err := proves("Mac AAAA", pub)(ctx, conn, code, begin)
+				lock, e := local.Lock(filepath.Join(l.Policy.Dir, "access.lock"), true)
+				if e != nil {
+					t.Error(e)
+				}
+				go spoil(mac)
+				time.AfterFunc(150*time.Millisecond, func() { lock.Close() })
+				return name, key, check, err
+			}, func(context.Context, net.Conn) error { t.Error("completed"); return nil })
+			if s := grants(t, l); err == nil || len(s.Macs)+len(s.Notices) != 0 {
+				t.Fatal("grant for a Mac that is gone", err)
+			}
+		})
+	}
+}
+
+// The grant is durable before the Mac hears of it. If that message is lost,
+// the PC still shows the Mac, and the unused grant lapses.
+func TestLostCompletionIsAnnounced(t *testing.T) {
+	l, c, _ := panelFixture(t)
+	code, err := c.Start()
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = enter(t, c, code.Ticket, proves("Mac AAAA", testMacKey(t)), func(context.Context, net.Conn) error { return ErrDenied })
+	s := grants(t, l)
+	if err == nil || len(s.Notices) != 1 || s.Notices[0].Used || s.Macs[s.Notices[0].Mac.Mac].Waiting.IsZero() || c.View() != (PairView{}) {
+		t.Fatal("lost completion", err)
 	}
 }
 
@@ -315,7 +485,7 @@ func TestCancelAfterGrant(t *testing.T) {
 	code, d, _ = verified(t, c, testMacKey(t))
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
 	defer cancel()
-	if _, err := c.Settled(ctx); err == nil {
+	if _, _, err := c.Status(ctx); err == nil {
 		t.Fatal("state read before the outcome")
 	}
 	if c.CancelTicket(ctx, code.Ticket) == nil {
@@ -326,7 +496,7 @@ func TestCancelAfterGrant(t *testing.T) {
 	}
 }
 
-// Condition 5. The Mac hangs up while its grant waits.
+// Condition 5. The Mac hangs up at any moment around the write.
 func TestGrantNeedsLiveMac(t *testing.T) {
 	l, c, _ := panelFixture(t)
 	code, err := c.Start()
@@ -497,5 +667,24 @@ func TestOlderLedger(t *testing.T) {
 		if !g.Made.IsZero() {
 			t.Fatal("invented a date")
 		}
+	}
+}
+
+// Another account must not see or keep the Macs of the one before.
+func TestAccountChangeEndsNotices(t *testing.T) {
+	l, c, _ := panelFixture(t)
+	_, d, _ := verified(t, c, testMacKey(t))
+	if _, err := c.pair.commit(d.panel, d); err != nil {
+		t.Fatal(err)
+	}
+	other, err := windows.CreateWellKnownSid(windows.WinLocalSystemSid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Policy.BindAccount(other); err != nil {
+		t.Fatal(err)
+	}
+	if s := grants(t, l); len(s.Macs)+len(s.Notices) != 0 {
+		t.Fatal("kept for another account")
 	}
 }

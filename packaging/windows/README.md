@@ -136,12 +136,13 @@ six-digit code for two minutes and shows next to it what a Mac with this code
 can do. Whoever enters it gets that access, without another question here.
 
 - Hiding, minimizing or closing the window cancels the code. So do Cancel, a
-  pause, a locked screen and the end of the window.
+  pause, a locked screen, another virtual desktop and the end of the window.
 - One code lets in at most one Mac. If the Host can't store the grant, it
   doesn't try again. Start again for a new code.
-- The window then names the Mac, comes back if it was hidden and keeps the
-  notice until you choose **OK**, also after a restart. Choose **Disconnect** for
-  a Mac you don't know. Programs that it already started may keep running.
+- The window then names the Mac, with the name that the Mac showed before you
+  entered the code. It comes back if it was hidden and keeps the notice until
+  you choose **OK**, also after a restart. Choose **Disconnect** for a Mac you
+  don't know. Programs that it already started may keep running.
 - A Mac is connected after its first sign-in with its own key. Without one, the
   access lapses two minutes after the code was opened.
 - With 16 unseen notices the Host opens no further code.
@@ -161,7 +162,10 @@ against code of the same account: a command can ask Explorer to open the
 installed program. A code still takes an action in the window.
 
 Locking the PC, switching users or stopping the service ends the window and
-its tray icon and cancels an open code. Open `WinReiHost.exe` again.
+its tray icon and cancels an open code. Open `WinReiHost.exe` again. While the
+PC is locked, registered Macs can still connect. If a new one got in just
+before, its notice waits until the window is open again, and nothing else on
+the PC points to it.
 
 If Windows doesn't confirm that a discovery record was added or removed,
 the Host stops announcing until the next service start and keeps serving.
@@ -226,7 +230,11 @@ Remove-Item -Recurse 'C:\Program Files\WinRei'
 - Nothing prevents two updates at the same time.
 - The code is not hidden from screen capture. A program that runs as the same
   account, or somebody who watches a shared screen, can read it while it is
-  open. The notice names the Mac that used it.
+  open.
+- The notice is no boundary against code of the same account either. A Mac that
+  got in can start a program that chooses OK in the window, and then remove
+  itself, so that neither the notice nor the list shows it any more.
+- The window follows the display scale but not the text size setting of Windows.
 - The EXE is unsigned, so Windows shows an unknown publisher.
 - The service code had reviews by AI only.
 

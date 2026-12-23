@@ -2,14 +2,17 @@ package hostui
 
 import (
 	"errors"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
+	"unsafe"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/skt-t1-byungi/winrei/internal/host/access"
+	"golang.org/x/sys/windows"
 )
 
 func added(id, name, label string, made time.Time) Mac {
@@ -17,6 +20,8 @@ func added(id, name, label string, made time.Time) Mac {
 	m.Made = made
 	return m
 }
+
+func stamp(t time.Time) string { return t.Local().Format("2006-01-02 15:04") }
 
 // Connecting until the first verified sign-in, and only then connected. A
 // grant that lapses was never used, and nobody is sent to pair again.
@@ -34,8 +39,16 @@ func TestNoticeStates(t *testing.T) {
 		if opened != 1 || !tt.HasText("Check the new Mac") || !tt.HasText("Connecting") || tt.HasExactText("Connected") || !tt.HasText("Programs it already started may keep running") {
 			t.Fatal(opened, tt.Texts())
 		}
-		if a.data.Peek().connecting() == false {
+		if d := a.data.Peek(); !d.due(time.Unix(1, 0)) || (screen{}).due(time.Unix(1, 0)) || !(screen{}).due(time.Unix(15, 0)) {
 			t.Fatal("polls too slowly to see it connect")
+		}
+		if !tt.HasText("1:30") {
+			t.Fatal("no countdown", tt.Texts())
+		}
+		time.Sleep(20 * time.Second)
+		tt.Advance(20 * time.Second)
+		if !tt.HasText("1:10") || tt.HasText("1:30") {
+			t.Fatal("countdown stands still", tt.Texts())
 		}
 		mac.Waiting = time.Time{}
 		f.Macs, f.Notices = []Mac{mac}, []Notice{{Mac: mac, Live: true, Used: true}}
@@ -45,7 +58,7 @@ func TestNoticeStates(t *testing.T) {
 		}
 		f.Macs, f.Notices = nil, []Notice{{Mac: mac, Used: true}}
 		sync()
-		if tt.HasExactText("Connected") || !tt.HasText("can no longer access this PC") || slices.ContainsFunc(tt.Texts(), func(s string) bool { return strings.HasPrefix(s, "Disconnect ·") }) {
+		if tt.HasExactText("Connected") || !tt.HasText("access was removed") || slices.ContainsFunc(tt.Texts(), func(s string) bool { return strings.HasPrefix(s, "Disconnect ·") }) {
 			t.Fatal(tt.Texts())
 		}
 		f.Notices = []Notice{{Mac: mac}}
@@ -122,8 +135,8 @@ func TestNoticeDisconnectsExactGrant(t *testing.T) {
 		f.join(newer)
 		_, tt := render(t, f, width, height)
 		tt.Advance(600 * time.Millisecond)
-		click(t, tt, "Disconnect · Studio · "+stamp(newer.Made))
-		if f.enrollment != newer.Enrollment || len(f.Macs) != 1 || len(f.Notices) != 0 || tt.HasText("Check the new Mac") {
+		click(t, tt, "Disconnect · Mac AAAA · "+stamp(newer.Made))
+		if tt.HasText("may keep running") || f.enrollment != newer.Enrollment || len(f.Macs) != 1 || len(f.Notices) != 0 || tt.HasText("Check the new Mac") {
 			t.Fatal("wrong grant", f.enrollment)
 		}
 	})
@@ -145,22 +158,193 @@ func TestTooManyNoticesComeFirst(t *testing.T) {
 }
 
 func TestNoticeFitsSmallWindow(t *testing.T) {
-	for _, lang := range []string{"en", "ko"} {
+	for i, lang := range []string{"en", "ko", "en", "ko"} {
 		mac := added("one", "Mac AAAA", strings.Repeat("W", 64), time.Now())
-		f := &pairTest{fake: &fake{Installed: true, Language: lang, Pair: &access.PairView{}}}
+		f := &pairTest{fake: &fake{Installed: true, Administrator: i > 1, Language: lang, Pair: &access.PairView{}}}
 		f.join(mac)
 		a, tt := render(t, f, 484, 411)
 		tt.Advance(600 * time.Millisecond)
 		m := a.data.Peek().words
-		for _, label := range []string{m.Connected, m.Disconnect + " · " + mac.title() + " · " + stamp(mac.Made), m.Dismiss + " · " + mac.title() + " · " + stamp(mac.Made)} {
+		for _, label := range []string{m.Connected, m.Disconnect + " · Mac AAAA · " + stamp(mac.Made), m.Dismiss + " · Mac AAAA · " + stamp(mac.Made)} {
 			r, ok := tt.Find(label)
 			if !ok || r.Y < 40 || r.Y+r.H > 342 || r.X < 0 || r.X+r.W > 484 {
 				t.Error(lang, label, r)
 			}
 		}
-		if info, ok := tt.AccessByRole(ui.RoleButton, m.Disconnect+" · "+mac.title()+" · "+stamp(mac.Made)); !ok || info.Disabled {
+		if info, ok := tt.AccessByRole(ui.RoleButton, m.Disconnect+" · Mac AAAA · "+stamp(mac.Made)); !ok || info.Disabled {
 			t.Error("cannot disconnect")
 		}
+	}
+}
+
+// The Mac that got in must not choose the headline of its own notice. Its user
+// was told the generated name.
+func TestNoticeKeepsGeneratedName(t *testing.T) {
+	for _, administrator := range []bool{false, true} {
+		mac := added("one", "Mac AAAA", "Connected. Nothing to do", time.Now())
+		f := &pairTest{fake: &fake{Installed: true, Administrator: administrator, Pair: &access.PairView{}}}
+		f.join(mac)
+		_, tt := render(t, f, width, height)
+		name, ok1 := tt.Find("Mac AAAA")
+		own, ok2 := tt.Find("Calls itself “Connected. Nothing to do”")
+		row, ok3 := tt.Find("Connected. Nothing to do") // in the list, further down
+		if !ok1 || !ok2 || !ok3 || own.Y <= name.Y || row.Y <= own.Y || !tt.HasText("Disconnect · Mac AAAA · ") {
+			t.Fatal("claimed name leads", name, own, row)
+		}
+		if tt.HasText("can’t stop a hostile Mac") != administrator {
+			t.Fatal("limit of an administrator account", tt.Texts())
+		}
+	}
+}
+
+// Two grants within a minute need more than the minute to tell them apart.
+func TestDatesStayDistinct(t *testing.T) {
+	made := time.Date(2026, 12, 24, 14, 3, 5, 0, time.Local)
+	one, two := added("one", "Mac AAAA", "", made), added("two", "Mac AAAA", "", made.Add(20*time.Second))
+	f := &pairTest{fake: &fake{Installed: true, Pair: &access.PairView{}}}
+	f.join(one)
+	f.join(two)
+	_, tt := render(t, f, width, 1200)
+	if !tt.HasExactText("2026-12-24 14:03:05") || !tt.HasExactText("2026-12-24 14:03:25") || tt.HasExactText("2026-12-24 14:03") {
+		t.Fatal(tt.Texts())
+	}
+}
+
+// A click that was meant for something else must not open a code, dismiss a
+// notice or disconnect a Mac. That is any click right after the rows moved or
+// the window came up.
+func TestStrayClicks(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		now := time.Now()
+		macs := []Mac{added("one", "Mac AAAA", "", now), added("two", "Mac BBBB", "", now.Add(-time.Hour))}
+		start := func(notice bool) (*pairTest, *app, *ui.Tester) {
+			f := &pairTest{fake: &fake{Installed: true, Pair: &access.PairView{}, Macs: slices.Clone(macs)}}
+			if notice {
+				f.Notices = []Notice{{Mac: macs[0], Live: true, Used: true}}
+			}
+			a, tt := render(t, f, width, 1000)
+			tt.Advance(600 * time.Millisecond)
+			return f, a, tt
+		}
+		at := func(tt *ui.Tester, label string) ui.Point {
+			r, ok := tt.Find(label)
+			if !ok {
+				t.Fatal(label, tt.Texts())
+			}
+			return r.Center()
+		}
+		untouched := func(f *pairTest, notices int) {
+			t.Helper()
+			if f.starts != 0 || len(f.Notices) != notices || f.enrollment != (access.Principal{}) {
+				t.Fatal("acted on a click for something else", f.starts, len(f.Notices), f.enrollment)
+			}
+		}
+		add := "Connect a new Mac"
+
+		f, a, tt := start(false)
+		f.Macs = f.Macs[:1] // the other one removed itself
+		a.poll()
+		settle(tt)
+		tt.ClickAt(at(tt, add))
+		settle(tt)
+		untouched(f, 0)
+		tt.Advance(600 * time.Millisecond)
+		click(t, tt, add)
+		if f.starts != 1 {
+			t.Fatal("blocked for good")
+		}
+
+		// The grant ends and OK takes the place of Disconnect.
+		f, a, tt = start(true)
+		spot := at(tt, "Disconnect · Mac AAAA · "+stamp(now))
+		f.Notices = []Notice{{Mac: macs[0], Used: true}}
+		a.poll()
+		settle(tt)
+		tt.ClickAt(spot)
+		settle(tt)
+		untouched(f, 1)
+
+		// The reverse order for Disconnect: it comes with a new notice.
+		f, a, tt = start(false)
+		f.Notices = []Notice{{Mac: macs[0], Live: true, Used: true}}
+		a.poll()
+		settle(tt)
+		tt.ClickAt(at(tt, "Disconnect · Mac AAAA · "+stamp(now)))
+		settle(tt)
+		untouched(f, 1)
+
+		// The window came up under the pointer.
+		f, a, tt = start(true)
+		a.raised = time.Now()
+		for _, label := range []string{add, "OK · Mac AAAA · " + stamp(now), "Disconnect · Mac AAAA · " + stamp(now)} {
+			tt.ClickAt(at(tt, label))
+			settle(tt)
+		}
+		untouched(f, 1)
+		time.Sleep(settling)
+		tt.Advance(settling)
+		click(t, tt, "Disconnect · Mac AAAA · "+stamp(now))
+		if f.enrollment != macs[0].Enrollment {
+			t.Fatal("blocked for good")
+		}
+	})
+}
+
+// Neither a hidden start nor Quit leaves a new Mac unseen, and the tray shows
+// that one waits in every state.
+func TestNoticeIsNotLeftBehind(t *testing.T) {
+	f := &pairTest{fake: &fake{Installed: true, StartHidden: true, Pair: &access.PairView{}}}
+	a := newApp(f, "en")
+	if !a.data.Peek().startHidden() {
+		t.Fatal("ignores the preference")
+	}
+	f.join(added("one", "Mac AAAA", "", time.Now()))
+	a = newApp(f, "en")
+	if a.data.Peek().startHidden() {
+		t.Fatal("starts hidden with an unseen Mac")
+	}
+	shown, quits := false, 0
+	a.shown = func() bool { return shown }
+	a.show = func() { shown = true }
+	a.leave(func() { quits++ })
+	if quits != 0 || !shown {
+		t.Fatal("quit with an unseen Mac")
+	}
+	a.leave(func() { quits++ })
+	if quits != 1 {
+		t.Fatal("cannot quit")
+	}
+	for name, change := range map[string]func(*screen){
+		"open": func(*screen) {}, "paused": func(d *screen) { d.Paused, d.Pair = true, nil },
+		"code": func(d *screen) { d.Pair = &access.PairView{Ticket: "t", Code: "000000"} },
+	} {
+		d := a.data.Peek()
+		change(&d)
+		if glyph, _, _ := d.status(); glyph != "needs-you" {
+			t.Error("tray hides the new Mac", name, glyph)
+		}
+	}
+}
+
+// Windows calls a window on another virtual desktop visible.
+func TestCloakedWindowIsNotShown(t *testing.T) {
+	create := windows.NewLazySystemDLL("user32.dll").NewProc("CreateWindowExW")
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	h, _, err := create.Call(0, uintptr(unsafe.Pointer(windows.StringToUTF16Ptr("STATIC"))), 0, 0x80000000, 0, 0, 10, 10, 0, 0, 0, 0)
+	if h == 0 {
+		t.Fatal(err)
+	}
+	defer windows.NewLazySystemDLL("user32.dll").NewProc("DestroyWindow").Call(h)
+	if cloaked(h) {
+		t.Fatal("cloaked from the start")
+	}
+	on := int32(1)
+	if err := windows.DwmSetWindowAttribute(windows.HWND(h), windows.DWMWA_CLOAK, unsafe.Pointer(&on), 4); err != nil {
+		t.Fatal(err)
+	}
+	if !cloaked(h) {
+		t.Fatal("counts as shown")
 	}
 }
 

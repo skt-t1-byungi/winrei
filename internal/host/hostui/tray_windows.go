@@ -76,13 +76,13 @@ func (a *app) trayPanel(dismiss func()) {
 					return
 				}
 				state := m.Unsupported
-				if d.Paused {
+				switch {
+				case d.pending() || len(d.Notices) > 0:
+					_, state, _ = d.status()
+				case d.Paused:
 					state = m.PausedTitle
-				} else if d.Pair != nil {
+				case d.Pair != nil:
 					state = m.Unverified
-					if d.pending() || len(d.Notices) > 0 {
-						_, state, _ = d.status()
-					}
 				}
 				ui.Column().Style(s.Width(s.Fill), s.PaddingY(12), s.Gap(6)).Draw(cells(d.Paused)).Children(func() {
 					ui.Row().Style(design.Row).Children(func() {

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"sync/atomic"
 	"time"
+	"unsafe"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -16,6 +17,7 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/host/access"
 	"github.com/skt-t1-byungi/winrei/internal/host/locale"
 	"github.com/skt-t1-byungi/winrei/internal/host/prereq"
+	"golang.org/x/sys/windows"
 )
 
 // Backend serializes operations including concurrent background refreshes.
@@ -115,6 +117,7 @@ type app struct {
 	shown          func() bool
 	codeHidden     bool
 	told           map[access.Principal]bool // notices that brought the window up
+	raised         time.Time                 // when the window last came up by itself or by a click elsewhere
 	generation     uint64
 	polling        bool
 	restoreRefresh bool
@@ -185,6 +188,36 @@ func (a *app) news(d screen) (found bool) {
 		}
 	}
 	return found
+}
+
+// settling is the moment after a page appeared or moved. A click in it was
+// meant for what was there before, such as the second half of a double click.
+const settling = 500 * time.Millisecond
+
+// early reports a click that follows the window's appearance too closely.
+func (a *app) early() bool { return time.Since(a.raised) < settling }
+
+// leave ends the program, but never with a Mac that nobody has seen. A hidden
+// window comes up first, and the next attempt ends it.
+func (a *app) leave(quit func()) {
+	switch {
+	case a.busy.Peek():
+	case len(a.data.Peek().Notices) > 0 && !a.shown():
+		a.show()
+	default:
+		quit()
+	}
+}
+
+// startHidden follows the preference, except when a Mac waits to be seen.
+func (d screen) startHidden() bool {
+	return d.Installed && d.StartHidden && len(d.Notices) == 0
+}
+
+// due reports whether this second needs a new state. Follow a code and a Mac
+// on its way closely, because the page depends on them.
+func (d screen) due(now time.Time) bool {
+	return now.Unix()%15 == 0 || d.pending() || d.connecting()
 }
 
 func (d screen) connecting() bool {
@@ -362,12 +395,16 @@ func (d screen) status() (glyph, title, detail string) {
 		return "needs-you", m.RepairTitle, m.RepairDetail
 	case !d.Installed:
 		return "attention", m.SetupTitle, m.SetupDetail
+	case d.pending() && len(d.Notices) > 0:
+		return "needs-you", m.PairMac, ""
 	case d.pending():
 		return "attention", m.PairMac, ""
-	case d.Paused:
-		return "paused", m.PausedTitle, m.PausedDetail
+	case d.Paused && len(d.Notices) > 0:
+		return "needs-you", m.NewMac, m.PausedTitle
 	case len(d.Notices) > 0:
 		return "needs-you", m.NewMac, ""
+	case d.Paused:
+		return "paused", m.PausedTitle, m.PausedDetail
 	case d.Route == "port-conflict":
 		return "needs-you", m.SettingsTitle, m.PortBusy
 	case d.Route == "other-network":
@@ -412,6 +449,14 @@ func (d screen) preferredHeight() int {
 	}
 }
 
+// cloaked reports a window that Windows calls visible but doesn't draw, most
+// often because the user has switched to another virtual desktop.
+func cloaked(h uintptr) bool {
+	var by uint32
+	err := windows.DwmGetWindowAttribute(windows.HWND(h), windows.DWMWA_CLOAKED, unsafe.Pointer(&by), 4)
+	return err == nil && by != 0
+}
+
 // Run shows one window per id. The preview and the installed service use
 // different ids, so an open preview never swallows the window with the code.
 func Run(b Backend, id, title string) error {
@@ -431,11 +476,7 @@ func Run(b Backend, id, title string) error {
 	}
 	a := newApp(b, mygo.App.Locale())
 	a.title = title
-	a.quit = func() {
-		if !a.busy.Peek() {
-			mygo.App.Quit()
-		}
-	}
+	a.quit = func() { a.leave(mygo.App.Quit) }
 	mygo.App.WhenReady(func() {
 		tray, err := mygo.NewTray(mygo.TrayOptions{ID: "winrei-host", Icon: design.Glyph("attention"), IconIsTemplate: true, ToolTip: title})
 		d := a.data.Peek()
@@ -446,18 +487,20 @@ func Run(b Backend, id, title string) error {
 		w := mygo.NewWindow(mygo.WindowOptions{
 			Title: title, TitleBarStyle: mygo.TitleBarHidden,
 			Width: width, Height: h, MinWidth: 500, MinHeight: 420,
-			Hidden:  d.Installed && d.StartHidden && err == nil && len(d.Notices) == 0,
+			Hidden:  d.startHidden() && err == nil,
 			Content: ui.View(a.view),
 		})
 		a.post = w.Update
+		a.raised = time.Now()
 		a.show = func() {
+			a.raised = time.Now()
 			if w.IsMinimized() {
 				w.Restore()
 			}
 			w.Show()
 			w.Focus()
 		}
-		a.shown = func() bool { return w.IsVisible() && !w.IsMinimized() }
+		a.shown = func() bool { return w.IsVisible() && !w.IsMinimized() && !cloaked(w.NativeHandle()) }
 		w.OnHide(a.hideCode)
 		w.OnMinimize(a.hideCode)
 		a.fitHeight = func(want int) {
@@ -538,7 +581,7 @@ func Run(b Backend, id, title string) error {
 						if d.pending() && !a.shown() {
 							a.hideCode()
 						}
-						if now.Unix()%15 == 0 || d.pending() || d.connecting() {
+						if d.due(now) {
 							a.poll()
 						}
 					})

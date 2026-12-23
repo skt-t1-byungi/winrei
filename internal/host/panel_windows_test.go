@@ -5,9 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"net"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -112,8 +114,15 @@ func TestPanelReadFailureEndsCode(t *testing.T) {
 	if !server.apply(t.Context(), panelRequest{Action: "start"}).OK || flow.View().Code == "" {
 		t.Fatal("no code")
 	}
-	server.policy = access.Policy{Dir: filepath.Join(l.Policy.Dir, "missing")}
-	if server.apply(t.Context(), panelRequest{Action: "status"}).OK || flow.View().Code != "" {
+	ledger := filepath.Join(l.Policy.Dir, "access.dat")
+	if err := os.Rename(ledger, ledger+".gone"); err != nil {
+		t.Fatal(err)
+	}
+	failed := !server.apply(t.Context(), panelRequest{Action: "status"}).OK
+	if err := os.Rename(ledger+".gone", ledger); err != nil {
+		t.Fatal(err)
+	}
+	if !failed || flow.View().Code != "" {
 		t.Fatal("unseen code stays open")
 	}
 }
@@ -223,6 +232,73 @@ func TestPanelBindingCarriesGrants(t *testing.T) {
 		})
 	}
 }
+
+// The panel ends while one of its requests still runs, so nothing has cleaned
+// up after it. The grant must depend on the panel itself.
+func TestPanelEndStopsGrantDuringRequest(t *testing.T) {
+	l, flow, server := panelLedger(t)
+	exchange, err := l.Exchange("Test PC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, lose := context.WithCancel(t.Context())
+	defer lose()
+	a, b := net.Pipe()
+	defer b.Close()
+	entered, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		server.serve(ctx, a, func(context.Context, panelRequest) (panelReply, error) {
+			close(entered)
+			<-release
+			return panelReply{}, nil
+		})
+	}()
+	if err := sendLocal(b, panelRequest{Action: "status"}); err != nil {
+		t.Fatal(err)
+	}
+	<-entered
+	if _, err := flow.Start(); err != nil {
+		t.Fatal(err)
+	}
+	code := flow.View().Code
+	lose()
+	service, mac := net.Pipe()
+	defer mac.Close()
+	listener := &oneConn{conn: service, end: make(chan struct{})}
+	accepted := make(chan struct{})
+	go func() { defer close(accepted); flow.Accept(t.Context(), listener, exchange, enroll.Complete) }()
+	if _, _, err := enroll.Client(t.Context(), mac, code, enroll.Mac{MacID: "synthetic", Name: "Mac AB23", ClientKey: signer(t).PublicKey().Marshal()}); err != nil {
+		t.Fatal(err)
+	}
+	if enroll.Wait(t.Context(), mac) == nil {
+		t.Error("granted without a panel")
+	}
+	if s, err := l.Policy.Snapshot(); err != nil || len(s.Macs)+len(s.Notices) != 0 {
+		t.Error("stored without a panel", err)
+	}
+	close(release)
+	<-done
+	listener.Close()
+	<-accepted
+}
+
+type oneConn struct {
+	conn net.Conn
+	end  chan struct{}
+	once sync.Once
+}
+
+func (l *oneConn) Accept() (net.Conn, error) {
+	if c := l.conn; c != nil {
+		l.conn = nil
+		return c, nil
+	}
+	<-l.end
+	return nil, net.ErrClosed
+}
+func (l *oneConn) Close() error   { l.once.Do(func() { close(l.end) }); return nil }
+func (l *oneConn) Addr() net.Addr { return &net.TCPAddr{} }
 
 // The longest names must not keep the window with its Disconnect button from
 // opening.

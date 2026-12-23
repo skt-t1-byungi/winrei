@@ -18,7 +18,8 @@ one comes below them, without a device icon, and is hidden while paused. Show
 the owner's name for a Mac, then the name it sent, then the generated one. Keep
 the generated name visible under any other name, because two Macs can send the
 same name. The date next to it tells two entries of one Mac apart, so no long
-name may cut it. The full key fingerprint is under Details.
+name may cut it. It has seconds only if two entries would otherwise read the
+same. The full key fingerprint is under Details.
 
 Use the section spacing, text sizes and lines of the Mac app. Each row has at
 most one bordered button. Put a note about the page's main action under the
@@ -33,19 +34,27 @@ this window they mean:
 - The code page shows the digits and everything they allow, without scrolling at
   500 × 420, in every language and with a failure line above the footer. The
   address and the count of unseen Macs come below and may need scrolling.
-- `hideCode` ends the code when the window is hidden, minimized or closed. An
-  action that is still running may have opened one, so it is checked again when
-  that action ends, after each new state and once a second.
+- `hideCode` ends the code when the window is hidden, minimized or closed, or on
+  another virtual desktop. An action that is still running may have opened one,
+  so it is checked again when that action ends, after each new state and once a
+  second. A window behind others keeps its code.
 - After Cancel, read the state again. It shows no code and no new Mac, or the
   Mac that was faster. Never add a message that the pairing was cancelled.
 - A notice comes before everything else on the page. It brings the window up
   once and stays until the owner chooses OK or Disconnect. Opening another code
-  doesn't remove it. The tray shows that one is waiting, but never a name.
+  doesn't remove it. The tray icon shows in every state that one is waiting,
+  but never a name. Quit shows a hidden window with a notice before it ends.
+- The headline of a notice is the generated name, which the Mac showed to its
+  user before the code. What the Mac calls itself since then comes below, as its
+  own claim.
 - Say Connecting until the first sign-in and Connected only after it. If the
   time runs out, say that this access was never used. Don't ask to pair again,
   because the Mac may still work with its earlier key.
 - Disconnect acts on the exact grant of its own notice. Ignore clicks on it, on
-  OK and on Cancel for half a second after the page has changed.
+  OK, on Cancel and on Connect a new Mac for half a second after the rows have
+  changed or the window has come up. Such a click was meant for something else.
+- Next to Disconnect and Revoke, say what they can't stop. On an administrator
+  account that includes a hostile Mac.
 
 ## Languages and layout
 

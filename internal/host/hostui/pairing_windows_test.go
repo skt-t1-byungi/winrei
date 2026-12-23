@@ -142,6 +142,8 @@ func TestCodeShowsAuthority(t *testing.T) {
 						f.Address = "192.0.2.123"
 						a, tt := render(t, f, size[0], size[1])
 						tt.SetScale(scale)
+						// No effect today: the theme fixes every text size and only
+						// follows the display. This holds the rule if that changes.
 						tt.SetPreferences(ui.Preferences{TextScale: scale})
 						m := a.data.Peek().words
 						end := size[1] - 69
@@ -172,6 +174,31 @@ func TestCodeShowsAuthority(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// The address comes below the authority. The keyboard reaches it too.
+func TestCodePageKeyboard(t *testing.T) {
+	f := code("ko")
+	f.Administrator, f.Address = true, "192.0.2.123"
+	_, tt := render(t, f, 484, 411)
+	inside := func(label string) bool {
+		r, ok := tt.Find(label)
+		return ok && r.Y >= 40 && r.Y+r.H <= 342
+	}
+	address := "Mac에서 이 PC를 찾지 못하면 입력하세요: 192.0.2.123"
+	if inside(address) || !inside("000 123") {
+		t.Fatal("nothing to scroll")
+	}
+	tt.Key(0, ui.KeyPageDown)
+	tt.Frame()
+	if !inside(address) {
+		t.Fatal("page down")
+	}
+	tt.Key(0, ui.KeyPageUp)
+	tt.Frame()
+	if !inside("000 123") {
+		t.Fatal("page up")
 	}
 }
 
@@ -310,7 +337,7 @@ func TestConsentTransitions(t *testing.T) {
 					settle(tt)
 					tt.Advance(300 * time.Millisecond)
 				}
-				if event == "expiry" {
+				if event == "expiry" || event == "read-error" {
 					r, ok := tt.Find(a.data.Peek().words.Expired)
 					if !ok || r.Y < 40 || r.Y+r.H > 342 {
 						t.Fatal("expiry feedback hidden", r)

@@ -156,12 +156,13 @@ func (c *Consent) View() PairView {
 	return c.pair.View()
 }
 
-// Settled is View after any grant that is being written has its outcome.
-func (c *Consent) Settled(ctx context.Context) (PairView, error) {
+// Status returns the ledger and the prompt as of one moment, after any grant
+// that is being written has its outcome.
+func (c *Consent) Status(ctx context.Context) (State, PairView, error) {
 	if !c.Supported() {
-		return PairView{}, nil
+		return State{}, PairView{}, ErrUnsupported
 	}
-	return c.pair.settled(ctx)
+	return c.pair.status(ctx)
 }
 
 // CancelTicket is the user's own cancel. A stale one changes nothing. After a

@@ -28,7 +28,7 @@ func (a *app) macs(d screen, guard *ui.Signal[bool]) {
 		a.addMac(m.AddMac, func() {
 			// A page that just moved must not open a code by accident.
 			switch {
-			case guard.Peek():
+			case guard.Peek() || a.early():
 			case len(d.Notices) >= access.MaxNotices:
 				a.failure.Set(m.NoticesFirst)
 			default:
@@ -70,7 +70,7 @@ func (a *app) mac(d screen, mac Mac) {
 			design.Icon("mac", 16)
 			ui.Column().Style(design.Grow, s.Gap(5)).Children(func() {
 				ui.Text(mac.title()).Style(s.SingleLine(true), s.Ellipsis("…")).Tooltip(mac.title())
-				mac.origin(m.Undated)
+				d.origin(mac, mac.title())
 				if !mac.Waiting.IsZero() {
 					ui.Text(connecting(d, mac.Waiting)).Style(design.Small)
 				}
@@ -119,7 +119,7 @@ func (a *app) mac(d screen, mac Mac) {
 			})
 			toggle = ui.ButtonBase().Label(func() string { return label(action()) }).OnClick(func() { confirm.Set(!confirm.Peek()) }).Disabled(a.busy).Style(secondary, s.MinWidth(108)).Children(func() { ui.Text(action) })
 		})
-		ui.Show(confirm, func() { ui.Text(m.KeepsRunning).Style(design.Small, s.PaddingBottom(12)) })
+		ui.Show(confirm, func() { ui.Text(d.limits()).Style(design.Small, s.PaddingBottom(12)) })
 		ui.Show(open, func() { a.macDetails(d, mac) })
 	})
 }

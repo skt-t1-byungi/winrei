@@ -52,11 +52,18 @@ Start every change from `origin/main`. It pairs new Macs since
 7. A pause between the grant and the first sign-in leaves an unused grant on the
    PC until it lapses. A lapsed grant stays on disk, without effect, until the
    next change of the ledger.
-8. After a removal from the Mac, the open window can show the old entry for up
+8. A notice about a new Mac needs the window. A lock ends it, and nothing opens
+   it again after the unlock, although that Mac keeps its access. Decide this
+   together with item 1.
+9. An older Host reads the ledger of a newer one, but drops dates and notices
+   with its next change. Look at the list before going back to an older version.
+10. Too many registered Macs would not fit into one message to the window, by
+   estimate from about 70 with the longest names. Each needs a code from this PC.
+11. After a removal from the Mac, the open window can show the old entry for up
    to 15 seconds.
-9. A removal that Windows refused still advises quitting the tray app, even
+12. A removal that Windows refused still advises quitting the tray app, even
    when the cause is a folder that only the service may read.
-10. Go 1.27.5, on both sides together.
+13. Go 1.27.5, on both sides together.
 
 The [known gaps](README.md#known-gaps) of the setup and the shared
 [remaining checks](../../docs/first-pair.md#remaining-checks) continue this list.

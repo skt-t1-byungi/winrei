@@ -39,6 +39,7 @@ type Pairing struct {
 	holder context.Context
 	// The one grant on its way to the ledger. See hand.
 	writing *decision
+	handed  uint64 // how many there have been
 }
 
 // clear also reaches a grant that is being written. The transaction checks
@@ -320,6 +321,7 @@ func (p *Pairing) hand(e *Enrollment, name string) *decision {
 	p.link = nil
 	p.clear(false)
 	p.writing = d
+	p.handed++
 	return d
 }
 
@@ -391,15 +393,38 @@ func (p *Pairing) cancel(ctx context.Context, ticket string) error {
 	return d.wait(ctx)
 }
 
-// settled returns the prompt once no grant is being written.
-func (p *Pairing) settled(ctx context.Context) (PairView, error) {
-	p.mu.Lock()
-	d := p.writing
-	p.mu.Unlock()
-	if err := d.wait(ctx); err != nil {
-		return PairView{}, err
+// status reads the ledger and the prompt as of one moment. If a Mac proved
+// the code meanwhile, it reads again. So a code never stands next to the
+// grant that it led to, and never disappears without that grant.
+func (p *Pairing) status(ctx context.Context) (State, PairView, error) {
+	for {
+		p.mu.Lock()
+		e, d, n, policy := p.active, p.writing, p.handed, p.Policy
+		p.mu.Unlock()
+		if err := d.wait(ctx); err != nil {
+			return State{}, PairView{}, err
+		}
+		if d != nil {
+			continue
+		}
+		state, err := policy.Snapshot()
+		if err != nil {
+			return State{}, PairView{}, err
+		}
+		p.mu.Lock()
+		if p.active == e && p.handed == n && p.Policy == policy {
+			if e != nil {
+				p.check(state, nil)
+			}
+			v := p.view
+			p.mu.Unlock()
+			return state, v, nil
+		}
+		p.mu.Unlock()
+		if ctx.Err() != nil {
+			return State{}, PairView{}, ErrDenied
+		}
 	}
-	return p.View(), nil
 }
 
 func (d *decision) wait(ctx context.Context) error {
