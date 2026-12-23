@@ -44,6 +44,31 @@ On 2026-12-23 the same PC ran the setup EXE built from `aee471d`:
 | Removal | Pass. The window closed together with the service. Service, both rules, program folder and processes gone. Workspaces, other rules and the network label unchanged. Windows kept the profile folder of the service account |
 | New installation from the same file | Pass. Same registration and rules as before, started paused with an empty list |
 
+## Pairing with the code only
+
+On 2026-12-24, commit `7fe6742` on the same PC, not installed. Local runs with
+synthetic identities. They belong to parts of CON-02, CON-03, AT-04 and AT-05
+and to the ten conditions of
+[Grant without a click](../../docs/wire-v1.md#grant-without-a-click).
+
+| Check | Result on Windows |
+|---|---|
+| Module check, `go vet`, `mygo vet`, setup build | Pass |
+| [Native checks](#run-the-native-checks) with installer, desktop and self-build cases | Pass, 19 packages |
+| The same packages as a race run | Pass, no race reported |
+| `TestNativeSamples` | Console and Go dialog pass. WPF skipped without an SDK |
+| 66 rules of this change broken on purpose | Each caught by a test |
+| Window of the isolated preview | Minimize and close cancel an open code. Notice and code page read in both languages at 484 × 411 and 608 × 631 |
+| Two AI security reviews | No way to a grant without the code, to two grants from one code or to a grant without a notice. One [known gap](README.md#known-gaps) of medium weight stays open: an operation of a Mac can hold up the window |
+
+Skipped, because the Host is installed on this PC or a switch was left off:
+`TestNativePlan`, `TestPinIDChanges`, `TestNativeProfiles`,
+`TestInstalledRegistration` and one way back in `TestUpdateInterrupted`.
+
+**Not tested here:** the real pair with a new Mac, an update of the installed
+Host, a real lock of the PC with an open code, a second virtual desktop and
+screen readers.
+
 ## Before the first pair
 
 Local runs on the same PC with synthetic identities, temporary stores and
