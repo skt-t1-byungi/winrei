@@ -17,7 +17,7 @@ import (
 
 type testStore struct {
 	service
-	pair   func(context.Context, string, string, *devices.Former) (devices.Device, error)
+	pair   func(context.Context, string, string, *devices.Former) (devices.Paired, error)
 	stored func(string) (*devices.Former, error)
 	revoke func(context.Context, string) error
 }
@@ -26,6 +26,8 @@ func (s testStore) Revoke(c context.Context, id string) error { return s.revoke(
 
 func (testStore) PairingAvailable() bool { return true }
 
+func (testStore) MacName() (string, error) { return "Mac K7QX", nil }
+
 func (s testStore) Stored(address string) (*devices.Former, error) {
 	if s.stored == nil {
 		return nil, nil
@@ -33,7 +35,7 @@ func (s testStore) Stored(address string) (*devices.Former, error) {
 	return s.stored(address)
 }
 
-func (s testStore) Pair(c context.Context, addr, pin string, shown *devices.Former) (devices.Device, error) {
+func (s testStore) Pair(c context.Context, addr, pin string, shown *devices.Former) (devices.Paired, error) {
 	return s.pair(c, addr, pin, shown)
 }
 
@@ -82,11 +84,11 @@ func TestSetupAndManualAddress(t *testing.T) {
 			return d.setup, nil
 		}
 		a.browse = func(context.Context) ([]devices.Candidate, error) { return nil, devices.ErrLocalNetwork }
-		a.store = testStore{pair: func(_ context.Context, addr, pin string, _ *devices.Former) (devices.Device, error) {
+		a.store = testStore{pair: func(_ context.Context, addr, pin string, _ *devices.Former) (devices.Paired, error) {
 			if addr != "pc.local" || pin != "012345" {
 				t.Error("wrong pairing submission")
 			}
-			return devices.Device{}, devices.ErrProtocol
+			return devices.Paired{}, devices.ErrProtocol
 		}}
 		tt := render(t, a.window)
 		click(t, tt, "Install selected")
@@ -117,9 +119,9 @@ func TestLateApprovalDoesNotReplaceNewSearch(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		a := codeEntered()
 		release := make(chan struct{})
-		a.store = testStore{pair: func(context.Context, string, string, *devices.Former) (devices.Device, error) {
+		a.store = testStore{pair: func(context.Context, string, string, *devices.Former) (devices.Paired, error) {
 			<-release
-			return devices.Device{ID: "late"}, nil
+			return devices.Paired{Device: devices.Device{ID: "late"}}, nil
 		}}
 		a.load = func() (snapshot, error) { return snapshot{}, nil }
 		a.browse = func(context.Context) ([]devices.Candidate, error) {
@@ -286,9 +288,9 @@ func TestReconnect(t *testing.T) {
 					}
 					return nil, devices.ErrAddress
 				},
-				pair: func(_ context.Context, _, _ string, shown *devices.Former) (devices.Device, error) {
+				pair: func(_ context.Context, _, _ string, shown *devices.Former) (devices.Paired, error) {
 					used = shown
-					return devices.Device{}, devices.ErrCode
+					return devices.Paired{}, devices.ErrCode
 				},
 			}
 			tt := render(t, a.window)
@@ -313,7 +315,7 @@ func TestReconnect(t *testing.T) {
 					settle(tt)
 				}
 			}
-			if !tt.HasText("Moves along: default PC, one, two, three, 2 more.") || tt.HasText("turn the stored one on first") != (state == "identity-changed") || tt.HasText("can’t use its key") != (state == "denied") {
+			if !tt.HasText("Moves along: default PC, one, two, three, 2 more.") || !tt.HasText("show it as “Mac K7QX”") || tt.HasText("appears under Nearby PCs") != (state == "identity-changed") || tt.HasText("any PC that answers takes its place") != (state == "denied") {
 				t.Fatal(tt.Texts())
 			}
 			a.pin.Set("012345")
@@ -510,7 +512,7 @@ func TestPairingEnds(t *testing.T) {
 				d := snapshot{}
 				a.load = func() (snapshot, error) { return d, nil }
 				release := make(chan struct{})
-				a.store = testStore{pair: func(ctx context.Context, _, _ string, _ *devices.Former) (devices.Device, error) {
+				a.store = testStore{pair: func(ctx context.Context, _, _ string, _ *devices.Former) (devices.Paired, error) {
 					if left, ok := ctx.Deadline(); !ok || time.Until(left) <= 2*time.Minute {
 						t.Error("shorter than the life of the code")
 					}
@@ -518,11 +520,11 @@ func TestPairingEnds(t *testing.T) {
 					switch end {
 					case "connected":
 						d.pcs = []devices.Device{{ID: "pc", Alias: "lab-pc", State: "ready"}}
-						return d.pcs[0], nil
+						return devices.Paired{Device: d.pcs[0]}, nil
 					case "other device":
-						return devices.Device{}, errors.Join(devices.ErrIdentity, devices.ErrUntracked)
+						return devices.Paired{}, errors.Join(devices.ErrIdentity, devices.ErrUntracked)
 					}
-					return devices.Device{}, errors.Join(devices.ErrDenied, devices.ErrUntracked)
+					return devices.Paired{}, errors.Join(devices.ErrDenied, devices.ErrUntracked)
 				}}
 				tt := render(t, a.window)
 				click(t, tt, "Connect")
@@ -544,6 +546,78 @@ func TestPairingEnds(t *testing.T) {
 	}
 }
 
+// What became of the stored PCs is known only after the code was used.
+func TestPairingOutcome(t *testing.T) {
+	old := &devices.Former{Device: devices.Device{ID: "old", Alias: "desk"}}
+	fresh := devices.Device{ID: "new", Alias: "desk", State: "ready"}
+	for _, tc := range []struct {
+		name   string
+		pc     devices.Paired
+		err    error
+		cancel bool
+		want   []string
+	}{
+		{name: "same PC", pc: devices.Paired{Device: old.Device}},
+		{name: "replaced", pc: devices.Paired{Device: fresh, Replaced: true}, want: []string{"took the place of “desk” (old)"}},
+		{name: "both kept", pc: devices.Paired{Device: fresh}, want: []string{"“desk” (old) stays"}},
+		{name: "older key left", pc: devices.Paired{Device: old.Device, Twice: true}, want: []string{"remove the older entry there"}},
+		{name: "failed check", pc: devices.Paired{Device: fresh, Replaced: true}, err: devices.ErrPaused, want: []string{"took the place of", "Resume WinRei"}},
+		{name: "canceled too late", pc: devices.Paired{Device: fresh, Replaced: true}, cancel: true, want: []string{"connected before you canceled", "took the place of"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				a := codeEntered()
+				a.former.Set(old)
+				a.browse = func(context.Context) ([]devices.Candidate, error) { return nil, nil }
+				a.load = func() (snapshot, error) { return snapshot{pcs: []devices.Device{tc.pc.Device}}, nil }
+				a.store = testStore{pair: func(ctx context.Context, _, _ string, _ *devices.Former) (devices.Paired, error) {
+					if tc.cancel {
+						<-ctx.Done()
+						return tc.pc, ctx.Err()
+					}
+					return tc.pc, tc.err
+				}}
+				tt := render(t, a.window)
+				click(t, tt, "Connect")
+				synctest.Wait()
+				if tc.cancel {
+					click(t, tt, "Cancel")
+				}
+				settle(tt)
+				if (a.screen.Peek() == pick) != tc.cancel || (a.note.Peek() == "") != (tc.want == nil) {
+					t.Fatal(a.screen.Peek(), a.note.Peek())
+				}
+				for _, want := range tc.want {
+					if !tt.HasText(want) {
+						t.Fatal(want, tt.Texts())
+					}
+				}
+			})
+		})
+	}
+}
+
+// A pick made while the first address is checked must not mix two PCs.
+func TestCodePageKeepsItsAddress(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := newApp(false, snapshot{})
+		a.screen.Set(pick)
+		a.address.Set("192.0.2.1")
+		a.load = func() (snapshot, error) { return snapshot{}, nil }
+		release := make(chan struct{})
+		a.store = testStore{stored: func(string) (*devices.Former, error) { <-release; return nil, nil }}
+		tt := render(t, a.window)
+		click(t, tt, "Continue")
+		synctest.Wait()
+		a.address.Set("192.0.2.2")
+		close(release)
+		settle(tt)
+		if a.screen.Peek() != code || a.address.Peek() != "192.0.2.1" || !tt.HasText("192.0.2.1") {
+			t.Fatal(a.address.Peek(), tt.Texts())
+		}
+	})
+}
+
 func TestStalePairingResult(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -561,9 +635,9 @@ func TestStalePairingResult(t *testing.T) {
 				a.browse = func(context.Context) ([]devices.Candidate, error) { return nil, nil }
 				a.load = func() (snapshot, error) { return snapshot{}, nil }
 				release := make(chan struct{})
-				a.store = testStore{pair: func(context.Context, string, string, *devices.Former) (devices.Device, error) {
+				a.store = testStore{pair: func(context.Context, string, string, *devices.Former) (devices.Paired, error) {
 					<-release
-					return devices.Device{}, tc.err
+					return devices.Paired{}, tc.err
 				}}
 				tt := render(t, a.window)
 				click(t, tt, "Connect")

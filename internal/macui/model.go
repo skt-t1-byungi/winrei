@@ -4,6 +4,7 @@ package macui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -28,8 +29,9 @@ const (
 )
 
 type service interface {
+	MacName() (string, error)
 	Stored(address string) (*devices.Former, error)
-	Pair(ctx context.Context, address, code string, shown *devices.Former) (devices.Device, error)
+	Pair(ctx context.Context, address, code string, shown *devices.Former) (devices.Paired, error)
 	Check(context.Context, string) (devices.Device, error)
 	Revoke(context.Context, string) error
 	SetDefault(string) error
@@ -59,6 +61,7 @@ type app struct {
 	address, pin, note, busy *ui.Signal[string]
 	job                      *ui.Signal[string]
 	former                   *ui.Signal[*devices.Former] // shown on the code page
+	macName                  *ui.Signal[string]          // there too
 	cancel                   context.CancelFunc
 	generation               uint64
 	failedChecks             map[string]string
@@ -72,7 +75,7 @@ func newApp(ko bool, data snapshot) *app {
 			return x.defaultID == y.defaultID && x.setup == y.setup && slices.Equal(x.pcs, y.pcs) && reflect.DeepEqual(x.jobs, y.jobs)
 		}),
 		nearby:  ui.NewSignalFunc([]devices.Candidate(nil), slices.Equal[[]devices.Candidate]),
-		address: ui.NewSignal(""), pin: ui.NewSignal(""), note: ui.NewSignal(""), busy: ui.NewSignal(""), job: ui.NewSignal(""), former: ui.NewSignal[*devices.Former](nil),
+		address: ui.NewSignal(""), pin: ui.NewSignal(""), note: ui.NewSignal(""), busy: ui.NewSignal(""), job: ui.NewSignal(""), former: ui.NewSignal[*devices.Former](nil), macName: ui.NewSignal(""),
 		failedChecks: map[string]string{}, hide: func() {}, quit: func() {}}
 	if len(data.pcs) > 0 {
 		a.screen.Set(settings)
@@ -133,7 +136,16 @@ func (d snapshot) target() devices.Device {
 	return d.find(d.defaultID)
 }
 
+// saved is the note about a PC that was already connected when the user
+// canceled. Without it the new PC would only turn up in the list.
+type saved string
+
+func (s saved) Error() string { return string(s) }
+
 func (a *app) message(err error) string {
+	if s, ok := errors.AsType[saved](err); ok {
+		return string(s)
+	}
 	switch {
 	case err == nil:
 		return ""
@@ -169,7 +181,7 @@ func (a *app) message(err error) string {
 	case errors.Is(err, devices.ErrUnknown):
 		return a.t("접근 권한 미확인 · PC에서 WinRei를 열어 다시 확인하세요.", "Access unknown. Open WinRei on the PC and recheck.")
 	case errors.Is(err, devices.ErrCode):
-		return a.t("코드를 확인한 후 다시 입력하세요.", "Check the code on the PC and enter it again.")
+		return a.t("코드를 확인한 후 다시 입력하세요. PC에 Mac이 연결됐다고 나오면 그 Mac의 연결을 끊으세요.", "Check the code on the PC and enter it again. If the PC says that a Mac connected, disconnect that one there.")
 	case errors.Is(err, devices.ErrExpired):
 		return a.t("코드가 만료됐습니다. PC에서 새 코드를 받으세요.", "Code expired. Request a new one on the PC.")
 	case errors.Is(err, devices.ErrAddress):
@@ -214,8 +226,13 @@ func (a *app) runFor(limit time.Duration, label string, work func(context.Contex
 			if a.generation != current {
 				// Windows may have connected just before the user canceled.
 				// After a later success the advice would name the good one.
-				if s := a.screen.Peek(); errors.Is(err, devices.ErrUntracked) && (s == pick || s == code) {
-					a.note.Set(a.message(devices.ErrUntracked))
+				if _, late := errors.AsType[saved](err); errors.Is(err, devices.ErrUntracked) {
+					err = devices.ErrUntracked
+				} else if !late {
+					return
+				}
+				if s := a.screen.Peek(); s == pick || s == code {
+					a.note.Set(a.message(err))
 				}
 				return
 			}
@@ -231,7 +248,7 @@ func (a *app) runFor(limit time.Duration, label string, work func(context.Contex
 				err = loadErr
 			}
 			if err != nil {
-				a.note.Set(a.message(err))
+				a.note.Set(strings.TrimSpace(a.note.Peek() + " " + a.message(err)))
 			}
 		})
 	}()
@@ -255,8 +272,8 @@ func (a *app) search() {
 	})
 }
 
-// enter opens the code page. Whatever stored PC the new one may replace has to
-// be on it before the code is used.
+// enter opens the code page. The stored PC that the new one may replace and
+// the name of this Mac have to be on it before the code is used.
 func (a *app) enter() {
 	address := strings.TrimSpace(a.address.Peek())
 	if address == "" || !a.canPair() {
@@ -267,7 +284,16 @@ func (a *app) enter() {
 		if err != nil {
 			return nil, err
 		}
-		return func() { a.former.Set(old); a.navigate(code) }, nil
+		name, err := a.store.MacName()
+		if err != nil {
+			return nil, err
+		}
+		return func() {
+			a.address.Set(address) // another PC may have been picked meanwhile
+			a.former.Set(old)
+			a.macName.Set(name)
+			a.navigate(code)
+		}, nil
 	})
 }
 
@@ -284,15 +310,36 @@ func (a *app) pair() {
 	old := a.former.Peek()
 	// The code lasts two minutes, then the first readiness check follows.
 	a.runFor(3*time.Minute, a.t("PC에 연결하는 중…", "Connecting to the PC…"), func(ctx context.Context) (func(), error) {
-		d, err := a.store.Pair(ctx, address, pin, old)
+		pc, err := a.store.Pair(ctx, address, pin, old)
+		if pc.ID == "" {
+			return nil, err
+		}
+		note := a.outcome(pc, old)
+		if errors.Is(ctx.Err(), context.Canceled) {
+			return nil, saved(strings.TrimSpace(a.t("취소하기 전에 이미 연결됐습니다. 원하지 않으면 설정에서 페어링을 해제하세요. ", "The PC was connected before you canceled. Unpair it in Settings if you don’t want it. ") + note))
+		}
 		return func() {
-			if d.ID != "" {
-				a.selected.Set(d.ID)
-				a.navigate(ready)
-				a.address.Set("")
-			}
+			a.selected.Set(pc.ID)
+			a.navigate(ready)
+			a.address.Set("")
+			a.note.Set(note)
 		}, err
 	})
+}
+
+// outcome tells what a new connection did to the stored PCs. The code page
+// could only say what may happen.
+func (a *app) outcome(pc devices.Paired, old *devices.Former) string {
+	var note string
+	if pc.Replaced {
+		note = fmt.Sprintf(a.t("‘%s’(%s)의 자리를 이어받았습니다. ", "It took the place of “%s” (%s). "), old.Alias, old.ID)
+	} else if old != nil && old.ID != pc.ID {
+		note = fmt.Sprintf(a.t("저장된 ‘%s’(%s)도 그대로 남아 있습니다. ", "The stored “%s” (%s) stays as well. "), old.Alias, old.ID)
+	}
+	if pc.Twice {
+		note += a.t("PC의 Mac 목록에 이 Mac이 두 번 나오면 오래된 항목을 지우세요.", "If the PC lists this Mac twice, remove the older entry there.")
+	}
+	return strings.TrimSpace(note)
 }
 
 // A failed check can leave the last stored observation unchanged (for

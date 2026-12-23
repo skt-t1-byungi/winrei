@@ -89,7 +89,7 @@ func enroll(t *testing.T, s *Store, h *fakeHost) Device {
 	if err != nil || d.State != "ready" {
 		t.Fatalf("enroll failed: %v, %s", err, d.State)
 	}
-	return d
+	return d.Device
 }
 
 func TestEnrollmentRejectsBeforeProbe(t *testing.T) {

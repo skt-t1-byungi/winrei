@@ -28,12 +28,18 @@ No manual keys, port numbers or firewall editing on the normal path.
 second approval on either device. Say what matters before the code is used:
 
 - Windows shows what a Mac may do next to the code.
-- Mac shows [which stored PC](#con-03) the new one may replace.
-- Windows then names the Mac that connected and offers to disconnect it.
+- Mac shows [which stored PC](#con-03) the new one may replace, and the name
+  that the PC will show for this Mac.
+
+Afterwards the Mac says whether a stored PC was replaced or kept. Windows names
+the Mac that connected and offers to disconnect it, until the user dismisses that.
 
 Whoever sees the code and reaches the approved network can use it first or pose
-as the PC. The owner accepted this. The code therefore lasts two minutes, works
-once, allows five attempts and is never sent or logged.
+as the PC. A blind guess succeeds in five of a million codes. The owner accepted
+this ([D-008](../changes.md#subsequent-decisions)). The code therefore lasts two
+minutes, works once, allows five attempts and is never sent or logged. Without a
+click to approve, the Host has to
+[keep what that click also guarded](../wire-v1.md#grant-without-a-click).
 
 Use an established authenticated pairing design with a short expiry, bounded
 attempts, replay prevention and authenticated binding to the SSH host key.
@@ -77,13 +83,17 @@ Pairing again is the way to repair any connection. No cleanup comes first:
   choices. Before the code, show the ID of the stored PC and the choices that
   would move, because every PC starts with the same name. Replace only the PC
   that was shown, and none if several share the address.
-- **Another PC at a reused address** is no replacement. Look for the stored PC
-  at the other announced addresses first. If it proves its pinned key there,
-  keep it with its new address and add the other PC beside it.
+- **Another PC at a reused address** must not push out one that can be found.
+  Look for the stored PC at the other announced addresses first. If it proves
+  its pinned key there, keep it with its new address and add the other PC
+  beside it. A PC that is off, paused, not announced or whose key this copy of
+  WinRei can't use looks like one that was installed again, and gives up its
+  place. Say so before the code, with the way to keep both.
 - **A PC that still accepts this Mac** keeps its key. Windows would hold a
   second one beside it, so retire a key only after the PC has given it up. If
-  this copy of WinRei can't use the key, tell the user before the code to
-  remove this Mac on the PC first.
+  this copy of WinRei can't use the key, the user has to remove the older entry
+  on the PC. Say so before the code if the PC is stored at that address, and
+  after pairing in any case.
 - A failed attempt drops no stored PC. Only a verified new address may stay.
 
 The PC lists each Mac by its [own name](../wire-v1.md#mac-name) next to the

@@ -16,7 +16,7 @@ import (
 
 var (
 	ErrAddress       = errors.New("enter a hostname or IP address without a scheme, port or account")
-	ErrCode          = errors.New("enter the six digits displayed by the Windows Host")
+	ErrCode          = errors.New("enter the six digits displayed by the Windows Host; if it says that a Mac connected, disconnect that one there")
 	ErrExpired       = errors.New("pairing expired; request a new code on Windows")
 	ErrProtocol      = errors.New("new PC pairing is unavailable in this build")
 	ErrDenied        = errors.New("access denied; check approval and account permissions on Windows")
@@ -171,49 +171,77 @@ func (s *Store) Stored(address string) (*Former, error) {
 	return old, nil
 }
 
+// Paired is a PC that this Mac may use now, and what the user could not know
+// before the code. It is filled even if the first readiness check failed.
+type Paired struct {
+	Device
+	Replaced bool // the PC that was shown gave up its place
+	// Twice means that the PC may still accept an older key of this Mac, which
+	// is unusable here. Only the user can remove that entry, on the PC.
+	Twice bool
+}
+
+// MacName is what the PC shows before this Mac has sent its real name. It lets
+// the user tell this Mac from another one that used the code.
+func (s *Store) MacName() (string, error) {
+	id, err := s.MacID()
+	return macName(id), err
+}
+
 // Pair trusts and stores the PC that proves the code from its screen. Nothing
 // else is asked, so whoever knows the code can pose as that PC. It is also how
 // a user repairs any connection, so no stored PC stands in its way. Only the
 // one that Stored has shown, if any, may be replaced.
-func (s *Store) Pair(ctx context.Context, address, code string, shown *Former) (Device, error) {
+func (s *Store) Pair(ctx context.Context, address, code string, shown *Former) (Paired, error) {
 	if !validAddress(address) {
-		return Device{}, ErrAddress
+		return Paired{}, ErrAddress
 	}
 	if !sixDigits.MatchString(code) {
-		return Device{}, ErrCode
+		return Paired{}, ErrCode
 	}
 	if !s.PairingAvailable() {
-		return Device{}, ErrProtocol
+		return Paired{}, ErrProtocol
 	}
 	if err := ctx.Err(); err != nil {
-		return Device{}, err
+		return Paired{}, err
 	}
 	macID, err := s.MacID()
 	if err != nil {
-		return Device{}, err
+		return Paired{}, err
 	}
 	if s.host == nil {
 		return s.register(ctx, macID, address, code, shown, proveGrant)
 	}
 	a, err := s.host.enroll(ctx, macID, address, code)
 	if err != nil {
-		return Device{}, safeError(err, ErrDenied)
+		return Paired{}, safeError(err, ErrDenied)
 	}
 	if !a.approved || !a.valid() || routeKey(a.Address) != routeKey(address) {
-		return Device{}, ErrDenied
+		return Paired{}, ErrDenied
 	}
 	a.Scope = rand.Text()
 	next, err := s.settle(ctx, a.pairing, shown)
 	if errors.Is(err, errPaired) {
-		return s.check(ctx, a.ID, "")
+		d, err := s.check(ctx, a.ID, "")
+		return Paired{Device: d}, err
 	}
 	if err != nil {
-		return Device{}, err
+		return Paired{}, err
 	}
-	if err = s.remember(ctx, macID, a.pairing, next, a.expires); err != nil {
-		return Device{}, err
+	pc, err := s.remember(ctx, macID, a.pairing, next, a.expires)
+	if err != nil {
+		return Paired{}, err
 	}
-	return s.check(ctx, a.ID, a.Scope)
+	return pc, s.first(ctx, &pc)
+}
+
+// first checks a PC right after it was saved. A failed check keeps it.
+func (s *Store) first(ctx context.Context, pc *Paired) error {
+	d, err := s.check(ctx, pc.ID, pc.Enrollment)
+	if d.ID != "" {
+		pc.Device = d
+	}
+	return err
 }
 
 // succession is what trusting a verified PC means for the stored ones. Both
@@ -301,8 +329,9 @@ func (s *Store) move(p pairing, address string) error {
 
 // remember publishes the approved PC. The pairing it replaces stays hidden
 // with its key until Windows confirms the removal, if it ever can.
-func (s *Store) remember(ctx context.Context, macID string, a pairing, next succession, expires time.Time) error {
+func (s *Store) remember(ctx context.Context, macID string, a pairing, next succession, expires time.Time) (Paired, error) {
 	a.State, a.Desktop, a.RDP = "unknown", "unknown", "unknown"
+	pc := Paired{Twice: next.leftover}
 	var old pairing
 	err := s.update(func(cfg *settings) error {
 		if err := ctx.Err(); err != nil {
@@ -325,7 +354,7 @@ func (s *Store) remember(ctx context.Context, macID string, a pairing, next succ
 		}
 		if i := cfg.scope(next.replaces); i >= 0 && !cfg.Paired[i].pending() {
 			p := &cfg.Paired[i]
-			p.State = "revocation-pending"
+			p.State, pc.Replaced = "revocation-pending", true
 			if cfg.Default == p.ID {
 				cfg.Default = a.ID
 			}
@@ -338,12 +367,16 @@ func (s *Store) remember(ctx context.Context, macID string, a pairing, next succ
 		cfg.Paired = append(cfg.Paired, a)
 		return nil
 	})
-	if err == nil && old.Scope != "" && !next.leftover {
+	if err != nil {
+		return Paired{}, err
+	}
+	if old.Scope != "" && !next.leftover {
 		// Windows no longer accepts this key, so one that stays is harmless.
 		old.RemoteRevoked = true
 		_ = s.eraseCredential(old)
 	}
-	return err
+	pc.Device, pc.Enrollment = a.Device, a.Scope
+	return pc, nil
 }
 
 func (s *Store) connect(ctx context.Context, p pairing, capabilities ...string) (session, status, error) {

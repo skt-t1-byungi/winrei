@@ -345,8 +345,8 @@ func (a *app) code() {
 		ui.Row().Style(design.Row, s.Padding(16, 5)).Children(func() {
 			ui.OneTimeCodeInput(a.pin).Groups(3, 3).OnSubmit(a.pair).Label(t("페어링 코드", "Pairing code")).Style(s.Font(design.Face), s.FontSize(24), s.Radius(3), s.Gap(6)).Disabled(a.working)
 		})
-		mutedText(t("코드를 입력하면 바로 연결됩니다. 다른 사람이 이 코드를 보지 못하게 하세요.", "The code connects this Mac at once. Keep it away from others."))
 		ui.Dynamic(func() {
+			mutedText(fmt.Sprintf(t("코드를 입력하면 바로 연결됩니다. PC에는 이 Mac이 ‘%s’로 표시됩니다. 다른 사람이 이 코드를 보지 못하게 하세요.", "The code connects this Mac at once. The PC will show it as “%s”. Keep the code away from others."), a.macName.Get()))
 			if note := a.caution(a.former.Get()); note != "" {
 				ui.Text(note).Style(design.Small, s.PaddingTop(10))
 			}
@@ -376,12 +376,12 @@ func (a *app) caution(old *devices.Former) string {
 		}
 		moves = append(moves, filepath.Base(root))
 	}
-	note := fmt.Sprintf(t("이 주소에는 ‘%s’(%s)가 저장돼 있습니다. PC를 다시 설치했다면 새 연결이 그 자리를 이어받습니다.", "“%s” (%s) is stored at this address. If you reinstalled that PC, the new connection takes its place."), old.Alias, old.ID)
+	note := fmt.Sprintf(t("이 주소에는 ‘%s’(%s)가 저장돼 있습니다. PC를 다시 설치했다면 새 연결이 그 자리를 이어받습니다.", "“%s” (%s) is stored at this address. If you installed that PC again, the new connection takes its place."), old.Alias, old.ID)
 	if len(moves) > 0 {
 		note += fmt.Sprintf(t(" 옮겨지는 연결: %s.", " Moves along: %s."), strings.Join(moves, ", "))
 	}
 	if old.NoKey {
-		return note + t(" 이 앱은 저장된 PC의 키를 쓸 수 없습니다. 그 PC의 Mac 목록에 이 Mac이 있으면 먼저 지우세요.", " This app can’t use its key for the stored PC. If that PC still lists this Mac, remove it there first.")
+		return note + t(" 이 앱은 저장된 PC의 키를 쓸 수 없어서 다른 PC가 응답해도 그 자리를 이어받습니다. 다른 PC라면 취소하고 저장된 PC부터 다시 연결하세요. 같은 PC의 Mac 목록에 이 Mac이 있으면 먼저 지우세요.", " This app can’t use its key for the stored PC, so any PC that answers takes its place. If it is a different PC, cancel and connect the stored one again first. If it is the same PC and still lists this Mac, remove it there first.")
 	}
-	return note + t(" 서로 다른 PC라면 저장된 PC를 먼저 켜세요. 그러면 둘 다 남습니다.", " If they are different PCs, turn the stored one on first to keep both.")
+	return note + t(" 다른 PC라면 취소하고, 저장된 PC가 ‘주변 PC’에 보일 때 다시 연결하세요. 그러면 둘 다 남습니다.", " If it is a different PC, cancel and connect again once the stored one appears under Nearby PCs. Then both stay.")
 }

@@ -68,7 +68,7 @@ func stored(t *testing.T, s *Store) settings {
 }
 
 // pairAt pairs like the app: first tell which stored PC may go, then the code.
-func pairAt(t *testing.T, s *Store, address string) (Device, error) {
+func pairAt(t *testing.T, s *Store, address string) (Paired, error) {
 	t.Helper()
 	shown, err := s.Stored(address)
 	if err != nil {
@@ -83,10 +83,10 @@ func TestReinstalledPCReplaces(t *testing.T) {
 		t.Fatal(d, err)
 	}
 	d, err := pairAt(t, s, old.Address)
-	if err != nil || d.ID != fresh.ID || d.State != "ready" {
+	if err != nil || d.ID != fresh.ID || d.State != "ready" || !d.Replaced || d.Twice {
 		t.Fatal("no repair", d, err)
 	}
-	if list, _ := s.List(); len(list) != 1 || list[0] != d {
+	if list, _ := s.List(); len(list) != 1 || list[0] != d.Device {
 		t.Fatal("old installation still listed", list)
 	}
 	for _, where := range []string{"", project} {
@@ -116,7 +116,7 @@ func TestUnseenPCStays(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, shown := range []*Former{nil, {Device: other}} {
+	for _, shown := range []*Former{nil, {Device: other.Device}} {
 		if _, err := s.Pair(t.Context(), old.Address, "003456", shown); err != nil {
 			t.Fatal(err)
 		}
@@ -136,8 +136,8 @@ func TestUnseenPCStays(t *testing.T) {
 func TestReusedAddressKeepsBoth(t *testing.T) {
 	s, net, old, fresh, project := repairFixture(t)
 	net["moved.local"] = old
-	if _, err := pairAt(t, s, old.Address); err != nil {
-		t.Fatal(err)
+	if d, err := pairAt(t, s, old.Address); err != nil || d.Replaced {
+		t.Fatal(d, err)
 	}
 	if list, _ := s.List(); len(list) != 2 || list[0].ID != old.ID || list[0].Address != "moved.local" {
 		t.Fatal("dropped a healthy PC", list)
@@ -183,7 +183,7 @@ func TestOfflineRemovalFinishesLater(t *testing.T) {
 
 // pairFixture has one PC paired through the exchange, with a real key in the
 // vault. pair repeats that and reports which PC was shown before the code.
-func pairFixture(t *testing.T) (s *Store, h *fakeHost, vault map[string][]byte, pc *verifiedPC, pair func() (Device, *Former, error)) {
+func pairFixture(t *testing.T) (s *Store, h *fakeHost, vault map[string][]byte, pc *verifiedPC, pair func() (Paired, *Former, error)) {
 	s, h, vault, peer := enrollmentFixture(t)
 	pc = &peer
 	id, err := s.MacID()
@@ -193,7 +193,7 @@ func pairFixture(t *testing.T) (s *Store, h *fakeHost, vault map[string][]byte, 
 	s.exchange = func(_ context.Context, _, _, _ string, _ []byte, known func(verifiedPC) error) (verifiedPC, error) {
 		return *pc, known(*pc)
 	}
-	pair = func() (Device, *Former, error) {
+	pair = func() (Paired, *Former, error) {
 		shown, err := s.Stored(h.Address)
 		if err != nil {
 			t.Fatal(err)
@@ -294,6 +294,9 @@ func TestPairAgain(t *testing.T) {
 			if tc.want != nil && !slices.Equal(after.Paired, was.Paired) {
 				t.Fatal("a failed attempt changed a stored PC")
 			}
+			if d.Replaced != (tc.rows == 2) || d.Twice != (tc.rows == 1 && tc.keys == 2) {
+				t.Fatal("told", d)
+			}
 			if tc.want == nil && (d.ID != pc.id || d.State != "ready" || (d.Enrollment != first.Scope) != tc.newKey) {
 				t.Fatal("not connected", d)
 			}
@@ -305,6 +308,94 @@ func TestPairAgain(t *testing.T) {
 				t.Fatal("first key gone", gone)
 			}
 		})
+	}
+}
+
+// otherBuild makes the stored key unusable, as another build of WinRei does.
+func otherBuild(s *Store, ref string) {
+	read := s.credential
+	s.credential = func(r string) ([]byte, error) {
+		if r == ref {
+			return nil, ErrDenied
+		}
+		return read(r)
+	}
+	net, add := s.host, s.addCredential
+	s.host = nil // load the key as the real client does
+	s.addCredential = func(r string, b []byte) error { s.host = net; return add(r, b) }
+}
+
+// Nothing before the code can tell that the PC which answers holds an older
+// key, unless it is stored at that address.
+func TestOlderKeyIsTold(t *testing.T) {
+	for _, unpaired := range []bool{false, true} {
+		s, h, vault, _, pair := pairFixture(t)
+		first := stored(t, s).Paired[0]
+		if unpaired {
+			h.connectErr = ErrOffline
+			_ = s.Revoke(t.Context(), h.ID)
+			h.connectErr = nil
+		} else {
+			h.Address, h.facts.address = "192.0.2.9", "192.0.2.9"
+		}
+		otherBuild(s, first.Credential)
+		d, shown, err := pair()
+		if err != nil || shown != nil || !d.Twice || d.Replaced || vault[first.Credential] == nil || h.revokes != 0 {
+			t.Fatal(unpaired, d, shown, err)
+		}
+	}
+}
+
+// Without a usable key nobody can tell a different PC from the stored one, so
+// it does take the place. That has to be said before the code and after it.
+func TestOtherPCWithoutKeyIsTold(t *testing.T) {
+	s, a, _, pc, pair := pairFixture(t)
+	first := stored(t, s).Paired[0]
+	b := host("B")
+	b.Address, b.facts.address = a.Address, a.Address
+	reinstall(s, b, pc)
+	net := lan{b.Address: b, "moved.local": a}
+	s.host, s.nearby = net, net.candidates
+	otherBuild(s, first.Credential)
+	d, shown, err := pair()
+	if err != nil || d.ID != b.ID || shown == nil || !shown.NoKey || !d.Replaced || a.revokes != 0 {
+		t.Fatal(d, shown, err)
+	}
+}
+
+// interrupted lets something happen during the first readiness check.
+type interrupted struct {
+	*fakeHost
+	during func()
+}
+
+func (i interrupted) connect(context.Context, pairing) (session, error) { return i, nil }
+func (i interrupted) command(ctx context.Context) error                 { i.during(); return ctx.Err() }
+
+// The PC is stored by then, so the caller has to learn which one.
+func TestUnfinishedCheckNamesThePC(t *testing.T) {
+	for _, want := range []error{context.Canceled, ErrUnknown} {
+		s, h, _, pc, _ := pairFixture(t)
+		reinstall(s, h, pc)
+		shown, err := s.Stored(h.Address)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, stop := context.WithCancel(t.Context())
+		defer stop()
+		s.nearby = nil
+		s.host = interrupted{h, func() {
+			if want == context.Canceled {
+				stop()
+			} else if err := s.update(func(c *settings) error { c.Paired[len(c.Paired)-1].Alias = "renamed"; return nil }); err != nil {
+				t.Error(err)
+			}
+		}}
+		id, _ := s.MacID()
+		d, err := s.register(ctx, id, h.Address, "000017", shown, func(context.Context, sshwire.Config) error { return nil })
+		if !errors.Is(err, want) || errors.Is(err, ErrUntracked) || d.ID != pc.id || d.Enrollment == "" || !d.Replaced {
+			t.Fatal(want, d, err)
+		}
 	}
 }
 
@@ -536,7 +627,7 @@ func TestConcurrentTidy(t *testing.T) {
 	fresh := pairing{Scope: "fresh", Device: Device{ID: target.ID, Address: target.Address}, HostKey: target.HostKey, Credential: "fresh"}
 	fresh.Alias, fresh.OS, fresh.Arch = target.Alias, target.OS, target.Arch
 	macID, _ := s.MacID()
-	if err := s.remember(t.Context(), macID, fresh, succession{repeats: target.Scope}, time.Now().Add(time.Minute)); err != nil {
+	if _, err := s.remember(t.Context(), macID, fresh, succession{repeats: target.Scope}, time.Now().Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.finish(t.Context(), target); err != nil {

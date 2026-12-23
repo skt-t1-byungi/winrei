@@ -723,18 +723,42 @@ func TestInspectFinishesRemoval(t *testing.T) {
 
 func TestDescribeStoredPC(t *testing.T) {
 	var out bytes.Buffer
-	if describe(&out, nil); out.Len() != 0 {
+	if describe(&out, "Mac K7QX", nil); out.String() != "The PC will show this Mac as Mac K7QX.\n" {
 		t.Fatal(out.String())
 	}
 	old := &devices.Former{Device: devices.Device{ID: "wr-1", Alias: "Windows PC"}, Default: true, Projects: []string{"/src/demo"}}
-	for noKey, last := range map[bool]string{false: "turn the stored one on", true: "remove it there"} {
+	for noKey, last := range map[bool]string{false: "Then both stay", true: "any PC that answers"} {
 		out.Reset()
 		old.NoKey = noKey
-		describe(&out, old)
+		describe(&out, "Mac K7QX", old)
 		for _, want := range []string{`"Windows PC" (wr-1)`, "takes its place", "default PC", "/src/demo", last} {
 			if !strings.Contains(out.String(), want) {
 				t.Fatalf("%q is missing: %s", want, out.String())
 			}
+		}
+	}
+}
+
+func TestReportPairing(t *testing.T) {
+	old := &devices.Former{Device: devices.Device{ID: "wr-1", Alias: "Windows PC"}}
+	same, fresh := old.Device, devices.Device{ID: "wr-2", Alias: "Windows PC"}
+	for _, tc := range []struct {
+		pc   devices.Paired
+		old  *devices.Former
+		err  error
+		want string
+	}{
+		{old: old, err: devices.ErrCode},
+		{pc: devices.Paired{Device: fresh}},
+		{pc: devices.Paired{Device: same}, old: old},
+		{pc: devices.Paired{Device: fresh, Replaced: true}, old: old, want: "It took the place of \"Windows PC\" (wr-1).\n"},
+		{pc: devices.Paired{Device: fresh}, old: old, want: "The stored \"Windows PC\" (wr-1) stays as well.\n"},
+		{pc: devices.Paired{Device: same, Twice: true}, old: old, want: "If the PC lists this Mac twice, remove the older entry there.\n"},
+		{pc: devices.Paired{Device: fresh}, err: context.Canceled, want: "\"Windows PC\" (wr-2) is connected, but its check did not finish. To undo it, use winrei revoke.\n"},
+	} {
+		var out bytes.Buffer
+		if report(&out, tc.pc, tc.old, tc.err); out.String() != tc.want {
+			t.Errorf("%q, want %q", out.String(), tc.want)
 		}
 	}
 }

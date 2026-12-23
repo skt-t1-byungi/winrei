@@ -234,7 +234,11 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 		if e != nil {
 			return c.fail("pairing", e)
 		}
-		describe(stderr, old)
+		mac, e := store.MacName()
+		if e != nil {
+			return c.fail("pairing", e)
+		}
+		describe(stderr, mac, old)
 		code, e := readCode(ctx, in)
 		defer clear(code)
 		if ctx.Err() != nil {
@@ -244,7 +248,9 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 			return c.fail("pairing", devices.ErrCode)
 		}
 		digits := strings.TrimSuffix(strings.TrimSuffix(string(code), "\n"), "\r")
-		return c.value(store.Pair(ctx, id, digits, old))
+		pc, e := store.Pair(ctx, id, digits, old)
+		report(stderr, pc, old, e)
+		return c.value(pc.Device, e)
 	case "allow", "forget":
 		return c.value("local input permission updated", cli.Permission(ctx, id, cmd == "allow"))
 	case "default":
@@ -330,9 +336,11 @@ func validDir(dir string) bool {
 	return filepath.IsLocal(dir) && !strings.Contains(dir, ":") && !slices.Contains(strings.Split(dir, "/"), "..")
 }
 
-// describe names the stored PC that a new one may replace. Every Host starts
-// with the same name, so the ID and the choices have to tell them apart.
-func describe(w io.Writer, old *devices.Former) {
+// describe tells how to recognize this Mac on the PC, and names the stored PC
+// that a new one may replace. Every Host starts with the same name, so the ID
+// and the choices have to tell them apart.
+func describe(w io.Writer, mac string, old *devices.Former) {
+	fmt.Fprintf(w, "The PC will show this Mac as %s.\n", mac)
 	if old == nil {
 		return
 	}
@@ -344,9 +352,28 @@ func describe(w io.Writer, old *devices.Former) {
 		fmt.Fprintf(w, "  Moves along: %s\n", root)
 	}
 	if old.NoKey {
-		fmt.Fprintln(w, "This copy of WinRei cannot use its key for the stored PC. If that PC still lists\nthis Mac, remove it there.")
+		fmt.Fprintln(w, "This copy of WinRei cannot use its key for the stored PC, so any PC that answers\ntakes its place. If it is a different PC, stop and pair the stored one again\nfirst. If it is the same PC and still lists this Mac, remove it there first.")
 	} else {
-		fmt.Fprintln(w, "If they are different PCs, turn the stored one on first to keep both.")
+		fmt.Fprintln(w, "If it is a different PC, stop and pair again once winrei discover lists the\nstored one. Then both stay.")
+	}
+}
+
+// report tells what a new connection did to the stored PCs. It speaks even if
+// the first check failed or was interrupted, because the PC is stored by then.
+func report(w io.Writer, pc devices.Paired, old *devices.Former, err error) {
+	if pc.ID == "" {
+		return
+	}
+	if err != nil {
+		fmt.Fprintf(w, "%q (%s) is connected, but its check did not finish. To undo it, use winrei revoke.\n", pc.Alias, pc.ID)
+	}
+	if pc.Replaced {
+		fmt.Fprintf(w, "It took the place of %q (%s).\n", old.Alias, old.ID)
+	} else if old != nil && old.ID != pc.ID {
+		fmt.Fprintf(w, "The stored %q (%s) stays as well.\n", old.Alias, old.ID)
+	}
+	if pc.Twice {
+		fmt.Fprintln(w, "If the PC lists this Mac twice, remove the older entry there.")
 	}
 }
 

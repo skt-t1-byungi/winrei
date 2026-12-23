@@ -81,7 +81,7 @@ func TestApprovedKeyLifecycle(t *testing.T) {
 		}
 		return nil
 	}
-	pair := func() (Device, error) {
+	pair := func() (Paired, error) {
 		return s.register(t.Context(), id, h.Address, "000017", nil, proof)
 	}
 	h.commandErr = ErrCommand
@@ -90,7 +90,7 @@ func TestApprovedKeyLifecycle(t *testing.T) {
 		t.Fatal("approval lost or false readiness", err)
 	}
 	h.commandErr = nil
-	d, err = s.Check(t.Context(), pc.id)
+	d.Device, err = s.Check(t.Context(), pc.id)
 	if err != nil || d.State != "ready" || h.writes != 1 || h.removes != 1 {
 		t.Fatal("readiness", err)
 	}

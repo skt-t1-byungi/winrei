@@ -18,7 +18,7 @@ this loop. Q96–Q99 define the cut.
 | Include for v0.1 | Keep for later |
 |---|---|
 | DMG, EXE, English and Korean UI, one user skill for both agents | Coordinated cross-device updater |
-| Automatic discovery, manual address, approval, device list, reconnect | Wake-on-LAN and parallel runs on multiple PCs |
+| Automatic discovery, manual address, pairing code, device list, reconnect | Wake-on-LAN and parallel runs on multiple PCs |
 | Mac original, verified on-demand transfer, conflict handling | Live watch and Windows-original projects |
 | Commands, durable jobs, cancellation, logs and artifact retrieval | Additional remote operating systems are outside the current plan |
 | GUI launch, replacement, listing, geometry, window capture, Windows App handoff | Mouse and keyboard injection, semantic UI Automation and automated interaction |
@@ -39,7 +39,7 @@ review, combined verification and every merge to `main`.
 |---|---|---|---|
 | 0 · Design | Prepare shared Go layout, command/result contract and synthetic fixtures. | Probe native process arguments, permissions and file handling. Report constraints. | Agree on versioned examples, risks and the first two issues. Both agents can work from the same revision. |
 | 1 · Foundation | Build a thin CLI and transport client against a fake Host. Verify returned bytes and command outcomes. | Implement a Host command and scoped file round trip. Exercise with a local request harness. | Run on a real pair in a controlled setup. Demonstrate matching bytes and distinct success and failure results. Parts of AT-04 and AT-13. |
-| 2 · Onboarding | Discover, select and remember devices. Implement code entry, manual address and readiness checks. | Configure prerequisites, advertise, approve, authenticate, revoke and pause access. | Pair clean installs without manual SSH edits. Verify rejection, discovery recovery and independent RDP state. AT-03 through AT-07. |
+| 2 · Onboarding | Discover, select and remember devices. Implement code entry, manual address and readiness checks. | Configure prerequisites, advertise, grant by code, authenticate, revoke and pause access. | Pair clean installs without manual SSH edits. Verify rejection, discovery recovery and independent RDP state. AT-03 through AT-07. |
 | 3 · Reliability | Sync eligible edits, resolve conflicts, reconnect to a run and retrieve bounded logs. | Enforce workspace ownership, persist results, manage processes and handle cancellation. | Simulate interrupted transfer and lost acknowledgement. Prove no duplicated execution or lost edits. AT-08 through AT-15. |
 | 4 · Agent loop | Provide the skill, CLI window operations, artifact retrieval and Windows App handoff. | Launch into the interactive session, identify windows, adjust placement and capture current evidence. | Test Claude Code and Codex separately. Check both unlocked and unavailable desktops. AT-16 through AT-18 and AT-20. |
 | 5 · Public alpha readiness | Sign and notarize DMG, verify onboarding, performance, notices and dual-language docs. | Validate EXE installation, upgrade preparation, permissions and removal on clean Windows profiles. | Review AT-01 through AT-20 against the release candidate, document gaps and request a publication decision. |

@@ -22,11 +22,13 @@ type previewStore struct{ pairing bool }
 
 func (s previewStore) PairingAvailable() bool { return s.pairing }
 
+func (previewStore) MacName() (string, error) { return "Mac DEMO", nil }
+
 func (previewStore) Stored(string) (*devices.Former, error) { return nil, nil }
 
-func (previewStore) Pair(ctx context.Context, _, _ string, _ *devices.Former) (devices.Device, error) {
+func (previewStore) Pair(ctx context.Context, _, _ string, _ *devices.Former) (devices.Paired, error) {
 	<-ctx.Done()
-	return devices.Device{}, devices.ErrUntracked
+	return devices.Paired{}, devices.ErrUntracked
 }
 
 func (previewStore) Check(context.Context, string) (devices.Device, error) {
@@ -101,6 +103,7 @@ func Preview(screen, lang string) error {
 	}
 	a := newApp(lang == "ko", d)
 	a.store = previewStore{pairing: pairing}
+	a.macName.Set("Mac DEMO")
 	if fixture != nil {
 		a.reviewFor = func(activity.Entry) reviewer { return fixture }
 		a.savePath = func(name string) (string, error) { return name, nil }

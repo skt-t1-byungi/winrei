@@ -4,8 +4,8 @@
 Pin the reviewed Git SHA alongside version 1. Both owners must confirm that
 SHA before enabling dependent adapters. The codec and examples are executable.
 [Enrollment](#enrollment-review) is on for private builds only. The Host
-listens for it only after the machine setup and accepts a Mac only while its
-window shows a code.
+listens for it only after the machine setup and accepts a Mac only while a
+code is open.
 
 The first pair requires **workspace + foreground**. Request optional features
 only when needed. [Phase 0](contracts.md#phase-0-go-draft) remains the authority
@@ -164,19 +164,53 @@ are evidence of interoperability only. No external audit is claimed.
    bytes are expected.
 4. The Host monitors disconnect and invalidates the exact ticket on
    cancellation, unexpected bytes, expiry or session change. A verified Mac
-   gets its grant at once if the window is still open, the PC is not paused and
-   the panel is attached. Only after durable storage of the key and fresh grant
+   gets its grant at once, [under the conditions below](#grant-without-a-click).
+   Only after durable storage of the key and fresh grant
    may the Host call Complete once. Wait and Complete both close the connection.
    No new timeout extends the original deadline. A completion marker or
    loss after confirmation permits only a pinned SSH authentication check.
    Never infer a grant from the marker, replay a code or retry a grant.
+
+### Grant without a click
+
+Until [D-008](changes.md#subsequent-decisions) the user approved each Mac on the
+PC. That click guarded more than the choice of the Mac. The Host keeps the rest:
+
+1. **Open deliberately.** One action in the verified panel opens one code. Never
+   start, renew or repeat one automatically.
+2. **Show code and authority together.** Both are visible without scrolling, at
+   the smallest window height and with large text. Use the
+   [administrator text](#account-selection) where it applies.
+3. **A code that nobody sees is closed.** Hiding or closing the window, leaving
+   the page, locking the session or losing the panel cancels it.
+4. **One code gives at most one grant.** Take it out of every view before the
+   grant. If the ledger write fails, do not retry and accept no other Mac with it.
+5. **Check again inside the ledger transaction** that stores the grant: panel
+   attached, same unlocked session and account, no pause since the code opened,
+   deadline not reached, Mac still connected. Cancellation and the release of the
+   panel must reach that write, so give it a context that lives as long as the
+   panel, never a background context. Hold no UI lock meanwhile.
+6. **Cancel has one outcome.** Either no grant exists, or the PC shows the Mac
+   that got in. Never report a cancellation next to a stored grant.
+7. **Call a Mac connected only after its first verified login.** Until then it is
+   still connecting. A grant that lapses there was never used. Do not ask for a
+   new pairing, because that Mac may still work with its earlier key.
+8. **Keep the notice** in the service until the user dismisses it, and bring back
+   a hidden window for it. A Mac can log in between two polls of the window.
+9. **Disconnect the exact generation**, also before its first login, and refuse
+   further work on open connections. A Mac that pairs again has the same
+   generated name as its older entry, so mark which one is new.
+
+The grant follows only when `enroll.Host` returns without an error. Hiding the
+code from screen capture is a useful addition, not a condition.
 
 ### Check value
 
 Binding version 2. **Neither side shows this value** since
 [D-008](changes.md#subsequent-decisions). Its frames stay until the next binding
 version, so that the reviewed bytes don't change. Do not remove, reorder or
-skip them, and keep the checks below.
+skip them, and keep the checks below. Comments in the exchange that mention a
+comparison or an approval describe the time before that decision.
 
 It was made for one case: somebody saw or guessed the code and runs a separate
 exchange with each side. A short hash of the keys would let them search offline
@@ -235,7 +269,7 @@ native tests at `ec5d179` pass, each condition included, except that no test
 fails if the launch pipe's owner is not checked at all.
 Two known limits remain. A Mac approved just before a pause can keep an unused
 grant on the PC while the Mac stores nothing. Code that already runs as the
-approved Windows account could imitate the click on Allow.
+approved Windows account could imitate the click that opens a code.
 
 Pairing again with a stored PC ([D-007](changes.md#subsequent-decisions)) had
 its own AI review on 2026-12-23. It found no way to trust a new key without the

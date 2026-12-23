@@ -41,23 +41,23 @@ func proveGrant(ctx context.Context, cfg sshwire.Config) error {
 	return (status{access: st.Access}).authorized()
 }
 
-func (s *Store) register(ctx context.Context, macID, address, code string, shown *Former, prove func(context.Context, sshwire.Config) error) (Device, error) {
+func (s *Store) register(ctx context.Context, macID, address, code string, shown *Former, prove func(context.Context, sshwire.Config) error) (Paired, error) {
 	if s.exchange == nil || s.credential == nil || s.addCredential == nil || s.removeCredential == nil || s.keychainID == nil {
-		return Device{}, ErrProtocol
+		return Paired{}, ErrProtocol
 	}
 	ref := rand.Text()
 	vault, err := s.keychainID(ref)
 	if err != nil || vault == "" {
-		return Device{}, ErrCredential
+		return Paired{}, ErrCredential
 	}
 	_, private, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
-		return Device{}, ErrDenied
+		return Paired{}, ErrDenied
 	}
 	defer clear(private)
 	signer, err := ssh.NewSignerFromKey(private)
 	if err != nil {
-		return Device{}, ErrDenied
+		return Paired{}, ErrDenied
 	}
 	// The Host's original deadline is authoritative. This is an additional
 	// local upper bound on the single attempt.
@@ -65,7 +65,7 @@ func (s *Store) register(ctx context.Context, macID, address, code string, shown
 	attempt, cancel := context.WithDeadline(ctx, expires)
 	defer cancel()
 	if err := attempt.Err(); err != nil {
-		return Device{}, err
+		return Paired{}, err
 	}
 	var verified string
 	var next succession
@@ -75,14 +75,15 @@ func (s *Store) register(ctx context.Context, macID, address, code string, shown
 		return err
 	})
 	if errors.Is(err, errPaired) {
-		return s.check(ctx, verified, "")
+		d, err := s.check(ctx, verified, "")
+		return Paired{Device: d}, err
 	}
 	if err != nil {
 		safe := safeError(err, ErrDenied)
 		if errors.Is(err, ErrUntracked) {
 			safe = errors.Join(safe, ErrUntracked)
 		}
-		return Device{}, safe
+		return Paired{}, safe
 	}
 	p := pairing{Device: Device{ID: pc.id, Alias: pc.name, Address: address, OS: "Windows 11", Arch: pc.arch},
 		Scope: rand.Text(), Credential: ref, KeychainID: vault, HostKey: base64.StdEncoding.EncodeToString(pc.hostKey)}
@@ -90,25 +91,25 @@ func (s *Store) register(ctx context.Context, macID, address, code string, shown
 	if err != nil || key.Type() != ssh.KeyAlgoED25519 || !bytes.Equal(key.Marshal(), pc.hostKey) ||
 		bytes.Equal(pc.hostKey, signer.PublicKey().Marshal()) || !p.valid() || !label(pc.user) ||
 		(pc.arch != "x64" && pc.arch != "arm64") {
-		return Device{}, errors.Join(ErrIdentity, ErrUntracked)
+		return Paired{}, errors.Join(ErrIdentity, ErrUntracked)
 	}
 	cfg := sshwire.Config{DeviceID: p.ID, User: pc.user, HostKey: bytes.Clone(pc.hostKey), Signer: signer,
 		Address: net.JoinHostPort(address, "49732")}
 	if err := attempt.Err(); err != nil {
-		return Device{}, errors.Join(err, ErrUntracked)
+		return Paired{}, errors.Join(err, ErrUntracked)
 	}
 	if err := prove(attempt, cfg); err != nil {
-		return Device{}, errors.Join(safeError(err, ErrUnknown), ErrUntracked)
+		return Paired{}, errors.Join(safeError(err, ErrUnknown), ErrUntracked)
 	}
 	if err := attempt.Err(); err != nil {
-		return Device{}, errors.Join(err, ErrUntracked)
+		return Paired{}, errors.Join(err, ErrUntracked)
 	}
 	item := credential{ID: p.ID, Scope: p.Scope, User: pc.user, HostKey: pc.hostKey, Seed: private.Seed()}
 	defer clear(item.Seed)
 	raw := ssh.Marshal(item)
 	defer clear(raw)
 	if !s.sameKeychain(p) || s.addCredential(p.Credential, raw) != nil {
-		return Device{}, errors.Join(ErrCredential, ErrUntracked)
+		return Paired{}, errors.Join(ErrCredential, ErrUntracked)
 	}
 	// Check this binary can read the exact new item before publishing a
 	// reference. A failed create must never remove a pre-existing item.
@@ -117,20 +118,21 @@ func (s *Store) register(ctx context.Context, macID, address, code string, shown
 	clear(got)
 	if !match {
 		// A different item may now occupy the reference. Do not delete it.
-		return Device{}, errors.Join(ErrCredential, ErrUntracked)
+		return Paired{}, errors.Join(ErrCredential, ErrUntracked)
 	}
-	if err := s.remember(attempt, macID, p, next, expires); err != nil {
+	paired, err := s.remember(attempt, macID, p, next, expires)
+	if err != nil {
 		if !s.sameKeychain(p) || s.removeCredential(p.Credential, raw) != nil {
 			err = errors.Join(err, ErrCredential)
 		}
-		return Device{}, errors.Join(err, ErrUntracked)
+		return Paired{}, errors.Join(err, ErrUntracked)
 	}
 	// A failed readiness probe keeps the approved identity for inspect.
-	d, err := s.check(ctx, p.ID, p.Scope)
+	err = s.first(ctx, &paired)
 	if err == nil && s.introduce != nil {
 		s.introduce(ctx, cfg)
 	}
-	return d, err
+	return paired, err
 }
 
 // The reference alone does not identify the default Keychain. Only count

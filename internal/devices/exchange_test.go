@@ -83,6 +83,44 @@ func TestExchangeFailures(t *testing.T) {
 	}
 }
 
+// Windows grants at once, so its completion usually arrives while this Mac
+// still looks after its stored PCs. It must be neither lost nor taken early.
+func TestCompletionBeforeSettled(t *testing.T) {
+	_, h, _, identity := enrollmentFixture(t)
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	done := make(chan error, 1)
+	go func() {
+		b, err := ln.Accept()
+		if err == nil {
+			_, _, err = bootstrap.Host(t.Context(), b, "012345", bootstrap.PC{DeviceID: h.ID, Name: "lab-pc", Arch: "x64", User: identity.user, HostKey: identity.hostKey}, func() error { return nil })
+		}
+		if err == nil {
+			err = bootstrap.Complete(t.Context(), b) // closes it, too
+		}
+		done <- err
+	}()
+	a, err := net.Dial("tcp4", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer, err := ssh.NewSignerFromKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pc, err := exchangeOver(t.Context(), a, "012345", rand.Text(), signer.PublicKey().Marshal(), func(verifiedPC) error { return <-done })
+	if err != nil || pc.id != h.ID {
+		t.Fatal(pc, err)
+	}
+}
+
 func TestExchangeRoute(t *testing.T) {
 	if name := macName("WXYZ" + rand.Text()); name != "Mac WXYZ" {
 		t.Fatal(name)
