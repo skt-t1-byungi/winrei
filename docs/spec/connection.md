@@ -56,13 +56,16 @@ Users can revoke one Mac without disturbing others. Unpairing on the Mac takes
 the PC off every list and stops its use at once. If the PC can't confirm, say so
 plainly and finish the removal without the user as soon as it answers. Keep the
 key for that purpose only, and never claim that an unreachable PC removed anything.
+If this copy of WinRei can't use the key, say that the user has to remove this
+Mac on the PC.
 
 Pairing again is the way to repair any connection. No cleanup comes first:
 
 - **A PC that was installed again** has a new identity. Once its code, letters
   and approval succeed, it takes the place of the PC stored at that address,
-  including the default and project choices. Name the replaced PC and say so
-  next to the letters. If it could be one of several, replace none.
+  including the default and project choices. Next to the letters, show the ID
+  of the replaced PC and the choices that move, because every PC starts with the
+  same name. If it could be one of several, replace none.
 - **Another PC at a reused address** is no replacement. Look for the stored PC
   at the other announced addresses first. If it proves its pinned key there,
   keep it with its new address and add the other PC beside it.

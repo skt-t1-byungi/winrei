@@ -182,6 +182,8 @@ func (a *app) message(err error) string {
 		return a.t("PC의 호스트 이름이나 IP 주소를 입력하세요.", "Enter the PC’s hostname or IP address.")
 	case errors.Is(err, devices.ErrIdentity):
 		return a.t("다른 기기가 응답했습니다. PC를 다시 설치했다면 다시 연결하세요.", "A different device responded. If you reinstalled the PC, reconnect it.")
+	case errors.Is(err, devices.ErrNoKey):
+		return a.t("이 앱은 이 PC의 키를 쓸 수 없습니다. PC의 Mac 목록에서 이 Mac을 지우고 다시 연결하세요.", "This app can’t use its key for this PC. Remove this Mac from the list there and reconnect.")
 	case errors.Is(err, devices.ErrDenied):
 		return a.t("접근이 거부됐습니다. PC에서 승인을 확인하세요.", "Access denied. Check approval on the PC.")
 	case errors.Is(err, devices.ErrPaused):

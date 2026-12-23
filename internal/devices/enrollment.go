@@ -72,14 +72,14 @@ func (s *Store) register(ctx context.Context, macID, address, code string, confi
 	var next succession
 	pc, err := s.exchange(attempt, address, code, macID, signer.PublicKey().Marshal(), func(pc verifiedPC, check string) error {
 		verified = pc.id
-		var alias string
+		var former *Former
 		var err error
-		next, alias, err = s.settle(attempt, pairing{Device: Device{ID: pc.id, Address: address}, HostKey: base64.StdEncoding.EncodeToString(pc.hostKey)})
+		next, former, err = s.settle(attempt, pairing{Device: Device{ID: pc.id, Address: address}, HostKey: base64.StdEncoding.EncodeToString(pc.hostKey)})
 		if err != nil {
 			return err
 		}
 		// The user may already have approved on Windows by the time this ends.
-		if err := confirm(attempt, Request{macName(macID), check, alias, next.leftover}); err != nil {
+		if err := confirm(attempt, Request{macName(macID), check, former, next.leftover}); err != nil {
 			return errors.Join(err, ErrUntracked)
 		}
 		return nil

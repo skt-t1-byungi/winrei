@@ -60,6 +60,8 @@ func (s *Store) checkBinding(before pairing) error {
 	return nil
 }
 
+// config reads the stored key. An item that is missing, unreadable or not the
+// one saved for p says nothing about the PC.
 func (s *Store) config(ctx context.Context, p pairing) (sshwire.Config, error) {
 	var out sshwire.Config
 	if err := ctx.Err(); err != nil {
@@ -76,15 +78,15 @@ func (s *Store) config(ctx context.Context, p pairing) (sshwire.Config, error) {
 	var item credential
 	if ssh.Unmarshal(raw, &item) != nil || item.ID != p.ID || item.Scope != p.Scope || !label(item.User) ||
 		len(item.Seed) != ed25519.SeedSize || base64.StdEncoding.EncodeToString(item.HostKey) != p.HostKey {
-		return out, ErrIdentity
+		return out, ErrNoKey
 	}
 	key, err := ssh.ParsePublicKey(item.HostKey)
 	if err != nil || key.Type() != ssh.KeyAlgoED25519 || !bytes.Equal(key.Marshal(), item.HostKey) {
-		return out, ErrIdentity
+		return out, ErrNoKey
 	}
 	signer, err := ssh.NewSignerFromKey(ed25519.NewKeyFromSeed(item.Seed))
 	if err != nil || bytes.Equal(signer.PublicKey().Marshal(), item.HostKey) {
-		return out, ErrIdentity
+		return out, ErrNoKey
 	}
 	if err := ctx.Err(); err != nil {
 		return out, err
@@ -218,6 +220,11 @@ func (s *Store) reach(ctx context.Context, p pairing, address string) (session, 
 func (s *Store) elsewhere(ctx context.Context, p pairing) (address string, conn session, err error) {
 	if s.nearby == nil {
 		return "", nil, ErrIdentity
+	}
+	if s.credential != nil {
+		if _, err := s.config(ctx, p); err != nil {
+			return "", nil, err // nobody could recognize this Mac
+		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()

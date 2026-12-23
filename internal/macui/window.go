@@ -3,6 +3,7 @@ package macui
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -360,13 +361,7 @@ func (a *app) code() {
 				}
 			})
 			ui.Text(q.Check).Style(mono, s.Width(s.Fill), s.PaddingTop(10), s.TextAlign(s.Center), s.FontSize(24), s.FontWeight(s.Semibold))
-			note := ""
-			if q.Replaces != "" {
-				note = fmt.Sprintf(t("이 PC가 저장된 ‘%s’의 자리를 이어받습니다. 기본 PC와 프로젝트 연결도 옮겨집니다. 서로 다른 PC라면 취소하고, 저장된 PC를 켠 뒤 다시 연결하세요.", "This PC takes the place of “%s”, including its default and project links. If they are different PCs, cancel, turn the stored one on and pair again."), q.Replaces)
-			} else if q.Leftover {
-				note = t("이 앱은 이 PC의 예전 키를 쓸 수 없습니다. PC의 Mac 목록에 이 Mac이 이미 있으면 취소하고, 거기서 지운 뒤 다시 연결하세요.", "This app can’t use its earlier key for this PC. If the PC already lists this Mac, cancel, remove it there and pair again.")
-			}
-			if note != "" {
+			if note := a.caution(q.Request); note != "" {
 				ui.Text(note).Style(design.Small, s.PaddingTop(10))
 			}
 		})
@@ -375,4 +370,36 @@ func (a *app) code() {
 		item("transfer", t("파일 전송", "Transfer files"), t("프로젝트를 보내고 결과를 받습니다.", "Send project files and retrieve results."), nil)
 		item("window", t("화면 캡처", "Capture windows"), t("지정한 앱의 창을 캡처합니다.", "Inspect the requested app window."), nil)
 	})
+}
+
+// caution tells which stored PC the user is about to give up. Every Host has
+// the same name at first, so the choices and the ID have to tell them apart.
+func (a *app) caution(q devices.Request) string {
+	t := a.t
+	old := q.Replaces
+	if old == nil {
+		if q.Leftover {
+			return t("이 앱은 이 PC의 예전 키를 쓸 수 없습니다. PC의 Mac 목록에 이 Mac이 이미 있으면 취소하고, 거기서 지운 뒤 다시 연결하세요.", "This app can’t use its earlier key for this PC. If the PC already lists this Mac, cancel, remove it there and pair again.")
+		}
+		return ""
+	}
+	var moves []string
+	if old.Default {
+		moves = append(moves, t("기본 PC", "default PC"))
+	}
+	for i, root := range old.Projects {
+		if i == 3 {
+			moves = append(moves, fmt.Sprintf(t("외 %d개", "%d more"), len(old.Projects)-i))
+			break
+		}
+		moves = append(moves, filepath.Base(root))
+	}
+	note := fmt.Sprintf(t("이 PC가 저장된 ‘%s’(%s)의 자리를 이어받습니다.", "This PC takes the place of “%s” (%s)."), old.Alias, old.ID)
+	if len(moves) > 0 {
+		note += fmt.Sprintf(t(" 옮겨지는 연결: %s.", " Moves along: %s."), strings.Join(moves, ", "))
+	}
+	if q.Leftover {
+		return note + t(" 서로 다른 PC라면 취소하세요. 이 앱은 그 PC의 키를 쓸 수 없어 찾거나 권한을 지울 수 없습니다.", " If they are different PCs, cancel. This app can’t use its key for that PC, so it can’t find it or remove its access.")
+	}
+	return note + t(" 서로 다른 PC라면 취소하고, 저장된 PC를 켠 뒤 다시 연결하세요.", " If they are different PCs, cancel, turn the stored one on and pair again.")
 }

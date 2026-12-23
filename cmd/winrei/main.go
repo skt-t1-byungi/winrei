@@ -330,10 +330,20 @@ func compare(ctx context.Context, tty *os.File, q devices.Request) error {
 	if err := discardInput(tty); err != nil {
 		return err
 	}
-	if q.Replaces != "" {
-		fmt.Fprintf(tty, "\nThis PC takes the place of %q, including its default and project choices.\nIf they are different PCs, answer no, turn the stored one on and pair again.\n", q.Replaces)
-	}
-	if q.Leftover {
+	if old := q.Replaces; old != nil {
+		fmt.Fprintf(tty, "\nThis PC takes the place of %q (%s).\n", old.Alias, old.ID)
+		if old.Default {
+			fmt.Fprint(tty, "  Moves along: default PC\n")
+		}
+		for _, root := range old.Projects {
+			fmt.Fprintf(tty, "  Moves along: %s\n", root)
+		}
+		if q.Leftover {
+			fmt.Fprint(tty, "If they are different PCs, answer no. This copy of WinRei cannot use its key\nfor that PC, so it can't find it or remove its access.\n")
+		} else {
+			fmt.Fprint(tty, "If they are different PCs, answer no, turn the stored one on and pair again.\n")
+		}
+	} else if q.Leftover {
 		fmt.Fprint(tty, "\nThis copy of WinRei cannot use its earlier key for this PC. If the PC already\nlists this Mac, answer no, remove it there and pair again.\n")
 	}
 	if _, err := fmt.Fprintf(tty, "\n  %s  ·  %s\n\nDoes the PC show the same letters? Type yes, then approve there: ", q.Check, q.Name); err != nil {

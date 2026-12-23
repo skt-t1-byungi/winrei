@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -42,7 +43,7 @@ func terminal(t *testing.T) (keys, tty *os.File) {
 }
 
 func TestCompare(t *testing.T) {
-	for _, tc := range []struct {
+	for i, tc := range []struct {
 		early, answer string
 		want          error
 	}{
@@ -54,8 +55,17 @@ func TestCompare(t *testing.T) {
 		keys.WriteString(tc.early)
 		time.Sleep(50 * time.Millisecond)
 		q := devices.Request{Name: "Mac ABCD", Check: "KMR-TWX"}
-		if tc.early == "" {
-			q.Replaces = "lab-pc"
+		want := []string{"KMR-TWX", "Mac ABCD"}
+		switch i % 4 {
+		case 1:
+			q.Replaces = &devices.Former{Device: devices.Device{ID: "wr-1", Alias: "Windows PC"}, Default: true, Projects: []string{"/src/demo"}}
+			want = append(want, `takes the place of "Windows PC" (wr-1)`, "default PC", "/src/demo", "turn the stored one on")
+		case 2:
+			q.Leftover = true
+			want = append(want, "cannot use its earlier key for this PC")
+		case 3:
+			q.Replaces, q.Leftover = &devices.Former{Device: devices.Device{ID: "wr-1", Alias: "Windows PC"}}, true
+			want = append(want, "(wr-1)", "can't find it or remove its access")
 		}
 		done := make(chan error, 1)
 		go func() { done <- compare(t.Context(), tty, q) }()
@@ -68,7 +78,8 @@ func TestCompare(t *testing.T) {
 			shown.WriteByte(b)
 		}
 		keys.WriteString(tc.answer)
-		if err := <-done; err != tc.want || !strings.Contains(shown.String(), "KMR-TWX") || !strings.Contains(shown.String(), "Mac ABCD") || strings.Contains(shown.String(), `takes the place of "lab-pc"`) != (tc.early == "") {
+		text := strings.ReplaceAll(shown.String(), "", "")
+		if err := <-done; err != tc.want || slices.ContainsFunc(want, func(v string) bool { return !strings.Contains(text, v) }) {
 			t.Errorf("%q then %q: %v", tc.early, tc.answer, err)
 		}
 	}

@@ -269,7 +269,7 @@ func TestReconnect(t *testing.T) {
 				}
 				q := devices.Request{Name: "Mac ABCD", Check: "KMR-TWX", Leftover: state == "denied"}
 				if !q.Leftover {
-					q.Replaces = "desk"
+					q.Replaces = &devices.Former{Device: d.pcs[0], Default: true, Projects: []string{"/src/one", "/src/two", "/src/three", "/src/four", "/src/five"}}
 				}
 				return devices.Device{}, confirm(ctx, q)
 			}}
@@ -281,7 +281,7 @@ func TestReconnect(t *testing.T) {
 			tt.Frame()
 			click(t, tt, "Request approval")
 			settle(tt)
-			if !tt.HasText("KMR-TWX") || tt.HasText("takes the place of “desk”") != (state == "identity-changed") || tt.HasText("can’t use its earlier key") != (state == "denied") {
+			if !tt.HasText("KMR-TWX") || tt.HasText("“desk” (pc). Moves along: default PC, one, two, three, 2 more. If they are different PCs, cancel, turn") != (state == "identity-changed") || tt.HasText("can’t use its earlier key") != (state == "denied") {
 				t.Fatal(tt.Texts())
 			}
 			click(t, tt, "Cancel")

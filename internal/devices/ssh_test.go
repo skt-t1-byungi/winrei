@@ -74,8 +74,8 @@ func TestApprovedCredential(t *testing.T) {
 	} {
 		stored := rec
 		change(&rec)
-		if _, err := lookup(d.Enrollment); err != ErrIdentity {
-			t.Fatal("wrong binding accepted")
+		if _, err := lookup(d.Enrollment); err != ErrNoKey {
+			t.Fatal("wrong binding accepted", err)
 		}
 		rec = stored
 	}

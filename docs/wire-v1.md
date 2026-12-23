@@ -73,10 +73,10 @@ Mac owns route selection, client credentials and the approved PC pin.
    never code replay.
    A public-key authentication failure from the pinned Host means that it
    holds no grant for this key and account. If the ledger cannot be read,
-   the Host closes the connection without that failure. Only while it removes
-   a PC that the user unpaired, Mac accepts a received failure as confirmed
-   removal. A lost, altered or interrupted reply never counts. Paused Hosts
-   still admit status and revoke.
+   the Host closes the connection without that failure. Mac accepts a received
+   failure as confirmed removal only while it removes a PC that the user
+   unpaired, or pairs again with a stored PC. A lost, altered or interrupted
+   reply never counts. Paused Hosts still admit status and revoke.
 6. A dedicated least-privilege Windows service identity (service SID
    `NT SERVICE\WinReiHost`) owns the machine key and authoritative grant
    ledger, ACL-restricted to the service and system. The interactive helper
@@ -238,8 +238,11 @@ approved Windows account could imitate the click on Allow.
 Pairing again with a stored PC ([D-007](changes.md#subsequent-decisions)) had
 its own AI review on 2026-12-23. It found no way to trust a new key without the
 code, the letters and approval. It did find that a stored PC could be replaced
-without being named and that a key could go while the PC still accepted it. Both
-are fixed and tested with synthetic PCs. No run on the real pair covers it yet.
+without a way to tell which, and that a key could go while the PC still accepted
+it. Now the prompt shows the ID, default and projects of the PC to be replaced,
+and a key goes only after the PC refused or revoked it. Synthetic PCs cover both,
+no run on the real pair does yet. Discovery can miss a stored PC, for example on
+a VPN or when somebody floods the network. Then the user's answer decides.
 
 The [hex fixture](../internal/transport/enroll/testdata/identity.hex) holds
 a synthetic offer, request, completion, Commit, NA and NB. The [tests](../internal/transport/enroll/exchange_test.go)

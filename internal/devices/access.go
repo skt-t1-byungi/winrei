@@ -36,7 +36,7 @@ var (
 	ErrCleanup       = errors.New("test file cleanup failed; check the Host temporary directory")
 
 	// ErrNoKey is about this Mac only. The PC may still accept the key.
-	ErrNoKey = fmt.Errorf("this copy of WinRei cannot use the key of this PC: %w", ErrDenied)
+	ErrNoKey error = noKey{}
 
 	// The PC still accepts the stored key, so a new approval is unnecessary.
 	errPaired = errors.New("already paired")
@@ -121,15 +121,29 @@ func safeError(err, fallback error) error {
 // of the current user can, because the key belongs in its Keychain.
 func (s *Store) PairingAvailable() bool { return s.host != nil || s.exchange != nil }
 
+type noKey struct{}
+
+func (noKey) Error() string {
+	return "this copy of WinRei cannot use its key for this PC; remove this Mac on the PC, and pair again to use it"
+}
+func (noKey) Is(err error) bool { return err == ErrDenied }
+
 // Request is what the user has to judge before this Mac trusts a PC.
 type Request struct {
-	Name, Check string // on both screens
-	// Replaces is the alias of a stored PC. The new one takes its place, with
-	// its default and project choices.
-	Replaces string
-	// Leftover means that the PC may still accept a key that this copy of
-	// WinRei cannot use. The user can only remove that on the PC.
+	Name, Check string  // on both screens
+	Replaces    *Former // the stored PC whose place the new one takes
+	// Leftover means that the stored PC, replaced or paired again, may still
+	// accept a key that this copy of WinRei cannot use. The user can only
+	// remove that on the PC.
 	Leftover bool
+}
+
+// Former tells one stored PC from another, because every Host starts with the
+// same name. The choices move to the new PC.
+type Former struct {
+	Device
+	Default  bool
+	Projects []string // sorted
 }
 
 // Confirm shows a request. It returns nil only after the user has seen the
@@ -186,25 +200,25 @@ func (s *Store) Pair(ctx context.Context, address, code string, confirm Confirm)
 type succession struct {
 	repeats  string // the same installation, whose stored key is finished
 	replaces string // the former installation at this address
-	leftover bool   // Windows may still accept the key of repeats
+	leftover bool   // Windows may still accept a key that is unusable here
 }
 
 // settle runs once the exchange has proved which installation answers. It
-// also returns the alias of the PC to be replaced, or errPaired if Windows
-// still accepts this Mac. Nothing usable is lost if the user stops here.
-func (s *Store) settle(ctx context.Context, pc pairing) (next succession, alias string, err error) {
+// also describes the PC to be replaced, or returns errPaired if Windows still
+// accepts this Mac. Nothing usable is lost if the user stops here.
+func (s *Store) settle(ctx context.Context, pc pairing) (next succession, former *Former, err error) {
 	cfg, err := s.read()
 	if err != nil {
-		return next, "", err
+		return next, nil, err
 	}
 	// A PC that is already stored can't be another one installed again.
 	for _, p := range cfg.Paired {
 		if p.ID == pc.ID && p.HostKey == pc.HostKey {
 			next, err = s.again(ctx, p, pc.Address)
-			return next, "", err
+			return next, nil, err
 		}
 		if p.ID == pc.ID || p.HostKey == pc.HostKey {
-			return next, "", ErrIdentity
+			return next, nil, ErrIdentity
 		}
 	}
 	var missing []pairing
@@ -218,15 +232,24 @@ func (s *Store) settle(ctx context.Context, pc pairing) (next succession, alias 
 		}
 		if address == "" {
 			missing = append(missing, p)
+			next.leftover = errors.Is(err, ErrNoKey)
 		} else if err = s.move(p, address); err != nil {
-			return next, "", err
+			return next, nil, err
 		}
 	}
 	// With several, nobody can tell which one was installed again. Keep all.
-	if len(missing) == 1 {
-		next.replaces, alias = missing[0].Scope, missing[0].Alias
+	if len(missing) != 1 {
+		return succession{}, nil, ctx.Err()
 	}
-	return next, alias, ctx.Err()
+	old := missing[0]
+	next.replaces, former = old.Scope, &Former{Device: old.Device, Default: cfg.Default == old.ID}
+	for root, id := range cfg.Projects {
+		if id == old.ID {
+			former.Projects = append(former.Projects, root)
+		}
+	}
+	slices.Sort(former.Projects)
+	return next, former, ctx.Err()
 }
 
 // again handles a stored installation that shows a new code. Windows would

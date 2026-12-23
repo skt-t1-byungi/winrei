@@ -7,7 +7,9 @@ import (
 	"encoding/base64"
 	"errors"
 	"os"
+	"reflect"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -198,12 +200,42 @@ func TestPairAgain(t *testing.T) {
 		{name: "key of another build", before: refuse(ErrNoKey), asked: &Request{Leftover: true}, newKey: true, keys: 2, rows: 1},
 		{name: "unpaired while offline", before: unpair(nil), asked: &Request{}, newKey: true, revokes: 1, keys: 1, rows: 1},
 		{name: "unpaired, still no answer", before: unpair(ErrOffline), want: ErrOffline, keys: 1, rows: 1},
-		{name: "installed again", before: reinstall, asked: &Request{Replaces: "PC"}, newKey: true, keys: 2, rows: 2},
-		{name: "installed again, declined", before: reinstall, asked: &Request{Replaces: "PC"}, answer: ErrCheck, want: ErrCheck, keys: 1, rows: 1},
+		{name: "installed again", before: reinstall, asked: &Request{Replaces: &Former{}}, newKey: true, keys: 2, rows: 2},
+		{name: "installed again, key of another build", asked: &Request{Replaces: &Former{}, Leftover: true}, newKey: true, keys: 2, rows: 2,
+			before: func(s *Store, h *fakeHost, pc *verifiedPC) {
+				reinstall(s, h, pc)
+				read := s.credential
+				s.nearby = func(context.Context) ([]Candidate, error) { panic("looked for a PC that it cannot recognize") }
+				s.credential = func(ref string) ([]byte, error) {
+					if ref == stored(t, s).Paired[0].Credential {
+						return nil, ErrDenied
+					}
+					return read(ref)
+				}
+			}},
+		{name: "damaged key", asked: &Request{Leftover: true}, newKey: true, keys: 2, rows: 1,
+			before: func(s *Store, h *fakeHost, _ *verifiedPC) {
+				p := stored(t, s).Paired[0]
+				add := s.addCredential
+				s.addCredential = func(ref string, b []byte) error { s.host = h; return add(ref, b) }
+				read := s.credential
+				s.credential = func(ref string) ([]byte, error) {
+					if ref == p.Credential {
+						return []byte("damaged"), nil
+					}
+					return read(ref)
+				}
+				s.host = nil // load the key as the real client does
+			}},
+		{name: "installed again, declined", before: reinstall, asked: &Request{Replaces: &Former{}}, answer: ErrCheck, want: ErrCheck, keys: 1, rows: 1},
 		{name: "same key, other ID", before: func(_ *Store, _ *fakeHost, pc *verifiedPC) { pc.id = "other" }, want: ErrIdentity, keys: 1, rows: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, h, vault, pc, pair := pairFixture(t)
+			project, _ := projectRoot(t.TempDir())
+			if s.SetDefault(h.ID) != nil || s.Map(project, h.ID) != nil {
+				t.Fatal("choices")
+			}
 			first := stored(t, s).Paired[0]
 			tc.before(s, h, pc)
 			was := stored(t, s)
@@ -213,11 +245,11 @@ func TestPairAgain(t *testing.T) {
 			}
 			if asked != nil {
 				tc.asked.Name, tc.asked.Check = asked.Name, "KMR-TWX"
-				if tc.asked.Replaces != "" {
-					tc.asked.Replaces = first.Alias
+				if tc.asked.Replaces != nil {
+					tc.asked.Replaces = &Former{Device: first.Device, Default: true, Projects: []string{project}}
 				}
-				if *asked != *tc.asked {
-					t.Fatal("asked", *asked)
+				if !reflect.DeepEqual(asked, tc.asked) {
+					t.Fatal("asked", *asked, asked.Replaces)
 				}
 			}
 			after := stored(t, s)
@@ -396,6 +428,47 @@ func TestUnreadableKey(t *testing.T) {
 	if cfg := stored(t, s); len(cfg.Paired) != 1 || cfg.Paired[0].RemoteRevoked {
 		t.Fatal("claimed a removal", cfg.Paired)
 	}
+}
+
+// One PC can announce several names. Only one connection is used.
+func TestElsewhereClosesTheRest(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s, net, old, _, _ := repairFixture(t)
+		p := stored(t, s).Paired[0]
+		var open atomic.Int32
+		s.host = counting{net, &open}
+		for _, address := range []string{"one.local", "two.local", "three.local"} {
+			h := *old
+			net[address] = &h
+		}
+		address, conn, err := s.elsewhere(t.Context(), p)
+		synctest.Wait()
+		if err != nil || address == "" || open.Load() != 1 {
+			t.Fatal(address, err, open.Load())
+		}
+		conn.close()
+	})
+}
+
+type counting struct {
+	lan
+	open *atomic.Int32
+}
+
+type counted struct {
+	session
+	open *atomic.Int32
+}
+
+func (c counted) close() { c.open.Add(-1) }
+
+func (l counting) connect(ctx context.Context, p pairing) (session, error) {
+	conn, err := l.lan.connect(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	l.open.Add(1)
+	return counted{conn, l.open}, nil
 }
 
 func reinstall(_ *Store, h *fakeHost, pc *verifiedPC) {
