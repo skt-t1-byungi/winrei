@@ -169,11 +169,6 @@ The fourth round, on 2026-12-23, used the Host and the CLI from `main` at
 | `cancel --force`: a program that ignores a plain cancel, a child left behind, a killed foreground CLI | Pass, 8 of 8. No process left |
 | CLI killed after 3 s, then a new connection | Pass. The command finished and its file came back |
 
-A pause during a running job or across a Host restart, a Host with a new
-identity, GUI programs including their graceful close, two Macs, the Mac app
-and a Mac restart were not tried on this pair. Neither was a PC restart with
-the build from `main`.
-
 The fifth round, on 2026-12-24, used the Host from `aee471d`, removed and
 installed again, and the CLI from `b94a4e0`.
 
@@ -185,3 +180,8 @@ installed again, and the CLI from `b94a4e0`.
 | CLI killed after 3 s, then a new connection | Pass. The command finished and its file came back |
 | Owner's impression | Three confirmations on two devices are too many. This led to [D-008](changes.md#subsequent-decisions) |
 | Unpair while the PC is off (AT-06) | Not tested |
+
+A pause during a running job or across a Host restart, a Host with a new
+identity, GUI programs including their graceful close, two Macs, the Mac app
+and a Mac restart were not tried on this pair. Neither was a PC restart with
+the build from `main`.
