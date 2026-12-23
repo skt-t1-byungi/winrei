@@ -236,10 +236,11 @@ Remove-Item -Recurse 'C:\Program Files\WinRei'
   itself, so that neither the notice nor the list shows it any more. Such a
   program can also end the window.
 - One operation of a Mac can keep the window from working. Pause, Disconnect and
-  the list wait for it, because nothing may start after them. After ten seconds
-  the window ends. This can happen with workspaces of several GiB, by estimate,
-  or if a program stops the worker in the middle. Stopping the service
-  `WinReiHost` as administrator ends every connection.
+  the list wait for it, because nothing may start after them. After ten seconds,
+  or four after a Cancel, the window ends and can't open again until that
+  operation has ended. This can happen with workspaces of several GiB, by
+  estimate, or if a program suspends the worker in the middle. Stopping the
+  service `WinReiHost` as administrator ends every connection.
 - The window follows the display scale but not the text size setting of Windows.
 - The EXE is unsigned, so Windows shows an unknown publisher.
 - The service code had reviews by AI only.

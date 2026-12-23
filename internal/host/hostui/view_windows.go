@@ -57,6 +57,14 @@ func (a *app) view() {
 		})
 	})
 	guard := a.footerGuard()
+	// A new state or a detail panel, also one that a slow write closes.
+	first := true
+	ui.Watch(func() string { return a.data.Get().rows() + a.opened.Get() }, func(_, _ string) {
+		if !first {
+			a.moved = time.Now()
+		}
+		first = false
+	})
 	ui.Dynamic(func() {
 		d := a.data.Get()
 		complete := d.Installed && a.complete.Get()
@@ -95,9 +103,9 @@ func (a *app) view() {
 						})
 					}
 				default:
-					a.notices(d, guard)
+					a.notices(d)
 					readiness(d)
-					a.macs(d, guard)
+					a.macs(d)
 					a.checks(d)
 				}
 			})
@@ -422,8 +430,7 @@ func (a *app) language() {
 }
 
 // rows changes whenever a new state moves the buttons of the page or gives
-// them another meaning: a Mac came or went, connected or lost its access. For
-// what a click itself moves, see early.
+// them another meaning: a Mac came or went, connected or lost its access.
 func (d screen) rows() string {
 	var b strings.Builder
 	for _, n := range d.Notices {
@@ -441,13 +448,12 @@ func (a *app) footerGuard() *ui.Signal[bool] {
 	type actions struct {
 		setup, repair, complete, paused, failed bool
 		ticket                                  string
-		rows                                    string
 	}
 	guard := ui.NewSignal(false)
 	first := true
 	ui.Watch(func() actions {
 		d := a.data.Get()
-		state := actions{setup: !d.Installed, repair: d.Repairable, complete: a.complete.Get(), paused: d.Paused, failed: d.failed, rows: d.rows()}
+		state := actions{setup: !d.Installed, repair: d.Repairable, complete: a.complete.Get(), paused: d.Paused, failed: d.failed}
 		if d.pending() {
 			state.ticket = d.Pair.Ticket
 		}
@@ -457,6 +463,7 @@ func (a *app) footerGuard() *ui.Signal[bool] {
 			first = false
 			return
 		}
+		a.moved = time.Now()
 		guard.Set(true)
 		ui.OnCleanup(ui.Current().After(settling, func() { guard.Set(false) }))
 	})

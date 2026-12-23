@@ -13,13 +13,13 @@ import (
 
 // notices come before everything else on the page. Nobody on this PC approved
 // these Macs, so each one stays until the owner has said that it is known.
-func (a *app) notices(d screen, guard *ui.Signal[bool]) {
+func (a *app) notices(d screen) {
 	for _, n := range d.Notices {
-		a.notice(d, n, guard)
+		a.notice(d, n)
 	}
 }
 
-func (a *app) notice(d screen, n Notice, guard *ui.Signal[bool]) {
+func (a *app) notice(d screen, n Notice) {
 	m, b := d.words, a.backend.(pairingBackend)
 	// The Mac told its user the generated name before it used the code. What
 	// it calls itself since then is its own claim, so that comes below.
@@ -59,14 +59,14 @@ func (a *app) notice(d screen, n Notice, guard *ui.Signal[bool]) {
 		ui.Text(text).Style(s.FontSize(12))
 		ui.Row().Style(design.Row, s.Justify(s.End)).Children(func() {
 			// A notice can appear under the pointer.
-			dismiss := ui.ButtonBase().Label(label(m.Dismiss)).Disabled(func() bool { return a.busy.Get() || guard.Get() }).OnClick(func() {
-				if !a.busy.Peek() && !guard.Peek() && !a.early() {
+			dismiss := ui.ButtonBase().Label(label(m.Dismiss)).Disabled(a.busy).OnClick(func() {
+				if !a.busy.Peek() && !a.early() {
 					a.apply(m.DismissFailure, func() error { return b.Dismiss(n.Mac) })
 				}
 			}).Style(quiet, s.BorderColor(design.Panel), s.Hover(s.Background(design.Line)), s.Justify(s.Center), s.MinWidth(72), s.Disabled(s.Opacity(.62)))
 			dismiss.Children(func() { ui.Text(m.Dismiss) })
 			if n.Live {
-				a.guardedButton(m.Disconnect, false, guard.Get, func() {
+				a.button(m.Disconnect, false, func() {
 					if !a.early() {
 						a.apply(m.RevokeFailure, func() error { return a.backend.Revoke(n.Mac) })
 					}

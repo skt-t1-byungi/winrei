@@ -91,6 +91,7 @@ func TestNoticeStaysUntilDismissed(t *testing.T) {
 		if !tt.HasText("000 000") || !tt.HasText("haven’t confirmed yet: 1") || len(f.Notices) != 1 {
 			t.Fatal("another code took the notice away", tt.Texts())
 		}
+		time.Sleep(settling)
 		f.join(second)
 		a.poll()
 		settle(tt)
@@ -102,7 +103,6 @@ func TestNoticeStaysUntilDismissed(t *testing.T) {
 		if !found {
 			t.Fatal(tt.Texts())
 		}
-		time.Sleep(settling)
 		tt.ClickAt(r.Center()) // it moved under the pointer
 		settle(tt)
 		if len(f.Notices) != 2 {
@@ -290,7 +290,7 @@ func TestStrayClicks(t *testing.T) {
 
 		// The window came up under the pointer.
 		f, a, tt = start(true)
-		a.raised = time.Now()
+		a.moved = time.Now()
 		for _, label := range []string{add, "OK · Mac AAAA · " + stamp(now), "Disconnect · Mac AAAA · " + stamp(now)} {
 			tt.ClickAt(at(tt, label))
 			settle(tt)
@@ -348,10 +348,15 @@ func TestDoubleClick(t *testing.T) {
 		if hits == 0 {
 			t.Fatal("never hit the button") // the layout has changed
 		}
-		// The keyboard has no such accidents.
+		// The same after a press on anything else.
 		time.Sleep(settling)
-		click(t, tt, "Details · Desk · one")
-		click(t, tt, "Close · Desk · one")
+		click(t, tt, "Registered Macs")
+		click(t, tt, add)
+		if f.starts != 0 {
+			t.Fatal("second press opened a code")
+		}
+		// Later the button works, for the keyboard and for tools too.
+		time.Sleep(settling)
 		if err := tt.Focus(add); err != nil {
 			t.Fatal(err)
 		}
@@ -359,6 +364,53 @@ func TestDoubleClick(t *testing.T) {
 		settle(tt)
 		if f.starts != 1 {
 			t.Fatal("keyboard blocked")
+		}
+	})
+}
+
+// A click on Save closes the details only when the write ends. The next click
+// comes long after the first, but right after the page has moved.
+func TestSlowSaveMovesPage(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := &pairTest{fake: &fake{Installed: true, Pair: &access.PairView{}, Macs: []Mac{added("one", "Mac AAAA", "", time.Now())}}}
+		a, tt := render(t, f, width, 1200)
+		time.Sleep(settling)
+		click(t, tt, "Details · Mac AAAA · one")
+		wait := make(chan struct{})
+		a.perform("", func() error { <-wait; return nil }, func(screen) { a.opened.Set("") })
+		time.Sleep(700 * time.Millisecond)
+		close(wait)
+		settle(tt)
+		time.Sleep(settling / 2)
+		click(t, tt, "Connect a new Mac")
+		if f.starts != 0 {
+			t.Fatal("opened a code")
+		}
+		time.Sleep(settling)
+		click(t, tt, "Connect a new Mac")
+		if f.starts != 1 {
+			t.Fatal("blocked for good")
+		}
+	})
+}
+
+// A pause that is chosen while Quit ends the code goes first.
+func TestPauseDuringQuit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := code("en")
+		a, tt := render(t, f, width, height)
+		quits := 0
+		a.leave(func() { quits++ })
+		a.pause(true)
+		for range 3 {
+			settle(tt)
+		}
+		if !f.Paused || quits != 0 {
+			t.Fatal("pause lost", f.Paused, quits)
+		}
+		a.leave(func() { quits++ })
+		if quits != 1 {
+			t.Fatal("cannot quit")
 		}
 	})
 }
@@ -379,6 +431,10 @@ func TestFailedCancelDoesNotSpin(t *testing.T) {
 		}
 		if len(f.cancelled) != 3 || !tt.HasText("Couldn’t cancel") {
 			t.Fatal(len(f.cancelled), tt.Texts())
+		}
+		quits := 0 // the end of the program ends the code too
+		if a.leave(func() { quits++ }); quits != 1 {
+			t.Fatal("cannot quit")
 		}
 	})
 }

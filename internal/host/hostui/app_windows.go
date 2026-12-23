@@ -118,9 +118,8 @@ type app struct {
 	codeHidden     bool
 	told           map[access.Principal]bool // notices that brought the window up
 	urged          bool                      // Quit has shown the window for them
-	raised         time.Time                 // when the window last came up by itself or by a click elsewhere
+	moved          time.Time                 // when a button may last have come under a resting pointer
 	pressed        time.Time                 // the last press on the page
-	double         bool                      // it followed another one closely
 	giving         string                    // ticket of the last cancel
 	generation     uint64
 	polling        bool
@@ -199,33 +198,35 @@ func (a *app) news(d screen) (found bool) {
 // meant for what was there before, such as the second half of a double click.
 const settling = 500 * time.Millisecond
 
-// early reports a click that nobody can have meant for the button it hits:
-// the window has only just come up, or this is the second half of a double
-// click and the first half may have moved the page. Opening a code and
-// answering a notice ask for it. Pausing never does.
-func (a *app) early() bool { return a.double || time.Since(a.raised) < settling }
+// early reports a click that nobody can have meant for the button it hits,
+// because the window has only just come up or the page has only just moved.
+// Opening a code and answering a notice ask for it.
+func (a *app) early() bool { return time.Since(a.moved) < settling }
 
-// observe sees every press on the page before its button does.
+// observe sees every press on the page before its button does. The first half
+// of a double click may have moved the page, whatever it hit.
 func (a *app) observe(ev ui.InputEvent) {
-	switch ev.Kind {
-	case ui.InputPointerDown:
-		a.double = time.Since(a.pressed) < settling
-		a.pressed = time.Now()
-	case ui.InputKeyDown:
-		a.double = false
+	if ev.Kind != ui.InputPointerDown {
+		return
 	}
+	now := time.Now()
+	if now.Sub(a.pressed) < settling {
+		a.moved = now
+	}
+	a.pressed = now
 }
 
 // leave ends the program, but not with a Mac that nobody could see. A hidden
 // window comes up first, and the next attempt ends it in any case. An open
-// code ends first, because a Mac may be using it right now.
+// code ends first, because a Mac may be using it right now. A pause that was
+// chosen meanwhile also goes first, and Quit has to be chosen again.
 func (a *app) leave(quit func()) {
 	d := a.data.Peek()
 	switch {
 	case a.busy.Peek():
-	case d.pending():
+	case d.pending() && d.Pair.Ticket != a.giving:
 		a.cancelThen(d.Pair.Ticket, func(now screen) {
-			if len(now.Notices) <= len(d.Notices) {
+			if len(now.Notices) <= len(d.Notices) && !a.pausePending {
 				quit()
 			}
 		})
@@ -358,15 +359,15 @@ func (a *app) perform(failure string, action func() error, success func(screen))
 				}
 			}()
 			if a.pausePending {
-				a.pausePending = false
-				if !d.Paused {
-					defer func() {
+				defer func() {
+					a.pausePending = false
+					if !d.Paused {
 						// A queued pause must not erase a failed revoke or settings write.
 						prior := a.failure.Peek()
 						a.pause(true)
 						a.failure.Set(prior)
-					}()
-				}
+					}
+				}()
 			}
 			if !d.failed && err != nil {
 				if prior := a.failure.Peek(); prior != "" {
@@ -523,10 +524,10 @@ func Run(b Backend, id, title string) error {
 		})
 		a.post = w.Update
 		// The first frame can take up to a second.
-		a.raised = time.Now().Add(time.Second)
+		a.moved = time.Now().Add(time.Second)
 		a.show = func() {
 			if !w.IsFocused() {
-				a.raised = time.Now()
+				a.moved = time.Now()
 			}
 			if w.IsMinimized() {
 				w.Restore()

@@ -15,7 +15,7 @@ import (
 
 // The registered Macs come first. Adding one is a separate action below
 // them, never a row that looks like a registered Mac.
-func (a *app) macs(d screen, guard *ui.Signal[bool]) {
+func (a *app) macs(d screen) {
 	m := d.words
 	section(1, m.Macs)
 	if len(d.Macs) == 0 {
@@ -28,7 +28,7 @@ func (a *app) macs(d screen, guard *ui.Signal[bool]) {
 		a.addMac(m.AddMac, func() {
 			// A page that just moved must not open a code by accident.
 			switch {
-			case guard.Peek() || a.early():
+			case a.early():
 			case len(d.Notices) >= access.MaxNotices:
 				a.failure.Set(m.NoticesFirst)
 			default:

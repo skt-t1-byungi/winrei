@@ -52,9 +52,9 @@ this window they mean:
   time runs out, say that this access was never used. Don't ask to pair again,
   because the Mac may still work with its earlier key.
 - Disconnect acts on the exact grant of its own notice. Ignore clicks on it, on
-  OK and on Connect a new Mac for half a second after the rows have changed, the
+  OK and on Connect a new Mac for half a second after the page has moved, the
   window has come up or another press on the page. Such a click was meant for
-  something else. Never make Pause wait for that.
+  something else. Pause never waits for a list that has changed.
 - Next to Disconnect and Revoke, say what they can't stop. With administrator
   rights that includes a hostile Mac.
 

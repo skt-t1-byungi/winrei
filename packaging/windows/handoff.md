@@ -54,7 +54,8 @@ Start every change from `origin/main`. It pairs new Macs since
    next change of the ledger.
 8. A notice about a new Mac needs the window. A lock ends it, and nothing opens
    it again after the unlock, although that Mac keeps its access. Decide this
-   together with item 1.
+   together with item 1. Whether it reaches you on another virtual desktop is
+   not checked.
 9. An older Host reads the ledger of a newer one, but drops dates and notices
    with its next change. Look at the list before going back to an older version.
 10. Too many registered Macs would not fit into one message to the window, by
