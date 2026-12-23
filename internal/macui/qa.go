@@ -23,7 +23,7 @@ type previewStore struct{ pairing bool }
 func (s previewStore) PairingAvailable() bool { return s.pairing }
 
 func (previewStore) Pair(ctx context.Context, _, _ string, confirm devices.Confirm) (devices.Device, error) {
-	if err := confirm(ctx, "Mac DEMO", "KMR-TWX", false); err != nil {
+	if err := confirm(ctx, devices.Request{Name: "Mac DEMO", Check: "KMR-TWX"}); err != nil {
 		return devices.Device{}, err
 	}
 	<-ctx.Done()

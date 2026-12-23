@@ -242,8 +242,8 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 			return c.fail("pairing", devices.ErrCode)
 		}
 		digits := strings.TrimSuffix(strings.TrimSuffix(string(code), "\n"), "\r")
-		return c.value(store.Pair(ctx, id, digits, func(ctx context.Context, name, check string, replaces bool) error {
-			return compare(ctx, tty, name, check, replaces)
+		return c.value(store.Pair(ctx, id, digits, func(ctx context.Context, q devices.Request) error {
+			return compare(ctx, tty, q)
 		}))
 	case "allow", "forget":
 		return c.value("local input permission updated", cli.Permission(ctx, id, cmd == "allow"))
@@ -326,14 +326,17 @@ func validDir(dir string) bool {
 
 // compare asks on the terminal whether the PC shows the same letters.
 // Anything typed before they appear is no answer.
-func compare(ctx context.Context, tty *os.File, name, check string, replaces bool) error {
+func compare(ctx context.Context, tty *os.File, q devices.Request) error {
 	if err := discardInput(tty); err != nil {
 		return err
 	}
-	if replaces {
-		fmt.Fprint(tty, "\nThis PC will replace the one stored at this address. If that is another PC,\nanswer no, turn it on and pair again. Both will stay.\n")
+	if q.Replaces != "" {
+		fmt.Fprintf(tty, "\nThis PC takes the place of %q, including its default and project choices.\nIf they are different PCs, answer no, turn the stored one on and pair again.\n", q.Replaces)
 	}
-	if _, err := fmt.Fprintf(tty, "\n  %s  ·  %s\n\nDoes the PC show the same letters? Type yes, then approve there: ", check, name); err != nil {
+	if q.Leftover {
+		fmt.Fprint(tty, "\nThis copy of WinRei cannot use its earlier key for this PC. If the PC already\nlists this Mac, answer no, remove it there and pair again.\n")
+	}
+	if _, err := fmt.Fprintf(tty, "\n  %s  ·  %s\n\nDoes the PC show the same letters? Type yes, then approve there: ", q.Check, q.Name); err != nil {
 		return err
 	}
 	answer := make(chan string, 1)

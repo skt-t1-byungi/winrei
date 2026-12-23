@@ -6,8 +6,10 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"os"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/skt-t1-byungi/winrei/internal/transport/sshwire"
@@ -140,88 +142,259 @@ func TestOfflineRemovalFinishesLater(t *testing.T) {
 	}
 }
 
-// Every case starts from a PC that is stored with a real key in the vault and
-// then pairs again through the exchange.
+// pairFixture has one PC paired through the exchange, with a real key in the
+// vault. pair repeats that and reports what the user was asked.
+func pairFixture(t *testing.T) (s *Store, h *fakeHost, vault map[string][]byte, pc *verifiedPC, pair func(answer error) (Device, *Request, error)) {
+	s, h, vault, peer := enrollmentFixture(t)
+	pc = &peer
+	id, err := s.MacID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.exchange = func(_ context.Context, _, _, _ string, _ []byte, known func(verifiedPC, string) error) (verifiedPC, error) {
+		return *pc, known(*pc, "KMR-TWX")
+	}
+	pair = func(answer error) (d Device, asked *Request, err error) {
+		d, err = s.register(t.Context(), id, h.Address, "000017", func(_ context.Context, q Request) error {
+			asked = &q
+			return answer
+		}, func(context.Context, sshwire.Config) error { h.connectErr = nil; return nil })
+		return
+	}
+	if _, asked, err := pair(nil); err != nil || *asked != (Request{Name: macName(id), Check: "KMR-TWX"}) {
+		t.Fatal(asked, err)
+	}
+	return
+}
+
 func TestPairAgain(t *testing.T) {
+	refuse := func(err error) func(*Store, *fakeHost, *verifiedPC) {
+		return func(_ *Store, h *fakeHost, _ *verifiedPC) { h.connectErr = err }
+	}
+	unpair := func(next error) func(*Store, *fakeHost, *verifiedPC) {
+		return func(s *Store, h *fakeHost, _ *verifiedPC) {
+			h.connectErr = ErrOffline
+			_ = s.Revoke(context.Background(), h.ID)
+			h.connectErr = next
+		}
+	}
 	for _, tc := range []struct {
-		name     string
-		before   func(*Store, *fakeHost, *verifiedPC)
-		answer   error
-		want     error
-		asked    bool // the user compared letters
-		replaces bool
-		newKey   bool
-		listed   int
+		name    string
+		before  func(*Store, *fakeHost, *verifiedPC)
+		answer  error
+		want    error
+		asked   *Request
+		newKey  bool // paired again
+		revokes int
+		keys    int
+		rows    int
 	}{
-		{name: "still accepted", before: func(*Store, *fakeHost, *verifiedPC) {}, listed: 1},
-		{name: "removed on the PC", asked: true, newKey: true, listed: 1,
-			before: func(_ *Store, h *fakeHost, _ *verifiedPC) { h.connectErr = errRefused }},
-		{name: "unpaired while offline", asked: true, newKey: true, listed: 1,
-			before: func(s *Store, h *fakeHost, _ *verifiedPC) {
-				h.connectErr = ErrOffline
-				_ = s.Revoke(context.Background(), h.ID)
-				h.connectErr = nil
-			}},
-		{name: "installed again", asked: true, replaces: true, newKey: true, listed: 1, before: reinstall},
-		{name: "installed again, declined", asked: true, replaces: true, answer: ErrCheck, want: ErrCheck, listed: 1, before: reinstall},
-		{name: "same key, other ID", want: ErrIdentity, listed: 1,
-			before: func(_ *Store, _ *fakeHost, pc *verifiedPC) { pc.id = "other" }},
+		{name: "still accepted", before: refuse(nil), keys: 1, rows: 1},
+		{name: "removed on the PC", before: refuse(errRefused), asked: &Request{}, newKey: true, keys: 1, rows: 1},
+		// Windows would keep both approvals, so no answer is no permission
+		// to forget the first one.
+		{name: "no answer", before: refuse(ErrOffline), want: ErrOffline, keys: 1, rows: 1},
+		{name: "unclear answer", before: refuse(ErrDenied), want: ErrDenied, keys: 1, rows: 1},
+		{name: "key of another build", before: refuse(ErrNoKey), asked: &Request{Leftover: true}, newKey: true, keys: 2, rows: 1},
+		{name: "unpaired while offline", before: unpair(nil), asked: &Request{}, newKey: true, revokes: 1, keys: 1, rows: 1},
+		{name: "unpaired, still no answer", before: unpair(ErrOffline), want: ErrOffline, keys: 1, rows: 1},
+		{name: "installed again", before: reinstall, asked: &Request{Replaces: "PC"}, newKey: true, keys: 2, rows: 2},
+		{name: "installed again, declined", before: reinstall, asked: &Request{Replaces: "PC"}, answer: ErrCheck, want: ErrCheck, keys: 1, rows: 1},
+		{name: "same key, other ID", before: func(_ *Store, _ *fakeHost, pc *verifiedPC) { pc.id = "other" }, want: ErrIdentity, keys: 1, rows: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			s, h, vault, pc := enrollmentFixture(t)
-			id, err := s.MacID()
-			if err != nil {
-				t.Fatal(err)
-			}
-			s.exchange = func(_ context.Context, _, _, _ string, _ []byte, known func(verifiedPC, string) error) (verifiedPC, error) {
-				return pc, known(pc, "KMR-TWX")
-			}
-			var asked, replaces bool
-			var answer error
-			pair := func() (Device, error) {
-				return s.register(t.Context(), id, h.Address, "000017", func(_ context.Context, _, _ string, r bool) error {
-					asked, replaces = true, r
-					return answer
-				}, func(context.Context, sshwire.Config) error { h.connectErr = nil; return nil })
-			}
-			first, err := pair()
-			if err != nil {
-				t.Fatal(err)
-			}
-			keys := func() (refs []string) {
-				for ref := range vault {
-					refs = append(refs, ref)
-				}
-				return
-			}
-			before := keys()
-			tc.before(s, h, &pc)
+			s, h, vault, pc, pair := pairFixture(t)
+			first := stored(t, s).Paired[0]
+			tc.before(s, h, pc)
 			was := stored(t, s)
-			asked, answer = false, tc.answer
-			d, err := pair()
-			if !errors.Is(err, tc.want) || asked != tc.asked || replaces != tc.replaces {
-				t.Fatal(err, asked, replaces)
+			d, asked, err := pair(tc.answer)
+			if !errors.Is(err, tc.want) || (asked == nil) != (tc.asked == nil) {
+				t.Fatal(err, asked)
 			}
-			list, _ := s.List()
-			if len(list) != tc.listed {
-				t.Fatal(list)
+			if asked != nil {
+				tc.asked.Name, tc.asked.Check = asked.Name, "KMR-TWX"
+				if tc.asked.Replaces != "" {
+					tc.asked.Replaces = first.Alias
+				}
+				if *asked != *tc.asked {
+					t.Fatal("asked", *asked)
+				}
 			}
 			after := stored(t, s)
-			if !tc.newKey {
-				if !slices.Equal(before, keys()) || tc.want != nil && !slices.Equal(after.Paired, was.Paired) || tc.want == nil && d.Enrollment != first.Enrollment {
-					t.Fatal("a stored PC changed", after.Paired)
-				}
-				return
+			if len(vault) != tc.keys || len(after.Paired) != tc.rows || h.revokes != tc.revokes {
+				t.Fatal("left", len(vault), after.Paired, h.revokes)
 			}
-			if d.ID != pc.id || d.State != "ready" || d.Enrollment == first.Enrollment {
-				t.Fatal("not paired again", d)
+			if tc.want != nil && !slices.Equal(after.Paired, was.Paired) {
+				t.Fatal("a failed attempt changed a stored PC")
 			}
-			// Only a replaced installation leaves a key, hidden and unconfirmed.
-			hidden := len(after.Paired) - 1
-			if (hidden == 1) != tc.replaces || len(vault) != 1+hidden || !tc.replaces && slices.Contains(keys(), before[0]) {
-				t.Fatal("wrong keys left", after.Paired, len(vault))
+			if tc.want == nil && (d.ID != pc.id || d.State != "ready" || (d.Enrollment != first.Scope) != tc.newKey) {
+				t.Fatal("not connected", d)
+			}
+			// A key may go only after Windows gave it up.
+			if gone := vault[first.Credential] == nil; gone != (tc.newKey && tc.keys == 1) {
+				t.Fatal("first key gone", gone)
 			}
 		})
+	}
+}
+
+// The new approval is safe in the settings before the finished key goes.
+func TestPairAgainFailedSave(t *testing.T) {
+	s, h, vault, _, pair := pairFixture(t)
+	first := stored(t, s).Paired[0]
+	h.connectErr = errRefused
+	add, dir := s.addCredential, s.dir
+	s.addCredential = func(ref string, b []byte) error {
+		defer os.Chmod(dir, 0o500)
+		return add(ref, b)
+	}
+	_, _, err := pair(nil)
+	if os.Chmod(dir, 0o700) != nil || !errors.Is(err, ErrUntracked) {
+		t.Fatal(err)
+	}
+	if after := stored(t, s).Paired; len(after) != 1 || after[0] != first || len(vault) != 1 || vault[first.Credential] == nil {
+		t.Fatal("lost the stored PC", after)
+	}
+}
+
+// Two attempts at once can both be approved on the PC. The later one must not
+// silently drop the other, whose approval stays active there.
+func TestOverlappingPairings(t *testing.T) {
+	s, h, _, pc, pair := pairFixture(t)
+	if err := s.Revoke(t.Context(), h.ID); err != nil {
+		t.Fatal(err)
+	}
+	inner := s.exchange
+	s.exchange = func(ctx context.Context, a, b, c string, key []byte, known func(verifiedPC, string) error) (verifiedPC, error) {
+		s.exchange = inner
+		if err := known(*pc, "KMR-TWX"); err != nil {
+			return *pc, err
+		}
+		_, _, err := pair(nil)
+		return *pc, err
+	}
+	if _, _, err := pair(nil); !errors.Is(err, ErrIdentity) || !errors.Is(err, ErrUntracked) {
+		t.Fatal(err)
+	}
+	if cfg := stored(t, s); len(cfg.Paired) != 1 {
+		t.Fatal(cfg.Paired)
+	}
+}
+
+// B took over the address of A, which is only off, and is then installed
+// again. Nobody can tell which of the two the new installation was.
+func TestSharedAddressReplacesNobody(t *testing.T) {
+	for _, order := range [][]string{{"A", "B"}, {"B", "A"}} {
+		s, hosts := testStore(t), map[string]*fakeHost{"A": host("A"), "B": host("B")}
+		for _, id := range order {
+			enroll(t, s, hosts[id])
+		}
+		if err := s.SetDefault("A"); err != nil {
+			t.Fatal(err)
+		}
+		at := hosts["A"].Address
+		net := lan{at: hosts["B"]}
+		s.host, s.nearby = net, net.candidates
+		hosts["B"].Address = at
+		if d, err := s.Pair(t.Context(), at, "003456", nil); err != nil || d.ID != "B" {
+			t.Fatal(d, err)
+		}
+		fresh := host("C")
+		fresh.Address = at
+		net[at] = fresh
+		if d, err := s.Pair(t.Context(), at, "003456", nil); err != nil || d.ID != "C" {
+			t.Fatal(d, err)
+		}
+		if list, _ := s.List(); len(list) != 3 {
+			t.Fatal("dropped a PC", order, list)
+		}
+		if d, err := s.Resolve("", ""); err != nil || d.ID != "A" {
+			t.Fatal("moved the default", order, d, err)
+		}
+		net["back.local"] = hosts["A"]
+		s.Tidy(t.Context())
+		if hosts["A"].revokes+hosts["B"].revokes != 0 {
+			t.Fatal("revoked a PC that the user kept")
+		}
+	}
+}
+
+// A PC that is stored already cannot be another one installed again.
+func TestKnownPCReplacesNobody(t *testing.T) {
+	s, a, b := testStore(t), host("A"), host("B")
+	enroll(t, s, a)
+	enroll(t, s, b)
+	b.Address, b.connectErr, b.Credential = a.Address, errRefused, "new"
+	net := lan{a.Address: b}
+	s.host, s.nearby = net, net.candidates
+	_, _ = s.Pair(t.Context(), a.Address, "003456", nil)
+	if list, _ := s.List(); len(list) != 2 || list[0].ID != "A" {
+		t.Fatal(list)
+	}
+}
+
+// The pinned PC answers at a new address but has removed this Mac.
+func TestRefusalElsewhere(t *testing.T) {
+	s, net, old, _, project := repairFixture(t)
+	old.connectErr = errRefused
+	net["moved.local"] = old
+	if _, err := s.Pair(t.Context(), old.Address, "003456", nil); err != nil {
+		t.Fatal(err)
+	}
+	if d, err := s.Resolve("", project); err != nil || d.ID != old.ID || d.Address != "moved.local" {
+		t.Fatal("replaced a PC that proved its pin", d, err)
+	}
+	if err := s.update(func(c *settings) error { c.Paired[0].Address = "OLD.local"; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	net["OLD.local"] = host("other")
+	if err := s.Revoke(t.Context(), old.ID); err != nil || len(stored(t, s).Paired) != 1 {
+		t.Fatal("ignored a confirmed removal", err)
+	}
+}
+
+// silent adds addresses that accept a connection and never answer.
+type silent struct{ lan }
+
+func (l silent) connect(ctx context.Context, p pairing) (session, error) {
+	if l.lan[p.Address] != nil {
+		return l.lan.connect(ctx, p)
+	}
+	<-ctx.Done()
+	return nil, ErrOffline
+}
+
+func TestSilentPCsHideNobody(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s, net, old, _, _ := repairFixture(t)
+		net["z-moved.local"] = old
+		s.host = silent{net}
+		s.nearby = func(ctx context.Context) ([]Candidate, error) {
+			found, _ := net.candidates(ctx)
+			for _, address := range []string{"a.local", "b.local", "c.local"} {
+				found = append([]Candidate{{Name: "Windows PC", Address: address, Arch: "x64"}}, found...)
+			}
+			return found, nil
+		}
+		if _, err := s.Pair(t.Context(), old.Address, "003456", nil); err != nil {
+			t.Fatal(err)
+		}
+		if list, _ := s.List(); len(list) != 2 {
+			t.Fatal("dropped a healthy PC", list)
+		}
+	})
+}
+
+// This copy of WinRei can't read a key that another build stored.
+func TestUnreadableKey(t *testing.T) {
+	s, h, _, _, _ := pairFixture(t)
+	s.host, s.credential = nil, func(string) ([]byte, error) { return nil, ErrDenied }
+	if err := s.Revoke(t.Context(), h.ID); !errors.Is(err, ErrPending) || !errors.Is(err, ErrNoKey) {
+		t.Fatal(err)
+	}
+	s.Tidy(t.Context())
+	if cfg := stored(t, s); len(cfg.Paired) != 1 || cfg.Paired[0].RemoteRevoked {
+		t.Fatal("claimed a removal", cfg.Paired)
 	}
 }
 
@@ -246,7 +419,7 @@ func TestConcurrentTidy(t *testing.T) {
 	fresh := pairing{Scope: "fresh", Device: Device{ID: target.ID, Address: target.Address}, HostKey: target.HostKey, Credential: "fresh"}
 	fresh.Alias, fresh.OS, fresh.Arch = target.Alias, target.OS, target.Arch
 	macID, _ := s.MacID()
-	if err := s.remember(t.Context(), macID, fresh, "", time.Now().Add(time.Minute)); err != nil {
+	if err := s.remember(t.Context(), macID, fresh, succession{repeats: target.Scope}, time.Now().Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.finish(t.Context(), target); err != nil {

@@ -348,20 +348,26 @@ func (a *app) code() {
 		})
 		ui.Dynamic(func() {
 			q := a.request.Get()
-			if q.check == "" {
+			if q.Check == "" {
 				mutedText(t("다음 단계에서 PC와 같은 확인 문자가 보이는지 비교합니다.", "Next, compare the check letters with the PC."))
 				return
 			}
-			item("key", q.name, t("PC에도 이 문자가 보이면 [PC와 같음]을 누르고 PC에서 승인하세요. 다르면 양쪽 모두 취소하세요.", "If the PC shows these letters, choose Same on PC here and approve there. If not, cancel on both."), func() {
+			item("key", q.Name, t("PC에도 이 문자가 보이면 [PC와 같음]을 누르고 PC에서 승인하세요. 다르면 양쪽 모두 취소하세요.", "If the PC shows these letters, choose Same on PC here and approve there. If not, cancel on both."), func() {
 				if q.same != nil {
 					button(t("PC와 같음", "Same on PC"), true, a.same)
 				} else {
 					ui.Text(t("✓  확인함", "✓  Compared")).Style(s.FontWeight(s.Semibold), s.FontSize(12))
 				}
 			})
-			ui.Text(q.check).Style(mono, s.Width(s.Fill), s.PaddingTop(10), s.TextAlign(s.Center), s.FontSize(24), s.FontWeight(s.Semibold))
-			if q.replaces {
-				ui.Text(t("이 주소에 저장된 PC를 이 PC로 바꿉니다. 서로 다른 PC라면 취소하고, 저장된 PC를 켠 뒤 다시 연결하세요. 둘 다 유지됩니다.", "This PC will replace the one stored at this address. If that is another PC, cancel, turn it on and pair again. Both will stay.")).Style(design.Small, s.PaddingTop(10))
+			ui.Text(q.Check).Style(mono, s.Width(s.Fill), s.PaddingTop(10), s.TextAlign(s.Center), s.FontSize(24), s.FontWeight(s.Semibold))
+			note := ""
+			if q.Replaces != "" {
+				note = fmt.Sprintf(t("이 PC가 저장된 ‘%s’의 자리를 이어받습니다. 기본 PC와 프로젝트 연결도 옮겨집니다. 서로 다른 PC라면 취소하고, 저장된 PC를 켠 뒤 다시 연결하세요.", "This PC takes the place of “%s”, including its default and project links. If they are different PCs, cancel, turn the stored one on and pair again."), q.Replaces)
+			} else if q.Leftover {
+				note = t("이 앱은 이 PC의 예전 키를 쓸 수 없습니다. PC의 Mac 목록에 이 Mac이 이미 있으면 취소하고, 거기서 지운 뒤 다시 연결하세요.", "This app can’t use its earlier key for this PC. If the PC already lists this Mac, cancel, remove it there and pair again.")
+			}
+			if note != "" {
+				ui.Text(note).Style(design.Small, s.PaddingTop(10))
 			}
 		})
 		section(2, t("이 Mac에 허용하는 작업", "What this Mac can do"))

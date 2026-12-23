@@ -215,7 +215,7 @@ func (a *app) settings(pc devices.Device, d snapshot) {
 		a.checks(pc, false)
 		// A PC that was installed again, or that removed this Mac.
 		if pc.State == "identity-changed" || pc.State == "denied" {
-			item("refresh", t("다시 연결", "Reconnect"), t("PC를 다시 설치했거나 PC에서 이 Mac을 지웠다면 새 코드로 다시 연결하세요. 기본 PC와 프로젝트 연결은 유지됩니다.", "If you reinstalled the PC or removed this Mac there, pair again with a new code. Your default PC and project links stay."), func() {
+			item("refresh", t("다시 연결", "Reconnect"), t("PC를 다시 설치했거나 PC에서 이 Mac을 지웠다면 새 코드로 다시 연결하세요. 주소가 같으면 기본 PC와 프로젝트 연결을 이어받습니다.", "If you reinstalled the PC or removed this Mac there, pair again with a new code. At the same address, the default and project links carry over."), func() {
 				button(t("다시 연결…", "Reconnect…"), false, func() { a.address.Set(pc.Address); a.navigate(pick) }).Disabled(func() bool { return a.working() || !a.canPair() })
 			})
 		}

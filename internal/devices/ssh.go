@@ -71,7 +71,7 @@ func (s *Store) config(ctx context.Context, p pairing) (sshwire.Config, error) {
 	raw, err := s.credential(p.Credential)
 	defer clear(raw)
 	if err != nil {
-		return out, ErrDenied
+		return out, ErrNoKey
 	}
 	var item credential
 	if ssh.Unmarshal(raw, &item) != nil || item.ID != p.ID || item.Scope != p.Scope || !label(item.User) ||
@@ -212,24 +212,45 @@ func (s *Store) reach(ctx context.Context, p pairing, address string) (session, 
 }
 
 // elsewhere looks for p after another PC answered at its stored address. PCs
-// announce equal names, so try every other one of the same kind. The pin is
-// checked before this Mac identifies itself to any of them.
-func (s *Store) elsewhere(ctx context.Context, p pairing) (session, string) {
+// announce equal names, so ask every other one of the same kind, all at once
+// so that a silent one hides nobody. The pin is checked before this Mac
+// identifies itself. A refusal also proves the pin, so it has an address too.
+func (s *Store) elsewhere(ctx context.Context, p pairing) (address string, conn session, err error) {
 	if s.nearby == nil {
-		return nil, ""
+		return "", nil, ErrIdentity
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	found, _ := s.nearby(ctx)
+	type answer struct {
+		address string
+		conn    session
+		err     error
+	}
+	answers, done, asked := make(chan answer), make(chan struct{}), 0
+	defer close(done)
 	for _, c := range found {
 		if c.Arch != p.Arch || routeKey(c.Address) == routeKey(p.Address) {
 			continue
 		}
-		if conn, err := s.reach(ctx, p, c.Address); err == nil {
-			return conn, c.Address
+		asked++
+		go func() {
+			conn, err := s.reach(ctx, p, c.Address)
+			select {
+			case answers <- answer{c.Address, conn, err}:
+			case <-done:
+				if err == nil {
+					conn.close()
+				}
+			}
+		}()
+	}
+	for range asked {
+		if a := <-answers; a.err == nil || errors.Is(a.err, errRefused) {
+			return a.address, a.conn, a.err
 		}
 	}
-	return nil, ""
+	return "", nil, ErrIdentity
 }
 
 func (s *sshSession) status(ctx context.Context) (status, error) {

@@ -226,6 +226,7 @@ func TestUnpairInOneStep(t *testing.T) {
 		"confirmed":   {nil, "Unpaired", 0},
 		"PC off":      {errors.Join(devices.ErrPending, context.DeadlineExceeded), "When the PC is back, WinRei removes the access left on it.", 0},
 		"reinstalled": {errors.Join(devices.ErrPending, devices.ErrIdentity), "When the PC is back, WinRei removes the access left on it.", 0},
+		"other build": {errors.Join(devices.ErrPending, devices.ErrNoKey), "Remove this Mac from the list there.", 0},
 		"key left":    {devices.ErrLocalRemoval, "WinRei will delete the key left on this Mac.", 0},
 		"failed":      {errors.New("disk"), "Couldn’t finish.", 1},
 	} {
@@ -266,7 +267,11 @@ func TestReconnect(t *testing.T) {
 				if address != "192.0.2.7" {
 					t.Error("another address", address)
 				}
-				return devices.Device{}, confirm(ctx, "Mac ABCD", "KMR-TWX", state == "identity-changed")
+				q := devices.Request{Name: "Mac ABCD", Check: "KMR-TWX", Leftover: state == "denied"}
+				if !q.Leftover {
+					q.Replaces = "desk"
+				}
+				return devices.Device{}, confirm(ctx, q)
 			}}
 			tt := render(t, a.window)
 			click(t, tt, "Reconnect…")
@@ -276,7 +281,7 @@ func TestReconnect(t *testing.T) {
 			tt.Frame()
 			click(t, tt, "Request approval")
 			settle(tt)
-			if !tt.HasText("KMR-TWX") || tt.HasText("will replace the one stored at this address") != (state == "identity-changed") {
+			if !tt.HasText("KMR-TWX") || tt.HasText("takes the place of “desk”") != (state == "identity-changed") || tt.HasText("can’t use its earlier key") != (state == "denied") {
 				t.Fatal(tt.Texts())
 			}
 			click(t, tt, "Cancel")
@@ -472,7 +477,7 @@ func TestRequestKeyWhileWaiting(t *testing.T) {
 					if left, ok := ctx.Deadline(); !ok || time.Until(left) <= 2*time.Minute {
 						t.Error("shorter than the approval window")
 					}
-					if err := confirm(ctx, "Mac ABCD", check, false); err != nil {
+					if err := confirm(ctx, devices.Request{Name: "Mac ABCD", Check: check}); err != nil {
 						return devices.Device{}, errors.Join(err, devices.ErrUntracked)
 					}
 					compared = true
@@ -539,7 +544,7 @@ func TestStalePairingResult(t *testing.T) {
 				release := make(chan struct{})
 				a.store = testStore{pair: func(ctx context.Context, _, _ string, confirm devices.Confirm) (devices.Device, error) {
 					<-release
-					if confirm(ctx, "Mac ABCD", "BCD-FGH", false) == nil {
+					if confirm(ctx, devices.Request{Name: "Mac ABCD", Check: "BCD-FGH"}) == nil {
 						t.Error("accepted a canceled request")
 					}
 					return devices.Device{}, tc.err
@@ -568,7 +573,7 @@ func TestComparisonEnds(t *testing.T) {
 		a.store = testStore{pair: func(ctx context.Context, _, _ string, confirm devices.Confirm) (devices.Device, error) {
 			attempt, cancel := context.WithTimeout(ctx, 2*time.Minute)
 			defer cancel()
-			return devices.Device{}, confirm(attempt, "Mac ABCD", "KMR-TWX", false)
+			return devices.Device{}, confirm(attempt, devices.Request{Name: "Mac ABCD", Check: "KMR-TWX"})
 		}}
 		tt := render(t, a.window)
 		click(t, tt, "Request approval")

@@ -234,7 +234,12 @@ fails if the launch pipe's owner is not checked at all.
 Two known limits remain. A Mac approved just before a pause can keep an unused
 grant on the PC while the Mac stores nothing. Code that already runs as the
 approved Windows account could imitate the click on Allow.
-A reinstalled PC has no recovery on Mac yet.
+
+Pairing again with a stored PC ([D-007](changes.md#subsequent-decisions)) had
+its own AI review on 2026-12-23. It found no way to trust a new key without the
+code, the letters and approval. It did find that a stored PC could be replaced
+without being named and that a key could go while the PC still accepted it. Both
+are fixed and tested with synthetic PCs. No run on the real pair covers it yet.
 
 The [hex fixture](../internal/transport/enroll/testdata/identity.hex) holds
 a synthetic offer, request, completion, Commit, NA and NB. The [tests](../internal/transport/enroll/exchange_test.go)

@@ -44,9 +44,8 @@ type snapshot struct {
 // request is what Windows must display before the user approves this Mac.
 // same is open until the user has compared it here.
 type request struct {
-	name, check string
-	replaces    bool
-	same        chan struct{}
+	devices.Request
+	same chan struct{}
 }
 
 type app struct {
@@ -144,7 +143,9 @@ func (a *app) message(err error) string {
 	switch {
 	case err == nil:
 		return ""
-	// First, because it also carries the reason why the PC did not confirm.
+	// First, because they also carry the reason why the PC did not confirm.
+	case errors.Is(err, devices.ErrPending) && errors.Is(err, devices.ErrNoKey):
+		return a.t("이 Mac에서 연결을 끊었습니다. 이 앱으로는 PC에 남은 권한을 지울 수 없으니 PC의 Mac 목록에서 이 Mac을 지우세요.", "Unpaired on this Mac. This app can’t remove the access left on the PC. Remove this Mac from the list there.")
 	case errors.Is(err, devices.ErrPending):
 		return a.t("이 Mac에서 연결을 끊었습니다. PC가 다시 보이면 PC에 남은 권한도 자동으로 지웁니다.", "Unpaired on this Mac. When the PC is back, WinRei removes the access left on it.")
 	case errors.Is(err, devices.ErrLocalRemoval):
@@ -272,11 +273,11 @@ func (a *app) pair() {
 	c := ui.Current()
 	// The two-minute approval window, then the first readiness check.
 	a.runFor(3*time.Minute, a.t("PC에 연결하는 중…", "Connecting to the PC…"), func(ctx context.Context) (func(), error) {
-		d, err := a.store.Pair(ctx, address, pin, func(attempt context.Context, name, check string, replaces bool) error {
+		d, err := a.store.Pair(ctx, address, pin, func(attempt context.Context, q devices.Request) error {
 			same := make(chan struct{})
 			c.Post(func() {
 				if ctx.Err() == nil {
-					a.request.Set(request{name, check, replaces, same})
+					a.request.Set(request{q, same})
 					a.busy.Set(a.t("PC 화면과 비교해 주세요…", "Compare with the PC…"))
 				}
 			})

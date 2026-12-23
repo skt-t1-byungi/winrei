@@ -68,16 +68,18 @@ func (s *Store) register(ctx context.Context, macID, address, code string, confi
 	if err := attempt.Err(); err != nil {
 		return Device{}, err
 	}
-	var verified, replaces string
+	var verified string
+	var next succession
 	pc, err := s.exchange(attempt, address, code, macID, signer.PublicKey().Marshal(), func(pc verifiedPC, check string) error {
 		verified = pc.id
+		var alias string
 		var err error
-		replaces, err = s.settle(attempt, pairing{Device: Device{ID: pc.id, Address: address}, HostKey: base64.StdEncoding.EncodeToString(pc.hostKey)})
+		next, alias, err = s.settle(attempt, pairing{Device: Device{ID: pc.id, Address: address}, HostKey: base64.StdEncoding.EncodeToString(pc.hostKey)})
 		if err != nil {
 			return err
 		}
 		// The user may already have approved on Windows by the time this ends.
-		if err := confirm(attempt, macName(macID), check, replaces != ""); err != nil {
+		if err := confirm(attempt, Request{macName(macID), check, alias, next.leftover}); err != nil {
 			return errors.Join(err, ErrUntracked)
 		}
 		return nil
@@ -127,7 +129,7 @@ func (s *Store) register(ctx context.Context, macID, address, code string, confi
 		// A different item may now occupy the reference. Do not delete it.
 		return Device{}, errors.Join(ErrCredential, ErrUntracked)
 	}
-	if err := s.remember(attempt, macID, p, replaces, expires); err != nil {
+	if err := s.remember(attempt, macID, p, next, expires); err != nil {
 		if !s.sameKeychain(p) || s.removeCredential(p.Credential, raw) != nil {
 			err = errors.Join(err, ErrCredential)
 		}

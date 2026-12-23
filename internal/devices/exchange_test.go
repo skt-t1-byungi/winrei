@@ -66,7 +66,7 @@ func TestExchangeFailures(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, err = s.register(ctx, id, h.Address, tc.code, func(context.Context, string, string, bool) error { return nil }, func(context.Context, sshwire.Config) error {
+			_, err = s.register(ctx, id, h.Address, tc.code, func(context.Context, Request) error { return nil }, func(context.Context, sshwire.Config) error {
 				t.Error("authenticated after a failed exchange")
 				return nil
 			})
@@ -129,7 +129,7 @@ func TestCompareBeforeTrust(t *testing.T) {
 				t.Fatal(err)
 			}
 			proofs := 0
-			_, err = s.register(t.Context(), id, h.Address, "012345", func(context.Context, string, string, bool) error {
+			_, err = s.register(t.Context(), id, h.Address, "012345", func(context.Context, Request) error {
 				time.Sleep(50 * time.Millisecond) // the marker is already on its way
 				if proofs != 0 || len(vault) != 0 {
 					t.Error("trusted before the comparison")
@@ -173,7 +173,7 @@ func TestExpiredComparison(t *testing.T) {
 	s.exchange = func(_ context.Context, _, _, _ string, _ []byte, known func(verifiedPC, string) error) (verifiedPC, error) {
 		return identity, known(identity, "KMR-TWX")
 	}
-	_, err = s.register(ctx, id, h.Address, "012345", func(context.Context, string, string, bool) error { cancel(); return nil },
+	_, err = s.register(ctx, id, h.Address, "012345", func(context.Context, Request) error { cancel(); return nil },
 		func(context.Context, sshwire.Config) error { t.Error("proved after the end"); return nil })
 	if !errors.Is(err, context.Canceled) || !errors.Is(err, ErrUntracked) || len(vault) != 0 {
 		t.Fatal(err)

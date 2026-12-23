@@ -61,11 +61,15 @@ Pairing again is the way to repair any connection. No cleanup comes first:
 
 - **A PC that was installed again** has a new identity. Once its code, letters
   and approval succeed, it takes the place of the PC stored at that address,
-  including the default and project choices. Say so next to the letters.
+  including the default and project choices. Name the replaced PC and say so
+  next to the letters. If it could be one of several, replace none.
 - **Another PC at a reused address** is no replacement. Look for the stored PC
   at the other announced addresses first. If it proves its pinned key there,
   keep it with its new address and add the other PC beside it.
 - **A PC that still accepts this Mac** connects without a second approval.
+  Windows would keep both, so retire a key only after the PC has given it up.
+  If this copy of WinRei can't use the key, tell the user to remove this Mac
+  on the PC first.
 - A failed attempt drops no stored PC. Only a verified new address may stay.
 
 The PC lists each Mac by its [own name](../wire-v1.md#mac-name) next to the
