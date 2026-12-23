@@ -12,19 +12,18 @@ holds the history up to that point.
 
 ## Current state
 
-**No pairing works at the moment.** On 2026-12-23 the Host was removed from the
-PC and installed again with the owner's approval. It is `aee471d`, the
+**One pairing works.** On 2026-12-24 the Mac paired again with the Host that
+was removed and installed again the day before. The Host is `aee471d`, the
 candidate of [#27](https://github.com/skt-t1-byungi/winrei/pull/27), with setup
-EXE SHA-256 `B9FED514…0FCC5B0D`. It is paused, has a new identity and lists no
-Mac.
+EXE SHA-256 `B9FED514…0FCC5B0D`. The Mac used the CLI from `b94a4e0`
+([#28](https://github.com/skt-t1-byungi/winrei/pull/28)), which let the new
+installation take the place of the stored one. The former key stays in the
+Keychain, since no PC can confirm its removal and only the old CLI binary can
+read it.
 
-The Mac still stores the former installation, paired with a CLI from `main` at
-`0d08bf3`. Builds up to #27 refuse a new pairing at that address.
-[D-007](changes.md#subsequent-decisions) lifts that
-([#22](https://github.com/skt-t1-byungi/winrei/issues/22)): pair again at the
-same address and the new installation takes its place. This is tested with
-synthetic PCs only. The former key stays in the Keychain, since no PC can
-confirm its removal and only the old CLI binary can read it.
+**Pairing with the code only** ([D-008](changes.md#subsequent-decisions)) is
+done on the Mac and still missing in the Host. An older Host keeps asking for
+letters that a newer Mac no longer shows, so update both before the next pairing.
 
 - After a PC restart, start the service `WinReiHost` and open
   `C:\Program Files\WinRei\WinReiHost.exe`. Neither starts with Windows.
@@ -33,8 +32,8 @@ confirm its removal and only the old CLI binary can read it.
   has to be removed on the PC.
 - Update the Host from a new setup EXE with `--machine-update`. Pairings stay.
   See the [Windows setup guide](../packaging/windows/README.md).
-- Installation, updates, elevation, pairing codes, the letter comparison
-  and revocation belong to the owner, each time.
+- Installation, updates, elevation, pairing codes and revocation belong to the
+  owner, each time.
 
 ## Resume
 
@@ -53,11 +52,11 @@ Each side tests natively. Preserve the Host that serves the active pairing.
 This list keeps the order. A change to the pairing exchange or its pins needs
 a new review.
 
-1. **Pair the Mac with the new installation** at the stored address, using a
-   build that contains #22, and repeat the checks with builds from
-   [#27](https://github.com/skt-t1-byungi/winrei/pull/27) on both devices.
+1. **Pair with the code only, in the Host** (CON-02, AT-04, AT-05). Grant after
+   a verified exchange, show the authority next to the code, then name the Mac
+   and offer to disconnect it. Needs its own AI review and a Host update.
 2. **Unpair while the PC is off**, turn it on and confirm that its list loses
-   the Mac without another step (AT-06).
+   the Mac without another step (AT-06). Then pair again with the code only.
 3. **Keep pairings across Mac builds** ([#18](https://github.com/skt-t1-byungi/winrei/issues/18)).
 4. **Start at sign-in on Windows** and finish update recovery ([#19](https://github.com/skt-t1-byungi/winrei/issues/19)).
 5. **Agent loop with a real window** ([#20](https://github.com/skt-t1-byungi/winrei/issues/20)).
@@ -174,3 +173,15 @@ A pause during a running job or across a Host restart, a Host with a new
 identity, GUI programs including their graceful close, two Macs, the Mac app
 and a Mac restart were not tried on this pair. Neither was a PC restart with
 the build from `main`.
+
+The fifth round, on 2026-12-24, used the Host from `aee471d`, removed and
+installed again, and the CLI from `b94a4e0`.
+
+| Check | Result |
+|---|---|
+| Pair again at the stored address (AT-05, partial) | Pass at the second code. The first was refused as a wrong or closed code. The CLI named the stored PC, and the new installation took its place in the list |
+| Commands, exit codes, a missing program, exact bytes both ways, a Mac edit read on Windows, a file made on Windows | Pass, 11 of 11 |
+| `cancel --force`: a program that ignores a plain cancel, a child left behind, a killed foreground CLI | Pass, 8 of 8. No process left |
+| CLI killed after 3 s, then a new connection | Pass. The command finished and its file came back |
+| Owner's impression | Three confirmations on two devices are too many. This led to [D-008](changes.md#subsequent-decisions) |
+| Unpair while the PC is off (AT-06) | Not tested |
