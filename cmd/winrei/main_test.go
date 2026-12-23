@@ -697,3 +697,26 @@ func TestForceIsExplicit(t *testing.T) {
 	}
 	r.call(2, "status", "--force", id)
 }
+
+type tidying struct {
+	*fake
+	done chan struct{}
+}
+
+func (f tidying) Tidy(context.Context) { time.Sleep(100 * time.Millisecond); close(f.done) }
+
+// With no PC left, inspect is what finishes a removal.
+func TestInspectFinishesRemoval(t *testing.T) {
+	r := newRig(t)
+	f := tidying{r.f, make(chan struct{})}
+	r.cli = &client.Client{Root: r.root, Registry: f, Host: r.f}
+	var out bytes.Buffer
+	if execute(t.Context(), []string{"inspect", "--target", "gone"}, strings.NewReader(""), &out, &out, r.cli) == 0 {
+		t.Fatal("found a PC", out.String())
+	}
+	select {
+	case <-f.done:
+	default:
+		t.Fatal("left before the removal was finished")
+	}
+}

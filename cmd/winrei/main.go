@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/skt-t1-byungi/winrei/internal/activity"
 	"github.com/skt-t1-byungi/winrei/internal/client"
@@ -210,10 +211,12 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 	if cli.Registry == nil {
 		cli = client.New(store, cli.Root, cli.Target)
 	}
-	switch cmd {
-	case "run", "exec", "inspect":
+	tidied := make(chan struct{})
+	if r, ok := cli.Registry.(interface{ Tidy(context.Context) }); ok && (cmd == "run" || cmd == "exec" || cmd == "inspect") {
 		// Exiting in the middle is safe. The next command goes on from there.
-		go store.Tidy(ctx)
+		go func() { defer close(tidied); r.Tidy(ctx) }()
+	} else {
+		close(tidied)
 	}
 	switch cmd {
 	case "list":
@@ -260,6 +263,12 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 	case "desktop", "inspect":
 		d, e := cli.Registry.Resolve(cli.Target, cli.Root)
 		if e != nil {
+			// After the only PC was unpaired, nothing else keeps this process
+			// alive until the removal is finished.
+			select {
+			case <-tidied:
+			case <-time.After(15 * time.Second):
+			}
 			return c.fail("device", e)
 		}
 		if cmd == "desktop" {

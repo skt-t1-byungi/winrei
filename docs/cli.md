@@ -18,9 +18,9 @@ or personal SSH identity.
   shows the ID, default and project choices of the PC that it replaces before
   the comparison. If several stored PCs share the address, it replaces none.
 - `revoke` ends local use at once and exits 0. If the PC did not answer, it says
-  that the removal is unconfirmed. The app or a later `run`, `exec` or `inspect`
-  from the same build finishes it. If this copy can't use the key, remove the
-  Mac on the PC.
+  that the removal is unconfirmed. The app or a later `inspect` from the same
+  build finishes it, and `run` and `exec` try it on the side. If this copy
+  can't use the key, remove the Mac on the PC.
 - `unlink --codex`, `--claude` or `--cli`, alone or combined, removes selected
   managed links. Version caches, shell profiles and device data stay. If
   another tool comes first on PATH, use the CLI by its absolute path.
