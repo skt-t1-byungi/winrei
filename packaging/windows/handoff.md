@@ -59,11 +59,14 @@ Start every change from `origin/main`. It pairs new Macs since
    with its next change. Look at the list before going back to an older version.
 10. Too many registered Macs would not fit into one message to the window, by
    estimate from about 70 with the longest names. Each needs a code from this PC.
-11. After a removal from the Mac, the open window can show the old entry for up
+11. An operation of a Mac holds the ledger until it ends, without a time limit.
+   Pause and Disconnect wait for it, see the [known gaps](README.md#known-gaps).
+   A fix has to decide what happens to the operation and to running commands.
+12. After a removal from the Mac, the open window can show the old entry for up
    to 15 seconds.
-12. A removal that Windows refused still advises quitting the tray app, even
+13. A removal that Windows refused still advises quitting the tray app, even
    when the cause is a folder that only the service may read.
-13. Go 1.27.5, on both sides together.
+14. Go 1.27.5, on both sides together.
 
 The [known gaps](README.md#known-gaps) of the setup and the shared
 [remaining checks](../../docs/first-pair.md#remaining-checks) continue this list.

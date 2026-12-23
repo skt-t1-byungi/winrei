@@ -27,7 +27,7 @@ func TestTrayPanel(t *testing.T) {
 					t.Fatal(tt.Texts())
 				}
 				click(t, tt, m.Pause)
-				if !f.Paused || !tt.HasText(m.Held) || !tt.HasText(m.Continues) || !tt.HasText(m.RunningJobs) || !tt.HasText(m.ResumeHint) || dismissed != 1 {
+				if !f.Paused || !tt.HasText(m.NewMac) || !tt.HasText(m.Held) || !tt.HasText(m.Continues) || !tt.HasText(m.RunningJobs) || !tt.HasText(m.ResumeHint) || dismissed != 1 {
 					t.Fatal(tt.Texts())
 				}
 				click(t, tt, m.Resume)

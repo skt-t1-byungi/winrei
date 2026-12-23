@@ -244,9 +244,14 @@ func OpenPanel(ctx context.Context, name string, broker service.Peer) (*Panel, e
 func (p *Panel) Close() error { return p.pipe.Close() }
 
 // panelLimit leaves room for the operations of a Mac that a request may have
-// to wait for: one for each of its two looks at the ledger at most, and a
-// window capture takes up to three seconds.
+// to wait for. A window capture takes up to three seconds, and a state that a
+// new grant interrupts waits for the ledger three times. A Mac that holds the
+// ledger for longer, for example with a very large workspace, ends the window.
 const panelLimit = 10 * time.Second
+
+// cancelLimit is shorter, because until then a Mac could still use the code.
+// The end of the channel cancels it too.
+const cancelLimit = 4 * time.Second
 
 func (p *Panel) call(req panelRequest) (panelReply, error) {
 	p.mu.Lock()
@@ -285,6 +290,9 @@ func (p *Panel) StartPairing() error { _, err := p.call(panelRequest{Action: "st
 // CancelPairing ends the code with this ticket. A Mac may have used it just
 // before, so only the next Snapshot tells whether one got in.
 func (p *Panel) CancelPairing(ticket string) error {
+	// Count from the click. Another request may be in the way.
+	stop := time.AfterFunc(cancelLimit, func() { p.pipe.Close() })
+	defer stop.Stop()
 	_, err := p.call(panelRequest{Action: "cancel", Ticket: ticket})
 	return err
 }

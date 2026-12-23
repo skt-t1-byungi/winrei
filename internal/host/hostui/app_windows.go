@@ -117,7 +117,11 @@ type app struct {
 	shown          func() bool
 	codeHidden     bool
 	told           map[access.Principal]bool // notices that brought the window up
+	urged          bool                      // Quit has shown the window for them
 	raised         time.Time                 // when the window last came up by itself or by a click elsewhere
+	pressed        time.Time                 // the last press on the page
+	double         bool                      // it followed another one closely
+	giving         string                    // ticket of the last cancel
 	generation     uint64
 	polling        bool
 	restoreRefresh bool
@@ -184,6 +188,7 @@ func (a *app) news(d screen) (found bool) {
 	for _, n := range d.Notices {
 		if !a.told[n.Mac.Enrollment] {
 			a.told[n.Mac.Enrollment] = true
+			a.urged = false
 			found = true
 		}
 	}
@@ -194,15 +199,38 @@ func (a *app) news(d screen) (found bool) {
 // meant for what was there before, such as the second half of a double click.
 const settling = 500 * time.Millisecond
 
-// early reports a click that follows the window's appearance too closely.
-func (a *app) early() bool { return time.Since(a.raised) < settling }
+// early reports a click that nobody can have meant for the button it hits:
+// the window has only just come up, or this is the second half of a double
+// click and the first half may have moved the page. Opening a code and
+// answering a notice ask for it. Pausing never does.
+func (a *app) early() bool { return a.double || time.Since(a.raised) < settling }
 
-// leave ends the program, but never with a Mac that nobody has seen. A hidden
-// window comes up first, and the next attempt ends it.
+// observe sees every press on the page before its button does.
+func (a *app) observe(ev ui.InputEvent) {
+	switch ev.Kind {
+	case ui.InputPointerDown:
+		a.double = time.Since(a.pressed) < settling
+		a.pressed = time.Now()
+	case ui.InputKeyDown:
+		a.double = false
+	}
+}
+
+// leave ends the program, but not with a Mac that nobody could see. A hidden
+// window comes up first, and the next attempt ends it in any case. An open
+// code ends first, because a Mac may be using it right now.
 func (a *app) leave(quit func()) {
+	d := a.data.Peek()
 	switch {
 	case a.busy.Peek():
-	case len(a.data.Peek().Notices) > 0 && !a.shown():
+	case d.pending():
+		a.cancelThen(d.Pair.Ticket, func(now screen) {
+			if len(now.Notices) <= len(d.Notices) {
+				quit()
+			}
+		})
+	case len(d.Notices) > 0 && !a.shown() && !a.urged:
+		a.urged = true
 		a.show()
 	default:
 		quit()
@@ -243,8 +271,8 @@ func (a *app) checkCode(prev screen) {
 	a.codeHidden = false
 	d := a.data.Peek()
 	switch {
-	case d.pending() && hidden:
-		a.hideCode()
+	case d.pending() && hidden && d.Pair.Ticket != a.giving:
+		a.hideCode() // after a failed cancel the next second tries again
 	case d.failed && prev.pending() && !a.busy.Peek():
 		a.cancelPairing(prev.Pair.Ticket)
 	}
@@ -252,9 +280,12 @@ func (a *app) checkCode(prev screen) {
 
 // cancelPairing reads the state again in any case. It then shows either no
 // code and no new Mac, or the Mac that was faster than the cancel.
-func (a *app) cancelPairing(ticket string) {
-	if b, ok := a.backend.(pairingBackend); ok {
-		a.apply(a.data.Peek().words.CancelFailure, func() error { return b.CancelPairing(ticket) })
+func (a *app) cancelPairing(ticket string) { a.cancelThen(ticket, nil) }
+
+func (a *app) cancelThen(ticket string, done func(screen)) {
+	if b, ok := a.backend.(pairingBackend); ok && !a.busy.Peek() {
+		a.giving = ticket
+		a.perform(a.data.Peek().words.CancelFailure, func() error { return b.CancelPairing(ticket) }, done)
 	}
 }
 
@@ -491,9 +522,12 @@ func Run(b Backend, id, title string) error {
 			Content: ui.View(a.view),
 		})
 		a.post = w.Update
-		a.raised = time.Now()
+		// The first frame can take up to a second.
+		a.raised = time.Now().Add(time.Second)
 		a.show = func() {
-			a.raised = time.Now()
+			if !w.IsFocused() {
+				a.raised = time.Now()
+			}
 			if w.IsMinimized() {
 				w.Restore()
 			}

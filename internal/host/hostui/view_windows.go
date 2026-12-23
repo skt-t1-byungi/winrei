@@ -27,7 +27,7 @@ func (a *app) button(label string, primary bool, action func()) ui.Element {
 func (a *app) guardedButton(label string, primary bool, blocked func() bool, action func()) ui.Element {
 	disabled := func() bool { return a.busy.Get() || blocked != nil && blocked() }
 	el := design.Button(label, primary, secondary).OnClick(func() {
-		if !disabled() && !a.early() {
+		if !disabled() {
 			action()
 		}
 	}).Disabled(disabled).Style(s.Disabled(s.Opacity(.62)))
@@ -60,7 +60,7 @@ func (a *app) view() {
 	ui.Dynamic(func() {
 		d := a.data.Get()
 		complete := d.Installed && a.complete.Get()
-		body := ui.ScrollView().Style(s.Height(0), s.Grow(1), s.Width(s.Fill))
+		body := ui.ScrollView().Style(s.Height(0), s.Grow(1), s.Width(s.Fill)).ObserveInput(a.observe)
 		body.Children(func() {
 			if d.pending() && !complete {
 				pairing(d, body)
@@ -421,8 +421,9 @@ func (a *app) language() {
 	})
 }
 
-// rows changes whenever a button on the page may have moved or changed: a Mac
-// came or went, connected or lost its access.
+// rows changes whenever a new state moves the buttons of the page or gives
+// them another meaning: a Mac came or went, connected or lost its access. For
+// what a click itself moves, see early.
 func (d screen) rows() string {
 	var b strings.Builder
 	for _, n := range d.Notices {

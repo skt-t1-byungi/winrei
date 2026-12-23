@@ -85,7 +85,6 @@ func (c *serviceControls) Snapshot() (hostui.State, error) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	// An account that can't be classified gets the stronger warning.
-	d := hostui.State{Installed: true, Administrator: c.report.Identity != "standard", Language: c.language, Pair: pair, Route: route.State, Address: route.Address}
+	d := hostui.State{Installed: true, Language: c.language, Pair: pair, Route: route.State, Address: route.Address}
 	return withGrants(withReport(d, c.report), state), nil
 }

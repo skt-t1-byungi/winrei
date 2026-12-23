@@ -186,6 +186,8 @@ func withReport(d hostui.State, r prereq.Report) hostui.State {
 	d.RDPKnown, d.RDPEnabled, d.SSHService = r.RDPKnown, r.RDPEnabled, r.SSHService
 	d.DesktopState = desktop.Status()
 	d.Desktop = d.DesktopState == "available"
+	// An account that can't be classified gets the stronger warning.
+	d.Administrator = r.Identity != "standard"
 	return d
 }
 

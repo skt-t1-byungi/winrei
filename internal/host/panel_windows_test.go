@@ -283,6 +283,31 @@ func TestPanelEndStopsGrantDuringRequest(t *testing.T) {
 	<-accepted
 }
 
+// A Mac keeps the ledger busy while the window asks for the state. The user
+// cancels the code, so the channel must not wait as long as other requests.
+func TestCancelDoesNotWaitForBusyLedger(t *testing.T) {
+	t.Parallel()
+	service, window := net.Pipe()
+	defer service.Close()
+	p := newPanel(window, nil)
+	go p.Snapshot() // the service reads it and never answers
+	var req panelRequest
+	if receiveLocal(service, &req) != nil || req.Action != "status" {
+		t.Fatal("no request in the way")
+	}
+	start := time.Now()
+	if p.CancelPairing("ticket") == nil {
+		t.Fatal("cancelled without an answer")
+	}
+	if d := time.Since(start); d > 6*time.Second {
+		t.Fatal("code stays open", d)
+	}
+	<-p.Lost()
+	if receiveLocal(service, &req) == nil {
+		t.Fatal("service still has a panel")
+	}
+}
+
 type oneConn struct {
 	conn net.Conn
 	end  chan struct{}

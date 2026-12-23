@@ -67,7 +67,9 @@ func (a *app) notice(d screen, n Notice, guard *ui.Signal[bool]) {
 			dismiss.Children(func() { ui.Text(m.Dismiss) })
 			if n.Live {
 				a.guardedButton(m.Disconnect, false, guard.Get, func() {
-					a.apply(m.RevokeFailure, func() error { return a.backend.Revoke(n.Mac) })
+					if !a.early() {
+						a.apply(m.RevokeFailure, func() error { return a.backend.Revoke(n.Mac) })
+					}
 				}).Label(label(m.Disconnect))
 			}
 		})

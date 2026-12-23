@@ -190,6 +190,7 @@ func TestCodePageKeyboard(t *testing.T) {
 	if inside(address) || !inside("000 123") {
 		t.Fatal("nothing to scroll")
 	}
+	top, _ := tt.Find("000 123")
 	tt.Key(0, ui.KeyPageDown)
 	tt.Frame()
 	if !inside(address) {
@@ -197,8 +198,11 @@ func TestCodePageKeyboard(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyPageUp)
 	tt.Frame()
-	if !inside("000 123") {
-		t.Fatal("page up")
+	if back, _ := tt.Find("000 123"); back != top {
+		t.Fatal("page up", back, top)
+	}
+	if !(screen{State: State{Pair: &access.PairView{Ticket: "t"}}}).due(time.Unix(1, 0)) {
+		t.Fatal("reads an open code too rarely")
 	}
 }
 

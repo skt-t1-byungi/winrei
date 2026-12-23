@@ -23,6 +23,15 @@ func TestSetupDefersEnvironmentInspection(t *testing.T) {
 	}
 }
 
+// Next to a code the window must never understate what a Mac can do.
+func TestUnknownAccountGetsStrongerWarning(t *testing.T) {
+	for identity, want := range map[string]bool{"standard": false, "administrator": true, "unknown": true, "": true} {
+		if withReport(hostui.State{}, prereq.Report{Identity: identity}).Administrator != want {
+			t.Error(identity)
+		}
+	}
+}
+
 // A Mac that paired again has the same names as its older entry. The newest
 // comes first, and an entry without a date is the oldest.
 func TestNewestGrantFirst(t *testing.T) {

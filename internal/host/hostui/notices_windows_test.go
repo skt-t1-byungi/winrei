@@ -58,7 +58,7 @@ func TestNoticeStates(t *testing.T) {
 		}
 		f.Macs, f.Notices = nil, []Notice{{Mac: mac, Used: true}}
 		sync()
-		if tt.HasExactText("Connected") || !tt.HasText("access was removed") || slices.ContainsFunc(tt.Texts(), func(s string) bool { return strings.HasPrefix(s, "Disconnect ·") }) {
+		if tt.HasExactText("Connected") || !tt.HasText("This Mac’s access was removed.") || tt.HasText("without being used") || slices.ContainsFunc(tt.Texts(), func(s string) bool { return strings.HasPrefix(s, "Disconnect ·") }) {
 			t.Fatal(tt.Texts())
 		}
 		f.Notices = []Notice{{Mac: mac}}
@@ -102,11 +102,13 @@ func TestNoticeStaysUntilDismissed(t *testing.T) {
 		if !found {
 			t.Fatal(tt.Texts())
 		}
+		time.Sleep(settling)
 		tt.ClickAt(r.Center()) // it moved under the pointer
 		settle(tt)
 		if len(f.Notices) != 2 {
 			t.Fatal("dismissed by a click for something else")
 		}
+		time.Sleep(settling)
 		tt.Advance(600 * time.Millisecond)
 		click(t, tt, ok)
 		if len(f.Notices) != 1 || f.Notices[0].Mac.Enrollment != second.Enrollment || len(f.Macs) != 2 {
@@ -180,19 +182,26 @@ func TestNoticeFitsSmallWindow(t *testing.T) {
 // The Mac that got in must not choose the headline of its own notice. Its user
 // was told the generated name.
 func TestNoticeKeepsGeneratedName(t *testing.T) {
+	const limit = "a hostile Mac can get around this"
 	for _, administrator := range []bool{false, true} {
+		// Next to Revoke in the list too.
 		mac := added("one", "Mac AAAA", "Connected. Nothing to do", time.Now())
 		f := &pairTest{fake: &fake{Installed: true, Administrator: administrator, Pair: &access.PairView{}}}
 		f.join(mac)
 		_, tt := render(t, f, width, height)
 		name, ok1 := tt.Find("Mac AAAA")
-		own, ok2 := tt.Find("Calls itself “Connected. Nothing to do”")
+		own, ok2 := tt.Find("Name sent by the Mac: Connected. Nothing to do")
 		row, ok3 := tt.Find("Connected. Nothing to do") // in the list, further down
 		if !ok1 || !ok2 || !ok3 || own.Y <= name.Y || row.Y <= own.Y || !tt.HasText("Disconnect · Mac AAAA · ") {
 			t.Fatal("claimed name leads", name, own, row)
 		}
-		if tt.HasText("can’t stop a hostile Mac") != administrator {
+		if tt.HasText("a hostile Mac can get around this") != administrator {
 			t.Fatal("limit of an administrator account", tt.Texts())
+		}
+		f = &pairTest{fake: &fake{Installed: true, Administrator: administrator, Pair: &access.PairView{}, Macs: []Mac{mac}}}
+		_, tt = render(t, f, width, height)
+		if tt.HasText(limit) || tt.Click("Revoke… · Connected. Nothing to do · one") != nil || tt.HasText(limit) != administrator || !tt.HasText("may keep running") {
+			t.Fatal("limit of a removal", tt.Texts())
 		}
 	}
 }
@@ -201,12 +210,17 @@ func TestNoticeKeepsGeneratedName(t *testing.T) {
 func TestDatesStayDistinct(t *testing.T) {
 	made := time.Date(2026, 12, 24, 14, 3, 5, 0, time.Local)
 	one, two := added("one", "Mac AAAA", "", made), added("two", "Mac AAAA", "", made.Add(20*time.Second))
-	f := &pairTest{fake: &fake{Installed: true, Pair: &access.PairView{}}}
-	f.join(one)
-	f.join(two)
-	_, tt := render(t, f, width, 1200)
-	if !tt.HasExactText("2026-12-24 14:03:05") || !tt.HasExactText("2026-12-24 14:03:25") || tt.HasExactText("2026-12-24 14:03") {
-		t.Fatal(tt.Texts())
+	for _, gone := range []bool{false, true} {
+		f := &pairTest{fake: &fake{Installed: true, Pair: &access.PairView{}}}
+		f.join(one)
+		f.join(two)
+		if gone { // only its notice is left
+			f.Macs, f.Notices[1].Live = f.Macs[:1], false
+		}
+		_, tt := render(t, f, width, 1200)
+		if !tt.HasExactText("2026-12-24 14:03:05") || !tt.HasExactText("2026-12-24 14:03:25") || tt.HasExactText("2026-12-24 14:03") {
+			t.Fatal(gone, tt.Texts())
+		}
 	}
 }
 
@@ -248,6 +262,7 @@ func TestStrayClicks(t *testing.T) {
 		tt.ClickAt(at(tt, add))
 		settle(tt)
 		untouched(f, 0)
+		time.Sleep(settling)
 		tt.Advance(600 * time.Millisecond)
 		click(t, tt, add)
 		if f.starts != 1 {
@@ -290,6 +305,109 @@ func TestStrayClicks(t *testing.T) {
 	})
 }
 
+// The first half of a double click can close something above a button, so
+// that the second half hits that button.
+func TestDoubleClick(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		now := time.Now()
+		first, last := added("one", "Mac AAAA", "Studio", now), added("two", "Mac BBBB", "", now.Add(-time.Hour))
+		first.Alias = "Desk"
+		f := &pairTest{fake: &fake{Installed: true, Pair: &access.PairView{}, Macs: []Mac{first, last}}}
+		_, tt := render(t, f, width, 1200)
+		add := "Connect a new Mac"
+		within := func(label string, p ui.Point) bool {
+			r, ok := tt.Find(label)
+			return ok && p.Y >= r.Y && p.Y < r.Y+r.H
+		}
+		hits := 0
+		for offset := float32(1); offset < 36; offset += 2 {
+			time.Sleep(settling)
+			click(t, tt, "Details · Desk · one")
+			time.Sleep(settling)
+			r, ok := tt.Find("Details · Mac BBBB · two")
+			if !ok {
+				t.Fatal(tt.Texts())
+			}
+			p := ui.Point{X: r.Center().X, Y: r.Y + offset}
+			tt.ClickAt(p) // closes the upper details
+			if within(add, p) {
+				hits++
+			}
+			tt.ClickAt(p)
+			settle(tt)
+			if f.starts != 0 {
+				t.Fatal("double click opened a code", offset)
+			}
+			for _, label := range []string{"Close · Mac BBBB · two", "Close · Desk · one"} {
+				if _, open := tt.Find(label); open {
+					time.Sleep(settling)
+					click(t, tt, label)
+				}
+			}
+		}
+		if hits == 0 {
+			t.Fatal("never hit the button") // the layout has changed
+		}
+		// The keyboard has no such accidents.
+		time.Sleep(settling)
+		click(t, tt, "Details · Desk · one")
+		click(t, tt, "Close · Desk · one")
+		if err := tt.Focus(add); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(0, ui.KeyEnter)
+		settle(tt)
+		if f.starts != 1 {
+			t.Fatal("keyboard blocked")
+		}
+	})
+}
+
+// A cancel that fails while the window is out of view is tried again once a
+// second, not in a loop.
+func TestFailedCancelDoesNotSpin(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := code("en")
+		f.cancelErr = errors.New("private")
+		a, tt := render(t, f, width, height)
+		a.shown = func() bool { return false }
+		for range 3 {
+			a.hideCode()
+			for range 10 {
+				settle(tt)
+			}
+		}
+		if len(f.cancelled) != 3 || !tt.HasText("Couldn’t cancel") {
+			t.Fatal(len(f.cancelled), tt.Texts())
+		}
+	})
+}
+
+// Quit ends an open code first. If a Mac was faster, the window stays.
+func TestQuitLooksAtOpenCode(t *testing.T) {
+	for _, joins := range []bool{false, true} {
+		synctest.Test(t, func(t *testing.T) {
+			f := code("en")
+			f.Notices = []Notice{{Mac: added("old", "Mac OLD2", "", time.Now()), Used: true}}
+			if joins {
+				mac := added("one", "Mac AAAA", "", time.Now())
+				f.joins = &mac
+			}
+			a, tt := render(t, f, width, height)
+			quits := 0
+			a.leave(func() { quits++ })
+			settle(tt)
+			if (quits == 0) != joins || len(f.cancelled) != 1 || joins && !tt.HasText("Mac AAAA") {
+				t.Fatal(joins, quits, f.cancelled, tt.Texts())
+			}
+			a.leave(func() { quits++ })
+			if quits == 0 {
+				t.Fatal("cannot quit")
+			}
+		})
+	}
+}
+
 // Neither a hidden start nor Quit leaves a new Mac unseen, and the tray shows
 // that one waits in every state.
 func TestNoticeIsNotLeftBehind(t *testing.T) {
@@ -303,16 +421,23 @@ func TestNoticeIsNotLeftBehind(t *testing.T) {
 	if a.data.Peek().startHidden() {
 		t.Fatal("starts hidden with an unseen Mac")
 	}
-	shown, quits := false, 0
-	a.shown = func() bool { return shown }
-	a.show = func() { shown = true }
+	shown, quits := 0, 0
+	a.shown = func() bool { return false } // Windows may not bring it into view
+	a.show = func() { shown++ }
 	a.leave(func() { quits++ })
-	if quits != 0 || !shown {
+	if quits != 0 || shown != 1 {
 		t.Fatal("quit with an unseen Mac")
 	}
 	a.leave(func() { quits++ })
-	if quits != 1 {
+	if quits != 1 || shown != 1 {
 		t.Fatal("cannot quit")
+	}
+	f.join(added("two", "Mac BBBB", "", time.Now()))
+	a.data.Set(a.read(""))
+	a.news(a.data.Peek())
+	a.leave(func() { quits++ })
+	if quits != 1 || shown != 2 {
+		t.Fatal("quit with another unseen Mac")
 	}
 	for name, change := range map[string]func(*screen){
 		"open": func(*screen) {}, "paused": func(d *screen) { d.Paused, d.Pair = true, nil },

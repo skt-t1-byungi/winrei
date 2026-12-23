@@ -258,6 +258,40 @@ func TestStatusIsOneMoment(t *testing.T) {
 	}
 }
 
+// A whole pairing can fit between two looks. Without an open code before and
+// after it, only the count of grants tells.
+func TestStatusCountsGrants(t *testing.T) {
+	l, c, _ := panelFixture(t)
+	lock, err := local.Lock(filepath.Join(l.Policy.Dir, "access.lock"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { _, _, err := c.Status(t.Context()); done <- err }()
+	time.Sleep(50 * time.Millisecond) // it waits for the ledger now
+	d := &decision{done: make(chan struct{})}
+	c.pair.mu.Lock()
+	c.pair.handed++
+	c.pair.writing = d
+	c.pair.mu.Unlock()
+	lock.Close()
+	select {
+	case <-done:
+		t.Error("answered with the state before the grant")
+	case <-time.After(100 * time.Millisecond):
+	}
+	c.pair.mu.Lock()
+	c.pair.writing = nil
+	c.pair.mu.Unlock()
+	close(d.done)
+	if t.Failed() {
+		return
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
 // Conditions 8 and 9. A Mac that keeps the ledger busy must not keep the user
 // of this PC from seeing, pausing or disconnecting it.
 func TestBusyMacLeavesRoom(t *testing.T) {

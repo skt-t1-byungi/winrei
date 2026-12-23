@@ -37,24 +37,26 @@ this window they mean:
 - `hideCode` ends the code when the window is hidden, minimized or closed, or on
   another virtual desktop. An action that is still running may have opened one,
   so it is checked again when that action ends, after each new state and once a
-  second. A window behind others keeps its code.
+  second. A window behind others keeps its code. Quit ends the code first and
+  stays if a Mac was faster.
 - After Cancel, read the state again. It shows no code and no new Mac, or the
   Mac that was faster. Never add a message that the pairing was cancelled.
 - A notice comes before everything else on the page. It brings the window up
   once and stays until the owner chooses OK or Disconnect. Opening another code
   doesn't remove it. The tray icon shows in every state that one is waiting,
-  but never a name. Quit shows a hidden window with a notice before it ends.
-- The headline of a notice is the generated name, which the Mac showed to its
-  user before the code. What the Mac calls itself since then comes below, as its
-  own claim.
+  but never a name. The first Quit with a hidden window shows it instead.
+- The headline of a notice is the owner's name for the Mac or else the generated
+  one, which the Mac showed to its user before the code. The name that the Mac
+  sent comes below, last on its own line, so that it can't pose as our text.
 - Say Connecting until the first sign-in and Connected only after it. If the
   time runs out, say that this access was never used. Don't ask to pair again,
   because the Mac may still work with its earlier key.
 - Disconnect acts on the exact grant of its own notice. Ignore clicks on it, on
-  OK, on Cancel and on Connect a new Mac for half a second after the rows have
-  changed or the window has come up. Such a click was meant for something else.
-- Next to Disconnect and Revoke, say what they can't stop. On an administrator
-  account that includes a hostile Mac.
+  OK and on Connect a new Mac for half a second after the rows have changed, the
+  window has come up or another press on the page. Such a click was meant for
+  something else. Never make Pause wait for that.
+- Next to Disconnect and Revoke, say what they can't stop. With administrator
+  rights that includes a hostile Mac.
 
 ## Languages and layout
 
