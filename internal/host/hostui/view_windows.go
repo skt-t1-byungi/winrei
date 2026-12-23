@@ -55,14 +55,14 @@ func (a *app) view() {
 			ui.Text(func() string { return a.data.Get().words.Working }).Style(design.Small)
 		})
 	})
-	reviewed := ui.NewSignal("")
+	guard := a.footerGuard()
 	ui.Dynamic(func() {
 		d := a.data.Get()
 		complete := d.Installed && a.complete.Get()
 		body := ui.ScrollView().Style(s.Height(0), s.Grow(1), s.Width(s.Fill))
 		body.Children(func() {
 			if d.pending() && !complete {
-				pairing(d, body, reviewed)
+				pairing(d, body)
 				return
 			}
 			ui.Column().Style(s.Width(s.Fill), s.Padding(24, 32, 0), s.When(compactSetup(d), s.PaddingTop(12))).Children(func() { header(d, complete) })
@@ -94,15 +94,15 @@ func (a *app) view() {
 						})
 					}
 				default:
+					a.notices(d, guard)
 					readiness(d)
-					a.macs(d)
+					a.macs(d, guard)
 					a.checks(d)
 				}
 			})
 		})
 	})
-	guard := a.footerGuard()
-	ui.Show(func() bool { return !a.data.Get().failed }, func() { a.footer(reviewed, guard) })
+	ui.Show(func() bool { return !a.data.Get().failed }, func() { a.footer(guard) })
 }
 
 func compactSetup(d screen) func() bool {
@@ -118,10 +118,12 @@ func header(d screen, complete bool) {
 			detail = d.words.TooMany
 		case d.Pair.Expired:
 			detail = d.words.Expired
+		case d.Pair.Failed:
+			detail = d.words.NotAdded
 		}
 	}
 	// A note about the page's main action, not about any row below.
-	if detail == "" && d.Installed && !d.Paused && len(d.Macs) > 0 {
+	if detail == "" && d.Installed && !d.Paused && len(d.Macs) > 0 && len(d.Notices) == 0 {
 		detail = d.words.PauseHint
 	}
 	if complete {
@@ -424,12 +426,13 @@ func (a *app) footerGuard() *ui.Signal[bool] {
 	type actions struct {
 		setup, repair, complete, paused, failed bool
 		ticket                                  string
+		notices                                 int
 	}
 	guard := ui.NewSignal(false)
 	first := true
 	ui.Watch(func() actions {
 		d := a.data.Get()
-		state := actions{setup: !d.Installed, repair: d.Repairable, complete: a.complete.Get(), paused: d.Paused, failed: d.failed}
+		state := actions{setup: !d.Installed, repair: d.Repairable, complete: a.complete.Get(), paused: d.Paused, failed: d.failed, notices: len(d.Notices)}
 		if d.pending() {
 			state.ticket = d.Pair.Ticket
 		}
@@ -445,7 +448,7 @@ func (a *app) footerGuard() *ui.Signal[bool] {
 	return guard
 }
 
-func (a *app) footer(reviewed *ui.Signal[string], guard *ui.Signal[bool]) {
+func (a *app) footer(guard *ui.Signal[bool]) {
 	button := func(label string, primary bool, action func()) { a.guardedButton(label, primary, guard.Get, action) }
 	ui.Show(func() bool { return a.failure.Get() != "" }, func() {
 		ui.Text(a.failure).Style(design.Small, s.Padding(8, 32))
@@ -458,7 +461,7 @@ func (a *app) footer(reviewed *ui.Signal[string], guard *ui.Signal[bool]) {
 			d := a.data.Get()
 			m := d.words
 			if d.pending() && !a.complete.Get() {
-				a.pairActions(d, reviewed, guard)
+				a.pairActions(d, guard)
 			} else if d.Repairable {
 				button(m.Quit, false, a.quit)
 				button(m.Repair, true, func() {

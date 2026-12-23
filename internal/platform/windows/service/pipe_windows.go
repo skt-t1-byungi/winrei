@@ -198,12 +198,19 @@ func dialNamed(ctx context.Context, name string, service Peer, sid *windows.SID,
 // not proof of who serves this one. Only the service itself can create an
 // object that its own SID owns.
 func ownedBy(h windows.Handle, sid *windows.SID) bool {
+	owner, err := ownerOf(h)
+	return err == nil && owner != nil && owner.Equals(sid)
+}
+
+// ownerOf is a variable only for the test that dialNamed asks for the owner.
+// An ordinary account can't create a pipe that somebody else owns.
+var ownerOf = func(h windows.Handle) (*windows.SID, error) {
 	sd, err := windows.GetSecurityInfo(h, windows.SE_KERNEL_OBJECT, windows.OWNER_SECURITY_INFORMATION)
 	if err != nil {
-		return false
+		return nil, err
 	}
 	owner, _, err := sd.Owner()
-	return err == nil && owner != nil && owner.Equals(sid)
+	return owner, err
 }
 
 // Reuse the native process wait so cancellation and peer death also interrupt

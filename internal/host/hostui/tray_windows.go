@@ -54,7 +54,7 @@ func (a *app) attachTray(tray *mygo.Tray) {
 }
 
 // Only counts and local capability observations belong in the notification
-// area. Approval details and identities remain inside the main window.
+// area. Codes and identities remain inside the main window.
 func (a *app) trayPanel(dismiss func()) {
 	ui.Shortcut(0, ui.KeyEscape, dismiss)
 	design.Theme(13)
@@ -80,7 +80,7 @@ func (a *app) trayPanel(dismiss func()) {
 					state = m.PausedTitle
 				} else if d.Pair != nil {
 					state = m.Unverified
-					if d.Pair.Ticket != "" {
+					if d.pending() || len(d.Notices) > 0 {
 						_, state, _ = d.status()
 					}
 				}

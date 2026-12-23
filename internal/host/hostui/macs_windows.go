@@ -10,11 +10,12 @@ import (
 	"github.com/egoist/mygo/ui"
 	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
 	"github.com/skt-t1-byungi/winrei/internal/design"
+	"github.com/skt-t1-byungi/winrei/internal/host/access"
 )
 
 // The registered Macs come first. Adding one is a separate action below
 // them, never a row that looks like a registered Mac.
-func (a *app) macs(d screen) {
+func (a *app) macs(d screen, guard *ui.Signal[bool]) {
 	m := d.words
 	section(1, m.Macs)
 	if len(d.Macs) == 0 {
@@ -23,13 +24,17 @@ func (a *app) macs(d screen) {
 	for _, mac := range d.Macs {
 		a.mac(d, mac)
 	}
-	ui.Dynamic(func() {
-		if name := a.lapsed.Get(); name != "" {
-			ui.Text(fmt.Sprintf(m.Lapsed, name)).Style(s.MarginTop(12))
-		}
-	})
-	if d.Pair != nil && d.waiting() == nil {
-		a.addMac(m.AddMac, func() { a.apply(m.PairFailure, a.backend.(pairingBackend).StartPairing) })
+	if d.Pair != nil {
+		a.addMac(m.AddMac, func() {
+			// A page that just moved must not open a code by accident.
+			switch {
+			case guard.Peek():
+			case len(d.Notices) >= access.MaxNotices:
+				a.failure.Set(m.NoticesFirst)
+			default:
+				a.apply(m.PairFailure, a.backend.(pairingBackend).StartPairing)
+			}
+		})
 	}
 	if d.Paused {
 		ui.Text(m.ResumeHint).Style(design.Small, s.MarginTop(8))
@@ -65,14 +70,9 @@ func (a *app) mac(d screen, mac Mac) {
 			design.Icon("mac", 16)
 			ui.Column().Style(design.Grow, s.Gap(5)).Children(func() {
 				ui.Text(mac.title()).Style(s.SingleLine(true), s.Ellipsis("…")).Tooltip(mac.title())
+				mac.origin(m.Undated)
 				if !mac.Waiting.IsZero() {
-					left := countdown(mac.Waiting)
-					ui.Text(func() string {
-						n := left.Get()
-						return fmt.Sprintf("%s · %d:%02d %s", m.Waiting, n/60, n%60, m.TimeLeft)
-					}).Style(design.Small)
-				} else if mac.title() != mac.Name {
-					ui.Text(mac.Name).Style(design.Small, s.SingleLine(true), s.Ellipsis("…"))
+					ui.Text(connecting(d, mac.Waiting)).Style(design.Small)
 				}
 			})
 			ui.Show(func() bool { return !confirm.Get() }, func() {
@@ -119,6 +119,7 @@ func (a *app) mac(d screen, mac Mac) {
 			})
 			toggle = ui.ButtonBase().Label(func() string { return label(action()) }).OnClick(func() { confirm.Set(!confirm.Peek()) }).Disabled(a.busy).Style(secondary, s.MinWidth(108)).Children(func() { ui.Text(action) })
 		})
+		ui.Show(confirm, func() { ui.Text(m.KeepsRunning).Style(design.Small, s.PaddingBottom(12)) })
 		ui.Show(open, func() { a.macDetails(d, mac) })
 	})
 }
@@ -163,17 +164,19 @@ func (a *app) macDetails(d screen, mac Mac) {
 // countdown follows a deadline in whole seconds and stops at zero.
 func countdown(end time.Time) *ui.Signal[int] {
 	view := ui.Current()
-	remaining := ui.NewSignal(0)
+	seconds := func() int { return max(0, int((time.Until(end)+time.Second-1)/time.Second)) }
+	remaining := ui.NewSignal(seconds())
 	var stop func()
 	var tick func()
 	tick = func() {
-		seconds := max(0, int((time.Until(end)+time.Second-1)/time.Second))
-		remaining.Set(seconds)
-		if seconds > 0 {
+		remaining.Set(seconds())
+		if remaining.Peek() > 0 {
 			stop = view.After(time.Second, tick)
 		}
 	}
-	tick()
+	if remaining.Peek() > 0 {
+		stop = view.After(time.Second, tick)
+	}
 	ui.OnCleanup(func() {
 		if stop != nil {
 			stop()

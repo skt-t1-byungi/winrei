@@ -234,9 +234,10 @@ func (m *pairMac) run(files map[string][]byte, program string, args ...string) (
 	return q, r
 }
 
-// The first physical trial on one PC: code exchange, local approval, pinned
-// SSH, relay, a separate worker process and the shared Mac transport. Only
-// the ledger owner, the route and the two service pipes are synthetic.
+// The first physical trial on one PC: code exchange, grant without another
+// click, pinned SSH, relay, a separate worker process and the shared Mac
+// transport. Only the ledger owner, the route and the two service pipes are
+// synthetic.
 func TestPairedRoundTrip(t *testing.T) {
 	user, err := windows.GetCurrentProcessToken().GetTokenUser()
 	if err != nil {
@@ -318,44 +319,47 @@ func TestPairedRoundTrip(t *testing.T) {
 	p := panel()
 	defer func() { p.Close() }()
 
-	// Pairing. The code and the approval come from this test's own prompt.
-	if err := p.StartPairing(); err != nil {
-		t.Fatal(err)
-	}
-	_, prompt, _, err := p.Snapshot()
-	if err != nil || prompt == nil || len(prompt.Code) != 6 {
-		t.Fatal("no code", err)
-	}
-	key := signer(t)
-	conn, err := net.Dial("tcp4", route.Enrollment.Addr().String())
-	if err != nil {
-		t.Fatal(err)
-	}
-	pc, check, err := enroll.Client(t.Context(), conn, prompt.Code, enroll.Mac{MacID: "synthetic", Name: "Mac AB23", ClientKey: key.PublicKey().Marshal()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	m := &pairMac{t: t, cfg: sshwire.Config{Address: route.SSH.Addr().String(), User: pc.User, HostKey: pc.HostKey, Signer: key, DeviceID: pc.DeviceID}}
-	if _, err := sshwire.Dial(t.Context(), m.cfg, []string{"workspace"}); !errors.Is(err, sshwire.ErrRefused) {
-		t.Fatal("connected before approval", err)
-	}
-	for until := time.Now().Add(3 * time.Second); prompt.Check == "" && time.Now().Before(until); time.Sleep(5 * time.Millisecond) {
-		if _, prompt, _, err = p.Snapshot(); err != nil || prompt == nil {
-			t.Fatal("lost prompt", err)
+	// Pairing. The code comes from this test's own prompt, and entering it is
+	// the only confirmation. The Mac waits for nothing else on this PC.
+	pair := func() (*pairMac, enroll.PC, access.Notice) {
+		t.Helper()
+		if err := p.StartPairing(); err != nil {
+			t.Fatal(err)
 		}
+		_, prompt, _, err := p.Snapshot()
+		if err != nil || prompt == nil || len(prompt.Code) != 6 {
+			t.Fatal("no code", err)
+		}
+		key := signer(t)
+		conn, err := net.Dial("tcp4", route.Enrollment.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		pc, _, err := enroll.Client(t.Context(), conn, prompt.Code, enroll.Mac{MacID: "synthetic", Name: "Mac AB23", ClientKey: key.PublicKey().Marshal()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := enroll.Wait(t.Context(), conn); err != nil {
+			t.Fatal(err)
+		}
+		// The first look after that names the Mac and shows no code.
+		state, prompt, _, err := p.Snapshot()
+		if err != nil || prompt == nil || prompt.Code != "" || prompt.Ticket != "" || len(state.Notices) == 0 {
+			t.Fatal("grant not announced", err)
+		}
+		n := state.Notices[len(state.Notices)-1]
+		if n.Name != "Mac AB23" || n.Used || state.Macs[n.Mac.Mac].Generation != n.Mac.Generation || state.Macs[n.Mac.Mac].Waiting.IsZero() {
+			t.Fatal("shown as connected before the first login")
+		}
+		return &pairMac{t: t, cfg: sshwire.Config{Address: route.SSH.Addr().String(), User: pc.User, HostKey: pc.HostKey, Signer: key, DeviceID: pc.DeviceID}}, pc, n
 	}
-	if prompt.Name != "Mac AB23" || check == "" || prompt.Check != check {
-		t.Fatal("local prompt")
-	}
-	if err := p.DecidePairing(prompt.Ticket, true); err != nil {
-		t.Fatal(err)
-	}
-	if err := enroll.Wait(t.Context(), conn); err != nil {
-		t.Fatal(err)
-	}
+	m, pc, notice := pair()
 
 	// Files and commands.
 	m.dial()
+	if state, _, _, err := p.Snapshot(); err != nil || !state.Notices[0].Used || !state.Macs[notice.Mac.Mac].Waiting.IsZero() {
+		t.Fatal("first login not shown", err)
+	}
 	var status v1.Status
 	if m.call("status", &v1.Empty{}, &status); status.Access != "allowed" {
 		t.Fatal(status.Access)
@@ -447,7 +451,31 @@ func TestPairedRoundTrip(t *testing.T) {
 	if _, err := sshwire.Dial(t.Context(), m.cfg, []string{"workspace"}); !errors.Is(err, sshwire.ErrRefused) {
 		t.Fatal("revoked key accepted", err)
 	}
-	if state, _, _, err := p.Snapshot(); err != nil || len(state.Macs) != 0 {
-		t.Fatal("grant still listed", err)
+	if state, _, _, err := p.Snapshot(); err != nil || len(state.Macs) != 0 || len(state.Notices) != 1 || state.Notices[0].Mac != notice.Mac {
+		t.Fatal("grant still listed, or a Mac left unseen", err)
+	}
+
+	// Another code keeps that notice. The owner disconnects the new Mac while
+	// its connection is open, which refuses further work on it.
+	again2, _, second := pair()
+	again2.dial()
+	again2.acquire()
+	if err := p.Revoke(second.Mac); err != nil {
+		t.Fatal(err)
+	}
+	if err := again2.conn.Call(t.Context(), "acquire", &v1.Acquire{DeviceID: pc.DeviceID, WorkspaceID: "pair"}, &v1.Lease{}); err == nil {
+		t.Fatal("work accepted after disconnecting")
+	}
+	if _, err := sshwire.Dial(t.Context(), again2.cfg, []string{"workspace"}); !errors.Is(err, sshwire.ErrRefused) {
+		t.Fatal("disconnected key accepted", err)
+	}
+	if state, _, _, err := p.Snapshot(); err != nil || len(state.Macs) != 0 || len(state.Notices) != 1 || state.Notices[0].Mac != notice.Mac {
+		t.Fatal("wrong notice", err)
+	}
+	if err := p.Dismiss(notice.Mac); err != nil {
+		t.Fatal(err)
+	}
+	if state, _, _, err := p.Snapshot(); err != nil || len(state.Notices) != 0 {
+		t.Fatal("notice not dismissed", err)
 	}
 }

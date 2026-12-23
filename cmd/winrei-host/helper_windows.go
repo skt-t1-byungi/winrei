@@ -66,6 +66,12 @@ func (c *serviceControls) Revoke(m hostui.Mac) error {
 	}
 	return c.Panel.Revoke(m.Enrollment)
 }
+func (c *serviceControls) Dismiss(m hostui.Mac) error {
+	if m.ID == "" || m.ID != m.Enrollment.Mac {
+		return access.ErrDenied
+	}
+	return c.Panel.Dismiss(m.Enrollment)
+}
 func (c *serviceControls) Rename(m hostui.Mac, name string) error {
 	if m.ID == "" || m.ID != m.Enrollment.Mac {
 		return access.ErrDenied

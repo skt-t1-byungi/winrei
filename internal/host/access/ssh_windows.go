@@ -21,7 +21,7 @@ func (p Policy) Access(who Principal) (paused bool, pauseGeneration string, err 
 }
 
 // SSHPrincipal looks up the exact approved public key after SSH verifies
-// possession, which also makes a fresh approval permanent. Preview
+// possession, which also makes a fresh grant permanent. Preview
 // identities and fingerprints alone grant no access.
 // ErrDenied is a positive answer: this exact key has no grant. A Mac may
 // treat it as confirmed removal, so report any unreadable, incomplete or
@@ -61,6 +61,11 @@ func (p Policy) SSHPrincipal(pub ssh.PublicKey) (Principal, error) {
 				return ErrDenied
 			}
 			delete(r.Unproven, who.Generation)
+			for i := range r.Notices {
+				if r.Notices[i].Mac == who {
+					r.Notices[i].Used = true
+				}
+			}
 			return nil
 		})
 		if err != nil && err != ErrDenied {

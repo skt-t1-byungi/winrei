@@ -13,15 +13,39 @@ names separate from the stable, nonsecret device IDs used for revocation.
 
 ## Registered Macs
 
-List registered Macs first. The row that connects a new one comes below them,
-without a device icon, and is hidden while paused or while an approval waits
-for the Mac. Show the owner's name for a Mac, then the name it sent, then the
-generated one. Keep the generated name visible under any other name, because
-two Macs can send the same name. The full key fingerprint is under Details.
+List registered Macs first, the newest at the top. The row that connects a new
+one comes below them, without a device icon, and is hidden while paused. Show
+the owner's name for a Mac, then the name it sent, then the generated one. Keep
+the generated name visible under any other name, because two Macs can send the
+same name. The date next to it tells two entries of one Mac apart, so no long
+name may cut it. The full key fingerprint is under Details.
 
 Use the section spacing, text sizes and lines of the Mac app. Each row has at
 most one bordered button. Put a note about the page's main action under the
 page title, not below a list it does not describe.
+
+## Pairing with one code
+
+Entering the code on the Mac is the only confirmation. The conditions are in
+[Grant without a click](../../../docs/wire-v1.md#grant-without-a-click). For
+this window they mean:
+
+- The code page shows the digits and everything they allow, without scrolling at
+  500 × 420, in every language and with a failure line above the footer. The
+  address and the count of unseen Macs come below and may need scrolling.
+- `hideCode` ends the code when the window is hidden, minimized or closed. An
+  action that is still running may have opened one, so it is checked again when
+  that action ends, after each new state and once a second.
+- After Cancel, read the state again. It shows no code and no new Mac, or the
+  Mac that was faster. Never add a message that the pairing was cancelled.
+- A notice comes before everything else on the page. It brings the window up
+  once and stays until the owner chooses OK or Disconnect. Opening another code
+  doesn't remove it. The tray shows that one is waiting, but never a name.
+- Say Connecting until the first sign-in and Connected only after it. If the
+  time runs out, say that this access was never used. Don't ask to pair again,
+  because the Mac may still work with its earlier key.
+- Disconnect acts on the exact grant of its own notice. Ignore clicks on it, on
+  OK and on Cancel for half a second after the page has changed.
 
 ## Languages and layout
 
@@ -55,8 +79,8 @@ $env:MYGO_AUTOMATION_SESSION = "host-qa"
 
 The QA window uses synthetic state and a separate single-instance lock.
 Choose `setup`, `repair`, `settings`, `paused`, `long`, `error`, `pair`,
-`approval` or `long-approval` with `en`, `ko` or `system`. Pairing previews
-use disposable policy data, a sample code and a synthetic exchange. In the
+`pair-admin`, `notice` or `notices` with `en`, `ko` or `system`. Pairing previews
+use disposable policy data and a sample code that no Mac can use. In the
 packaged app only the [machine setup](../../../packaging/windows/README.md#machine-setup-for-the-first-trial)
 offers these controls. An initial read error has no saved language and uses
 the system default.

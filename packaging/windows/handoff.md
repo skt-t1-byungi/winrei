@@ -14,8 +14,12 @@
 | Setup folder | `C:\github\winrei-local-qa\lean-aee471d\package`. Older ones are in `C:\github\winrei-trial-setup` |
 
 Leave the installation, the pairing and the workspaces as they are. The owner
-approves every install, update and removal, starts every pairing and
-compares the letters. Never ask for a code, an address or the letters.
+approves every install, update and removal and starts every pairing. Never ask
+for a code or an address.
+
+The installed Host still shows letters and asks for an approval. The version
+that needs [only the code](README.md#a-new-mac) is not installed yet. A Mac with
+the newer version shows no letters to compare, so update both sides together.
 
 **After a restart of the PC**, run this as administrator and then open
 `C:\Program Files\WinRei\WinReiHost.exe`. The Mac can connect only while that
@@ -43,10 +47,11 @@ Start every change from `origin/main`. It pairs new Macs since
 3. Process ID 0 right after `Stopped`, and a lock against two updates.
 4. Signing, and a review of the service and setup code by a person.
 5. `--pair-check` still names enrollment as unsupported and under review.
-6. A test that a helper refuses a launch pipe with another owner. The owner
-   comparison is tested, but its use needs a pipe from a second account.
-7. Allow, then pause, then confirm on the Mac leaves an unused grant on the PC.
-   Also, a lapsed approval stays on disk until the next change of the ledger.
+6. A helper that refuses a launch pipe of a second account. The check and its
+   use are tested, but only with a replaced answer about the owner.
+7. A pause between the grant and the first sign-in leaves an unused grant on the
+   PC until it lapses. A lapsed grant stays on disk, without effect, until the
+   next change of the ledger.
 8. After a removal from the Mac, the open window can show the old entry for up
    to 15 seconds.
 9. A removal that Windows refused still advises quitting the tray app, even

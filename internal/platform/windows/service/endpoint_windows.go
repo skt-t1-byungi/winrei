@@ -147,9 +147,9 @@ func (e *Endpoint) serve(conn io.ReadWriter, launcher Peer, session uint32, path
 		return nil, ErrHelper
 	}
 	// Commands started by a Mac run inside a job object, so none of them can
-	// open the approval window directly. This is not a boundary against code
-	// of the same account: it can ask Explorer to open the program, for
-	// example. Approval still takes an action in the window.
+	// open the window with the code directly. This is not a boundary against
+	// code of the same account: it can ask Explorer to open the program, for
+	// example. A code still takes an action in the window.
 	if Mode(mode[0]) == PanelMode && !outsideJob(launcher) {
 		return nil, ErrHelper
 	}

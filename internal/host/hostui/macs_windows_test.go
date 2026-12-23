@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 	"testing/synctest"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/skt-t1-byungi/winrei/internal/host/access"
@@ -76,53 +75,6 @@ func TestOwnerRenamesMac(t *testing.T) {
 		click(t, tt, "Save")
 		if f.Macs[0].Alias != "" || !tt.HasText("Studio") {
 			t.Fatal(tt.Texts())
-		}
-	})
-}
-
-// Allow is only one half. Say what is missing, and say when time ran out.
-func TestApprovalWaitsForMac(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		mac := registered("one", "Mac AAAA", "")
-		mac.Waiting = time.Now().Add(90 * time.Second)
-		f := &pairTest{fake: &fake{Installed: true, Pair: &access.PairView{}, Macs: []Mac{mac}}}
-		a, tt := render(t, f, width, height)
-		sync := func() { a.poll(); settle(tt) }
-		if !tt.HasText("Confirm on your Mac too") || !tt.HasText("1:30") || tt.HasText("Connect a new Mac") {
-			t.Fatal(tt.Texts())
-		}
-		time.Sleep(time.Second)
-		tt.Advance(time.Second)
-		if !tt.HasText("1:29") {
-			t.Fatal("no countdown", tt.Texts())
-		}
-		// Confirmed.
-		f.Macs = []Mac{registered("one", "Mac AAAA", "")}
-		sync()
-		if tt.HasText("Confirm on your Mac too") || tt.HasText("wasn’t confirmed") || !tt.HasText("Connect a new Mac") {
-			t.Fatal(tt.Texts())
-		}
-		// Removed here before the deadline.
-		f.Macs = []Mac{mac}
-		sync()
-		f.Macs = nil
-		sync()
-		if tt.HasText("wasn’t confirmed") {
-			t.Fatal("blamed the Mac", tt.Texts())
-		}
-		// Not confirmed in time. A new prompt clears the notice.
-		f.Macs = []Mac{mac}
-		sync()
-		time.Sleep(90 * time.Second)
-		tt.Advance(90 * time.Second)
-		f.Macs = nil
-		sync()
-		if !tt.HasText("Mac AAAA wasn’t confirmed") || !tt.HasText("No Macs registered") {
-			t.Fatal(tt.Texts())
-		}
-		click(t, tt, "Connect a new Mac")
-		if a.lapsed.Peek() != "" {
-			t.Fatal("stale notice")
 		}
 	})
 }

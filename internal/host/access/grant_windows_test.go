@@ -1,0 +1,501 @@
+package access
+
+import (
+	"context"
+	"errors"
+	"net"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/skt-t1-byungi/winrei/internal/host/local"
+	"github.com/skt-t1-byungi/winrei/internal/transport/enroll"
+	"golang.org/x/crypto/ssh"
+)
+
+// These tests cover "Grant without a click" in docs/wire-v1.md.
+
+// panelFixture attaches a panel that lets verified Macs in.
+func panelFixture(t *testing.T) (l *ServiceLedger, c *Consent, lose context.CancelFunc) {
+	t.Helper()
+	l, c = consentFixture(t)
+	release, err := c.AcquirePanel()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(release)
+	ctx, lose := context.WithCancel(t.Context())
+	t.Cleanup(c.GrantWhile(ctx))
+	return l, c, lose
+}
+
+func proves(name string, pub ssh.PublicKey) HostExchange {
+	return func(_ context.Context, _ net.Conn, _ string, begin func() error) (string, []byte, string, error) {
+		if err := begin(); err != nil {
+			return "", nil, "", err
+		}
+		return name, pub.Marshal(), "HKT-RWX", nil
+	}
+}
+
+// enter runs one whole exchange for the current code.
+func enter(t *testing.T, c *Consent, ticket string, host HostExchange, complete func(context.Context, net.Conn) error) error {
+	t.Helper()
+	server, mac := net.Pipe()
+	defer mac.Close()
+	return c.exchange(t.Context(), server, ticket, host, complete)
+}
+
+// verified stops between the exchange and the ledger write.
+func verified(t *testing.T, c *Consent, pub ssh.PublicKey) (code PairView, d *decision, leave context.CancelFunc) {
+	t.Helper()
+	code, err := c.Start()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, leave := context.WithDeadline(t.Context(), code.Expires)
+	t.Cleanup(leave)
+	link := &confirmation{ctx: ctx, cancel: leave, approved: make(chan struct{})}
+	err = c.verify(ctx, code.Ticket, link, func(code string, begin func() error) (string, []byte, string, error) {
+		return proves("Mac AAAA", pub)(ctx, nil, code, begin)
+	})
+	if err != nil || link.grant == nil {
+		t.Fatal("no grant follows", err)
+	}
+	return code, link.grant, leave
+}
+
+func grants(t *testing.T, l *ServiceLedger) State {
+	t.Helper()
+	s, err := l.Policy.Snapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// Conditions 1 and 4. One action opens one code, and it lets one Mac in.
+func TestOneCodeOneGrant(t *testing.T) {
+	l, c, _ := panelFixture(t)
+	codes := 0
+	c.newCode = func() (string, error) { codes++; return "000123", nil }
+	code, err := c.Start()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Start(); err == nil {
+		t.Fatal("second code next to an open one")
+	}
+	first, second := testMacKey(t), testMacKey(t)
+	before := time.Now().Add(-time.Second)
+	completed := false
+	err = enter(t, c, code.Ticket, proves("Mac AAAA", first), func(context.Context, net.Conn) error {
+		completed = true
+		if s := grants(t, l); len(s.Macs) != 1 || c.View() != (PairView{}) {
+			t.Error("completed before the grant, or with the code still shown")
+		}
+		return nil
+	})
+	if err != nil || !completed {
+		t.Fatal("no grant", err)
+	}
+	if enter(t, c, code.Ticket, proves("Mac BBBB", second), noComplete) == nil {
+		t.Fatal("code used twice")
+	}
+	s := grants(t, l)
+	if len(s.Macs) != 1 || len(s.Notices) != 1 || c.View() != (PairView{}) || codes != 2 { // one refused above
+		t.Fatal("state after one grant", len(s.Macs), len(s.Notices), codes)
+	}
+	n := s.Notices[0]
+	g := s.Macs[n.Mac.Mac]
+	if g.Generation != n.Mac.Generation || g.Fingerprint != ssh.FingerprintSHA256(first) || n.Name != "Mac AAAA" || n.Used || g.Waiting.IsZero() ||
+		g.Made.Before(before) || g.Made.After(time.Now().Add(time.Second)) || !g.Made.Equal(n.Made) {
+		t.Fatal("notice differs from its grant")
+	}
+}
+
+// Without a panel that grants, proving the code is not enough. Neither is an
+// exchange that failed after the code was proved.
+func TestNoGrantWithoutPanelOrExchange(t *testing.T) {
+	l, c := consentFixture(t)
+	stop := c.GrantWhile(t.Context())
+	stop()
+	pub := testMacKey(t)
+	pendingConsent(t, c, pub)
+	c.Cancel()
+
+	defer c.GrantWhile(t.Context())()
+	code, err := c.Start()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stop() // a late stop of the earlier panel
+	if c.View() != code {
+		t.Fatal("late stop closed a newer code")
+	}
+	err = enter(t, c, code.Ticket, func(ctx context.Context, conn net.Conn, code string, begin func() error) (string, []byte, string, error) {
+		name, key, check, err := proves("Mac AAAA", pub)(ctx, conn, code, begin)
+		return name, key, check, errors.Join(err, enroll.ErrVerified)
+	}, noComplete)
+	if err == nil || c.View().Ticket != "" {
+		t.Fatal("failed exchange kept its code")
+	}
+	if s := grants(t, l); len(s.Macs)+len(s.Notices) != 0 {
+		t.Fatal("grant without a complete exchange")
+	}
+}
+
+// Condition 4. A failed write is final for its code.
+func TestFailedGrantIsFinal(t *testing.T) {
+	l, c, _ := panelFixture(t)
+	code, err := c.Start()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(l.Policy.path()) // Windows refuses to replace it now
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The file is free again right after the first failure, so that any later
+	// try would succeed.
+	freed := make(chan struct{})
+	go func() {
+		defer close(freed)
+		defer f.Close()
+		for until := time.Now().Add(3 * time.Second); !c.View().Failed && time.Now().Before(until); {
+			time.Sleep(time.Millisecond)
+		}
+	}()
+	pub := testMacKey(t)
+	err = enter(t, c, code.Ticket, proves("Mac AAAA", pub), func(context.Context, net.Conn) error { t.Error("completed"); return nil })
+	<-freed
+	if err == nil || c.View() != (PairView{Failed: true}) {
+		t.Fatal("failure not shown", err)
+	}
+	for _, key := range []ssh.PublicKey{pub, testMacKey(t)} {
+		if enter(t, c, code.Ticket, proves("Mac BBBB", key), noComplete) == nil {
+			t.Fatal("code reused after a failed write")
+		}
+	}
+	time.Sleep(100 * time.Millisecond)
+	if s := grants(t, l); len(s.Macs)+len(s.Notices) != 0 {
+		t.Fatal("write was retried")
+	}
+	if v, err := c.Start(); err != nil || v.Failed {
+		t.Fatal("no new code after a failure", err)
+	}
+}
+
+// Conditions 3, 5 and 6. Each event comes while the write already waits for
+// the ledger. The transaction must notice it, and nothing else may block.
+func TestGrantGap(t *testing.T) {
+	for _, event := range []string{"none", "panel-lost", "panel-released", "cancel", "pause", "pause-resume", "disconnect", "expiry", "closed"} {
+		t.Run(event, func(t *testing.T) {
+			l, c, lose := panelFixture(t)
+			pub := testMacKey(t)
+			code, d, leave := verified(t, c, pub)
+			if c.View() != (PairView{}) {
+				t.Fatal("code shown while its grant is written")
+			}
+			if _, err := c.Start(); err == nil {
+				t.Fatal("new code while a grant is written")
+			}
+			switch event {
+			case "pause", "pause-resume":
+				// Another process changes the ledger. No cancel reaches us.
+				if err := l.Policy.Pause(true); err != nil {
+					t.Fatal(err)
+				}
+				if event == "pause-resume" && l.Policy.Pause(false) != nil {
+					t.Fatal("resume")
+				}
+			case "expiry":
+				d.expires = time.Now().Add(50 * time.Millisecond)
+			}
+			lock, err := local.Lock(filepath.Join(l.Policy.Dir, "access.lock"), true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() { _, err := c.pair.commit(d.panel, d); done <- err }()
+			time.Sleep(60 * time.Millisecond)
+			cancelled := make(chan error, 1)
+			switch event {
+			case "panel-lost":
+				lose()
+			case "panel-released":
+				c.Cancel()
+			case "closed":
+				c.close()
+			case "disconnect":
+				leave()
+			case "cancel":
+				go func() { cancelled <- c.CancelTicket(t.Context(), code.Ticket) }()
+				select {
+				case <-cancelled:
+					t.Fatal("cancel reported before the outcome was known")
+				case <-time.After(60 * time.Millisecond):
+				}
+			}
+			free := make(chan struct{})
+			go func() { c.pair.mu.Lock(); c.pair.mu.Unlock(); close(free) }()
+			select {
+			case <-free:
+			case <-time.After(time.Second):
+				t.Fatal("the window waits for the ledger")
+			}
+			lock.Close()
+			if err := <-done; (err == nil) != (event == "none") {
+				t.Fatal("commit", err)
+			}
+			if event == "cancel" {
+				if err := <-cancelled; err != nil {
+					t.Fatal("cancel", err)
+				}
+			}
+			want := 0
+			if event == "none" {
+				want = 1
+			}
+			if s := grants(t, l); len(s.Macs) != want || len(s.Notices) != want {
+				t.Fatal("grant", len(s.Macs), len(s.Notices))
+			}
+			stopped := event == "cancel" || event == "panel-released" || event == "closed"
+			if v := c.View(); v.Failed != (want == 0 && !stopped) || v.Code != "" {
+				t.Fatal("result shown", v.Failed)
+			}
+		})
+	}
+}
+
+// Condition 5. The exchange itself must carry the panel into the write. Here
+// the panel ends and nothing else has reacted to that yet.
+func TestExchangeCarriesPanel(t *testing.T) {
+	l, c, lose := panelFixture(t)
+	code, err := c.Start()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub := testMacKey(t)
+	err = enter(t, c, code.Ticket, func(ctx context.Context, conn net.Conn, code string, begin func() error) (string, []byte, string, error) {
+		defer lose()
+		return proves("Mac AAAA", pub)(ctx, conn, code, begin)
+	}, noComplete)
+	if s := grants(t, l); err == nil || len(s.Macs)+len(s.Notices) != 0 || !c.View().Failed {
+		t.Fatal("grant without its panel", err)
+	}
+}
+
+// Condition 6. The Mac was faster. The cancel succeeds, and the ledger that
+// is read next names the Mac.
+func TestCancelAfterGrant(t *testing.T) {
+	l, c, _ := panelFixture(t)
+	code, d, _ := verified(t, c, testMacKey(t))
+	if _, err := c.pair.commit(d.panel, d); err != nil {
+		t.Fatal(err)
+	}
+	next, err := c.Start()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.CancelTicket(t.Context(), code.Ticket); err != nil || c.View() != next {
+		t.Fatal("stale cancel", err)
+	}
+	if s := grants(t, l); len(s.Macs) != 1 || len(s.Notices) != 1 {
+		t.Fatal("grant hidden by a cancel")
+	}
+	if c.CancelTicket(t.Context(), "") == nil || c.View() != next {
+		t.Fatal("cancel without a ticket")
+	}
+	if err := c.CancelTicket(t.Context(), next.Ticket); err != nil || c.View() != (PairView{}) {
+		t.Fatal("cancel", err)
+	}
+	// Nobody waits forever for an outcome.
+	code, d, _ = verified(t, c, testMacKey(t))
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer cancel()
+	if _, err := c.Settled(ctx); err == nil {
+		t.Fatal("state read before the outcome")
+	}
+	if c.CancelTicket(ctx, code.Ticket) == nil {
+		t.Fatal("reported an unknown outcome")
+	}
+	if _, err := c.pair.commit(d.panel, d); err == nil {
+		t.Fatal("cancelled grant stored")
+	}
+}
+
+// Condition 5. The Mac hangs up while its grant waits.
+func TestGrantNeedsLiveMac(t *testing.T) {
+	l, c, _ := panelFixture(t)
+	code, err := c.Start()
+	if err != nil {
+		t.Fatal(err)
+	}
+	server, mac := net.Pipe()
+	gone := make(chan struct{})
+	pub := testMacKey(t)
+	err = c.exchange(t.Context(), server, code.Ticket, func(ctx context.Context, conn net.Conn, code string, begin func() error) (string, []byte, string, error) {
+		defer func() {
+			// The connection ends right after the proof.
+			mac.Close()
+			context.AfterFunc(ctx, func() { close(gone) })
+		}()
+		return proves("Mac AAAA", pub)(ctx, conn, code, begin)
+	}, func(context.Context, net.Conn) error { <-gone; return ErrDenied })
+	<-gone
+	if err == nil {
+		t.Fatal("completed without a Mac")
+	}
+	// The race is real, so either outcome is right. A stored grant must be
+	// unused and announced.
+	if s := grants(t, l); len(s.Macs) != len(s.Notices) || len(s.Notices) == 1 && s.Notices[0].Used {
+		t.Fatal("unannounced grant")
+	}
+}
+
+// Conditions 7 and 8. A notice is about one exact grant and outlives it.
+func TestNoticeOutlivesGrant(t *testing.T) {
+	l, c, _ := panelFixture(t)
+	pair := func(pub ssh.PublicKey) Principal {
+		t.Helper()
+		_, d, _ := verified(t, c, pub)
+		who, err := c.pair.commit(d.panel, d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return who
+	}
+	find := func(who Principal) (n Notice, live bool) {
+		t.Helper()
+		// As a restarted service reads it.
+		s, err := Policy{Dir: l.Policy.Dir}.Snapshot()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, n = range s.Notices {
+			if n.Mac == who {
+				return n, s.Macs[who.Mac].Generation == who.Generation
+			}
+		}
+		t.Fatal("notice gone")
+		return
+	}
+	used, lapsed, own, cut := testMacKey(t), testMacKey(t), testMacKey(t), testMacKey(t)
+	a, b, x, y := pair(used), pair(lapsed), pair(own), pair(cut)
+	if n, live := find(a); n.Used || !live {
+		t.Fatal("connected before the first login")
+	}
+	if _, err := l.Policy.SSHPrincipal(used); err != nil {
+		t.Fatal(err)
+	}
+	if n, live := find(a); !n.Used || !live {
+		t.Fatal("login not recorded")
+	}
+	// Time runs out for a Mac that never came.
+	if err := l.Policy.record(true, func(r *policyRecord) error { r.Unproven[b.Generation] = time.Now().Add(-time.Second); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if n, live := find(b); n.Used || live {
+		t.Fatal("lapsed grant", n.Used, live)
+	}
+	if _, err := l.Policy.SSHPrincipal(lapsed); err != ErrDenied {
+		t.Fatal("lapsed key", err)
+	}
+	// A Mac that takes what it wants and removes itself stays visible.
+	if _, err := l.Policy.SSHPrincipal(own); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Policy.RevokeEnrollment(x); err != nil {
+		t.Fatal(err)
+	}
+	if n, live := find(x); !n.Used || live {
+		t.Fatal("self-removed Mac", n.Used, live)
+	}
+	// Condition 9. The owner disconnects one exact grant before its login.
+	wrong := y
+	wrong.Generation = a.Generation
+	if l.Policy.Disconnect(wrong) == nil || l.Policy.Disconnect(Principal{}) == nil || l.Policy.Dismiss(wrong) == nil || l.Policy.Dismiss(Principal{}) == nil {
+		t.Fatal("inexact request")
+	}
+	if err := l.Policy.Disconnect(y); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Policy.SSHPrincipal(cut); err != ErrDenied {
+		t.Fatal("disconnected key", err)
+	}
+	if l.Policy.Admit(y, func() error { return nil }) == nil || l.Policy.Disconnect(y) == nil {
+		t.Fatal("disconnected grant still in use")
+	}
+	// Dismissing changes no access, and no other notice.
+	if err := l.Policy.Dismiss(a); err != nil {
+		t.Fatal(err)
+	}
+	if s := grants(t, l); len(s.Notices) != 2 || len(s.Macs) != 1 || s.Notices[0].Mac != b || s.Notices[1].Mac != x {
+		t.Fatal("other notices changed", len(s.Notices), len(s.Macs))
+	}
+	if _, err := l.Policy.SSHPrincipal(used); err != nil {
+		t.Fatal("dismissed Mac lost access", err)
+	}
+	// Dismissed after the grant is gone, too.
+	if l.Policy.Dismiss(b) != nil || l.Policy.Disconnect(x) != nil || len(grants(t, l).Notices) != 0 {
+		t.Fatal("cannot dismiss")
+	}
+}
+
+// The window reads every notice in one message. So many unseen ones that it
+// could not open must never build up.
+func TestUnseenMacsAreBounded(t *testing.T) {
+	l, c, _ := panelFixture(t)
+	last := Principal{Device: "pc", Mac: "last", Fingerprint: "f", Generation: "g"}
+	if err := l.Policy.record(true, func(r *policyRecord) error {
+		for range MaxNotices - 1 {
+			r.Notices = append(r.Notices, Notice{Mac: last, Name: "Mac AAAA"})
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_, d, _ := verified(t, c, testMacKey(t))
+	if _, err := c.pair.commit(d.panel, d); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Start(); err == nil || len(grants(t, l).Notices) != MaxNotices {
+		t.Fatal("code without room for its notice")
+	}
+	if err := l.Policy.Dismiss(last); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Start(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Condition 10. A ledger from an older Host has neither dates nor notices.
+func TestOlderLedger(t *testing.T) {
+	l, c, _ := panelFixture(t)
+	key := testMacKey(t)
+	_, d, _ := verified(t, c, key)
+	if _, err := c.pair.commit(d.panel, d); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Policy.record(true, func(r *policyRecord) error {
+		for id, g := range r.Macs {
+			g.Made = time.Time{}
+			r.Macs[id] = g
+		}
+		r.Notices = nil
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Policy.SSHPrincipal(key); err != nil {
+		t.Fatal("older grant refused", err)
+	}
+	for _, g := range grants(t, l).Macs {
+		if !g.Made.IsZero() {
+			t.Fatal("invented a date")
+		}
+	}
+}

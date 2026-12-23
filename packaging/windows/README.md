@@ -9,8 +9,8 @@ the service that a Mac connects to. Neither changes OpenSSH, personal
 credentials or RDP policy.
 
 Pairing a new Mac is on for [private use only](../../docs/wire-v1.md#review-status).
-A person must review it before any public release. Each new Mac needs the code
-from the Host window, the same letters on both screens and approval there.
+A person must review it before any public release. The code from the Host
+window is the [only confirmation](#a-new-mac) that a new Mac needs.
 
 ## Build
 
@@ -129,7 +129,27 @@ shows them in a message if the worker or the window ends within 5 seconds.
 
 On a normal start, step 3 can also mean that DPAPI could not read the ledger.
 
-### Who can open the approval window
+### A new Mac
+
+Resume access and choose **Connect a new Mac** in the Host window. It opens one
+six-digit code for two minutes and shows next to it what a Mac with this code
+can do. Whoever enters it gets that access, without another question here.
+
+- Hiding, minimizing or closing the window cancels the code. So do Cancel, a
+  pause, a locked screen and the end of the window.
+- One code lets in at most one Mac. If the Host can't store the grant, it
+  doesn't try again. Start again for a new code.
+- The window then names the Mac, comes back if it was hidden and keeps the
+  notice until you choose **OK**, also after a restart. Choose **Disconnect** for
+  a Mac you don't know. Programs that it already started may keep running.
+- A Mac is connected after its first sign-in with its own key. Without one, the
+  access lapses two minutes after the code was opened.
+- With 16 unseen notices the Host opens no further code.
+
+A Mac that pairs again gets a second entry. The list shows when each one was
+added, newest first. Remove the older one.
+
+### Who can open the window with the code
 
 The service opens it only for the installed program, in the approved user's
 session, outside every job object. Windows can put a double-clicked program
@@ -138,10 +158,10 @@ in a job of its own, so the program leaves that job once and checks again.
 Commands from a Mac run in a job that refuses this, so they can't open the
 window directly. That is the only thing the check stops. It is not a boundary
 against code of the same account: a command can ask Explorer to open the
-installed program. Approval still takes an action in the window.
+installed program. A code still takes an action in the window.
 
 Locking the PC, switching users or stopping the service ends the window and
-its tray icon and cancels an open pairing. Open `WinReiHost.exe` again.
+its tray icon and cancels an open code. Open `WinReiHost.exe` again.
 
 If Windows doesn't confirm that a discovery record was added or removed,
 the Host stops announcing until the next service start and keeps serving.
@@ -204,6 +224,9 @@ Remove-Item -Recurse 'C:\Program Files\WinRei'
   stopped. If a healthy update ends with the previous version restored, look
   there first.
 - Nothing prevents two updates at the same time.
+- The code is not hidden from screen capture. A program that runs as the same
+  account, or somebody who watches a shared screen, can read it while it is
+  open. The notice names the Mac that used it.
 - The EXE is unsigned, so Windows shows an unknown publisher.
 - The service code had reviews by AI only.
 

@@ -13,6 +13,7 @@ type confirmation struct {
 	ctx      context.Context
 	cancel   context.CancelFunc
 	approved chan struct{}
+	grant    *decision // set once the exchange is verified and may be stored
 }
 
 // exchangeLimit bounds one peer's protocol phase, before and again after its
@@ -105,9 +106,9 @@ func (c *Consent) exchange(parent context.Context, conn net.Conn, ticket string,
 			err = ErrDenied
 		}
 		if err == nil {
-			// The authenticated client must stay silent while awaiting
-			// Windows approval. Any input or observed disconnect cancels
-			// this exact exchange, including while waiting for the ledger.
+			// The authenticated client must stay silent until it gets the
+			// completion. Any input or observed disconnect cancels this
+			// exact exchange, including while waiting for the ledger.
 			// Complete is a writer only. No further client input is valid.
 			readers.Go(func() {
 				var b [1]byte
@@ -119,6 +120,13 @@ func (c *Consent) exchange(parent context.Context, conn net.Conn, ticket string,
 	})
 	if err != nil {
 		return ErrDenied
+	}
+	if d := link.grant; d != nil {
+		// Written once, here, and never retried. The panel's own context
+		// reaches the transaction, so a lost panel stops it too.
+		if _, err := c.pair.commit(d.panel, d); err != nil {
+			return ErrDenied
+		}
 	}
 	select {
 	case <-ctx.Done():

@@ -30,10 +30,15 @@ type Backend interface {
 
 // Only a backend with an enrollment exchange may offer this surface.
 // A non-nil Pair snapshot advertises availability. Neither codes nor
-// approval tickets belong in diagnostics, saved preferences or tray text.
+// their tickets belong in diagnostics, saved preferences or tray text.
+//
+// Entering the code on a Mac is the only confirmation. So a nil error from
+// CancelPairing does not mean that no Mac got in. Only the next snapshot
+// tells, and Dismiss ends the notice about exactly that Mac.
 type pairingBackend interface {
 	StartPairing() error
-	DecidePairing(ticket string, approve bool) error
+	CancelPairing(ticket string) error
+	Dismiss(Mac) error
 }
 
 // namingBackend stores the owner's own name for a Mac. Empty clears it.
@@ -59,8 +64,9 @@ type State struct {
 	SSHService, DesktopState       string
 	Diagnostics                    *prereq.Report `json:",omitempty"`
 	Arch, Language                 string
-	Route, Address                 string // installed service only, never logged
-	Macs                           []Mac
+	Route, Address                 string   // installed service only, never logged
+	Macs                           []Mac    // newest first
+	Notices                        []Notice `json:"-"`
 }
 
 // Name is generated and always shown. Label comes from the approved Mac and
@@ -69,11 +75,21 @@ type Mac struct {
 	ID, Name     string
 	Label, Alias string           `json:"-"`
 	Enrollment   access.Principal `json:"-"`
-	// The Mac must still confirm before this time, or the approval lapses.
+	// Made is when the grant was stored. Zero is older than any date.
+	Made time.Time `json:"-"`
+	// The Mac must sign in before this time, or the grant lapses unused.
 	Waiting time.Time `json:"-"`
 }
 
 func (m Mac) title() string { return cmp.Or(m.Alias, m.Label, m.Name) }
+
+// Notice says that a code let this Mac in. It stays until the owner of this
+// PC dismisses it, even if the Mac is gone by then.
+type Notice struct {
+	Mac  Mac
+	Used bool // the Mac has signed in
+	Live bool // the grant still exists
+}
 
 type screen struct {
 	State
@@ -94,21 +110,27 @@ type app struct {
 	defaultLanguage        string
 	title                  string
 	pausePending           bool
-	generation             uint64
-	polling                bool
-	restoreRefresh         bool
-	// The open row and its unsaved name survive a changed snapshot. lapsed
-	// names the last Mac that did not confirm in time.
-	opened, draft, lapsed *ui.Signal[string]
+	// shown reports whether the window can be seen. codeHidden remembers that
+	// it could not while an action ran, which may have opened a code.
+	shown          func() bool
+	codeHidden     bool
+	told           map[access.Principal]bool // notices that brought the window up
+	generation     uint64
+	polling        bool
+	restoreRefresh bool
+	// The open row and its unsaved name survive a changed snapshot.
+	opened, draft *ui.Signal[string]
 }
 
 func newApp(b Backend, lang string) *app {
 	a := &app{title: "WinRei Host", backend: b, defaultLanguage: lang,
+		shown: func() bool { return true }, told: map[access.Principal]bool{},
 		busy: ui.NewSignal(false), refreshed: ui.NewSignal(false), complete: ui.NewSignal(false), expanded: ui.NewSignal(false),
-		failure: ui.NewSignal(""), opened: ui.NewSignal(""), draft: ui.NewSignal(""), lapsed: ui.NewSignal("")}
+		failure: ui.NewSignal(""), opened: ui.NewSignal(""), draft: ui.NewSignal("")}
 	first := a.read("")
 	a.choice = ui.NewSignal(first.Language)
 	a.data = ui.NewSignalFunc(first, func(x, y screen) bool { return reflect.DeepEqual(x, y) })
+	a.news(first) // Run opens the window for these
 	return a
 }
 
@@ -124,7 +146,10 @@ func (a *app) read(previous string) screen {
 			d = State{Language: previous}
 		}
 	}
-	if _, ok := a.backend.(pairingBackend); !ok || d.Paused || !d.Installed {
+	if _, ok := a.backend.(pairingBackend); !ok || !d.Installed {
+		d.Pair, d.Notices = nil, nil
+	}
+	if d.Paused {
 		d.Pair = nil
 	}
 	if !locale.Valid(d.Language) {
@@ -139,40 +164,64 @@ func (a *app) publish(d screen) {
 		a.expanded.Set(false)
 	}
 	prev := a.data.Peek()
-	a.noteLapse(prev, d)
 	a.data.Set(d)
-	if a.fitHeight != nil && (prev.pending() != d.pending() || prev.failed != d.failed || prev.Repairable != d.Repairable) {
+	if a.fitHeight != nil && (prev.failed != d.failed || prev.Repairable != d.Repairable) {
 		a.fitHeight(d.preferredHeight())
 	}
 	a.choice.Set(d.Language)
 	a.updateTray()
+	if a.news(d) {
+		a.show()
+		ui.Current().Announce(d.words.NewMac)
+	}
 }
 
-// waiting returns the approval that its Mac has not confirmed yet.
-func (d screen) waiting() *Mac {
-	for i := range d.Macs {
-		if !d.Macs[i].Waiting.IsZero() {
-			return &d.Macs[i]
+// news reports a notice that has not brought the window up yet.
+func (a *app) news(d screen) (found bool) {
+	for _, n := range d.Notices {
+		if !a.told[n.Mac.Enrollment] {
+			a.told[n.Mac.Enrollment] = true
+			found = true
 		}
 	}
-	return nil
+	return found
 }
 
-// An approval that ran out simply leaves the ledger. Say so, but not when
-// the owner removed it here before its time was up.
-func (a *app) noteLapse(old, now screen) {
-	if now.failed {
+func (d screen) connecting() bool {
+	return slices.ContainsFunc(d.Macs, func(m Mac) bool { return !m.Waiting.IsZero() })
+}
+
+// hideCode ends a code as soon as nobody can see it. Whoever reads it later
+// or elsewhere must not get in unnoticed. An action that is still running can
+// have opened one, so remember it until that action has ended.
+func (a *app) hideCode() {
+	if a.busy.Peek() {
+		a.codeHidden = true
 		return
 	}
-	if now.pending() || now.waiting() != nil {
-		a.lapsed.Set("")
+	if d := a.data.Peek(); d.pending() {
+		a.cancelPairing(d.Pair.Ticket)
 	}
-	m := old.waiting()
-	if m == nil || time.Now().Before(m.Waiting) {
-		return
+}
+
+// checkCode runs after every new snapshot. A failed read hides the code too.
+func (a *app) checkCode(prev screen) {
+	hidden := a.codeHidden || !a.shown() || a.complete.Peek()
+	a.codeHidden = false
+	d := a.data.Peek()
+	switch {
+	case d.pending() && hidden:
+		a.hideCode()
+	case d.failed && prev.pending() && !a.busy.Peek():
+		a.cancelPairing(prev.Pair.Ticket)
 	}
-	if !slices.ContainsFunc(now.Macs, func(still Mac) bool { return still.Enrollment == m.Enrollment }) {
-		a.lapsed.Set(m.Name)
+}
+
+// cancelPairing reads the state again in any case. It then shows either no
+// code and no new Mac, or the Mac that was faster than the cancel.
+func (a *app) cancelPairing(ticket string) {
+	if b, ok := a.backend.(pairingBackend); ok {
+		a.apply(a.data.Peek().words.CancelFailure, func() error { return b.CancelPairing(ticket) })
 	}
 }
 
@@ -191,7 +240,9 @@ func (a *app) poll() {
 			if a.generation != gen || a.busy.Peek() {
 				return
 			}
+			prev := a.data.Peek()
 			a.publish(d)
+			a.checkCode(prev)
 		})
 	}()
 }
@@ -231,8 +282,17 @@ func (a *app) perform(failure string, action func() error, success func(screen))
 		}
 		d := a.read(previous)
 		a.post(func() {
+			prev := a.data.Peek()
 			a.publish(d)
 			a.busy.Set(false)
+			// Last, so that a queued pause goes first. It ends a code as well.
+			defer func() {
+				prior := a.failure.Peek()
+				a.checkCode(prev)
+				if a.busy.Peek() {
+					a.failure.Set(prior)
+				}
+			}()
 			if a.pausePending {
 				a.pausePending = false
 				if !d.Paused {
@@ -302,15 +362,12 @@ func (d screen) status() (glyph, title, detail string) {
 		return "needs-you", m.RepairTitle, m.RepairDetail
 	case !d.Installed:
 		return "attention", m.SetupTitle, m.SetupDetail
-	case d.Pair != nil && d.Pair.Ticket != "":
-		if d.Pair.Check != "" {
-			return "needs-you", m.ConfirmMac, ""
-		}
+	case d.pending():
 		return "attention", m.PairMac, ""
 	case d.Paused:
 		return "paused", m.PausedTitle, m.PausedDetail
-	case d.waiting() != nil:
-		return "needs-you", m.WaitingTitle, m.WaitingDetail
+	case len(d.Notices) > 0:
+		return "needs-you", m.NewMac, ""
 	case d.Route == "port-conflict":
 		return "needs-you", m.SettingsTitle, m.PortBusy
 	case d.Route == "other-network":
@@ -350,15 +407,13 @@ func (d screen) preferredHeight() int {
 		return 420
 	case !d.Installed:
 		return setupHeight
-	case d.pending():
-		return 552
 	default:
 		return height
 	}
 }
 
 // Run shows one window per id. The preview and the installed service use
-// different ids, so an open preview never swallows the approval window.
+// different ids, so an open preview never swallows the window with the code.
 func Run(b Backend, id, title string) error {
 	var gone <-chan struct{}
 	if l, ok := b.(lostBackend); ok {
@@ -391,11 +446,20 @@ func Run(b Backend, id, title string) error {
 		w := mygo.NewWindow(mygo.WindowOptions{
 			Title: title, TitleBarStyle: mygo.TitleBarHidden,
 			Width: width, Height: h, MinWidth: 500, MinHeight: 420,
-			Hidden:  d.Installed && d.StartHidden && err == nil,
+			Hidden:  d.Installed && d.StartHidden && err == nil && len(d.Notices) == 0,
 			Content: ui.View(a.view),
 		})
 		a.post = w.Update
-		a.show = func() { w.Show(); w.Focus() }
+		a.show = func() {
+			if w.IsMinimized() {
+				w.Restore()
+			}
+			w.Show()
+			w.Focus()
+		}
+		a.shown = func() bool { return w.IsVisible() && !w.IsMinimized() }
+		w.OnHide(a.hideCode)
+		w.OnMinimize(a.hideCode)
 		a.fitHeight = func(want int) {
 			// Leave a user-resized or maximized window alone.
 			r := w.Bounds()
@@ -470,8 +534,11 @@ func Run(b Backend, id, title string) error {
 					mygo.App.Quit()
 				case now := <-tick.C:
 					w.Update(func() {
-						p := a.data.Peek().Pair
-						if now.Unix()%15 == 0 || p != nil && p.Ticket != "" || a.data.Peek().waiting() != nil {
+						d := a.data.Peek()
+						if d.pending() && !a.shown() {
+							a.hideCode()
+						}
+						if now.Unix()%15 == 0 || d.pending() || d.connecting() {
 							a.poll()
 						}
 					})
