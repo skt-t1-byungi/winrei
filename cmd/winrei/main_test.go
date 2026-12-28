@@ -246,6 +246,11 @@ func TestConflictReview(t *testing.T) {
 	r.call(0, "conflict", id)
 	dest := filepath.Join(t.TempDir(), "recovered")
 	r.call(0, "recover", "--out", dest, id)
+	r.f.device.State = "paused"
+	if _, stderr := r.call(1, "recover", "--out", dest, id); stderr != "winrei [operation] choose a new output file\n" {
+		t.Fatal(stderr)
+	}
+	r.f.device.State = "ready"
 	patch := filepath.Join(t.TempDir(), "review.diff")
 	r.call(0, "diff", "--out", patch, id)
 	if b, e := os.ReadFile(patch); e != nil || !strings.Contains(string(b), "-edit") || !strings.Contains(string(b), "+Windows change") {
