@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -162,11 +163,17 @@ func (c Client) Conflict(ctx context.Context, id, dest string) (*workspace.Confl
 		return nil, e
 	}
 	if dest != "" {
+		if e = checkNewOutput(dest); e != nil {
+			return nil, e
+		}
 		if _, e = c.ready(ctx, k, false); e != nil {
 			return nil, e
 		}
 		opts.CheckAccess = func() error { return c.checkScope(ctx, k) }
 		e = workspace.Recover(ctx, opts, c.Host, *conflict, dest)
+		if link, ok := errors.AsType[*os.LinkError](e); ok && errors.Is(link, os.ErrExist) {
+			return nil, errNewOutput
+		}
 	}
 	return conflict, e
 }

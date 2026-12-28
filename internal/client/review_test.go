@@ -145,6 +145,30 @@ func TestReviewAndResolveSelection(t *testing.T) {
 	}
 }
 
+func TestRecoverOutputConflict(t *testing.T) {
+	c, pc := reviewPair(t)
+	workspacetest.Write(t, pc, "a", "PC edit")
+	id := findConflicts(t, c, 1).RequestID
+	dir := t.TempDir()
+	dest := filepath.Join(dir, "copy")
+	h := c.Host.(*reviewHost)
+	h.event = func(event string) {
+		if event == "read" {
+			workspacetest.Write(t, dir, "copy", "Mac edit")
+		}
+	}
+	refuse := func() {
+		t.Helper()
+		if _, err := c.Conflict(t.Context(), id, dest); !errors.Is(err, errNewOutput) {
+			t.Fatal(err)
+		}
+		workspacetest.Check(t, dir, "copy", "Mac edit")
+	}
+	refuse()
+	h.event = func(event string) { t.Fatalf("unexpected Host operation: %s", event) }
+	refuse()
+}
+
 func TestReviewStaleAndForeign(t *testing.T) {
 	ctx := t.Context()
 	c, pc := reviewPair(t)
