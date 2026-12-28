@@ -21,7 +21,7 @@ import (
 
 var ErrDenied = errors.New("WinRei access denied")
 
-// ErrLedger means the grants could not be read or are inconsistent. It still
+// ErrLedger means the grants could not be read, saved or trusted. It still
 // refuses access, but is never evidence that a relationship was removed.
 // Compare with == where that difference matters.
 var ErrLedger = fmt.Errorf("%w: records unavailable", ErrDenied)
@@ -110,12 +110,14 @@ type policyRecord struct {
 
 // lapse drops every grant that ran out before its Mac used it. A deadline
 // beyond a whole enrollment means that the clock was set back.
-func (r *policyRecord) lapse(now time.Time) {
+func (r *policyRecord) lapse(now time.Time) bool {
+	before := len(r.Macs)
 	for id, g := range r.Macs {
 		if end, ok := r.Unproven[g.Generation]; ok && (!now.Before(end) || end.Sub(now) > EnrollmentLifetime) {
 			delete(r.Macs, id)
 		}
 	}
+	return len(r.Macs) != before
 }
 
 func (p Policy) with(write bool, fn func(*State) error) error {
@@ -140,25 +142,33 @@ func (p Policy) record(write bool, fn func(*policyRecord) error) error {
 	if local.Read(p.path(), &state) != nil || state.Device == "" || state.Macs == nil {
 		return ErrLedger
 	}
-	state.lapse(time.Now())
+	// Persist an observed lapse even on a read or a refused login. Do this
+	// before fn, which can add display fields, fail or start work.
+	if state.lapse(time.Now()) && state.save(p.path()) != nil {
+		return ErrLedger
+	}
 	if err = fn(&state); err != nil {
 		return err
 	}
 	if write {
-		live := map[string]bool{}
-		for _, grant := range state.Macs {
-			live[grant.Generation] = grant.Generation != ""
-		}
-		for generation, data := range state.Credentials {
-			if !live[generation] {
-				clear(data)
-				delete(state.Credentials, generation)
-			}
-		}
-		maps.DeleteFunc(state.Unproven, func(generation string, _ time.Time) bool { return !live[generation] })
-		return local.Write(p.path(), state)
+		return state.save(p.path())
 	}
 	return nil
+}
+
+func (r *policyRecord) save(path string) error {
+	live := map[string]bool{}
+	for _, grant := range r.Macs {
+		live[grant.Generation] = grant.Generation != ""
+	}
+	for generation, data := range r.Credentials {
+		if !live[generation] {
+			clear(data)
+			delete(r.Credentials, generation)
+		}
+	}
+	maps.DeleteFunc(r.Unproven, func(generation string, _ time.Time) bool { return !live[generation] })
+	return local.Write(path, r)
 }
 
 func (p Policy) Snapshot() (s State, err error) {

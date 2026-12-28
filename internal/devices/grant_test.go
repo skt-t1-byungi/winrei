@@ -20,7 +20,8 @@ import (
 )
 
 // Exercise the exchange and the separate SSH grant check. The peer
-// uses synthetic in-memory identities and accepts only hello and status.
+// uses synthetic identities. It expects a self-revocation only for
+// a new grant paused at first login.
 func TestEnrollmentGrantBridge(t *testing.T) {
 	signer := func() ssh.Signer {
 		_, k, err := ed25519.GenerateKey(rand.Reader)
@@ -35,16 +36,17 @@ func TestEnrollmentGrantBridge(t *testing.T) {
 	}
 	host := signer()
 	for _, tc := range []struct {
-		name, access string
-		lost         bool
-		want         error
+		name, access          string
+		lost, loseRevokeReply bool
+		want                  error
 	}{
-		{"approved", "allowed", false, nil},
-		{"refused", "denied", false, ErrDenied},
-		{"paused", "paused", false, ErrPaused},
-		{"wrong pin", "allowed", false, ErrIdentity},
-		{"dropped", "allowed", true, nil},
-		{"dropped-no-grant", "denied", true, ErrDenied},
+		{"approved", "allowed", false, false, nil},
+		{"refused", "denied", false, false, ErrDenied},
+		{"paused", "paused", false, false, ErrPairPaused},
+		{"lost revoke reply", "paused", false, true, ErrPaused},
+		{"wrong pin", "allowed", false, false, ErrIdentity},
+		{"dropped", "allowed", true, false, nil},
+		{"dropped-no-grant", "denied", true, false, ErrDenied},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
@@ -105,7 +107,7 @@ func TestEnrollmentGrantBridge(t *testing.T) {
 				}
 				defer ln.Close()
 				done := make(chan error, 1)
-				go func() { done <- serveGrant(ln, srv, pc.DeviceID, tc.access) }()
+				go func() { done <- serveGrant(ln, srv, pc.DeviceID, tc.access, tc.loseRevokeReply) }()
 				if cfg.Address != net.JoinHostPort(h.Address, "49732") {
 					t.Fatal("changed route")
 				}
@@ -120,6 +122,9 @@ func TestEnrollmentGrantBridge(t *testing.T) {
 			// Readiness after storage uses the synthetic Host. Only the
 			// registration and the separate SSH grant check are exercised here.
 			_, err = s.register(ctx, id, h.Address, "012345", nil, prove)
+			if tc.access == "paused" && (!errors.Is(err, ErrPaused) || errors.Is(err, ErrUntracked) != tc.loseRevokeReply) {
+				t.Fatalf("unexpected cleanup result: %v", err)
+			}
 			if !errors.Is(err, tc.want) || attempts != 1 || proofs != 1 || (len(vault) == 1) != (tc.want == nil) || (h.commands == 1) != (tc.want == nil) {
 				t.Fatalf("grant %v, %d attempts, %d checks, %d keys", err, attempts, proofs, len(vault))
 			}
@@ -127,7 +132,7 @@ func TestEnrollmentGrantBridge(t *testing.T) {
 	}
 }
 
-func serveGrant(ln net.Listener, srv *ssh.ServerConfig, id, access string) error {
+func serveGrant(ln net.Listener, srv *ssh.ServerConfig, id, access string, loseReply bool) error {
 	raw, err := ln.Accept()
 	if err != nil {
 		return err
@@ -157,15 +162,25 @@ func serveGrant(ln net.Listener, srv *ssh.ServerConfig, id, access string) error
 		return err
 	}
 	go ssh.DiscardRequests(reqs)
-	for i, op := range []string{"hello", "status"} {
+	ops := []string{"hello", "status"}
+	if access == "paused" {
+		ops = append(ops, "revoke")
+	}
+	for i, op := range ops {
 		f, err := v1.Read(ch)
 		if err != nil || f.Reply || f.Op != op || f.Seq != uint32(i+1) {
 			return ErrDenied
 		}
 		f.Reply = true
-		if op == "hello" {
+		switch op {
+		case "hello":
 			f.Body = &v1.Hello{DeviceID: id}
-		} else {
+		case "revoke":
+			if loseReply {
+				return ch.Close()
+			}
+			f.Body = &v1.Empty{}
+		case "status":
 			f.Body = &v1.Status{Access: access, Desktop: "locked", RDP: "disabled"}
 		}
 		data, err := v1.Encode(f)

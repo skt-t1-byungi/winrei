@@ -559,18 +559,72 @@ func TestGrantNeedsLiveMac(t *testing.T) {
 	}
 }
 
+func grantMac(t *testing.T, c *Consent, pub ssh.PublicKey) Principal {
+	t.Helper()
+	_, d, _ := verified(t, c, pub)
+	who, err := c.pair.commit(d.panel, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return who
+}
+
+func TestLapseOnRead(t *testing.T) {
+	for _, read := range []string{"snapshot", "login", "blocked replacement"} {
+		t.Run(read, func(t *testing.T) {
+			l, c, _ := panelFixture(t)
+			key := testMacKey(t)
+			expired, live := grantMac(t, c, key), grantMac(t, c, testMacKey(t))
+			p := Policy{Dir: l.Policy.Dir}
+			if err := p.record(true, func(r *policyRecord) error {
+				r.Unproven[expired.Generation] = time.Now().Add(-time.Second)
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			switch read {
+			case "snapshot":
+				if s, err := p.Snapshot(); err != nil || len(s.Macs) != 1 || s.Macs[live.Mac].Waiting.IsZero() {
+					t.Fatal("snapshot", err)
+				}
+			case "blocked replacement":
+				// A reader without delete sharing prevents atomic replacement.
+				f, err := os.Open(p.path())
+				if err != nil {
+					t.Fatal(err)
+				}
+				_, err = p.SSHPrincipal(key)
+				f.Close()
+				if err != ErrLedger {
+					t.Fatal("confirmed removal without saving it", err)
+				}
+				fallthrough
+			case "login":
+				if _, err := p.SSHPrincipal(key); err != ErrDenied {
+					t.Fatal("expired grant", err)
+				}
+			}
+			// Read the file directly. Another policy read would hide stale grants.
+			var r policyRecord
+			if err := local.Read(p.path(), &r); err != nil {
+				t.Fatal(err)
+			}
+			if len(r.Macs) != 1 || !r.matches(live) || !r.Macs[live.Mac].Waiting.IsZero() ||
+				len(r.Unproven) != 1 || r.Unproven[live.Generation].IsZero() ||
+				len(r.Credentials) != 1 || len(r.Credentials[live.Generation]) == 0 {
+				t.Fatal("lapse not persisted or other grant changed")
+			}
+			if len(r.Notices) != 2 || r.Notices[0].Mac != expired || r.Notices[0].Used ||
+				r.Notices[1].Mac != live || r.Notices[1].Used {
+				t.Fatal("notices changed")
+			}
+		})
+	}
+}
+
 // Conditions 7 and 8. A notice is about one exact grant and outlives it.
 func TestNoticeOutlivesGrant(t *testing.T) {
 	l, c, _ := panelFixture(t)
-	pair := func(pub ssh.PublicKey) Principal {
-		t.Helper()
-		_, d, _ := verified(t, c, pub)
-		who, err := c.pair.commit(d.panel, d)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return who
-	}
 	find := func(who Principal) (n Notice, live bool) {
 		t.Helper()
 		// As a restarted service reads it.
@@ -587,7 +641,8 @@ func TestNoticeOutlivesGrant(t *testing.T) {
 		return
 	}
 	used, lapsed, own, cut := testMacKey(t), testMacKey(t), testMacKey(t), testMacKey(t)
-	a, b, x, y := pair(used), pair(lapsed), pair(own), pair(cut)
+	a, b := grantMac(t, c, used), grantMac(t, c, lapsed)
+	x, y := grantMac(t, c, own), grantMac(t, c, cut)
 	if n, live := find(a); n.Used || !live {
 		t.Fatal("connected before the first login")
 	}

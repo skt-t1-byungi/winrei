@@ -51,9 +51,9 @@ Start every change from `origin/main`. It pairs new Macs since
 5. `--pair-check` still names enrollment as unsupported and under review.
 6. A helper that refuses a launch pipe of a second account. The check and its
    use are tested, but only with a replaced answer about the owner.
-7. A pause between the grant and the first sign-in leaves an unused grant on the
-   PC until it lapses. A lapsed grant stays on disk, without effect, until the
-   next change of the ledger.
+7. A first sign-in during a pause can leave a permanent grant on the PC
+   while the Mac stores nothing. Grants that never sign in lapse as usual.
+   The Host now removes them from disk on the first ledger read after expiry.
 8. A notice about a new Mac needs the window. A lock ends it, and nothing opens
    it again after the unlock, although that Mac keeps its access. Decide this
    together with item 1. Whether it reaches you on another virtual desktop is

@@ -150,9 +150,9 @@ func (a *app) message(err error) string {
 	case errors.Is(err, devices.ErrLocalNetwork):
 		return a.t("로컬 네트워크 접근을 허용한 뒤 다시 찾아보세요.", "Allow Local Network access, then search again.")
 	case errors.Is(err, devices.ErrUntracked) && errors.Is(err, devices.ErrIdentity):
-		return a.t("다른 기기가 응답해 등록을 멈췄습니다. PC 목록에 이 Mac이 있으면 해제하고 PC의 기기 ID를 확인하세요.", "A different device responded, so pairing stopped. If the PC lists this Mac, remove it there, then verify its device ID.")
+		return a.t("다른 기기가 응답했습니다. PC에서 이번 시도로 추가된 항목만 해제하고 기기 ID를 확인하세요.", "A different device responded. On the PC, remove only the entry from this attempt and verify the device ID.")
 	case errors.Is(err, devices.ErrUntracked):
-		return a.t("등록을 마치지 못했습니다. PC 목록에 이 Mac이 있으면 해제한 뒤 새 코드로 다시 시도하세요.", "Pairing didn’t finish. If the PC lists this Mac, remove it there, then try a new code.")
+		return a.t("연결을 마치지 못했습니다. PC에서 이번 시도로 추가된 항목만 해제한 뒤 새 코드로 다시 시도하세요.", "Pairing didn’t finish. On the PC, remove only the entry from this attempt, then try a new code.")
 	case errors.Is(err, devices.ErrProtocol):
 		return a.t("이 미리보기에서는 아직 Windows PC에 연결할 수 없습니다.", "This preview can’t connect to a Windows PC yet.")
 	case errors.Is(err, devices.ErrCleanup):
@@ -183,6 +183,8 @@ func (a *app) message(err error) string {
 		return a.t("이 앱은 이 PC의 키를 쓸 수 없습니다. PC의 Mac 목록에서 이 Mac을 지우고 다시 연결하세요.", "This app can’t use its key for this PC. Remove this Mac from the list there and reconnect.")
 	case errors.Is(err, devices.ErrDenied):
 		return a.t("접근이 거부됐습니다. PC의 Mac 목록에 이 Mac이 있는지 확인하세요.", "Access denied. Check that the PC lists this Mac.")
+	case errors.Is(err, devices.ErrPairPaused):
+		return a.t("PC에서 WinRei를 재개한 뒤 새 코드로 다시 연결하세요.", "Resume WinRei on the PC, then pair again with a new code.")
 	case errors.Is(err, devices.ErrPaused):
 		return a.t("PC에서 WinRei를 재개하세요. 실행 중인 작업은 계속됩니다.", "Resume WinRei on the PC. Running jobs continue.")
 	case errors.Is(err, devices.ErrOffline), errors.Is(err, context.DeadlineExceeded):

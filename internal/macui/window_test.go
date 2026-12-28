@@ -502,6 +502,16 @@ func TestCheckFailureDoesNotReuseCachedReady(t *testing.T) {
 	})
 }
 
+func TestPausedPairingNeedsFreshCode(t *testing.T) {
+	for _, ko := range []bool{false, true} {
+		a := newApp(ko, snapshot{})
+		fresh := a.t("새 코드", "new code")
+		if !strings.Contains(a.message(devices.ErrPairPaused), fresh) || strings.Contains(a.message(devices.ErrPaused), fresh) {
+			t.Fatal("a stored pairing must not ask for a new code after a pause")
+		}
+	}
+}
+
 // The code is the only thing that the user is asked for.
 func TestPairingEnds(t *testing.T) {
 	for _, end := range []string{"connected", "failed", "other device", "canceled"} {
@@ -538,7 +548,7 @@ func TestPairingEnds(t *testing.T) {
 				close(release)
 				settle(tt)
 				want := map[string]page{"connected": ready, "failed": code, "other device": code, "canceled": pick}[end]
-				if a.screen.Peek() != want || (end == "connected") == tt.HasText("remove it there") || (end == "other device") != tt.HasText("different device") {
+				if a.screen.Peek() != want || (end == "connected") == tt.HasText("remove only the entry from this attempt") || (end == "other device") != tt.HasText("different device") {
 					t.Fatalf("wrong recovery on %s: %v", a.screen.Peek(), tt.Texts())
 				}
 			})

@@ -38,6 +38,16 @@ func proveGrant(ctx context.Context, cfg sshwire.Config) error {
 	if err := c.Call(ctx, "status", &v1.Empty{}, &st); err != nil {
 		return wireError(err)
 	}
+	// The first login made this fresh key permanent, but a paused PC
+	// cannot finish pairing. Undo just this grant on the same session.
+	// Only a confirmed reply clears the need to check the PC.
+	if st.Access == "paused" {
+		cleanup, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		if c.Call(cleanup, "revoke", &v1.Empty{}, &v1.Empty{}) == nil {
+			return ErrPairPaused
+		}
+	}
 	return (status{access: st.Access}).authorized()
 }
 
@@ -99,6 +109,9 @@ func (s *Store) register(ctx context.Context, macID, address, code string, shown
 		return Paired{}, errors.Join(err, ErrUntracked)
 	}
 	if err := prove(attempt, cfg); err != nil {
+		if err == ErrPairPaused {
+			return Paired{}, err
+		}
 		return Paired{}, errors.Join(safeError(err, ErrUnknown), ErrUntracked)
 	}
 	if err := attempt.Err(); err != nil {
