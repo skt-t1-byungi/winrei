@@ -183,6 +183,8 @@ func (a *app) message(err error) string {
 		return a.t("이 앱은 이 PC의 키를 쓸 수 없습니다. PC의 Mac 목록에서 이 Mac을 지우고 다시 연결하세요.", "This app can’t use its key for this PC. Remove this Mac from the list there and reconnect.")
 	case errors.Is(err, devices.ErrDenied):
 		return a.t("접근이 거부됐습니다. PC의 Mac 목록에 이 Mac이 있는지 확인하세요.", "Access denied. Check that the PC lists this Mac.")
+	case errors.Is(err, devices.ErrPairPaused):
+		return a.t("PC에서 WinRei를 재개한 뒤 새 코드로 다시 연결하세요.", "Resume WinRei on the PC, then pair again with a new code.")
 	case errors.Is(err, devices.ErrPaused):
 		return a.t("PC에서 WinRei를 재개하세요. 실행 중인 작업은 계속됩니다.", "Resume WinRei on the PC. Running jobs continue.")
 	case errors.Is(err, devices.ErrOffline), errors.Is(err, context.DeadlineExceeded):

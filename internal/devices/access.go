@@ -23,6 +23,7 @@ var (
 	errRefused       = fmt.Errorf("%w; this PC has no approval for this Mac", ErrDenied)
 	ErrIdentity      = errors.New("another PC answered or its identity changed; pair again if you installed this PC again")
 	ErrPaused        = errors.New("WinRei is paused; resume on Windows")
+	ErrPairPaused    = fmt.Errorf("%w and pair again with a new code", ErrPaused)
 	ErrOffline       = errors.New("PC offline; check the connection to the selected PC")
 	ErrUnknown       = errors.New("authorization unknown; reconnect to the Windows Host")
 	ErrCheckRequired = errors.New("readiness unconfirmed; run winrei inspect for the selected PC")

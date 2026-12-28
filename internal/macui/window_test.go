@@ -502,6 +502,16 @@ func TestCheckFailureDoesNotReuseCachedReady(t *testing.T) {
 	})
 }
 
+func TestPausedPairingNeedsFreshCode(t *testing.T) {
+	for _, ko := range []bool{false, true} {
+		a := newApp(ko, snapshot{})
+		fresh := a.t("새 코드", "new code")
+		if !strings.Contains(a.message(devices.ErrPairPaused), fresh) || strings.Contains(a.message(devices.ErrPaused), fresh) {
+			t.Fatal("a stored pairing must not ask for a new code after a pause")
+		}
+	}
+}
+
 // The code is the only thing that the user is asked for.
 func TestPairingEnds(t *testing.T) {
 	for _, end := range []string{"connected", "failed", "other device", "canceled"} {

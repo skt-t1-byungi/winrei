@@ -42,7 +42,7 @@ func TestEnrollmentGrantBridge(t *testing.T) {
 	}{
 		{"approved", "allowed", false, false, nil},
 		{"refused", "denied", false, false, ErrDenied},
-		{"paused", "paused", false, false, ErrPaused},
+		{"paused", "paused", false, false, ErrPairPaused},
 		{"lost revoke reply", "paused", false, true, ErrPaused},
 		{"wrong pin", "allowed", false, false, ErrIdentity},
 		{"dropped", "allowed", true, false, nil},
@@ -122,7 +122,7 @@ func TestEnrollmentGrantBridge(t *testing.T) {
 			// Readiness after storage uses the synthetic Host. Only the
 			// registration and the separate SSH grant check are exercised here.
 			_, err = s.register(ctx, id, h.Address, "012345", nil, prove)
-			if tc.access == "paused" && errors.Is(err, ErrUntracked) != tc.loseRevokeReply {
+			if tc.access == "paused" && (!errors.Is(err, ErrPaused) || errors.Is(err, ErrUntracked) != tc.loseRevokeReply) {
 				t.Fatalf("unexpected cleanup result: %v", err)
 			}
 			if !errors.Is(err, tc.want) || attempts != 1 || proofs != 1 || (len(vault) == 1) != (tc.want == nil) || (h.commands == 1) != (tc.want == nil) {

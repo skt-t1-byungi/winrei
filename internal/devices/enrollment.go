@@ -25,8 +25,6 @@ type verifiedPC struct {
 	hostKey              []byte
 }
 
-var errPausedRevoked = errors.New("new grant revoked during pause")
-
 // Even after mutual confirmation, a completion signal is not a grant.
 // Require fresh public-key authentication, pinned Host, matching v1 hello
 // and current access before a credential can become usable on this Mac.
@@ -47,7 +45,7 @@ func proveGrant(ctx context.Context, cfg sshwire.Config) error {
 		cleanup, cancel := context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()
 		if c.Call(cleanup, "revoke", &v1.Empty{}, &v1.Empty{}) == nil {
-			return errPausedRevoked
+			return ErrPairPaused
 		}
 	}
 	return (status{access: st.Access}).authorized()
@@ -111,8 +109,8 @@ func (s *Store) register(ctx context.Context, macID, address, code string, shown
 		return Paired{}, errors.Join(err, ErrUntracked)
 	}
 	if err := prove(attempt, cfg); err != nil {
-		if err == errPausedRevoked {
-			return Paired{}, ErrPaused
+		if err == ErrPairPaused {
+			return Paired{}, err
 		}
 		return Paired{}, errors.Join(safeError(err, ErrUnknown), ErrUntracked)
 	}
