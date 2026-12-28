@@ -181,7 +181,10 @@ func waitRunning(ctx context.Context, query func() (svc.Status, error)) error {
 		case svc.Running:
 			return nil
 		case svc.StartPending, svc.Stopped:
-			if s.Win32ExitCode != 0 {
+			// At sign-in SCM may not have attempted the first start
+			// since boot. Keep the original deadline in that case.
+			beforeBootStart := s.State == svc.Stopped && s.Win32ExitCode == uint32(windows.ERROR_SERVICE_NEVER_STARTED)
+			if s.Win32ExitCode != 0 && !beforeBootStart {
 				return errors.Join(ErrStart, exitError(s))
 			}
 		default:

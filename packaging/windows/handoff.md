@@ -69,7 +69,6 @@ Start every change from `origin/main`. It pairs new Macs since
     polls each second while it shows Macs. A blocked read can still delay it.
 13. Check the stable tray name with UI Automation after pausing and resuming.
     The current state is in the icon, flyout and right-click menu.
-14. Go 1.27.5, on both sides together.
 
 The [known gaps](README.md#known-gaps) of the setup and the shared
 [remaining checks](../../docs/first-pair.md#remaining-checks) continue this list.

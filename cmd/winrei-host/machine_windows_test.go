@@ -103,16 +103,61 @@ func TestExplain(t *testing.T) {
 	}
 }
 
-func TestReopens(t *testing.T) {
-	for _, err := range []error{errors.Join(service.ErrStart, setup.ErrRestored), setup.ErrCurrent} {
-		if !reopens(err) || !strings.Contains(explain(err, false), "WinReiHost.exe") || !strings.Contains(explain(err, true), "WinReiHost.exe") {
-			t.Error("service left without its window", err)
+func TestUpdateResult(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		outcome  error
+		wantCode int
+		reopen   bool
+	}{
+		{"updated", nil, 0, true},
+		{"current", setup.ErrCurrent, 0, true},
+		{"restored", errors.Join(service.ErrStart, setup.ErrRestored), exitReopen, true},
+		{"login", errors.Join(setup.ErrLogin, service.ErrPreserved), exitReopen, true},
+		{"partial", errors.Join(setup.ErrCurrent, setup.ErrLogin), exitReopen, true},
+		{"declined", setup.ErrDeclined, 1, false},
+		{"idle", setup.ErrIdle, 1, false},
+		{"halfway", errors.Join(service.ErrStart, setup.ErrHalfway), 1, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result := setupResult(tc.outcome)
+			code := setupExit(result)
+			if code != tc.wantCode {
+				t.Fatalf("elevated exit %d, want %d", code, tc.wantCode)
+			}
+			for _, launchErr := range []error{nil, windows.ERROR_FILE_NOT_FOUND} {
+				calls := 0
+				err := afterElevation("--machine-update", uint32(code), nil, false, func() error {
+					calls++
+					return launchErr
+				})
+				if (setupExit(err) == 0) != (tc.wantCode == 0 && launchErr == nil) || calls > 1 || (calls == 1) != tc.reopen {
+					t.Fatal("parent", err, "launches", calls)
+				}
+				if launchErr != nil && tc.reopen && !errors.Is(err, launchErr) {
+					t.Fatal("lost launch error", err)
+				}
+			}
+		})
+	}
+	for _, err := range []error{setup.ErrRestored, setup.ErrCurrent} {
+		for _, ko := range []bool{false, true} {
+			if !strings.Contains(explain(err, ko), "WinReiHost.exe") {
+				t.Error("missing recovery path", err)
+			}
 		}
 	}
-	for _, err := range []error{setup.ErrDeclined, setup.ErrIdle, errors.Join(service.ErrStart, setup.ErrHalfway)} {
-		if reopens(err) {
-			t.Error("nothing to open", err)
-		}
+}
+
+func TestElevationFailureDoesNotLaunch(t *testing.T) {
+	never := func() error {
+		t.Fatal("unexpected launch")
+		return nil
+	}
+	if afterElevation("--machine-update", exitReopen, windows.ERROR_CANCELLED, false, never) == nil ||
+		afterElevation("--machine-remove", exitReopen, nil, false, never) == nil ||
+		afterElevation("--machine-remove", 0, nil, false, never) != nil {
+		t.Fatal("wrong elevation or removal result")
 	}
 }
 

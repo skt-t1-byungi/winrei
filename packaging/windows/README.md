@@ -121,6 +121,10 @@ blocked, policy ignores local rules, a port is in use or the names exist.
   After a power loss, or if the way back fails too, run the same command
   again. It continues from what is on disk. With the installed version it
   can start a stopped service and finish startup registration.
+- An already-current, running installation with complete startup settings
+  is a successful result. Setup reports failure if it restored the previous
+  version or could not finish startup registration, even when reopening the
+  Host succeeds.
 - Windows may keep the service account's empty profile folder. Workspaces
   under the signed-in user's profile stay.
 
@@ -189,44 +193,46 @@ another network. Start it again as after a restart.
 
 ### Manual cleanup
 
-Needed only if setup was killed or lost power before it wrote the receipt,
-or if removal reports a preserved service. Setup then finds a folder or a
-disabled service that it cannot prove is its own. Look first, in an
-elevated PowerShell:
+If setup stopped partway through or reported an item it could not verify,
+leave the files in place while checking ownership. Removing the installation
+directory first can strand a startup entry without its receipt and block a
+later install. An administrator should check the following locally. Keep
+account identifiers, registry data and ledger contents private.
 
-```powershell
-sc.exe qc WinReiHost
-Get-NetFirewallRule -Name WinReiHost-Enrollment, WinReiHost-SSH
-Get-ChildItem -Recurse 'C:\Program Files\WinRei'
-```
-
-If all of it is WinRei's, quit the tray app. Then check for links, because
-the commands below could follow one out of the folder. Stop and review if
-this lists anything ("File Not Found" is the good result):
-
-```powershell
-cmd.exe /c dir /AL /S 'C:\Program Files\WinRei'
-```
-
-Without a `Machine` folder, this is enough:
-
-```powershell
-sc.exe delete WinReiHost
-Remove-Item -Recurse 'C:\Program Files\WinRei'
-```
-
-With one, the following ends every Mac grant and cannot be undone. The
-ledger admits only the service, so an administrator takes ownership of that
-folder alone. Skip those two lines if `Machine\Ledger` does not exist:
-
-```powershell
-Remove-NetFirewallRule -Name WinReiHost-Enrollment, WinReiHost-SSH
-sc.exe stop WinReiHost
-sc.exe delete WinReiHost
-takeown.exe /F 'C:\Program Files\WinRei\Machine\Ledger' /A /R /D Y
-icacls.exe 'C:\Program Files\WinRei\Machine\Ledger' /grant '*S-1-5-32-544:(OI)(CI)F' /T
-Remove-Item -Recurse 'C:\Program Files\WinRei'
-```
+1. Check the installation path, service account, executable and firewall
+   rules against the approved plan. Check for unexpected files and reparse
+   points before opening any path. Stop if a path is redirected, access is
+   denied or another program may own an item. A service or rule name alone
+   does not establish ownership.
+2. Before removing **any** receipt, check the `WinReiHost` value in the
+   64-bit machine key `HKLM\Software\Microsoft\Windows\CurrentVersion\Run`.
+   Leave the per-user preview and every other value alone.
+   - If the value is absent, there is no startup value to remove. An
+     interrupted install can still have a receipt. Preserve it for setup.
+   - If present, require the protected `Machine\sign-in.dat` under the
+     verified installation directory. Its complete contents must be the
+     canonical SID of the account in `Machine\selection.dat`. The registry
+     value must be `REG_SZ` and match `"<installed path>\WinReiHost.exe" --sign-in <SID>`
+     exactly, including the quotes and one terminating NUL. Extra arguments,
+     trailing bytes or a different type count as a mismatch.
+   - If the receipt is missing, damaged or inconsistent, or ownership is
+     uncertain, **stop**. Preserve the value, the service, the directory and
+     all remaining records for review. Do not remove the directory to force
+     another installation.
+3. With the owner's approval, quit the tray app and use the external setup
+   file with `--machine-remove`. Use a build that understands the sign-in
+   receipt. It checks the registration again, removes matching items and
+   keeps the installation receipt until the end. This ends every Mac grant.
+   If a service or rule has changed, resolve its ownership first and retry
+   only after the cause has been addressed.
+4. If setup cannot finish, an administrator may remove **only** items whose
+   ownership was established above and is still verified at removal time.
+   For a matching startup value, remove only that value and confirm it is
+   absent before removing its receipt. Keep the account selection and
+   installation receipt until the service, rules, login entry and owned
+   files are gone. Never delete the Run key, take ownership of an unknown
+   directory or recursively remove the program folder. Leave unfamiliar
+   files, workspaces, SSH settings and Windows profiles in place.
 
 ### Known gaps
 

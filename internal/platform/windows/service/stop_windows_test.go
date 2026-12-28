@@ -47,24 +47,34 @@ func TestStoppedPID(t *testing.T) {
 
 func TestSignInDuringBoot(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		states := []svc.State{svc.Stopped, svc.StartPending, svc.Running}
+		neverStarted := svc.Status{State: svc.Stopped, Win32ExitCode: uint32(windows.ERROR_SERVICE_NEVER_STARTED)}
+		states := []svc.Status{neverStarted, {State: svc.Stopped}, {State: svc.StartPending}, {State: svc.Running}}
 		err := waitRunning(t.Context(), func() (svc.Status, error) {
 			state := states[0]
 			states = states[1:]
-			return svc.Status{State: state}, nil
+			return state, nil
 		})
 		if err != nil || len(states) != 0 {
 			t.Fatal("launcher did not wait for startup", err)
 		}
-		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-		defer cancel()
-		err = waitRunning(ctx, func() (svc.Status, error) { return svc.Status{State: svc.Stopped}, nil })
-		if !errors.Is(err, context.DeadlineExceeded) {
-			t.Fatal("missing startup deadline", err)
+		for _, stopped := range []svc.Status{neverStarted, {State: svc.Stopped}} {
+			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+			err = waitRunning(ctx, func() (svc.Status, error) { return stopped, nil })
+			cancel()
+			if !errors.Is(err, context.DeadlineExceeded) {
+				t.Fatal("missing startup deadline", stopped, err)
+			}
 		}
-		for _, s := range []svc.Status{{State: svc.StopPending}, {State: svc.Stopped, Win32ExitCode: 1064}} {
-			if err := waitRunning(t.Context(), func() (svc.Status, error) { return s, nil }); !errors.Is(err, ErrStart) {
-				t.Fatal("unavailable service", err)
+		for _, s := range []svc.Status{
+			{State: svc.StopPending},
+			{State: svc.Stopped, Win32ExitCode: 1064},
+			{State: svc.StartPending, Win32ExitCode: neverStarted.Win32ExitCode},
+		} {
+			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+			err := waitRunning(ctx, func() (svc.Status, error) { return s, nil })
+			cancel()
+			if !errors.Is(err, ErrStart) || errors.Is(err, context.DeadlineExceeded) {
+				t.Fatal("expected immediate failure", s, err)
 			}
 		}
 	})

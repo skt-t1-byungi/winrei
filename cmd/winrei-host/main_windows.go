@@ -65,10 +65,7 @@ func main() {
 		}
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
-			if errors.Is(err, errReopen) {
-				os.Exit(exitReopen)
-			}
-			os.Exit(1)
+			os.Exit(setupExit(err))
 		}
 		return
 	}
@@ -83,6 +80,16 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+}
+
+func setupExit(err error) int {
+	if err == nil {
+		return 0
+	}
+	if errors.Is(err, errReopen) {
+		return exitReopen
+	}
+	return 1
 }
 
 // The machine Run entry is visible to all accounts. Other sessions

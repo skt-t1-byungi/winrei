@@ -36,17 +36,7 @@ func machineSetup(command string, out io.Writer) error {
 		return errors.New(pick(ko, "Run a WinRei setup file with this option, not the installed program.", "설치된 프로그램이 아니라 WinRei 설치 파일을 이 옵션으로 실행하세요."))
 	case !elevated:
 		code, err := elevate(command)
-		if err == nil && code == exitReopen {
-			// The service runs, but its window closed with the old process.
-			return openInstalled()
-		}
-		if err != nil || code != 0 {
-			return errors.New(pick(ko, "The change was not completed.", "변경을 완료하지 못했습니다."))
-		}
-		if command != "--machine-remove" {
-			return openInstalled()
-		}
-		return nil
+		return afterElevation(command, code, err, ko, openInstalled)
 	case command == "--machine-install":
 		err := setup.Install(ctx, func(p setup.Plan) bool { return ask(planText(p, ko)) })
 		return report(err, ko, pick(ko, "WinRei Host is installed and paused. If its window does not open, double-click C:\\Program Files\\WinRei\\WinReiHost.exe in File Explorer. Resume it there to pair a Mac.", "WinRei Host를 일시 중지 상태로 설치했습니다. 창이 열리지 않으면 파일 탐색기에서 C:\\Program Files\\WinRei\\WinReiHost.exe를 더블클릭하세요. 창에서 다시 시작하면 Mac을 연결할 수 있습니다."))
@@ -164,24 +154,45 @@ func ask(text string) bool {
 	return box(text, windows.MB_OKCANCEL|windows.MB_ICONWARNING|windows.MB_DEFBUTTON2) == ok
 }
 
-// exitReopen tells the process that asked for elevation that the update did
-// not happen, but the service runs and needs its window and worker again.
+// exitReopen is a failure. The running service still needs its helpers.
 const exitReopen = 3
 
-var errReopen = errors.New("not-updated")
+var errReopen = errors.New("update-incomplete")
 
-func reopens(err error) bool {
-	return errors.Is(err, setup.ErrRestored) || errors.Is(err, setup.ErrCurrent) || errors.Is(err, setup.ErrLogin)
+func afterElevation(command string, code uint32, err error, ko bool, open func() error) error {
+	if err != nil || code != 0 {
+		failure := errors.New(pick(ko, "The change was not completed.", "변경을 완료하지 못했습니다."))
+		if err == nil && command == "--machine-update" && code == exitReopen {
+			return errors.Join(failure, open())
+		}
+		return failure
+	}
+	if command == "--machine-remove" {
+		return nil
+	}
+	return open()
+}
+
+// Only a clean, already-current installation is a successful no-op.
+// A joined failure must still reach the caller, even after a rollback.
+func setupResult(err error) error {
+	switch {
+	case err == nil || err == setup.ErrCurrent:
+		return nil
+	case errors.Is(err, setup.ErrRestored), errors.Is(err, setup.ErrLogin):
+		return errReopen
+	default:
+		return errors.New("machine-setup-failed")
+	}
 }
 
 func report(err error, ko bool, done string) error {
 	if err != nil {
-		text := explain(err, ko)
-		box(text, windows.MB_ICONERROR)
-		if reopens(err) {
-			return errReopen
-		}
-		return errors.New("machine-setup-failed")
+		done = explain(err, ko)
+	}
+	if result := setupResult(err); result != nil {
+		box(done, windows.MB_ICONERROR)
+		return result
 	}
 	box(done, windows.MB_ICONINFORMATION)
 	return nil
