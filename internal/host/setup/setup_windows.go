@@ -49,12 +49,16 @@ func (s Setup) command() string { return "\"" + s.exe() + "\" --tray" }
 // Require the complete, terminated REG_SZ. GetStringValue alone can hide
 // additional data after the first NUL, which is not our registration.
 func (s Setup) registration(key registry.Key) (bool, error) {
-	want, err := windows.UTF16FromString(s.command())
+	return registration(key, value, s.command())
+}
+
+func registration(key registry.Key, name, command string) (bool, error) {
+	want, err := windows.UTF16FromString(command)
 	if err != nil || len(want) > 260 {
 		return false, ErrConflict
 	}
 	data := make([]byte, 2*len(want))
-	n, typ, err := key.GetValue(value, data)
+	n, typ, err := key.GetValue(name, data)
 	if errors.Is(err, registry.ErrNotExist) {
 		return false, nil
 	}

@@ -1,9 +1,12 @@
 package service
 
 import (
+	"context"
 	"errors"
 	"os"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
@@ -14,6 +17,57 @@ type fakeExact struct {
 	state   svc.State
 	changed error
 	stops   int
+}
+
+func TestStoppedPID(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		held := svc.Status{State: svc.Stopped, ProcessId: 42}
+		calls := 0
+		query := func() (svc.Status, error) {
+			calls++
+			if calls < 3 {
+				return held, nil
+			}
+			return svc.Status{State: svc.Stopped}, nil
+		}
+		if err := await(t.Context(), query, svc.Stopped); err != nil || calls != 3 {
+			t.Fatal("returned before process release", calls, err)
+		}
+		start := time.Now()
+		err := released(t.Context(), func() (svc.Status, error) { return held, nil }, held)
+		if !errors.Is(err, context.DeadlineExceeded) || time.Since(start) > 3*time.Second {
+			t.Fatal("unbounded stop", err)
+		}
+		err = released(t.Context(), func() (svc.Status, error) { return svc.Status{State: svc.Running}, nil }, held)
+		if !errors.Is(err, ErrStart) {
+			t.Fatal("accepted a restart", err)
+		}
+	})
+}
+
+func TestSignInDuringBoot(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		states := []svc.State{svc.Stopped, svc.StartPending, svc.Running}
+		err := waitRunning(t.Context(), func() (svc.Status, error) {
+			state := states[0]
+			states = states[1:]
+			return svc.Status{State: state}, nil
+		})
+		if err != nil || len(states) != 0 {
+			t.Fatal("launcher did not wait for startup", err)
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		err = waitRunning(ctx, func() (svc.Status, error) { return svc.Status{State: svc.Stopped}, nil })
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatal("missing startup deadline", err)
+		}
+		for _, s := range []svc.Status{{State: svc.StopPending}, {State: svc.Stopped, Win32ExitCode: 1064}} {
+			if err := waitRunning(t.Context(), func() (svc.Status, error) { return s, nil }); !errors.Is(err, ErrStart) {
+				t.Fatal("unavailable service", err)
+			}
+		}
+	})
 }
 
 func (f *fakeExact) match(_ mgr.Config, stopped bool) error {
@@ -58,7 +112,11 @@ func TestInstalledRegistration(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := Controls{Image: Installation{Path: root + `\WinRei\WinReiHost.exe`}}
-	if err := h.match(c.manual(), false); err != nil {
+	want, err := c.expected(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.match(want, false); err != nil {
 		t.Fatal(err)
 	}
 	if running, err := c.Running(); err != nil || !running {

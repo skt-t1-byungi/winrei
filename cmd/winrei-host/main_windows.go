@@ -8,12 +8,22 @@ import (
 
 	"github.com/skt-t1-byungi/winrei/internal/host"
 	"github.com/skt-t1-byungi/winrei/internal/host/hostui"
+	"github.com/skt-t1-byungi/winrei/internal/host/prereq"
 	"github.com/skt-t1-byungi/winrei/internal/platform/windows/service"
+	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
 )
 
 func main() {
 	args := os.Args[1:]
+	if len(args) > 0 && args[0] == "--sign-in" {
+		if fromInstalled() && selectedLogin(args, prereq.SignedIn) {
+			if err := startAtLogin(); err != nil {
+				os.Exit(1)
+			}
+		}
+		return
+	}
 	if len(args) > 0 && (args[0] == "--worker" || args[0] == "--service-panel") {
 		// The launcher shows the exit code. A helper has no console.
 		if err := runHelper(args); errors.Is(err, host.ErrBusy) {
@@ -73,4 +83,14 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+}
+
+// The machine Run entry is visible to all accounts. Other sessions
+// must exit silently, before any service or desktop interaction.
+func selectedLogin(args []string, signedIn func(*windows.SID) bool) bool {
+	if len(args) != 2 || args[0] != "--sign-in" {
+		return false
+	}
+	sid, err := windows.StringToSid(args[1])
+	return err == nil && sid.String() == args[1] && signedIn(sid)
 }

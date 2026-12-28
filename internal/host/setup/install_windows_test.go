@@ -15,6 +15,7 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/platform/windows/discovery"
 	"github.com/skt-t1-byungi/winrei/internal/platform/windows/service"
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
 )
 
 type fakeControls struct {
@@ -48,6 +49,7 @@ func (f fakeControls) ledger(ledger string) error {
 	return nil
 }
 func (f fakeControls) Start(context.Context) error  { return f.step("start") }
+func (f fakeControls) Automatic() error             { return f.step("automatic") }
 func (f fakeControls) Running() (bool, error)       { return true, nil }
 func (f fakeControls) Stop(context.Context) error   { return f.step("stop") }
 func (f fakeControls) Remove(context.Context) error { return f.step("remove-service") }
@@ -57,12 +59,14 @@ func (f fakeControls) Remove(context.Context) error { return f.step("remove-serv
 // changed. Both accept everything until a test replaces run or stage.
 func syntheticInstaller(t *testing.T, dir string, control func(service.Installation) controls) installer {
 	t.Helper()
+	s, _, _ := isolatedInstall(t)
 	user, err := windows.GetCurrentProcessToken().GetTokenUser()
 	if err != nil {
 		t.Fatal(err)
 	}
 	return installer{
-		run: func(context.Context, string) (int, error) { return 0, nil },
+		login: loginEntry{registry.CURRENT_USER, s.runKey},
+		run:   func(context.Context, string) (int, error) { return 0, nil },
 		stage: func(_ context.Context, d [32]byte, record func(service.Installation) error) error {
 			return record(service.Installation{Path: filepath.Join(dir, "WinReiHost.exe"), Digest: d})
 		},
@@ -93,7 +97,7 @@ func syntheticImage(t *testing.T, content string) (path string, hash [32]byte) {
 
 func TestInstallAndRollback(t *testing.T) {
 	source, hash := syntheticImage(t, "synthetic image")
-	for _, mode := range []string{"ok", "image", "stage", "firewall", "provision", "start", "remove-service", "foreign-file", "exists"} {
+	for _, mode := range []string{"ok", "image", "stage", "firewall", "provision", "start", "automatic", "remove-service", "foreign-file", "exists"} {
 		t.Run(mode, func(t *testing.T) {
 			dir := filepath.Join(t.TempDir(), "WinRei")
 			var log []string
@@ -128,7 +132,7 @@ func TestInstallAndRollback(t *testing.T) {
 				}
 			}
 			err := in.install(t.Context(), p, source)
-			installed := []string{"stage", "firewall", "provision", "start"}
+			installed := []string{"stage", "firewall", "provision", "start", "automatic"}
 			switch mode {
 			case "ok", "remove-service", "foreign-file":
 				if err != nil || !slices.Equal(log, installed) {

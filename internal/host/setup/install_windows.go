@@ -19,6 +19,7 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/platform/windows/discovery"
 	"github.com/skt-t1-byungi/winrei/internal/platform/windows/service"
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
 )
 
 var (
@@ -74,7 +75,10 @@ func NewPlan(ctx context.Context) (Plan, error) {
 	p.Selection = Selection{Account: sid.String(), Name: "Windows PC", Network: route.Network()}
 	p.AccountName, p.Administrator, p.Address, p.Dir = name, administrator(sid), route.Link.Address, filepath.Dir(root)
 	p.Rules = firewallRules(p.Network, iface.Name, p.Image())
-	return p, p.check(ctx, systemShell)
+	if err := p.check(ctx, systemShell); err != nil {
+		return p, err
+	}
+	return p, machineInstaller().login.check(p.Image(), p.Account)
 }
 
 // check finds conflicts before anyone is asked to approve.
@@ -96,6 +100,7 @@ func (p Plan) check(ctx context.Context, run powershell) error {
 
 type controls interface {
 	Provision(context.Context) error
+	Automatic() error
 	Start(context.Context) error
 	Stop(context.Context) error
 	Running() (bool, error)
@@ -108,10 +113,16 @@ type installer struct {
 	identity func() (*windows.SID, error)
 	control  func(service.Installation) controls
 	owner    string // of machine files, as an SDDL SID
+	login    loginEntry
 }
 
 func machineInstaller() installer {
-	return installer{systemShell, service.StageDisabled, virtualSID, func(i service.Installation) controls { return service.Controls{Image: i} }, "BA"}
+	return installer{
+		run: systemShell, stage: service.StageDisabled, identity: virtualSID,
+		control: func(i service.Installation) controls { return service.Controls{Image: i} },
+		owner:   "BA",
+		login:   loginEntry{registry.LOCAL_MACHINE, `Software\Microsoft\Windows\CurrentVersion\Run`},
+	}
 }
 
 // Install runs elevated. approve must show the plan. Any failure after that
@@ -142,6 +153,9 @@ func Install(ctx context.Context, approve func(Plan) bool) error {
 }
 
 func (in installer) install(ctx context.Context, p Plan, source string) (err error) {
+	if err := in.login.check(p.Image(), p.Account); err != nil {
+		return err
+	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	image := service.Installation{Path: p.Image(), Digest: p.Digest}
@@ -181,7 +195,10 @@ func (in installer) install(ctx context.Context, p Plan, source string) (err err
 	if err = control.Provision(ctx); err != nil {
 		return err
 	}
-	return control.Start(ctx)
+	if err = control.Start(ctx); err != nil {
+		return err
+	}
+	return in.enableLogin(image, p.Account)
 }
 
 func imageFileACL(owner string) string {
@@ -267,10 +284,13 @@ func (in installer) remove(ctx context.Context, image service.Installation) erro
 	defer done()
 	machine, receipt := machinePaths(image.Path)
 	ledger := filepath.Join(machine, "Ledger")
+	if err := in.login.remove(image.Path); err != nil {
+		return errors.Join(ErrLeftover, err)
+	}
 	for _, name := range slices.Concat(updateCopies(image.Path), []string{
 		filepath.Join(ledger, access.HostKeyFile), filepath.Join(ledger, "access.dat"), filepath.Join(ledger, "access.lock"), filepath.Join(ledger, "records.lock"), ledger,
 		receipt + incoming, // from an interrupted update
-		image.Path, filepath.Join(machine, selectionFile), receipt, machine, filepath.Dir(image.Path),
+		image.Path, filepath.Join(machine, loginReceipt), filepath.Join(machine, selectionFile), receipt, machine, filepath.Dir(image.Path),
 	}) {
 		if err := discard(ctx, name); err != nil {
 			if errors.Is(err, windows.ERROR_DIR_NOT_EMPTY) {

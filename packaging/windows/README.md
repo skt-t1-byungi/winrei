@@ -82,7 +82,7 @@ installed program.
 | `.\WinRei-Setup.exe --machine-update` | Asks for elevation, shows the installed and the new SHA-256, then replaces the program and restarts the service. Run it from the new setup file. |
 | `.\WinRei-Setup.exe --machine-remove` | Asks for elevation, then removes the rules, the service and known files. |
 
-Setup adds `C:\Program Files\WinRei`, the manual-start service `WinReiHost`
+Setup adds `C:\Program Files\WinRei`, the automatic service `WinReiHost`
 and the firewall rules `WinReiHost-Enrollment` (TCP 49731) and
 `WinReiHost-SSH` (TCP 49732). Each rule names the service, program, adapter,
 current profile and local subnet. Setup never changes a network label, a
@@ -92,23 +92,37 @@ blocked, policy ignores local rules, a port is in use or the names exist.
 - The account is the one signed in to the session, never the one approving
   elevation. The network is the exact one in use. Choosing again means
   removing and installing again, which also ends every Mac grant.
+- After provisioning, the service starts with Windows. A machine-wide
+  `WinReiHost` value in the Windows Run key launches a short account check
+  at sign-in. Only the selected interactive user can start the worker and
+  tray app. They use the same service checks as opening the Host by hand.
+  They wait up to 45 seconds for the service. A paused Host stays paused.
+  Closing settings leaves the worker available.
+- Setup records the account in `Machine\sign-in.dat` before writing the Run
+  value. Removal checks the receipt, value type and complete command before
+  deleting it. Setup preserves conflicting entries, even an identical entry
+  without a receipt. A disabled startup app or a Windows policy can prevent
+  launch. Setup leaves those Windows settings alone.
 - A failed step undoes the earlier ones: firewall first, then service, then
   files. A service changed by someone else is preserved and reported.
-- An update first compares the service with the one setup created. If someone
-  changed it, for example its start type, nothing stops and nothing changes.
-- An update replaces only the program and the receipt with its digest.
+- An update checks the service registration before stopping it. Older
+  installations use manual start. The approval covers switching to automatic
+  start and adding the sign-in entry after the new service starts successfully.
+  If startup registration fails, the new version stays installed. Correct
+  the reported problem and run the same update to complete registration.
+- Updates take an exclusive lock before showing the two digests. A second
+  update exits without stopping the service. When Windows reports a stop,
+  setup allows up to two seconds for the service process ID to clear.
+- An update replaces the program and the receipt with its digest.
   Approved Macs, the pause state, the PC identity, firewall rules and
   workspaces stay. Finish running commands first. One that is still running
   continues and its result is recorded, but Macs can't connect until it ends
   and `WinReiHost.exe` is opened again. If the new version doesn't start, the previous one is put back.
   After a power loss, or if the way back fails too, run the same command
   again. It continues from what is on disk. With the installed version it
-  only starts a stopped service.
+  can start a stopped service and finish startup registration.
 - Windows may keep the service account's empty profile folder. Workspaces
   under the signed-in user's profile stay.
-- The service does not start with Windows. After a restart an
-  administrator runs `Start-Service WinReiHost`, then the user opens
-  `WinReiHost.exe`.
 
 Quit WinRei Host from its tray icon before removal, because Windows keeps
 the file of a running program. After any failure, fix the cause and run
@@ -224,10 +238,9 @@ Remove-Item -Recurse 'C:\Program Files\WinRei'
   the worker and the window. See the [evidence](verification.md#on-the-real-pc).
 - The way back after a failed update has run only with real files in a
   temporary folder and a replaced service manager.
-- An update expects process ID 0 as soon as Windows reports the service as
-  stopped. If a healthy update ends with the previous version restored, look
-  there first.
-- Nothing prevents two updates at the same time.
+- Automatic service start, interactive sign-in and recovery across a real
+  reboot still need an approved test installation. The machine Run entry
+  also needs a check with a second account.
 - The code is not hidden from screen capture. A program that runs as the same
   account, or somebody who watches a shared screen, can read it while it is
   open.

@@ -249,6 +249,13 @@ func (d screen) due(now time.Time) bool {
 	return now.Unix()%15 == 0 || d.pending() || d.connecting()
 }
 
+// A Mac can revoke itself without an action in this window. While a
+// list is visible, check its entries on every tick. Leave idle, hidden
+// windows on the slower schedule.
+func (a *app) pollDue(d screen, now time.Time) bool {
+	return d.due(now) || len(d.Macs) > 0 && a.shown()
+}
+
 func (d screen) connecting() bool {
 	return slices.ContainsFunc(d.Macs, func(m Mac) bool { return !m.Waiting.IsZero() })
 }
@@ -534,6 +541,7 @@ func Run(b Backend, id, title string) error {
 			}
 			w.Show()
 			w.Focus()
+			a.poll()
 		}
 		a.shown = func() bool { return w.IsVisible() && !w.IsMinimized() && !cloaked(w.NativeHandle()) }
 		w.OnHide(a.hideCode)
@@ -577,17 +585,19 @@ func Run(b Backend, id, title string) error {
 		a.updateTray = func() {}
 		if err == nil {
 			a.attachTray(tray)
-			var previous screen
+			// Explorer retains the very first tooltip as the accessible
+			// name and can append subsequent tooltips to it. Keep the name
+			// stable. The glyph, flyout and menu carry current status.
+			tray.SetAccessibilityLabel(title)
+			var previous string
 			a.updateTray = func() {
-				s := a.data.Peek()
-				if reflect.DeepEqual(previous, s) {
+				glyph, _, _ := a.data.Peek().status()
+				if previous == glyph {
 					return
 				}
-				previous = s
-				glyph, title, _ := s.status()
-				_ = tray.SetIcon(design.Glyph(glyph), glyph != "needs-you")
-				tray.SetToolTip(a.title + " · " + title)
-				tray.SetAccessibilityLabel(a.title + " · " + title)
+				if tray.SetIcon(design.Glyph(glyph), glyph != "needs-you") == nil {
+					previous = glyph
+				}
 			}
 			a.updateTray()
 		}
@@ -616,7 +626,7 @@ func Run(b Backend, id, title string) error {
 						if d.pending() && !a.shown() {
 							a.hideCode()
 						}
-						if d.due(now) {
+						if a.pollDue(d, now) {
 							a.poll()
 						}
 					})

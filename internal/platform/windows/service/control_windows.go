@@ -74,6 +74,48 @@ func (c Controls) manual() mgr.Config {
 	return registered(c.Image, windows.SERVICE_DEMAND_START, windows.SERVICE_SID_TYPE_RESTRICTED)
 }
 
+// Older installations are manual. Only the approved setup can switch a
+// fully provisioned service to automatic start. Keep the same SCM handle
+// and verify the complete registration on both sides of the change.
+func (c Controls) Automatic() error {
+	h, err := open(changeRights)
+	if err != nil {
+		return err
+	}
+	defer h.Close()
+	want, err := c.expected(h)
+	if err != nil {
+		return err
+	}
+	if err = h.match(want, false); err != nil {
+		return errors.Join(ErrPreserved, err)
+	}
+	if want.StartType == windows.SERVICE_AUTO_START {
+		return nil
+	}
+	want.StartType = windows.SERVICE_AUTO_START
+	const same = windows.SERVICE_NO_CHANGE
+	if err := windows.ChangeServiceConfig(h.Handle, same, want.StartType, same, nil, nil, nil, nil, nil, nil, nil); err != nil {
+		return err
+	}
+	if err := h.match(want, false); err != nil {
+		return errors.Join(ErrPreserved, err)
+	}
+	return nil
+}
+
+func (c Controls) expected(h *scmService) (mgr.Config, error) {
+	cfg, err := c.owned(h)
+	if err != nil {
+		return mgr.Config{}, err
+	}
+	want := c.manual()
+	if cfg.StartType == windows.SERVICE_AUTO_START {
+		want.StartType = cfg.StartType
+	}
+	return want, nil
+}
+
 // owned returns the current configuration if the service still runs this image
 // as its own account. The start type and the SID type may differ.
 func (c Controls) owned(h *scmService) (mgr.Config, error) {
@@ -91,7 +133,11 @@ func (c Controls) Start(ctx context.Context) error {
 		return err
 	}
 	defer h.Close()
-	if err = h.check(c.manual()); err != nil {
+	want, err := c.expected(h)
+	if err != nil {
+		return err
+	}
+	if err = h.check(want); err != nil {
 		return errors.Join(ErrPreserved, err)
 	}
 	if err = h.Service.Start(); err != nil {
@@ -114,6 +160,41 @@ func (c Controls) Running() (bool, error) {
 	return err == nil && s.State == svc.Running, err
 }
 
+// WaitForStartup observes SCM only. The normal launcher still has to pin
+// the service and get admission for each helper. Never request elevation.
+func WaitForStartup(ctx context.Context) error {
+	h, err := open(windows.SERVICE_QUERY_STATUS)
+	if err != nil {
+		return err
+	}
+	defer h.Close()
+	return waitRunning(ctx, h.Query)
+}
+
+func waitRunning(ctx context.Context, query func() (svc.Status, error)) error {
+	for {
+		s, err := query()
+		if err != nil {
+			return err
+		}
+		switch s.State {
+		case svc.Running:
+			return nil
+		case svc.StartPending, svc.Stopped:
+			if s.Win32ExitCode != 0 {
+				return errors.Join(ErrStart, exitError(s))
+			}
+		default:
+			return ErrStart
+		}
+		select {
+		case <-ctx.Done():
+			return errors.Join(ErrStart, ctx.Err())
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
+}
+
 // Stop ends the service and keeps its registration, which must be the exact
 // one that Start accepts. Otherwise the service stays as it is, because
 // nothing here could start it again. A stopped service is success.
@@ -123,7 +204,11 @@ func (c Controls) Stop(ctx context.Context) error {
 		return err
 	}
 	defer h.Close()
-	return stopExact(ctx, h, c.manual())
+	want, err := c.expected(h)
+	if err != nil {
+		return err
+	}
+	return stopExact(ctx, h, want)
 }
 
 type exactService interface {
@@ -139,9 +224,6 @@ func stopExact(ctx context.Context, h exactService, want mgr.Config) error {
 	if err := halt(ctx, h); err != nil {
 		return err
 	}
-	if s, err := h.Query(); err != nil || s.State != svc.Stopped {
-		return errors.Join(ErrStart, err)
-	}
 	if err := h.match(want, true); err != nil {
 		return errors.Join(ErrPreserved, err)
 	}
@@ -151,14 +233,39 @@ func stopExact(ctx context.Context, h exactService, want mgr.Config) error {
 // halt accepts a service that ends with an error, as long as it ends.
 func halt(ctx context.Context, h exactService) error {
 	s, err := h.Query()
-	if err != nil || s.State == svc.Stopped {
+	if err != nil {
 		return err
+	}
+	if s.State == svc.Stopped {
+		return released(ctx, h.Query, s)
 	}
 	if _, err = h.Control(svc.Stop); err != nil && !errors.Is(err, windows.ERROR_SERVICE_NOT_ACTIVE) {
 		return err
 	}
-	if err = await(ctx, h.Query, svc.Stopped); err != nil && !errors.Is(err, ErrStart) {
-		return err
+	// An unsuccessful exit is still a stop. A live PID or a timeout is not.
+	return await(ctx, func() (svc.Status, error) {
+		s, err := h.Query()
+		s.Win32ExitCode = 0
+		return s, err
+	}, svc.Stopped)
+}
+
+// Windows can briefly report Stopped with the outgoing process ID.
+// Never act on that number or accept a service that restarted meanwhile.
+func released(ctx context.Context, query func() (svc.Status, error), s svc.Status) error {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	for s.ProcessId != 0 {
+		select {
+		case <-ctx.Done():
+			return errors.Join(ErrStart, ctx.Err())
+		case <-time.After(50 * time.Millisecond):
+		}
+		var err error
+		s, err = query()
+		if err != nil || s.State != svc.Stopped {
+			return errors.Join(ErrStart, err)
+		}
 	}
 	return nil
 }
@@ -181,7 +288,7 @@ func (c Controls) Remove(ctx context.Context) error {
 		return err
 	}
 	start, sid := cfg.StartType, cfg.SidType
-	if start != windows.SERVICE_DISABLED && start != windows.SERVICE_DEMAND_START || sid != windows.SERVICE_SID_TYPE_NONE && sid != windows.SERVICE_SID_TYPE_RESTRICTED {
+	if start != windows.SERVICE_DISABLED && start != windows.SERVICE_DEMAND_START && start != windows.SERVICE_AUTO_START || sid != windows.SERVICE_SID_TYPE_NONE && sid != windows.SERVICE_SID_TYPE_RESTRICTED {
 		return ErrPreserved
 	}
 	if err = h.check(registered(c.Image, start, sid)); err != nil {
@@ -204,6 +311,9 @@ func await(ctx context.Context, query func() (svc.Status, error), want svc.State
 			return errors.Join(ErrStart, exitError(s))
 		}
 		if s.State == want {
+			if want == svc.Stopped {
+				return released(ctx, query, s)
+			}
 			return nil
 		}
 		select {

@@ -20,6 +20,9 @@ func TestPlanText(t *testing.T) {
 	p.Rules = [2]setup.Rule{{ID: "WinReiHost-Enrollment", Interface: "Wi-Fi", Profile: "Public", Port: 49731}, {ID: "WinReiHost-SSH", Interface: "Wi-Fi", Profile: "Public", Port: 49732}}
 	for _, ko := range []bool{false, true} {
 		text := planText(p, ko)
+		if !strings.Contains(text, loginText(ko)) {
+			t.Error("automatic startup omitted from install consent")
+		}
 		for _, want := range []string{"synthetic", "Office", "Wi-Fi", "Public", p.Dir, "WinReiHost-Enrollment", "49731", "WinReiHost-SSH", "49732", "SHA-256", "--machine-remove",
 			pick(ko, "administrator", "관리자 계정"), pick(ko, "full control", "전체를 제어"), pick(ko, "trust everyone", "신뢰할 때만")} {
 			if !strings.Contains(text, want) {
@@ -41,6 +44,9 @@ func TestUpdateText(t *testing.T) {
 	old.Digest[0], next.Digest[0] = 0xAB, 0xCD
 	for _, ko := range []bool{false, true} {
 		text := updateText(old, next, ko)
+		if !strings.Contains(text, loginText(ko)) {
+			t.Error("automatic startup omitted from update consent")
+		}
 		for _, want := range []string{old.Path, "AB00", "CD00", "WinReiHost", pick(ko, "Approved Macs", "승인한 Mac"), pick(ko, "Finish running commands", "실행 중인 명령이 없을 때")} {
 			if !strings.Contains(text, want) {
 				t.Error(ko, "missing", want)
@@ -48,6 +54,29 @@ func TestUpdateText(t *testing.T) {
 		}
 		if strings.Contains(text, "%!") {
 			t.Error("bad format", text)
+		}
+	}
+}
+
+func TestSelectedLogin(t *testing.T) {
+	const sid = "S-1-5-21-1-2-3-1001"
+	selected := func(s *windows.SID) bool { return s.String() == sid }
+	if !selectedLogin([]string{"--sign-in", sid}, selected) {
+		t.Fatal("selected account refused")
+	}
+	for _, args := range [][]string{nil, {"--sign-in"}, {"--sign-in", sid, "extra"}, {"--sign-in", "S-1-5-21-1-2-3-1002"}, {"--sign-in", "invalid"}, {"--other", sid}} {
+		if selectedLogin(args, selected) {
+			t.Fatal("wrong login", args)
+		}
+	}
+}
+
+func TestRemovalAdvice(t *testing.T) {
+	for _, ko := range []bool{false, true} {
+		err := errors.Join(setup.ErrLeftover, windows.ERROR_ACCESS_DENIED)
+		got := explain(err, ko)
+		if strings.Contains(got, pick(ko, "tray", "알림 영역")) || !strings.Contains(got, pick(ko, "access restrictions", "접근 권한")) {
+			t.Fatal(got)
 		}
 	}
 }
