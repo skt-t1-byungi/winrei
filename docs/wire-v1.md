@@ -243,10 +243,16 @@ the first frame it reads, before an attempt is charged. There is no fallback.
 
 ### Review status
 
-The reviews below cover pairing with the letters and an approval on the PC.
-[D-008](changes.md#subsequent-decisions) drops both, so each half needs its own
-AI review before it reaches `main`. **The Windows half is open.** Until then a
-Host asks for letters that a newer Mac does not show.
+[D-008](changes.md#subsequent-decisions) removed the letters and the approval
+on the PC. The two halves need a matching build on both devices. The earlier
+reviews of pairing with letters do not cover that change.
+
+[Windows #30](https://github.com/skt-t1-byungi/winrei/pull/30) records separate
+AI reviews of the grant path and window at `87ffd0a` and `222f3f4`, with a
+further window check at `172e4ef`. The last timing adjustments at `7fe6742`
+followed those reviews. A program under the same Windows account can dismiss
+the notice. A long operation can also delay the controls. The paired check
+and human review remain open.
 
 The Mac half had its AI review on 2026-12-24, at `10983a5` and again at
 `85e6351`. It found no way to trust, store or use a key without a verified
