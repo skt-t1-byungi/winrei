@@ -210,12 +210,19 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 	if cli.Registry == nil {
 		cli = client.New(store, cli.Root, cli.Target)
 	}
-	tidied := make(chan struct{})
-	if r, ok := cli.Registry.(interface{ Tidy(context.Context) }); ok && (cmd == "run" || cmd == "exec" || cmd == "inspect") {
-		// Exiting in the middle is safe. The next command goes on from there.
-		go func() { defer close(tidied); r.Tidy(ctx) }()
-	} else {
-		close(tidied)
+	if r, ok := cli.Registry.(interface{ Tidy(context.Context) }); ok {
+		switch cmd {
+		case "run", "exec":
+			go r.Tidy(ctx)
+		case "inspect":
+			// Allow two silent 10s dials, Bonjour and a final dial. Run
+			// alongside the check and print its result before waiting.
+			cleanup, cancel := context.WithTimeout(ctx, 40*time.Second)
+			defer cancel()
+			done := make(chan struct{})
+			go func() { defer close(done); r.Tidy(cleanup) }()
+			defer c.waitForRemovals(cleanup, done)
+		}
 	}
 	switch cmd {
 	case "list":
@@ -266,12 +273,6 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 	case "desktop", "inspect":
 		d, e := cli.Registry.Resolve(cli.Target, cli.Root)
 		if e != nil {
-			// After the only PC was unpaired, nothing else keeps this process
-			// alive until the removal is finished.
-			select {
-			case <-tidied:
-			case <-time.After(15 * time.Second):
-			}
 			return c.fail("device", e)
 		}
 		if cmd == "desktop" {
@@ -329,6 +330,22 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 		return c.value(dest, cli.WindowAction(ctx, id, window, dest, nil))
 	}
 	return 1
+}
+
+func (c console) waitForRemovals(ctx context.Context, done <-chan struct{}) {
+	notice := time.After(time.Second)
+	for {
+		select {
+		case <-done:
+			return
+		case <-ctx.Done():
+			return
+		case <-notice:
+			if !c.json {
+				fmt.Fprintln(c.err, "Checking pending PC removals. Unconfirmed removals will be retried later.")
+			}
+		}
+	}
 }
 
 func validDir(dir string) bool {
