@@ -1,0 +1,48 @@
+# Mac preview signing
+
+[Build prerequisites](../../docs/development.md#mac-preview) · CON-02, CON-03, PKG-05 · AT-04, AT-06, AT-19
+
+For a private build that keeps new pairings across rebuilds, select one
+**Developer ID Application** certificate you control. Run the following on
+the signing Mac, from the repository root. Replace the placeholder with the
+40-character uppercase fingerprint from the first command. Keep the identity
+local. Only sign reviewed code, since a signed rebuild can read these keys.
+
+```sh
+security find-identity -v -p codesigning
+export WINREI_SIGN_IDENTITY='<certificate SHA-1>'
+out=$(mktemp -d)
+packaging/macos/build.sh "$out/package"
+packaging/macos/verify.sh "$out/package/WinRei.dmg"
+packaging/macos/keychain-test.sh
+```
+
+Use the same selection for build and verification. An empty or invalid value
+fails. `unset WINREI_SIGN_IDENTITY` selects the usual ad hoc preview and
+the negative control in the Keychain test. Plain `go build` does not run
+these scripts. Private builds omit timestamping, DMG signing and notarization.
+
+The app keeps its bundle identifier. Its standalone CLI adds `.cli`.
+Both use the [same designated requirement](https://developer.apple.com/library/archive/documentation/Security/Conceptual/CodeSigningGuide/Procedures/Procedures.html)
+for the file-based Keychain. It accepts only those two identifiers signed by
+the same Developer ID team. The verifier also checks the selected certificate
+and each component's own identifier. No custom Keychain ACL is needed.
+
+The test compiles two versions of a CLI and an app fixture using WinRei's
+native Keychain code, separate test identifiers and a disposable keychain.
+It checks reads in both directions across builds, cross-deletion, and denial
+for another identifier on the same team. It does not pair with a PC or
+exercise the production UI. For a physical check, pair a test PC with one
+signed component, check readiness with the other, then rebuild, update both
+components and check the same PC again without a new code. Confirm removal
+from both lists after disconnecting.
+
+## Existing ad hoc pairings
+
+A new signature cannot inherit an ad hoc key. Keep the original binary.
+If available, disconnect with that exact copy while the PC is online and
+confirm removal on the PC. Otherwise remove the older Mac entry on the PC
+using its key fingerprint to distinguish it from a new grant. Pair again
+with the signed app or its bundled CLI. Pairing again alone may leave the
+old grant active. Do not copy keys, loosen permissions or delete unrelated
+Keychain items.
