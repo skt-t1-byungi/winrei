@@ -7,6 +7,8 @@ set -euo pipefail
 }
 image=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 cd "$(dirname "$0")/../.."
+source packaging/macos/signing.sh
+configure_signing "$(plutil -extract CFBundleIdentifier raw packaging/macos/Info.plist)"
 hdiutil verify "$image"
 mount=$(mktemp -d)
 attached=false
@@ -21,10 +23,8 @@ app="$mount/WinRei.app"
 resources="$app/Contents/Resources"
 [[ $(readlink "$mount/Applications") == /Applications ]]
 plutil -lint "$app/Contents/Info.plist" "$resources/ko.lproj/InfoPlist.strings"
-for file in "$app" "$resources/winrei"; do
-  codesign --verify --strict --deep "$file"
-  codesign -dv "$file" 2>&1 | grep '^Signature='
-done
+verify_component "$app" "$app_id"
+verify_component "$resources/winrei" "$app_id.cli"
 for file in "$app/Contents/MacOS/WinRei" "$resources/winrei"; do
   lipo -verify_arch arm64 "$file"
 done
@@ -32,4 +32,9 @@ cmp skills/winrei/SKILL.md "$resources/skill/SKILL.md"
 [[ -s "$resources/Notices.txt" && -s "$resources/WinRei.icns" ]]
 WINREI_TEST_RESOURCES="$resources" go test -mod=readonly -count=1 -v ./internal/setup
 shasum -a 256 "$image"
-echo 'Local preview checks passed. Developer ID and notarization are unverified.'
+if [[ $signer == - ]]; then
+  echo 'Local preview checks passed with ad hoc signatures.'
+else
+  echo 'Local preview checks passed with matching Developer ID app and CLI signatures.'
+fi
+echo 'No DMG signing or notarization check.'
