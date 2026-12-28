@@ -5,6 +5,14 @@ static OSStatus testKeychain(SecPreferencesDomain domain, SecKeychainRef *out) {
     *out = (SecKeychainRef)CFRetain(fixture);
     return errSecSuccess;
 }
+// WinRei deliberately reports several read failures alike. In the negative
+// control, distinguish access denial from a missing item or a broken fixture.
+static OSStatus lastLookup;
+static OSStatus testLookup(CFDictionaryRef query, CFTypeRef *result) {
+    lastLookup = SecItemCopyMatching(query, result);
+    return lastLookup;
+}
+#define SecItemCopyMatching testLookup
 #define SecKeychainCopyDomainDefault testKeychain
 #include "../../internal/devices/keychain_darwin.m"
 
@@ -18,7 +26,10 @@ int main(int argc, char **argv) {
     unsigned char data[] = {0, 1, 255}, out[sizeof data];
     if (!strcmp(action, "add")) return !winreiAddCredential(account, data, sizeof data);
     if (!strcmp(action, "delete")) return !winreiDeleteCredential(account, data, sizeof data);
-    if (!strcmp(action, "denied")) return winreiReadCredential(account, out, sizeof out) != 0;
+    if (!strcmp(action, "denied")) {
+        if (winreiReadCredential(account, out, sizeof out) != 0) return 1;
+        return lastLookup != errSecInteractionNotAllowed && lastLookup != errSecAuthFailed;
+    }
     return strcmp(action, "read") || winreiReadCredential(account, out, sizeof out) != sizeof data ||
            memcmp(data, out, sizeof data);
 }
