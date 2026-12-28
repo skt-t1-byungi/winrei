@@ -31,7 +31,7 @@ files out of the feature PR.
 
 ### Mac preview
 
-Use Apple Silicon, Go 1.27.3, Xcode command-line tools and Git. The DMG
+Use Apple Silicon, Go 1.27.5, Xcode command-line tools and Git. The DMG
 builder also uses `rsvg-convert` from librsvg for the icon. These are build
 dependencies. The app bundles the CLI and the [operational skill](../skills/winrei/SKILL.md).
 Build in a private directory outside your checkout.

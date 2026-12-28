@@ -41,7 +41,7 @@ uses them to drive a local harness. Only the paired run proves interoperability.
 
 ## Phase 0 Go draft
 
-Run `go test ./internal/contract` from the repository root with Go 1.27.3 or
+Run `go test ./internal/contract` from the repository root with Go 1.27.5 or
 later. Both harnesses can import
 [`testdata/phase0`](../testdata/phase0/cases.go) in their Go tests and call
 `phase0.Cases()`. Each call returns fresh synthetic values. Both sides [confirmed](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7908014000)
