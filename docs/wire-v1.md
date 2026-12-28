@@ -288,9 +288,15 @@ storage and accounts, so only the native tests and the
 [real pair](first-pair.md#evidence-from-the-physical-pair) cover those. The
 native tests at `ec5d179` pass, each condition included, except that no test
 fails if the launch pipe's owner is not checked at all.
-Two known limits remain. A Mac approved just before a pause can keep an unused
-grant on the PC while the Mac stores nothing. Code that already runs as the
-approved Windows account could imitate the click that opens a code.
+The earlier review noted that a pause just after approval could leave a
+grant on the PC with no key saved on the Mac. If the first status reply
+says paused, the Mac now asks the PC to revoke just the new grant on that
+same connection. The Windows notice stays. If the connection or the reply
+is lost, the Mac still warns the user to check the PC. Pairings already
+stored on the Mac keep their access across a pause.
+
+Code that already runs as the approved Windows account could imitate the
+click that opens a code.
 
 Pairing again with a stored PC ([D-007](changes.md#subsequent-decisions)) had
 its own AI review on 2026-12-23. It found no way to trust a new key without the

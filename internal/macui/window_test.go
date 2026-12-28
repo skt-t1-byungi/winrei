@@ -538,7 +538,7 @@ func TestPairingEnds(t *testing.T) {
 				close(release)
 				settle(tt)
 				want := map[string]page{"connected": ready, "failed": code, "other device": code, "canceled": pick}[end]
-				if a.screen.Peek() != want || (end == "connected") == tt.HasText("remove it there") || (end == "other device") != tt.HasText("different device") {
+				if a.screen.Peek() != want || (end == "connected") == tt.HasText("remove only the entry from this attempt") || (end == "other device") != tt.HasText("different device") {
 					t.Fatalf("wrong recovery on %s: %v", a.screen.Peek(), tt.Texts())
 				}
 			})

@@ -30,7 +30,7 @@ var (
 	ErrCommand       = errors.New("command check failed; verify command access on Windows")
 	ErrTransfer      = errors.New("file check failed; verify transfer permissions and available space on Windows")
 	ErrCredential    = errors.New("could not finish Keychain setup")
-	ErrUntracked     = errors.New("registration incomplete. Check Windows and remove any unused approval before trying again")
+	ErrUntracked     = errors.New("registration incomplete. On Windows, remove only the entry you can identify as this attempt before trying again")
 	ErrLocalRemoval  = errors.New("Windows confirmed the removal. This Mac still has to delete its key")
 	ErrCleanup       = errors.New("test file cleanup failed; check the Host temporary directory")
 
