@@ -32,8 +32,9 @@ The initial verification target is a real Windows 11 x64 PC and Apple Silicon Ma
 Mac and Windows agents work concurrently in independent checkouts. Mac first
 publishes the smallest [shared contract](contracts.md) for the next behavior.
 Windows can investigate native constraints while that contract is taking shape.
-Integrate small changes throughout each phase. The **Mac integrator** owns
-review, combined verification and every merge to `main`.
+The **Mac integrator** merges reviewed changes into private `main` throughout
+each phase after the relevant automated checks pass. Track the physical
+checkpoints below in issues and [run them after merge](development.md#5-integrate-on-mac).
 
 | Phase | Mac work | Windows work | Joint checkpoint led from Mac |
 |---|---|---|---|

@@ -21,7 +21,9 @@ native probe. Identify the one shared change needed before dependent work.
 ## Handoff
 
 - Expected native result and a minimal reproduction
-- Joint checkpoint on the real pair, or docs-only checks
+- Automated checks for merge, or documentation checks for docs-only work
+- Device checks after merge, if applicable. Record the tested revision and
+  results here. Link any fix PR and record the retest after it merges.
 - Known limitations or blockers
 
 Link the PR with the tested SHA and sanitized evidence. The Mac integrator

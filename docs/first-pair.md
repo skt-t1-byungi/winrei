@@ -5,9 +5,8 @@
 **The first physical connection works.** On 2026-12-22 an Apple Silicon Mac
 paired with the owner's Windows 11 x64 PC, ran commands and moved
 byte-identical files in both directions. See the
-[evidence](#evidence-from-the-physical-pair). Builds from `main` pair new
-devices for private use since [D-006](changes.md#subsequent-decisions) and
-did so on 2026-12-23. [#14](https://github.com/skt-t1-byungi/winrei/issues/14)
+[evidence](#evidence-from-the-physical-pair). On 2026-12-23, builds from
+`main` paired the devices under [D-006](changes.md#subsequent-decisions). [#14](https://github.com/skt-t1-byungi/winrei/issues/14)
 holds the history up to that point.
 
 ## Current state
@@ -26,11 +25,14 @@ confirmed that the service had stopped and the Host was not running. This
 does not establish the state of the grant. Keep the paired CLI for the
 existing installation.
 
-**Pairing with the code only** ([D-008](changes.md#subsequent-decisions)) has
-both halves in this candidate ([Mac](https://github.com/skt-t1-byungi/winrei/pull/29),
-[Windows](https://github.com/skt-t1-byungi/winrei/pull/30)). The installed
-Host still asks for letters that the newer Mac does not display. Update both
-before testing a new pairing.
+**Merged, awaiting physical verification.** Private `main` at `7d36d05`
+includes [code-only pairing and Mac signing](https://github.com/skt-t1-byungi/winrei/pull/31),
+[Windows startup and recovery](https://github.com/skt-t1-byungi/winrei/pull/32)
+and [unused grant cleanup](https://github.com/skt-t1-byungi/winrei/pull/33).
+Its source tree matches `bf8aee9`. The last installed Host still asked for
+letters that the newer Mac does not display. Use matching builds for the
+[D-008](changes.md#subsequent-decisions) check and record the actual build
+on each device.
 
 - After a restart, the installed version requires starting the service
   `WinReiHost` and opening `C:\Program Files\WinRei\WinReiHost.exe`.
@@ -57,16 +59,20 @@ Each side tests natively. Preserve the Host that serves the active pairing.
 
 ## Next work
 
-This list keeps the order. A change to the pairing exchange or its pins needs
-a new review.
+Run these checks on the merged build. Keep the relevant issue open until
+its required checks pass. Report failures there and verify each follow-up PR
+on the affected devices after merge. A change to the pairing exchange or
+its pins needs a new review.
 
 1. **Check the old connection** with the original CLI and the running Host.
    With owner approval, update the Host in place and check it again. Keep
-   the old binary and confirm the installed build before proceeding.
+   the old binary and confirm the installed Go 1.27.5 build
+   ([#23](https://github.com/skt-t1-byungi/winrei/issues/23)) before proceeding.
 2. **Unpair while the PC is off** with the original CLI. When the PC returns,
    run `inspect` with that same CLI and confirm removal on Windows. Repeat
-   with a signed candidate pairing for AT-06. Only a candidate run tests
-   the new cleanup timeout. Unconfirmed removals are retried later.
+   with a signed pairing on the merged build to check the new cleanup
+   timeout (AT-06, [#22](https://github.com/skt-t1-byungi/winrei/issues/22)).
+   Unconfirmed removals are retried later.
 3. **Pair with the code only** using a signed Mac build and the matching Host
    (CON-02, AT-04, AT-05). Check the grant notice on Windows. Repeat the
    command, file, reconnect and cancel checks, then verify the same pairing
@@ -74,8 +80,7 @@ a new review.
 4. **Start at sign-in on Windows** and finish update recovery ([#19](https://github.com/skt-t1-byungi/winrei/issues/19)).
 5. **Agent loop with a real window** ([#20](https://github.com/skt-t1-byungi/winrei/issues/20)).
 6. **Remaining checks** below ([#21](https://github.com/skt-t1-byungi/winrei/issues/21)).
-7. **Go 1.27.5** native retests and reproducible Windows setup ([#23](https://github.com/skt-t1-byungi/winrei/issues/23)).
-8. **Public alpha readiness** ([#24](https://github.com/skt-t1-byungi/winrei/issues/24)).
+7. **Public alpha readiness** ([#24](https://github.com/skt-t1-byungi/winrei/issues/24)).
 
 ## Remaining checks
 
@@ -92,10 +97,10 @@ covers parts of AT-04, 07, 08, 13 and 15.
 
 Keep the full [release gates](acceptance.md#release-gates) separate.
 
-Post both heads, combined SHA and tree, contract revision, OS, architecture,
-session state, commands and each AT result on the issue of the task. Use pass,
-fail, blocked or skipped. Redact account names, addresses, codes, keys and
-private logs. Windows hands off by PR. Follow [development
+Record the merged SHA and tree, builds used on each device, contract revision,
+OS, architecture, session state, commands and each AT result on the issue.
+Use pass, fail, blocked or skipped. Redact account names, addresses, codes,
+keys and private logs. Windows hands off by PR. Follow [development
 §5](development.md#5-integrate-on-mac) for subsequent coupled changes.
 
 ## Evidence before the physical pair

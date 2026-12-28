@@ -8,6 +8,8 @@ What changes for a developer? Link the issue, requirement IDs and relevant decis
 - Base SHA, tested head SHA and contract revision
 - Related PRs, dependencies and merge order
 - Reproduction steps and remaining work for the Mac integrator
+- Link the issue for any device checks to run after merge. Use a plain
+  issue reference without closing keywords so it stays open until they pass.
 
 | Environment | Check or command | Result and sanitized evidence |
 |---|---|---|
