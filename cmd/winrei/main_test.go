@@ -754,6 +754,7 @@ func TestReportPairing(t *testing.T) {
 		{pc: devices.Paired{Device: fresh, Replaced: true}, old: old, want: "It took the place of \"Windows PC\" (wr-1).\n"},
 		{pc: devices.Paired{Device: fresh}, old: old, want: "The stored \"Windows PC\" (wr-1) stays as well.\n"},
 		{pc: devices.Paired{Device: same, Twice: true}, old: old, want: "If the PC lists this Mac twice, remove the older entry there.\n"},
+		{pc: devices.Paired{Device: same, Kept: true}, old: old, want: "Kept the existing pairing with this PC.\n"},
 		{pc: devices.Paired{Device: same, Kept: true}, old: old, err: context.Canceled},
 		{pc: devices.Paired{Device: fresh}, err: context.Canceled, want: "\"Windows PC\" (wr-2) is connected, but its check did not finish. To undo it, use winrei revoke.\n"},
 	} {

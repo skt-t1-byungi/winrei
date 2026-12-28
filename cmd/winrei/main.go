@@ -367,6 +367,9 @@ func report(w io.Writer, pc devices.Paired, old *devices.Former, err error) {
 	if err != nil && !pc.Kept {
 		fmt.Fprintf(w, "%q (%s) is connected, but its check did not finish. To undo it, use winrei revoke.\n", pc.Alias, pc.ID)
 	}
+	if pc.Kept && err == nil {
+		fmt.Fprintln(w, "Kept the existing pairing with this PC.")
+	}
 	if pc.Replaced {
 		fmt.Fprintf(w, "It took the place of %q (%s).\n", old.Alias, old.ID)
 	} else if old != nil && old.ID != pc.ID {

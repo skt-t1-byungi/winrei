@@ -558,6 +558,7 @@ func TestPairingOutcome(t *testing.T) {
 		want   []string
 	}{
 		{name: "same PC", pc: devices.Paired{Device: old.Device}},
+		{name: "existing pairing", pc: devices.Paired{Device: old.Device, Kept: true}, want: []string{"Kept the existing pairing with this PC."}},
 		{name: "replaced", pc: devices.Paired{Device: fresh, Replaced: true}, want: []string{"took the place of “desk” (old)"}},
 		{name: "both kept", pc: devices.Paired{Device: fresh}, want: []string{"“desk” (old) stays"}},
 		{name: "older key left", pc: devices.Paired{Device: old.Device, Twice: true}, want: []string{"remove the older entry there"}},
