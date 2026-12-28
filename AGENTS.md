@@ -18,9 +18,11 @@ No runtime, installer or passing test is implied by a document.
 - **Windows hands off via PR and never updates or merges into main.** Include
   the tested commit, contract revision, requirement and AT IDs, native results
   and outstanding checks. Do not enable auto-merge.
-- **Only the designated Mac integrator merges into main.** Review both sides,
-  test the combined candidate on the actual pair for cross-platform changes,
-  and record evidence at each phase. Keep main private.
+- **Only the designated Mac integrator merges into private main.** Merge
+  completed changes after review and relevant automated checks pass.
+  [Verify on real devices after merge](docs/development.md#5-integrate-on-mac).
+  Keep the issue open for pending device checks. Record results there and
+  address failures in follow-up PRs. Public release requires separate approval.
 
 | Task | Read first |
 |---|---|

@@ -179,24 +179,28 @@ from Windows.
 
 ## 5. Integrate on Mac
 
-1. Check the latest main and both PR heads against the expected contract.
-   Review file ownership, dependencies and the native results.
-2. For a coupled change, combine the reviewed heads in a disposable Mac
-   integration worktree based on current main. Record the exact heads and
-   candidate revision. Make the combined source available to Windows for the
-   paired check. Use a temporary branch if needed. Keep it out of main.
-3. Run the relevant [acceptance cases](acceptance.md) on the real Mac and
-   Windows PC. Record what ran on each side. A compilation or a mock result
-   cannot stand in for a real transfer or desktop session.
-4. Return failures to the owning task with the failing fixture or command.
-   If a head, shared contract or relevant base changes, retest the affected
-   behavior. Never attribute earlier evidence to a different candidate.
-5. Merge compatible changes in dependency order from Mac. Keep each main
-   revision usable. If neither half is independently safe, merge one reviewed
-   combined PR and close the superseded PRs with a link. Verify the resulting
-   main revision and record the checkpoint before starting dependent work.
+**Merge into private `main` after review and automated checks. Verify the
+merged build on real devices afterwards.** Keep pending device checks on
+the linked issue so they survive the merge.
 
-Small independent changes can merge as soon as their relevant checks pass.
-For documentation-only changes, verify links, IDs, templates and scope instead
-of requiring a running product. A merged PR does not complete a phase on its
-own. Only the owner can approve a public release.
+1. Review the implementation, dependencies and contract against current
+   `main`. Check the relevant automated results on each affected platform.
+   For coupled changes, test the combined source in an independent checkout.
+   Record the tested heads and revision. Retest affected behavior if the
+   base, code or contract changes. For docs only, check links, IDs, templates
+   and scope.
+2. Once the relevant checks pass, merge compatible PRs in dependency order.
+   Keep each revision usable. If neither half is safe alone, merge one
+   reviewed combined PR and link it from the superseded PRs. Verify the
+   resulting `main` tree against the tested source.
+3. For changes that need a [physical check](first-pair.md#next-work), run the
+   relevant [acceptance cases](acceptance.md) on the merged revision with
+   the required device approvals. Record the build, environment, commands
+   and results on the issue. Leave blocked or skipped checks open.
+4. If a device check fails, record a redacted reproduction and open a
+   follow-up PR linked to the issue. After merging the fix, repeat the
+   affected check and record the result.
+
+A merge alone closes no acceptance case or phase. Keep the repository
+private. Public release requires the [release gates](acceptance.md#release-gates)
+and separate owner approval.
