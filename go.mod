@@ -1,6 +1,6 @@
 module github.com/skt-t1-byungi/winrei
 
-go 1.27.3
+go 1.27.5
 
 require (
 	github.com/backkem/spake2-go v0.0.1

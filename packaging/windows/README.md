@@ -14,7 +14,7 @@ window is the [only confirmation](#a-new-mac) that a new Mac needs.
 
 ## Build
 
-Use a clean Windows x64 checkout with Go 1.27.3 and Git. Choose a fresh
+Use a clean Windows x64 checkout with Go 1.27.5 and Git. Choose a fresh
 private output directory outside the checkout.
 
 ```powershell
