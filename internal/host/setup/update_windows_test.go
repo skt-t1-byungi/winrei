@@ -438,7 +438,9 @@ func TestUpdateInterrupted(t *testing.T) {
 					}
 				case "restore":
 					if step == "recorded" {
-						t.Skip("the new version is complete")
+						// The new receipt was committed, but the machine lost
+						// power before SCM confirmed the first launch.
+						f.alive = false
 					}
 					fail := true
 					f.before = func(s string) error {
@@ -451,7 +453,7 @@ func TestUpdateInterrupted(t *testing.T) {
 					if err := f.in.update(t.Context(), recorded, f.next, f.source); !errors.Is(err, ErrRestored) {
 						t.Fatal(err)
 					}
-					if f.state(t) != f.old {
+					if f.state(t) != f.old || !f.alive {
 						t.Fatal("not restored")
 					}
 				case "remove":
@@ -465,4 +467,32 @@ func TestUpdateInterrupted(t *testing.T) {
 			})
 		}
 	}
+}
+
+func TestUpdateLock(t *testing.T) {
+	f := newUpdateFixture(t)
+	root, _ := machinePaths(f.old.Path)
+	first, err := lockUpdate(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { first.Close() })
+	if second, err := lockUpdate(root); !errors.Is(err, ErrUpdating) {
+		if second != nil {
+			second.Close()
+		}
+		t.Fatal("second update was not refused", err)
+	}
+	// The service must still be able to read selection.dat during restart.
+	if f.state(t) != f.old {
+		t.Fatal("selection or receipt changed")
+	}
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+	next, err := lockUpdate(root)
+	if err != nil {
+		t.Fatal("lock survived close", err)
+	}
+	next.Close()
 }

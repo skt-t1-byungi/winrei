@@ -23,6 +23,20 @@ func added(id, name, label string, made time.Time) Mac {
 
 func stamp(t time.Time) string { return t.Local().Format("2006-01-02 15:04") }
 
+func TestPollVisibleMacs(t *testing.T) {
+	d := screen{State: State{Installed: true, Macs: []Mac{{Name: "Mac AAAA"}}}}
+	visible := true
+	a := app{shown: func() bool { return visible }}
+	now := time.Unix(1, 0)
+	if !a.pollDue(d, now) {
+		t.Fatal("open list did not refresh on the next tick")
+	}
+	visible = false
+	if a.pollDue(d, now) || !a.pollDue(d, time.Unix(15, 0)) {
+		t.Fatal("background polling changed")
+	}
+}
+
 // Connecting until the first verified sign-in, and only then connected. A
 // grant that lapses was never used, and nobody is sent to pair again.
 func TestNoticeStates(t *testing.T) {

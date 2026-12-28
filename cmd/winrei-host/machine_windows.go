@@ -36,17 +36,7 @@ func machineSetup(command string, out io.Writer) error {
 		return errors.New(pick(ko, "Run a WinRei setup file with this option, not the installed program.", "설치된 프로그램이 아니라 WinRei 설치 파일을 이 옵션으로 실행하세요."))
 	case !elevated:
 		code, err := elevate(command)
-		if err == nil && code == exitReopen {
-			// The service runs, but its window closed with the old process.
-			return openInstalled()
-		}
-		if err != nil || code != 0 {
-			return errors.New(pick(ko, "The change was not completed.", "변경을 완료하지 못했습니다."))
-		}
-		if command != "--machine-remove" {
-			return openInstalled()
-		}
-		return nil
+		return afterElevation(command, code, err, ko, openInstalled)
 	case command == "--machine-install":
 		err := setup.Install(ctx, func(p setup.Plan) bool { return ask(planText(p, ko)) })
 		return report(err, ko, pick(ko, "WinRei Host is installed and paused. If its window does not open, double-click C:\\Program Files\\WinRei\\WinReiHost.exe in File Explorer. Resume it there to pair a Mac.", "WinRei Host를 일시 중지 상태로 설치했습니다. 창이 열리지 않으면 파일 탐색기에서 C:\\Program Files\\WinRei\\WinReiHost.exe를 더블클릭하세요. 창에서 다시 시작하면 Mac을 연결할 수 있습니다."))
@@ -93,7 +83,8 @@ func planText(p setup.Plan, ko bool) string {
 	line("", "")
 	line("Setup adds:", "추가되는 항목:")
 	line("- Program folder %s", "- 프로그램 폴더 %s", p.Dir)
-	line("- Windows service WinReiHost, started manually, with its own limited account and profile folder", "- Windows 서비스 WinReiHost (수동 시작, 전용 제한 계정과 프로필 폴더 사용)")
+	line("- Windows service WinReiHost with its own limited account and profile folder", "- Windows 서비스 WinReiHost (전용 제한 계정과 프로필 폴더 사용)")
+	line("%s", "%s", loginText(ko))
 	for _, r := range p.Rules {
 		line("- Firewall rule %s: inbound TCP %d, this service, %s, %s profile, local subnet only", "- 방화벽 규칙 %s: 인바운드 TCP %d, 이 서비스만, %s, %s 프로필, 같은 로컬 네트워크만", r.ID, r.Port, r.Interface, r.Profile)
 	}
@@ -104,14 +95,19 @@ func planText(p setup.Plan, ko bool) string {
 	return b.String()
 }
 
+func loginText(ko bool) string {
+	return pick(ko, "WinReiHost starts with Windows. A machine startup entry checks the account at sign-in and opens the worker and tray only for the selected account. A paused Host stays paused.",
+		"Windows 시작 시 WinReiHost 서비스가 실행됩니다. PC 시작 프로그램이 로그인 계정을 확인하고 선택한 계정에서만 작업 프로세스와 트레이 앱을 엽니다. 일시 중지 상태는 유지됩니다.")
+}
+
 func removalText(dir string, ko bool) string {
-	return pick(ko, "Remove WinRei Host?\r\n\r\nFirst quit WinRei Host from its tray icon.\r\n\r\nThis permanently deletes the WinReiHost service, its two firewall rules, "+dir+", this PC's WinRei identity and every approved Mac. Workspaces stay in your profile. Windows may keep the empty profile folder of the service account.",
-		"WinRei Host를 제거할까요?\r\n\r\n먼저 알림 영역의 WinRei Host를 종료하세요.\r\n\r\nWinReiHost 서비스, 방화벽 규칙 2개, "+dir+", 이 PC의 WinRei 식별 정보와 승인한 모든 Mac을 영구 삭제합니다. 작업 폴더는 사용자 프로필에 남습니다. 서비스 계정의 프로필 폴더는 Windows에 남을 수 있습니다.")
+	return pick(ko, "Remove WinRei Host?\r\n\r\nFirst quit WinRei Host from its tray icon.\r\n\r\nThis permanently deletes the WinReiHost service, its startup entry, its two firewall rules, "+dir+", this PC's WinRei identity and every approved Mac. Workspaces stay in your profile. Windows may keep the empty profile folder of the service account.",
+		"WinRei Host를 제거할까요?\r\n\r\n먼저 알림 영역의 WinRei Host를 종료하세요.\r\n\r\nWinReiHost 서비스, 시작 항목, 방화벽 규칙 2개, "+dir+", 이 PC의 WinRei 식별 정보와 승인한 모든 Mac을 영구 삭제합니다. 작업 폴더는 사용자 프로필에 남습니다. 서비스 계정의 프로필 폴더는 Windows에 남을 수 있습니다.")
 }
 
 func updateText(old, next service.Installation, ko bool) string {
 	return fmt.Sprintf(pick(ko, "Update WinRei Host?\r\n\r\nThis replaces %s and restarts the WinReiHost service. Approved Macs, the pause state, firewall rules and workspaces stay. Finish running commands first. One that is still running continues, but Macs can’t connect until it ends and you open WinRei Host again.\r\n\r\nIf the new version doesn’t start, the previous one is put back.\r\n\r\nUnsigned preview.\r\nInstalled SHA-256: %X\r\nNew SHA-256: %X",
-		"WinRei Host를 업데이트할까요?\r\n\r\n%s 파일을 바꾸고 WinReiHost 서비스를 다시 시작합니다. 승인한 Mac, 일시 중지 상태, 방화벽 규칙, 작업 폴더는 그대로 유지됩니다. 실행 중인 명령이 없을 때 진행하세요. 남은 명령은 계속 실행되지만, 끝난 뒤 WinRei Host를 다시 열어야 Mac이 연결할 수 있습니다.\r\n\r\n새 버전이 시작되지 않으면 이전 버전으로 되돌립니다.\r\n\r\n서명되지 않은 미리보기입니다.\r\n설치된 SHA-256: %X\r\n새 SHA-256: %X"), old.Path, old.Digest, next.Digest)
+		"WinRei Host를 업데이트할까요?\r\n\r\n%s 파일을 바꾸고 WinReiHost 서비스를 다시 시작합니다. 승인한 Mac, 일시 중지 상태, 방화벽 규칙, 작업 폴더는 그대로 유지됩니다. 실행 중인 명령이 없을 때 진행하세요. 남은 명령은 계속 실행되지만, 끝난 뒤 WinRei Host를 다시 열어야 Mac이 연결할 수 있습니다.\r\n\r\n새 버전이 시작되지 않으면 이전 버전으로 되돌립니다.\r\n\r\n서명되지 않은 미리보기입니다.\r\n설치된 SHA-256: %X\r\n새 SHA-256: %X"), old.Path, old.Digest, next.Digest) + "\r\n\r\n" + loginText(ko)
 }
 
 func explain(err error, ko bool) string {
@@ -120,6 +116,9 @@ func explain(err error, ko bool) string {
 		err    error
 		en, kr string
 	}{
+		{setup.ErrUpdating, "An update is already in progress. Wait for it to finish.", "이미 업데이트 중입니다. 완료될 때까지 기다려 주세요."},
+		{setup.ErrLogin, "The service is running. Automatic startup is incomplete. Check the WinReiHost startup entry and run --machine-update again.", "서비스가 실행 중이지만 자동 시작 설정을 완료하지 못했습니다. WinReiHost 시작 항목을 확인한 뒤 --machine-update를 다시 실행하세요."},
+		{setup.ErrLoginConflict, "Setup left the WinReiHost startup entry unchanged. Check who owns it before trying again.", "기존 WinReiHost 시작 항목을 그대로 두었습니다. 다시 시도하기 전에 이 항목을 등록한 프로그램을 확인하세요."},
 		{setup.ErrKept, "Nothing was updated. The installed version keeps running.", "업데이트하지 않았습니다. 설치된 버전이 계속 실행 중입니다."},
 		{setup.ErrRestored, "The update failed. The previous version is running again. If its window does not open, double-click C:\\Program Files\\WinRei\\WinReiHost.exe in File Explorer. Until then Macs can’t connect.", "업데이트하지 못해 이전 버전으로 되돌렸습니다. 창이 열리지 않으면 파일 탐색기에서 C:\\Program Files\\WinRei\\WinReiHost.exe를 더블클릭하세요. 창을 열어야 Mac이 연결할 수 있습니다."},
 		{setup.ErrHalfway, "The update stopped halfway. Run it again. If that fails too, remove WinRei Host with --machine-remove and install it again.", "업데이트가 중간에 멈췄습니다. 다시 실행하세요. 또 실패하면 --machine-remove 옵션으로 제거한 뒤 다시 설치하세요."},
@@ -129,7 +128,7 @@ func explain(err error, ko bool) string {
 		{setup.ErrUndone, "Setup failed and was undone.", "설치에 실패해 되돌렸습니다."},
 		{setup.ErrManual, "Something was left in place because setup can’t prove it is WinRei’s. Don’t run setup again. Follow Manual cleanup in packaging/windows/README.md.", "WinRei의 항목인지 확인할 수 없어 일부를 그대로 두었습니다. 설치를 다시 실행하지 말고 packaging/windows/README.md의 Manual cleanup을 따르세요."},
 		{service.ErrPreserved, "Something was left in place because setup can’t prove it is WinRei’s. Don’t run setup again. Follow Manual cleanup in packaging/windows/README.md.", "WinRei의 항목인지 확인할 수 없어 일부를 그대로 두었습니다. 설치를 다시 실행하지 말고 packaging/windows/README.md의 Manual cleanup을 따르세요."},
-		{setup.ErrLeftover, "Some items could not be removed. Quit WinRei Host from its tray icon, then run the setup file with --machine-remove again.", "일부 항목을 제거하지 못했습니다. 알림 영역의 WinRei Host를 종료한 뒤 설치 파일을 --machine-remove 옵션으로 다시 실행하세요."},
+		{setup.ErrLeftover, "Some items could not be removed. Check the error below for access restrictions or files still in use. After resolving it, run --machine-remove again.", "일부 항목을 제거하지 못했습니다. 아래 오류에서 접근 권한이나 사용 중인 파일을 확인하세요. 원인을 해결한 뒤 --machine-remove를 다시 실행하세요."},
 		{setup.ErrDeclined, "Nothing was changed.", "변경한 내용이 없습니다."},
 		{setup.ErrInstalled, "WinRei Host, or another service with its name, is already on this PC.", "WinRei Host 또는 같은 이름의 서비스가 이미 있습니다."},
 		{setup.ErrPorts, "Another program uses port 49731 or 49732.", "다른 프로그램이 49731 또는 49732 포트를 사용 중입니다."},
@@ -155,24 +154,45 @@ func ask(text string) bool {
 	return box(text, windows.MB_OKCANCEL|windows.MB_ICONWARNING|windows.MB_DEFBUTTON2) == ok
 }
 
-// exitReopen tells the process that asked for elevation that the update did
-// not happen, but the service runs and needs its window and worker again.
+// exitReopen is a failure. The running service still needs its helpers.
 const exitReopen = 3
 
-var errReopen = errors.New("not-updated")
+var errReopen = errors.New("update-incomplete")
 
-func reopens(err error) bool {
-	return errors.Is(err, setup.ErrRestored) || errors.Is(err, setup.ErrCurrent)
+func afterElevation(command string, code uint32, err error, ko bool, open func() error) error {
+	if err != nil || code != 0 {
+		failure := errors.New(pick(ko, "The change was not completed.", "변경을 완료하지 못했습니다."))
+		if err == nil && command == "--machine-update" && code == exitReopen {
+			return errors.Join(failure, open())
+		}
+		return failure
+	}
+	if command == "--machine-remove" {
+		return nil
+	}
+	return open()
+}
+
+// Only a clean, already-current installation is a successful no-op.
+// A joined failure must still reach the caller, even after a rollback.
+func setupResult(err error) error {
+	switch {
+	case err == nil || err == setup.ErrCurrent:
+		return nil
+	case errors.Is(err, setup.ErrRestored), errors.Is(err, setup.ErrLogin):
+		return errReopen
+	default:
+		return errors.New("machine-setup-failed")
+	}
 }
 
 func report(err error, ko bool, done string) error {
 	if err != nil {
-		text := explain(err, ko)
-		box(text, windows.MB_ICONERROR)
-		if reopens(err) {
-			return errReopen
-		}
-		return errors.New("machine-setup-failed")
+		done = explain(err, ko)
+	}
+	if result := setupResult(err); result != nil {
+		box(done, windows.MB_ICONERROR)
+		return result
 	}
 	box(done, windows.MB_ICONINFORMATION)
 	return nil
@@ -242,6 +262,17 @@ func openInstalled() error {
 }
 
 const restarted = "--outside-job"
+
+func startAtLogin() error {
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+	if err := service.WaitForStartup(ctx); err != nil {
+		box(pick(korean(), "WinReiHost did not start with Windows. Check the service before opening WinRei Host.",
+			"Windows 시작 시 WinReiHost 서비스가 실행되지 않았습니다. 서비스를 확인한 뒤 WinRei Host를 여세요."), windows.MB_ICONERROR)
+		return err
+	}
+	return connectHost(false)
+}
 
 // connectHost is what the installed program does when a person opens it.
 // Windows may wrap a double-clicked program in a job, where the service

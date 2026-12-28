@@ -21,7 +21,7 @@ The installed Host still shows letters and asks for an approval. The version
 that needs [only the code](README.md#a-new-mac) is not installed yet. A Mac with
 the newer version shows no letters to compare, so update both sides together.
 
-**After a restart of the PC**, run this as administrator and then open
+**After a restart with the older manual-start build**, run this as administrator and then open
 `C:\Program Files\WinRei\WinReiHost.exe`. The Mac can connect only while that
 program runs. Its window may be closed.
 
@@ -42,9 +42,11 @@ Start every change from `origin/main`. It pairs new Macs since
 
 ### Open on Windows
 
-1. Decide whether the service and the window start with Windows.
+1. Verify automatic service start and the selected account's worker and
+   tray at sign-in on an approved installation. Check a paused restart too.
 2. The way back after a failed update on a real installation.
-3. Process ID 0 right after `Stopped`, and a lock against two updates.
+3. Exercise the bounded wait for process ID 0 and the update lock on the
+   real installer. Check an interrupted run after a reboot.
 4. Signing, and a review of the service and setup code by a person.
 5. `--pair-check` still names enrollment as unsupported and under review.
 6. A helper that refuses a launch pipe of a second account. The check and its
@@ -63,11 +65,10 @@ Start every change from `origin/main`. It pairs new Macs since
 11. An operation of a Mac holds the ledger until it ends, without a time limit.
    Pause and Disconnect wait for it, see the [known gaps](README.md#known-gaps).
    A fix has to decide what happens to the operation and to running commands.
-12. After a removal from the Mac, the open window can show the old entry for up
-   to 15 seconds.
-13. A removal that Windows refused still advises quitting the tray app, even
-   when the cause is a folder that only the service may read.
-14. Go 1.27.5, on both sides together.
+12. Check revocation from a real Mac with the list visible. The window now
+    polls each second while it shows Macs. A blocked read can still delay it.
+13. Check the stable tray name with UI Automation after pausing and resuming.
+    The current state is in the icon, flyout and right-click menu.
 
 The [known gaps](README.md#known-gaps) of the setup and the shared
 [remaining checks](../../docs/first-pair.md#remaining-checks) continue this list.

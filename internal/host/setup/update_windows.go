@@ -19,6 +19,7 @@ var (
 	ErrHalfway  = errors.New("the update stopped halfway")
 	ErrKept     = errors.New("the update did not begin and the installed version still runs")
 	ErrIdle     = errors.New("this version is installed but its service does not run")
+	ErrUpdating = errors.New("another WinRei update is in progress")
 )
 
 // An update leaves these next to the files they replace until it is done.
@@ -31,9 +32,27 @@ const (
 // can each leave one.
 var aside = [2]string{".failed", ".failed2"}
 
-// Update replaces only the program and the receipt that names its digest.
-// The service registration, firewall rules, identity, approved Macs, pause
-// state and workspaces stay. approve must show both digests.
+// Hold an exclusive byte beyond the immutable selection record for the
+// entire update, including approval and recovery. Reads by the service
+// stay possible and Windows releases the lock even if setup crashes.
+func lockUpdate(root string) (*os.File, error) {
+	f, err := machineFile(filepath.Join(root, selectionFile), "", false)
+	if err != nil {
+		return nil, err
+	}
+	const flags = windows.LOCKFILE_EXCLUSIVE_LOCK | windows.LOCKFILE_FAIL_IMMEDIATELY
+	if err = windows.LockFileEx(windows.Handle(f.Fd()), flags, 0, 1, 0, &windows.Overlapped{Offset: 1 << 20}); err != nil {
+		f.Close()
+		if errors.Is(err, windows.ERROR_LOCK_VIOLATION) {
+			return nil, ErrUpdating
+		}
+		return nil, err
+	}
+	return f, nil
+}
+
+// Update preserves firewall rules, identity, approved Macs, pause state
+// and workspaces. Approval covers both digests and automatic startup.
 func Update(ctx context.Context, approve func(old, next service.Installation) bool) error {
 	if !windows.GetCurrentProcessToken().IsElevated() {
 		return access.ErrDenied
@@ -45,6 +64,11 @@ func Update(ctx context.Context, approve func(old, next service.Installation) bo
 	if _, err = os.Lstat(filepath.Dir(root)); errors.Is(err, os.ErrNotExist) {
 		return ErrAbsent
 	}
+	lock, err := lockUpdate(root)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
 	m, err := loadMachine(root)
 	if err != nil {
 		return err
@@ -61,7 +85,24 @@ func Update(ctx context.Context, approve func(old, next service.Installation) bo
 	if approve == nil || !approve(old, next) {
 		return ErrDeclined
 	}
-	return machineInstaller().update(ctx, old, next, exe)
+	in := machineInstaller()
+	return in.upgrade(ctx, old, next, exe, m.Account)
+}
+
+// Do not change startup until the new service is known to run. In
+// particular a failed update to a legacy installation stays manual.
+func (in installer) upgrade(ctx context.Context, old, next service.Installation, exe, account string) error {
+	if err := in.login.check(next.Path, account); err != nil {
+		return err
+	}
+	err := in.update(ctx, old, next, exe)
+	if err != nil && !errors.Is(err, ErrCurrent) {
+		return err
+	}
+	if e := in.enableLogin(next, account); e != nil {
+		return errors.Join(ErrLogin, e)
+	}
+	return err
 }
 
 // update can be repeated after any interruption or failure. The receipt

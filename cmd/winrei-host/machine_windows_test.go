@@ -20,6 +20,9 @@ func TestPlanText(t *testing.T) {
 	p.Rules = [2]setup.Rule{{ID: "WinReiHost-Enrollment", Interface: "Wi-Fi", Profile: "Public", Port: 49731}, {ID: "WinReiHost-SSH", Interface: "Wi-Fi", Profile: "Public", Port: 49732}}
 	for _, ko := range []bool{false, true} {
 		text := planText(p, ko)
+		if !strings.Contains(text, loginText(ko)) {
+			t.Error("automatic startup omitted from install consent")
+		}
 		for _, want := range []string{"synthetic", "Office", "Wi-Fi", "Public", p.Dir, "WinReiHost-Enrollment", "49731", "WinReiHost-SSH", "49732", "SHA-256", "--machine-remove",
 			pick(ko, "administrator", "관리자 계정"), pick(ko, "full control", "전체를 제어"), pick(ko, "trust everyone", "신뢰할 때만")} {
 			if !strings.Contains(text, want) {
@@ -41,6 +44,9 @@ func TestUpdateText(t *testing.T) {
 	old.Digest[0], next.Digest[0] = 0xAB, 0xCD
 	for _, ko := range []bool{false, true} {
 		text := updateText(old, next, ko)
+		if !strings.Contains(text, loginText(ko)) {
+			t.Error("automatic startup omitted from update consent")
+		}
 		for _, want := range []string{old.Path, "AB00", "CD00", "WinReiHost", pick(ko, "Approved Macs", "승인한 Mac"), pick(ko, "Finish running commands", "실행 중인 명령이 없을 때")} {
 			if !strings.Contains(text, want) {
 				t.Error(ko, "missing", want)
@@ -48,6 +54,29 @@ func TestUpdateText(t *testing.T) {
 		}
 		if strings.Contains(text, "%!") {
 			t.Error("bad format", text)
+		}
+	}
+}
+
+func TestSelectedLogin(t *testing.T) {
+	const sid = "S-1-5-21-1-2-3-1001"
+	selected := func(s *windows.SID) bool { return s.String() == sid }
+	if !selectedLogin([]string{"--sign-in", sid}, selected) {
+		t.Fatal("selected account refused")
+	}
+	for _, args := range [][]string{nil, {"--sign-in"}, {"--sign-in", sid, "extra"}, {"--sign-in", "S-1-5-21-1-2-3-1002"}, {"--sign-in", "invalid"}, {"--other", sid}} {
+		if selectedLogin(args, selected) {
+			t.Fatal("wrong login", args)
+		}
+	}
+}
+
+func TestRemovalAdvice(t *testing.T) {
+	for _, ko := range []bool{false, true} {
+		err := errors.Join(setup.ErrLeftover, windows.ERROR_ACCESS_DENIED)
+		got := explain(err, ko)
+		if strings.Contains(got, pick(ko, "tray", "알림 영역")) || !strings.Contains(got, pick(ko, "access restrictions", "접근 권한")) {
+			t.Fatal(got)
 		}
 	}
 }
@@ -74,16 +103,61 @@ func TestExplain(t *testing.T) {
 	}
 }
 
-func TestReopens(t *testing.T) {
-	for _, err := range []error{errors.Join(service.ErrStart, setup.ErrRestored), setup.ErrCurrent} {
-		if !reopens(err) || !strings.Contains(explain(err, false), "WinReiHost.exe") || !strings.Contains(explain(err, true), "WinReiHost.exe") {
-			t.Error("service left without its window", err)
+func TestUpdateResult(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		outcome  error
+		wantCode int
+		reopen   bool
+	}{
+		{"updated", nil, 0, true},
+		{"current", setup.ErrCurrent, 0, true},
+		{"restored", errors.Join(service.ErrStart, setup.ErrRestored), exitReopen, true},
+		{"login", errors.Join(setup.ErrLogin, service.ErrPreserved), exitReopen, true},
+		{"partial", errors.Join(setup.ErrCurrent, setup.ErrLogin), exitReopen, true},
+		{"declined", setup.ErrDeclined, 1, false},
+		{"idle", setup.ErrIdle, 1, false},
+		{"halfway", errors.Join(service.ErrStart, setup.ErrHalfway), 1, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result := setupResult(tc.outcome)
+			code := setupExit(result)
+			if code != tc.wantCode {
+				t.Fatalf("elevated exit %d, want %d", code, tc.wantCode)
+			}
+			for _, launchErr := range []error{nil, windows.ERROR_FILE_NOT_FOUND} {
+				calls := 0
+				err := afterElevation("--machine-update", uint32(code), nil, false, func() error {
+					calls++
+					return launchErr
+				})
+				if (setupExit(err) == 0) != (tc.wantCode == 0 && launchErr == nil) || calls > 1 || (calls == 1) != tc.reopen {
+					t.Fatal("parent", err, "launches", calls)
+				}
+				if launchErr != nil && tc.reopen && !errors.Is(err, launchErr) {
+					t.Fatal("lost launch error", err)
+				}
+			}
+		})
+	}
+	for _, err := range []error{setup.ErrRestored, setup.ErrCurrent} {
+		for _, ko := range []bool{false, true} {
+			if !strings.Contains(explain(err, ko), "WinReiHost.exe") {
+				t.Error("missing recovery path", err)
+			}
 		}
 	}
-	for _, err := range []error{setup.ErrDeclined, setup.ErrIdle, errors.Join(service.ErrStart, setup.ErrHalfway)} {
-		if reopens(err) {
-			t.Error("nothing to open", err)
-		}
+}
+
+func TestElevationFailureDoesNotLaunch(t *testing.T) {
+	never := func() error {
+		t.Fatal("unexpected launch")
+		return nil
+	}
+	if afterElevation("--machine-update", exitReopen, windows.ERROR_CANCELLED, false, never) == nil ||
+		afterElevation("--machine-remove", exitReopen, nil, false, never) == nil ||
+		afterElevation("--machine-remove", 0, nil, false, never) != nil {
+		t.Fatal("wrong elevation or removal result")
 	}
 }
 
