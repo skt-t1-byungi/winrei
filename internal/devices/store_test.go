@@ -76,8 +76,14 @@ func TestRevocationPendingAndStaleMappings(t *testing.T) {
 	if err := s.Revoke(t.Context(), b.ID); !errors.Is(err, ErrPending) || b.revokes != 0 {
 		t.Fatal("offline revocation claimed success")
 	}
-	if _, err := s.Resolve("", project); err != ErrPending {
-		t.Fatal("pending revocation redirected")
+	if _, err := s.Resolve("", project); err != ErrNotFound {
+		t.Fatal("unpaired PC redirected")
+	}
+	if _, err := s.Resolve(b.ID, ""); err != ErrNotFound {
+		t.Fatal("unpaired PC selected")
+	}
+	if list, err := s.List(); err != nil || len(list) != 1 || list[0].ID != a.ID {
+		t.Fatal("unpaired PC still listed", list, err)
 	}
 	if s.SetDefault("") != nil {
 		t.Fatal("clearing default failed")
@@ -115,7 +121,6 @@ func TestBindingUniqueness(t *testing.T) {
 		func(h *fakeHost) { h.HostKey = "key-one" },
 		func(h *fakeHost) { h.Credential = "ref-one" },
 		func(h *fakeHost) { h.ID = "one" },
-		func(h *fakeHost) { h.Address = "one.local" },
 	} {
 		s := testStore(t)
 		enroll(t, s, host("one"))
@@ -196,10 +201,6 @@ func TestExplicitSelectionCannotShadowAlias(t *testing.T) {
 	}
 	if d, err := s.Resolve("", ""); err != nil || d.ID != b.ID {
 		t.Fatal("saved choice did not match ID")
-	}
-	before := b.enrolls
-	if _, err := s.Pair(t.Context(), "TWO.local.", "003456", nil); err != ErrIdentity || b.enrolls != before {
-		t.Fatal("duplicate route requested another approval")
 	}
 }
 

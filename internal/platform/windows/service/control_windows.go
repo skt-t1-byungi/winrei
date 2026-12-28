@@ -31,11 +31,11 @@ func open(rights uint32) (*scmService, error) {
 		return nil, err
 	}
 	defer windows.CloseServiceHandle(m)
-	h, err := windows.OpenService(m, windows.StringToUTF16Ptr(serviceName), rights)
+	h, err := windows.OpenService(m, windows.StringToUTF16Ptr(Name), rights)
 	if err != nil {
 		return nil, err
 	}
-	return &scmService{Service: &mgr.Service{Name: serviceName, Handle: h}}, nil
+	return &scmService{Service: &mgr.Service{Name: Name, Handle: h}}, nil
 }
 
 // Controls are the steps after StageDisabled. Every step first requires the
@@ -74,6 +74,17 @@ func (c Controls) manual() mgr.Config {
 	return registered(c.Image, windows.SERVICE_DEMAND_START, windows.SERVICE_SID_TYPE_RESTRICTED)
 }
 
+// owned returns the current configuration if the service still runs this image
+// as its own account. The start type and the SID type may differ.
+func (c Controls) owned(h *scmService) (mgr.Config, error) {
+	cfg, err := h.Config()
+	want := c.manual()
+	if err != nil || cfg.BinaryPathName != want.BinaryPathName || cfg.ServiceStartName != want.ServiceStartName {
+		return mgr.Config{}, errors.Join(ErrPreserved, err)
+	}
+	return cfg, nil
+}
+
 func (c Controls) Start(ctx context.Context) error {
 	h, err := open(changeRights)
 	if err != nil {
@@ -96,9 +107,8 @@ func (c Controls) Running() (bool, error) {
 		return false, err
 	}
 	defer h.Close()
-	cfg, err := h.Config()
-	if err != nil || cfg.BinaryPathName != c.manual().BinaryPathName || cfg.ServiceStartName != c.manual().ServiceStartName {
-		return false, errors.Join(ErrPreserved, err)
+	if _, err = c.owned(h); err != nil {
+		return false, err
 	}
 	s, err := h.Query()
 	return err == nil && s.State == svc.Running, err
@@ -163,9 +173,9 @@ func (c Controls) Remove(ctx context.Context) error {
 		return err
 	}
 	defer h.Close()
-	cfg, err := h.Config()
-	if err != nil || cfg.BinaryPathName != c.manual().BinaryPathName || cfg.ServiceStartName != c.manual().ServiceStartName {
-		return errors.Join(ErrPreserved, err)
+	cfg, err := c.owned(h)
+	if err != nil {
+		return err
 	}
 	if err = halt(ctx, h); err != nil {
 		return err

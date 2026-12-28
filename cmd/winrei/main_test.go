@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/skt-t1-byungi/winrei/internal/activity"
@@ -44,6 +45,8 @@ func (f *fake) Resolve(target, project string) (devices.Device, error) {
 }
 func (f *fake) MacID() (string, error)                                     { return "mac", nil }
 func (f *fake) Check(context.Context, string) (devices.Device, error)      { return f.device, nil }
+func (f *fake) Live(context.Context, string) (devices.Device, error)       { return f.device, nil }
+func (f *fake) Authorize(context.Context, devices.Device) error            { return nil }
 func (f *fake) CurrentInput(context.Context, contract.Key) (string, error) { return "existing", nil }
 func (f *fake) Start(_ context.Context, l client.Launch) (contract.Result, error) {
 	f.starts = append(f.starts, l)
@@ -52,7 +55,7 @@ func (f *fake) Start(_ context.Context, l client.Launch) (contract.Result, error
 	res.RunID = fmt.Sprintf("job-%d", len(f.starts))
 	res.VerifiedInputID = l.InputID
 	if l.Background {
-		res.State = client.Running
+		res.State = contract.Running
 		res.Exit = nil
 	}
 	if l.Program == "binary" {
@@ -122,16 +125,18 @@ type rig struct {
 }
 
 func newRig(t *testing.T) rig {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", home)
+	workspacetest.Home(t)
 	f := &fake{Host: workspacetest.New(t, "lab"), device: devices.Device{ID: "lab", Enrollment: "test", State: "ready", Desktop: "ready", Arch: "x64"}, cases: map[string]contract.Result{}}
 	root := t.TempDir()
-	if e := os.WriteFile(filepath.Join(root, "source.txt"), []byte("edit"), 0600); e != nil {
-		t.Fatal(e)
-	}
+	workspacetest.Write(t, root, "source.txt", "edit")
 	return rig{t, f, &client.Client{Root: root, Registry: f, Host: f}, root}
 }
+
+// source and remote edit one file of the project and of its copy on the PC.
+func (r rig) source(name, text string) { r.t.Helper(); workspacetest.Write(r.t, r.root, name, text) }
+func (r rig) remote(name, text string) { r.t.Helper(); workspacetest.Write(r.t, r.copy(), name, text) }
+func (r rig) copy() string             { return r.f.Dir(r.f.starts[0].WorkspaceID) }
+
 func (r rig) call(want int, args ...string) (string, string) {
 	r.t.Helper()
 	var out, err bytes.Buffer
@@ -232,13 +237,7 @@ func TestScopedEvidence(t *testing.T) {
 func TestConflictReview(t *testing.T) {
 	r := newRig(t)
 	r.call(7, "run", "--", "probe")
-	remote := filepath.Join(r.f.Dir(r.f.starts[0].WorkspaceID), "source.txt")
-	write := func(s string) {
-		if e := os.WriteFile(remote, []byte(s), 0600); e != nil {
-			t.Fatal(e)
-		}
-	}
-	write("Windows change")
+	r.remote("source.txt", "Windows change")
 	r.call(1, "run", "--", "probe")
 	entries, err := activity.Recent()
 	if err != nil || len(entries) != 2 || entries[0].State != "conflict" {
@@ -248,13 +247,18 @@ func TestConflictReview(t *testing.T) {
 	r.call(0, "conflict", id)
 	dest := filepath.Join(t.TempDir(), "recovered")
 	r.call(0, "recover", "--out", dest, id)
+	r.f.device.State = "paused"
+	if _, stderr := r.call(1, "recover", "--out", dest, id); stderr != "winrei [operation] choose a new output file\n" {
+		t.Fatal(stderr)
+	}
+	r.f.device.State = "ready"
 	patch := filepath.Join(t.TempDir(), "review.diff")
 	r.call(0, "diff", "--out", patch, id)
 	if b, e := os.ReadFile(patch); e != nil || !strings.Contains(string(b), "-edit") || !strings.Contains(string(b), "+Windows change") {
 		t.Fatal("bad comparison", string(b), e)
 	}
 	r.call(1, "diff", "--out", patch, id)
-	write("newer Windows edit")
+	r.remote("source.txt", "newer Windows edit")
 	stale := patch + ".stale"
 	r.call(1, "diff", "--out", stale, id)
 	if _, err := os.Stat(stale); !os.IsNotExist(err) {
@@ -266,9 +270,7 @@ func TestConflictReview(t *testing.T) {
 	if len(r.f.starts) != 2 {
 		t.Fatal("ran during conflict")
 	}
-	if data, _ := os.ReadFile(dest); string(data) != "Windows change" {
-		t.Fatal("lost Windows copy")
-	}
+	workspacetest.Check(t, filepath.Dir(dest), "recovered", "Windows change")
 }
 
 func TestStopsBeforeSubmission(t *testing.T) {
@@ -286,14 +288,10 @@ func TestStopsBeforeSubmission(t *testing.T) {
 
 func TestMultipleConflicts(t *testing.T) {
 	r := newRig(t)
-	if e := os.WriteFile(filepath.Join(r.root, "two.txt"), []byte("original"), 0600); e != nil {
-		t.Fatal(e)
-	}
+	r.source("two.txt", "original")
 	r.call(7, "run", "--", "app")
 	for _, name := range []string{"source.txt", "two.txt"} {
-		if e := os.WriteFile(filepath.Join(r.f.Dir(r.f.starts[0].WorkspaceID), name), []byte("changed"), 0600); e != nil {
-			t.Fatal(e)
-		}
+		r.remote(name, "changed")
 	}
 	r.call(1, "run", "--", "app")
 	a, _ := activity.Recent()
@@ -322,9 +320,7 @@ func TestRedactKeys(t *testing.T) {
 
 func TestArchitectureHintAndMultiline(t *testing.T) {
 	r := newRig(t)
-	if e := os.WriteFile(filepath.Join(r.root, "winrei.yaml"), []byte("architecture: arm64\n"), 0600); e != nil {
-		t.Fatal(e)
-	}
+	r.source("winrei.yaml", "architecture: arm64\n")
 	out, _ := r.call(7, "run", "--json", "--", "app")
 	if !strings.Contains(out, `"arch":"x64"`) || !strings.Contains(out, `"requestedArch":"arm64"`) || r.f.starts[0].RequestedArch != "arm64" {
 		t.Fatal(out)
@@ -338,28 +334,19 @@ func TestArchitectureHintAndMultiline(t *testing.T) {
 
 func TestRecoverAfterOneUseGrant(t *testing.T) {
 	r := newRig(t)
-	if err := os.WriteFile(filepath.Join(r.root, ".env"), []byte("dummy"), 0600); err != nil {
-		t.Fatal(err)
-	}
+	r.source(".env", "dummy")
 	r.call(0, "run", "--allow-once", ".env", "--", "binary")
-	remote := filepath.Join(r.f.Dir(r.f.starts[0].WorkspaceID), ".env")
-	if e := os.WriteFile(remote, []byte("changed"), 0600); e != nil {
-		t.Fatal(e)
-	}
+	r.remote(".env", "changed")
 	r.call(1, "run", "--allow-once", ".env", "--", "binary")
 	receipts, _ := activity.Recent()
 	dest := filepath.Join(t.TempDir(), "copy")
 	r.call(0, "recover", "--out", dest, receipts[0].RequestID)
-	if data, e := os.ReadFile(dest); e != nil || string(data) != "changed" {
-		t.Fatal("recovery lost Windows edit")
-	}
+	workspacetest.Check(t, filepath.Dir(dest), "copy", "changed")
 }
 
 func TestPermissionScope(t *testing.T) {
 	r := newRig(t)
-	if e := os.WriteFile(filepath.Join(r.root, ".env"), []byte("dummy"), 0600); e != nil {
-		t.Fatal(e)
-	}
+	r.source(".env", "dummy")
 	r.f.device.Enrollment = "first"
 	r.call(1, "allow", ".env")
 	r.call(1, "allow", "--target", "other", ".env")
@@ -399,12 +386,7 @@ func TestRevocationWhileWaitingForTransfer(t *testing.T) {
 	for _, kind := range []string{"permission", "enrollment"} {
 		t.Run(kind, func(t *testing.T) {
 			r := newRig(t)
-			write := func(s string) {
-				if e := os.WriteFile(filepath.Join(r.root, ".env"), []byte(s), 0600); e != nil {
-					t.Fatal(e)
-				}
-			}
-			write("before")
+			r.source(".env", "before")
 			r.call(1, "run", "--allow-once", "absent.env", "--", "binary")
 			r.call(0, "allow", "--target", "lab", ".env")
 			r.call(1, "forget", "--target", "lab", ".ENV")
@@ -419,7 +401,7 @@ func TestRevocationWhileWaitingForTransfer(t *testing.T) {
 				} else {
 					r.f.device.Enrollment = "replacement"
 				}
-				write("after")
+				r.source(".env", "after")
 			}}
 			out, _ := r.call(1, "run", "--", "binary")
 			if len(r.f.starts) != 0 {
@@ -439,9 +421,7 @@ func TestRevocationWhileWaitingForTransfer(t *testing.T) {
 func TestBinaryConflictRequiresRecovery(t *testing.T) {
 	r := newRig(t)
 	r.call(0, "run", "--", "binary")
-	if e := os.WriteFile(filepath.Join(r.f.Dir(r.f.starts[0].WorkspaceID), "source.txt"), []byte{0, 1, 2}, 0600); e != nil {
-		t.Fatal(e)
-	}
+	r.remote("source.txt", "\x00\x01\x02")
 	r.call(1, "run", "--", "binary")
 	entries, _ := activity.Recent()
 	dest := filepath.Join(t.TempDir(), "compare.diff")
@@ -558,10 +538,7 @@ func (l partialLease) Stage(ctx context.Context, f workspace.File, r io.Reader) 
 
 func TestInterruptedTransferThenExplicitRetry(t *testing.T) {
 	r := newRig(t)
-	name := filepath.Join(r.root, "two.txt")
-	if e := os.WriteFile(name, []byte("two"), 0600); e != nil {
-		t.Fatal(e)
-	}
+	r.source("two.txt", "two")
 	r.cli.Host = interruptedTransfer{r.f}
 	out, _ := r.call(1, "run", "--json", "--", "probe")
 	if !strings.Contains(out, `"error":"transfer-failed"`) || len(r.f.starts) != 0 || r.f.lookups != 0 {
@@ -570,20 +547,14 @@ func TestInterruptedTransferThenExplicitRetry(t *testing.T) {
 	if entries, e := activity.Recent(); e != nil || len(entries) != 0 {
 		t.Fatal(entries, e)
 	}
-	if e := os.WriteFile(name, []byte("new"), 0600); e != nil {
-		t.Fatal(e)
-	}
+	r.source("two.txt", "new")
 	r.cli.Host = r.f
 	r.call(7, "run", "--", "probe")
 	if len(r.f.starts) != 1 {
 		t.Fatal("unexpected number of launches")
 	}
-	for name, want := range map[string]string{"source.txt": "edit", "two.txt": "new"} {
-		got, e := os.ReadFile(filepath.Join(r.f.Dir(r.f.starts[0].WorkspaceID), name))
-		if e != nil || string(got) != want {
-			t.Fatal(name, string(got), e)
-		}
-	}
+	workspacetest.Check(t, r.copy(), "source.txt", "edit")
+	workspacetest.Check(t, r.copy(), "two.txt", "new")
 }
 
 type lostWithRun struct{ *fake }
@@ -650,15 +621,10 @@ func TestInterruptedLookupPreservesIdentityOnly(t *testing.T) {
 
 func TestReviewMultipleConflictsByExactChoice(t *testing.T) {
 	r := newRig(t)
-	if err := os.WriteFile(filepath.Join(r.root, "two.txt"), []byte("second"), 0600); err != nil {
-		t.Fatal(err)
-	}
+	r.source("two.txt", "second")
 	r.call(7, "run", "--", "probe")
-	dir := r.f.Dir(r.f.starts[0].WorkspaceID)
 	for _, name := range []string{"source.txt", "two.txt"} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte("PC "+name), 0600); err != nil {
-			t.Fatal(err)
-		}
+		r.remote(name, "PC "+name)
 	}
 	r.call(1, "run", "--", "probe")
 	entries, err := activity.Recent()
@@ -673,9 +639,7 @@ func TestReviewMultipleConflictsByExactChoice(t *testing.T) {
 	}
 	dest := filepath.Join(t.TempDir(), "saved")
 	r.call(0, "recover", "--out", dest, id+":2")
-	if got, err := os.ReadFile(dest); err != nil || string(got) != "PC two.txt" {
-		t.Fatal(string(got), err)
-	}
+	workspacetest.Check(t, filepath.Dir(dest), "saved", "PC two.txt")
 	for _, suffix := range []string{":0", ":02", ":3", ":-1", ":1:2"} {
 		r.call(1, "conflict", id+suffix)
 	}
@@ -686,9 +650,7 @@ func TestReviewMultipleConflictsByExactChoice(t *testing.T) {
 		t.Fatal("expected a second receipt", err)
 	}
 	for _, name := range []string{"source.txt", "two.txt"} {
-		if got, err := os.ReadFile(filepath.Join(dir, name)); err != nil || string(got) != "PC "+name {
-			t.Fatal("partial approval changed file", name)
-		}
+		workspacetest.Check(t, r.copy(), name, "PC "+name) // no partial approval
 	}
 	r.call(7, "run", "--resolve", id+":1", "--resolve", id+":2", "--", "probe")
 	duplicate, _ := r.call(0, "conflict", "--json", "--list", other[0].RequestID)
@@ -699,13 +661,9 @@ func TestReviewMultipleConflictsByExactChoice(t *testing.T) {
 	if strings.TrimSpace(pending) != "[]" {
 		t.Fatal("resolved entries still pending", pending)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "two.txt"), []byte("PC two.txt"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	r.call(1, "run", "--resolve", id+":2", "--", "probe")
-	if got, err := os.ReadFile(filepath.Join(dir, "two.txt")); err != nil || string(got) != "PC two.txt" {
-		t.Fatal("reused stale approval")
-	}
+	r.remote("two.txt", "PC two.txt")
+	r.call(1, "run", "--resolve", id+":2", "--", "probe") // consumed by the last run
+	workspacetest.Check(t, r.copy(), "two.txt", "PC two.txt")
 	if len(r.f.starts) != 2 {
 		t.Fatal("wrong launch count")
 	}
@@ -744,4 +702,148 @@ func TestForceIsExplicit(t *testing.T) {
 		t.Fatal(out)
 	}
 	r.call(2, "status", "--force", id)
+}
+
+type tidying struct {
+	*fake
+	done chan struct{}
+}
+
+func (f tidying) Tidy(context.Context) { time.Sleep(100 * time.Millisecond); close(f.done) }
+
+func TestInspectFinishesRemoval(t *testing.T) {
+	for target, code := range map[string]int{"lab": 0, "gone": 1} {
+		synctest.Test(t, func(t *testing.T) {
+			r := newRig(t)
+			f := tidying{r.f, make(chan struct{})}
+			r.cli.Registry = f
+			r.call(code, "inspect", "--target", target)
+			select {
+			case <-f.done:
+			default:
+				t.Fatal("left before the removal was finished", target)
+			}
+		})
+	}
+}
+
+type delayedRemoval struct {
+	*fake
+	delay time.Duration
+}
+
+func (f delayedRemoval) Tidy(ctx context.Context) {
+	select {
+	case <-ctx.Done():
+	case <-time.After(f.delay):
+	}
+}
+
+func TestInspectRemovalDeadline(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		delay, wait time.Duration
+		interrupt   bool
+	}{
+		{"nothing pending", 0, 0, false},
+		{"old address silent through rediscovery", 35 * time.Second, 35 * time.Second, false},
+		{"unresponsive", time.Minute, 40 * time.Second, false},
+		{"interrupt", time.Minute, 100 * time.Millisecond, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r := newRig(t)
+				r.cli.Registry = delayedRemoval{r.f, tc.delay}
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				if tc.interrupt {
+					time.AfterFunc(tc.wait, cancel)
+				}
+				start := time.Now()
+				var out, stderr bytes.Buffer
+				code := execute(ctx, []string{"inspect", "--json", "--target", "gone"}, strings.NewReader(""), &out, &stderr, r.cli)
+				if code != 1 || !json.Valid(out.Bytes()) || stderr.Len() != 0 || time.Since(start) != tc.wait {
+					t.Fatal(code, out.String(), stderr.String(), time.Since(start))
+				}
+			})
+		})
+	}
+}
+
+func TestInspectShowsResultBeforeSlowRemoval(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.cli.Registry = delayedRemoval{r.f, 5 * time.Second}
+		var out, stderr bytes.Buffer
+		go execute(t.Context(), []string{"inspect"}, strings.NewReader(""), &out, &stderr, r.cli)
+		synctest.Wait()
+		if !strings.Contains(out.String(), "lab") {
+			t.Fatal(out.String())
+		}
+		time.Sleep(5 * time.Second)
+		synctest.Wait()
+		if strings.Count(stderr.String(), "pending PC removals") != 1 {
+			t.Fatal(stderr.String())
+		}
+	})
+}
+
+func TestDescribeStoredPC(t *testing.T) {
+	var out bytes.Buffer
+	if describe(&out, "Mac K7QX", nil); out.String() != "The PC will show this Mac as Mac K7QX.\n" {
+		t.Fatal(out.String())
+	}
+	old := &devices.Former{Device: devices.Device{ID: "wr-1", Alias: "Windows PC"}, Default: true, Projects: []string{"/src/demo"}}
+	for noKey, last := range map[bool]string{false: "Then both stay", true: "any PC that answers"} {
+		out.Reset()
+		old.NoKey = noKey
+		describe(&out, "Mac K7QX", old)
+		for _, want := range []string{`"Windows PC" (wr-1)`, "takes its place", "default PC", "/src/demo", last} {
+			if !strings.Contains(out.String(), want) {
+				t.Fatalf("%q is missing: %s", want, out.String())
+			}
+		}
+	}
+}
+
+func TestReportPairing(t *testing.T) {
+	old := &devices.Former{Device: devices.Device{ID: "wr-1", Alias: "Windows PC"}}
+	same, fresh := old.Device, devices.Device{ID: "wr-2", Alias: "Windows PC"}
+	for _, tc := range []struct {
+		pc   devices.Paired
+		old  *devices.Former
+		err  error
+		want string
+	}{
+		{old: old, err: devices.ErrCode},
+		{pc: devices.Paired{Device: fresh}},
+		{pc: devices.Paired{Device: same}, old: old},
+		{pc: devices.Paired{Device: fresh, Replaced: true}, old: old, want: "It took the place of \"Windows PC\" (wr-1).\n"},
+		{pc: devices.Paired{Device: fresh}, old: old, want: "The stored \"Windows PC\" (wr-1) stays as well.\n"},
+		{pc: devices.Paired{Device: same, Twice: true}, old: old, want: "If the PC lists this Mac twice, remove the older entry there.\n"},
+		{pc: devices.Paired{Device: same, Kept: true}, old: old, want: "Kept the existing pairing with this PC.\n"},
+		{pc: devices.Paired{Device: same, Kept: true}, old: old, err: context.Canceled},
+		{pc: devices.Paired{Device: fresh}, err: context.Canceled, want: "\"Windows PC\" (wr-2) is connected, but its check did not finish. To undo it, use winrei revoke.\n"},
+	} {
+		var out bytes.Buffer
+		if report(&out, tc.pc, tc.old, tc.err); out.String() != tc.want {
+			t.Errorf("%q, want %q", out.String(), tc.want)
+		}
+	}
+}
+
+// The code comes from a pipe only, and no terminal is needed for it.
+func TestPairReadsPipe(t *testing.T) {
+	workspacetest.Home(t)
+	in, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer in.Close()
+	w.WriteString("12345\n")
+	w.Close()
+	var out, stderr bytes.Buffer
+	if execute(t.Context(), []string{"pair", "--code-stdin", "pc.local"}, in, &out, &stderr, nil) == 0 || !strings.Contains(stderr.String(), devices.ErrCode.Error()) || strings.Contains(stderr.String(), "12345") {
+		t.Fatal(stderr.String())
+	}
 }

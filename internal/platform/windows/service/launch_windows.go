@@ -13,16 +13,10 @@ import (
 )
 
 // Worker retains the exact process returned by the selected user's launcher.
-// Its lifetime is independent of the UI. Close releases the observation handle
-// only. No exit, even a successful one, proves the result of an admitted job.
+// Its lifetime is independent of the UI. Closing Peer releases the observation
+// handle only. No exit, even a successful one, proves the result of an
+// admitted job.
 type Worker struct{ Peer PinnedPeer }
-
-func (w *Worker) Close() error {
-	if w == nil || w.Peer == nil {
-		return nil
-	}
-	return w.Peer.Close()
-}
 
 // Wait can be retried after observer cancellation. Never reopen by PID.
 func (w *Worker) Wait(ctx context.Context) error {
@@ -138,7 +132,7 @@ func launchHelper(ctx context.Context, account *windows.SID, session uint32, dig
 	if !matchesProcess(self, 0, session, owner) {
 		return nil, ErrHelper
 	}
-	sid, _, _, err := windows.LookupSID("", "NT SERVICE\\"+serviceName)
+	sid, err := serviceIdentity()
 	if err != nil || !matchesProcess(broker, 0, 0, sid) {
 		return nil, ErrHelper
 	}
@@ -271,7 +265,7 @@ var handleInfo = windows.NewLazySystemDLL("kernel32.dll").NewProc("GetHandleInfo
 // InheritedBroker runs before any worker subprocess. Verify the service
 // identity and session again. DialService must still authenticate the pipe.
 func InheritedBroker(raw string) (PinnedPeer, error) {
-	sid, _, _, err := windows.LookupSID("", "NT SERVICE\\"+serviceName)
+	sid, err := serviceIdentity()
 	if err != nil {
 		return nil, ErrHelper
 	}

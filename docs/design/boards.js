@@ -3,16 +3,16 @@
    screens.html renders and captures. data-go switches state and
    data-story opens another story in the playground. Synthetic data only. */
 const ic = n => `<span class="ic i-${n}" aria-hidden="true"></span>`;
-const stopImg = `<img src="assets/badges/stop.svg" width="28" alt="멈춤">`;
+const stopImg = `<img src="../../internal/design/assets/stop.svg" width="28" alt="멈춤">`;
 const steps = ['도구 연결', 'PC 선택', '코드 입력', '준비 확인'];
 const macAside = (cur, pc = 'PC', paired = false) => `
     <aside>
-      <header><img src="assets/png/wordmark-inapp.png" alt="win:rei"></header>
+      <header><img src="../../internal/design/assets/wordmark-inapp.png" alt="win:rei"></header>
       <ol>${steps.map((s, i) => `<li${i === cur ? ' aria-current="step"' : ''}>${s}</li>`).join('')}</ol>
       <small class="link${paired ? ' paired' : ''}"><span>이 Mac</span><span>${pc}</span></small>
     </aside>`;
-const winHeader = `<header><img src="assets/png/wordmark-inapp.png" alt="win:rei"></header>`;
-const popHead = os => `<header><img src="assets/png/wordmark-inapp.png" alt="win:rei"><small>${os}</small></header>`;
+const winHeader = `<header><img src="../../internal/design/assets/wordmark-inapp.png" alt="win:rei"></header>`;
+const popHead = os => `<header><img src="../../internal/design/assets/wordmark-inapp.png" alt="win:rei"><small>${os}</small></header>`;
 
 function menuMac(s = 'ready') {
   const plate = {
@@ -85,19 +85,19 @@ function trayWin(s = 'available') {
 
 const boards = {
 identity: (s = 'd') => {
-  const mark = { d: 'assets/logo/mark-color.svg', a: 'assets/logo/candidates/mark-a-grid.svg', b: 'assets/logo/candidates/mark-b-line.svg', c: 'assets/logo/candidates/mark-c-colon.svg' }[s];
+  const mark = { d: '../../internal/design/assets/mark-color.svg', a: 'assets/logo/candidates/mark-a-grid.svg', b: 'assets/logo/candidates/mark-b-line.svg', c: 'assets/logo/candidates/mark-c-colon.svg' }[s];
   return `
 <section id="identity">
   <article class="lockup">
     <img src="${mark}" width="96" alt="">
-    <img src="assets/png/wordmark-brand.png" width="242" alt="win:rei">
+    <img src="assets/logo/wordmark-brand.png" width="242" alt="win:rei">
   </article>
   <article class="specimens">
     <div>${s === 'd' ? `<img src="assets/logo/app-icon-macos.svg" width="80" alt="">`
       : `<span style="display:grid;place-items:center;width:64px;height:64px;margin:8px auto;border:1px solid #d7dfe6;border-radius:15px"><img src="${mark}" width="40" alt=""></span>`}macOS</div>
     <div><img src="${mark}" width="48" alt="">Windows</div>
     <div><img src="${mark}" width="24" alt="">앱 안</div>
-    <div><img src="assets/png/wordmark-inapp.png" width="64" alt="win:rei">제목 표시줄</div>
+    <div><img src="../../internal/design/assets/wordmark-inapp.png" width="64" alt="win:rei">제목 표시줄</div>
   </article>
   ${s !== 'd' ? `<article class="states"><div>비교용 후보입니다. 메뉴 막대와 트레이 아이콘은 D안으로 그렸습니다.</div></article>` : `
   <article class="states">
@@ -106,7 +106,6 @@ identity: (s = 'd') => {
     <div><img src="assets/logo/glyph-16-attention.svg" alt="">확인 필요</div>
     <div><img src="assets/logo/glyph-16-needs-you.svg" alt="">멈춤</div>
     <div><img src="assets/logo/glyph-16-paused.svg" alt="">일시 중지됨</div>
-    <div><img src="assets/logo/glyph-16-unpair-pending.svg" alt="">해제 대기</div>
     <div><img src="assets/logo/glyph-16-offline.svg" alt="">오프라인</div>
   </article>`}
 </section>`;
@@ -310,17 +309,15 @@ ${{
   </article>
 </section>`,
 
-settings: (s = 'lab') => `
+settings: () => `
 <section id="settings">
   <article class="mac wide">
     <aside>
       <header>기기</header>
-      <div class="row${s === 'lab' ? ' selected' : ''}" data-go="lab">${ic('display')}<div>lab-pc<small>x64 · 기본</small></div><b class="st" aria-label="준비됨"></b></div>
+      <div class="row selected">${ic('display')}<div>lab-pc<small>x64 · 기본</small></div><b class="st" aria-label="준비됨"></b></div>
       <div class="row">${ic('display')}<div>test-arm<small>ARM64</small></div><b class="st off" aria-label="오프라인"></b></div>
-      <div class="row${s === 'pending' ? ' selected' : ''}" data-go="pending">${ic('display')}<div>media-pc<small>해제 대기</small></div><b class="st wait" aria-label="해제 대기"></b></div>
       <div class="row add" data-story="US-03">${ic('plus')}<div>PC 추가</div></div>
     </aside>
-    ${s === 'lab' ? `
     <div class="content">
       <div class="plate">
         <small data-id="X64">기본 PC · 계정 dev</small>
@@ -338,23 +335,8 @@ settings: (s = 'lab') => `
       <h2>프로젝트</h2>
       <div class="row">${ic('folder')}<div><code>~/src/winrei-demo</code><small>PC의 작업 사본 1.2 GB</small></div><button>정리…</button></div>
       <div class="row">${ic('key')}<div><code>.env.test</code><small>보내기 허용 · 이 프로젝트의 lab-pc에만</small></div><button>허용 취소</button></div>
-      <footer><button data-go="pending">페어링 해제…</button></footer>
-    </div>` : `
-    <div class="content">
-      <div class="plate hold">
-        <small data-id="X64">페어링 해제 중 · 계정 dev</small>
-        <h1>media-pc</h1>
-        Windows 11 Pro · 기기 ID <code>wr-a71e…09b</code>
-      </div>
-      <h2>해제 상태</h2>
-      <div class="row">${ic('mac')}<div>이 Mac의 키<small>더 이상 media-pc에 연결하지 않습니다.</small></div><b class="check">삭제됨</b></div>
-      <div class="row">${ic('key')}<div>PC에 등록된 키<small>media-pc가 꺼져 있어 삭제를 확인하지 못했습니다.</small></div><b class="st wait">확인 대기</b><button>${ic('refresh')}다시 시도</button></div>
-      <h2>그대로 유지</h2>
-      <div class="row">${ic('mac')}<div>work-mac의 연결</div></div>
-      <div class="row">${ic('terminal')}<div>개인 SSH 설정</div></div>
-      <small>PC가 키 삭제를 확인해야 해제가 끝납니다.</small>
-      <footer><button>목록에서 숨기기</button></footer>
-    </div>`}
+      <footer><button>페어링 해제…</button></footer>
+    </div>
   </article>
 </section>`,
 

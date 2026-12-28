@@ -32,6 +32,10 @@ func (p WorkerPipes) valid() bool { return p.Control != nil && p.Objects != nil 
 // named by the pinned launcher while that launcher holds the original handle.
 type Attach func(context.Context) (WorkerPipes, error)
 
+// Dispatch takes one authenticated connection. The two streams carry only
+// the agreed subsystems. Closing either must interrupt both pending reads.
+type Dispatch func(context.Context, access.Principal, io.ReadWriteCloser, io.ReadWriteCloser) error
+
 func relay(policy access.Policy, attach Attach) Dispatch {
 	return func(parent context.Context, who access.Principal, control, objects io.ReadWriteCloser) error {
 		ctx, cancel := context.WithCancel(parent)

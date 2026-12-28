@@ -1,7 +1,7 @@
 * text=auto
 *.md text eol=lf
 LICENSE text eol=lf
-# Embedded in the setup program. Every clone must build the same bytes.
-internal/host/hostui/assets/** -text
+# Embedded in both apps. Every clone must build the same bytes.
+internal/design/assets/** -text
 .agents/skills symlink=dir
 testdata/phase1/*.jsonl text eol=lf

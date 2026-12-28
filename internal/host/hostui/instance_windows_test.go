@@ -19,7 +19,7 @@ func TestMain(m *testing.M) {
 	if len(os.Args) != 3 || os.Args[1] != "--instance-child" {
 		os.Exit(m.Run())
 	}
-	b := &fakeLink{&fake{State: State{Installed: true, Arch: "x64"}}, make(chan struct{})}
+	b := &fakeLink{&fake{Installed: true, Arch: "x64"}, make(chan struct{})}
 	go func() {
 		var order [1]byte
 		if n, _ := os.Stdin.Read(order[:]); n != 0 {

@@ -2,19 +2,32 @@
 
 [Specification map](README.md) · [Run contract](spec/execution.md) · [Skill distribution](spec/distribution.md)
 
-**Private Mac preview.** Use `winrei help` for the implemented grammar.
-`preview` reviews the local directory without grants. Add
-`--target ID` to include that pairing’s remembered permissions. `list` and `jobs`
-read saved state, `setup` checks tool links and `discover` looks for Bonjour
-candidates. Installation is in the Mac app. Use `winrei unlink --codex`,
-`--claude` or `--cli` to remove selected managed links. Flags can be combined.
-If another tool comes first on PATH, use the installed CLI by its absolute
-path. Unlinking preserves version caches, shell profiles and device data. The CLI and app share the
-[authenticated v1 client](wire-v1.md). Pairing has AI
-reviews only, [accepted for private use](wire-v1.md#review-status).
-Never import a test key or personal SSH identity. For an approved PC, `inspect` checks a disposable command and a
-temporary file round trip including removal. A successful connection alone
-does not mark the PC ready.
+**Private Mac preview.** `winrei help` lists the implemented grammar. The CLI
+and the app share the [authenticated v1 client](wire-v1.md), and the Mac app
+installs both. Pairing has AI reviews only,
+[accepted for private use](wire-v1.md#review-status). Never import a test key
+or personal SSH identity.
+
+- `list` and `jobs` read saved state, `setup` checks tool links and `discover`
+  looks for Bonjour candidates.
+- `preview` reviews the local directory without grants. Add `--target ID` to
+  include that pairing's remembered permissions.
+- `inspect` checks a disposable command and a temporary file round trip
+  including removal. A successful connection alone does not mark the PC ready.
+- `pair` connects with the code from the PC and asks nothing else. Anybody who
+  can run it with that code can connect, so treat the code like a password.
+- `pair` also repairs a PC that was installed again at the same address. Before
+  it reads the code from the pipe, it prints to stderr how the PC will show this
+  Mac, and the ID, default and project choices of the stored PC. If several share
+  the address, it replaces none. Afterwards it prints which stored PC was
+  replaced or kept, and whether the PC may hold an older entry of this Mac.
+- `revoke` ends local use at once and exits 0. If the PC did not answer, it says
+  that the removal is unconfirmed. The app or a later `inspect` from the same
+  build finishes it, and `run` and `exec` try it on the side. If this copy
+  can't use the key, remove the Mac on the PC.
+- `unlink --codex`, `--claude` or `--cli`, alone or combined, removes selected
+  managed links. Version caches, shell profiles and device data stay. If
+  another tool comes first on PATH, use the CLI by its absolute path.
 
 Place options before positional arguments. Use `--project DIR` for a specific
 checkout and `--target ID` to override the local mapping. For `run`, separate
@@ -71,36 +84,44 @@ it locks the binary. Never replace by image name.
 
 ## Agent loop
 
+The [installed skill](../skills/winrei/SKILL.md) describes the common loop. Keep
+troubleshooting and unusual options in `winrei help`.
+
 1. Read the project's instructions and select the existing command.
 2. Call run directly. Avoid routine list, inspect, sync and logs calls when
    the target and tool are known.
 3. On success use the compact receipt. On failure read the relevant excerpt,
    request detail only when needed, edit the Mac source and retry deliberately.
-4. If visual proof was requested, launch the intended app and capture its
-   current window. Report a blocked visual check separately.
-5. Include actual device, architecture and verification status. Do not claim
-   a native Windows pass based on Mac, WSL or emulated execution.
+4. If visual proof was requested, capture the current window of the intended app.
+   Report a blocked visual check separately.
+5. Name the actual device, architecture and verification status. A Mac, WSL or
+   emulated run is no native Windows pass.
 
 ## Example evidence
 
+`winrei run --json` prints one receipt. Fields without a value are left out.
+
 ```json
 {
-  "run": "example-42",
-  "device": "lab-pc",
-  "arch": "x64",
   "state": "exited",
+  "request": "example-request",
+  "device": "lab-pc",
+  "workspace": "example-workspace",
+  "run": "example-42",
+  "arch": "x64",
+  "input": "example-input",
+  "sent": 1,
+  "deleted": 0,
   "exitCode": 1,
-  "output": "Test failed in settings_test.go",
-  "truncated": true,
-  "logRef": "example-42"
+  "elapsedMs": 18400,
+  "logRef": "example-42",
+  "stdout": "",
+  "stderr": "Test failed in settings_test.go",
+  "stderrTruncated": true
 }
 ```
 
 A missing exit code, a failed transfer, a refused replacement and a completed
 program returning a failure code need distinguishable outcomes. Empty stdout
 is valid. An interrupted connection does not prove cancellation. Long-running
-programs return an instance reference before completion. Keep stderr, stdout
-and process state available independently of any display summary.
-
-The installed skill should describe this common loop briefly. Keep troubleshooting
-and unusual options in help. Do not copy these design notes into every prompt.
+programs return an instance reference before completion.

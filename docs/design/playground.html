@@ -96,7 +96,7 @@ body { overflow: hidden }
 <body>
 <div class="pg" id="pg">
   <div class="pg-bar">
-    <div class="pg-brand"><img src="assets/logo/mark-color.svg" alt=""><img src="assets/png/wordmark-inapp.png" alt="win:rei"><span>사용자 스토리 플레이그라운드 · Plugsuit White</span></div>
+    <div class="pg-brand"><img src="../../internal/design/assets/mark-color.svg" alt=""><img src="../../internal/design/assets/wordmark-inapp.png" alt="win:rei"><span>사용자 스토리 플레이그라운드 · Plugsuit White</span></div>
     <div class="pg-seg" role="group" aria-label="모드">
       <button class="pg-btn" data-mode="proto" aria-pressed="true" title="버튼을 눌러 상태와 스토리를 이동합니다">프로토타입</button>
       <button class="pg-btn" data-mode="edit" aria-pressed="false" title="보드의 문구를 직접 고칩니다 (E)">텍스트 편집</button>
@@ -184,34 +184,34 @@ const stories = [
     ['CON-01', '로컬 네트워크가 막혀 있으면 권한 수정을 제안한다.'],
     ['CON-01', '주소를 직접 입력해도 설치된 Host와 페어링이 필요하다. 발견만으로는 접근할 수 없다.'],
   ] },
-{ id: 'US-04', group: '페어링', title: 'PC에서 코드 표시와 승인', board: 'pair', png: 'pair',
-  who: 'Windows PC의 소유자', want: 'PC에서 일회용 코드를 띄우고, 요청한 Mac과 허용될 권한을 확인한 뒤 승인하기를', so: '모르는 Mac이 내 PC에 접근하지 못한다',
+{ id: 'US-04', group: '페어링', title: 'PC에서 코드 표시', board: 'pair', png: 'pair',
+  who: 'Windows PC의 소유자', want: 'PC에서 일회용 코드와 허용될 권한을 함께 보고, 연결된 Mac을 바로 확인하기를', so: '모르는 Mac이 연결되면 바로 끊을 수 있다',
   reqs: ['CON-02', 'CON-03'],
   states: [
-    { key: 'code', label: '코드와 승인', png: true, note: '코드 창과 별도의 승인 대화상자. 확인 문구와 타이머는 예시 장치다.' },
+    { key: 'code', label: '코드', png: true, note: '그림의 확인 문구와 승인 대화상자는 D-008로 없앴다.' },
     { key: 'expired', label: '코드 만료', note: '짧은 만료 시간이 지났다. 새 코드로만 다시 시작할 수 있다.' },
-    { key: 'approved', label: '승인 완료', note: '승인한 Mac이 목록에 추가되고 코드는 다시 쓸 수 없다.' },
+    { key: 'approved', label: '연결됨', note: '연결된 Mac의 이름과 연결 끊기를 보여 준다. 코드는 다시 쓸 수 없다.' },
   ],
   criteria: [
     ['CON-02', '페어링은 Windows에서 시작하고, 짧게 만료되는 여섯 자리 일회용 코드를 보여준다.'],
-    ['CON-02', '요청한 Mac을 Windows에서 승인한다. 키, 포트, 방화벽을 직접 다루지 않는다.'],
-    ['CON-03', '승인 전에 이 Mac이 계정 권한으로 모든 명령을 실행할 수 있음을 알린다.'],
+    ['CON-02', '코드를 입력하면 바로 연결한다. 키, 포트, 방화벽을 직접 다루지 않는다.'],
+    ['CON-03', '코드 옆에 Mac이 계정 권한으로 모든 명령을 실행할 수 있음을 알린다.'],
     ['CON-03', 'Mac마다 자격 증명이 따로 있어 한 Mac만 해제할 수 있다.'],
     ['CON-02', '쓰인 코드나 만료된 코드는 다시 쓸 수 없다.'],
   ] },
 { id: 'US-05', group: '페어링', title: 'Mac에서 코드 입력', board: 'code', png: 'code',
-  who: 'Mac 사용자', want: 'PC의 코드를 입력하고 승인되기 전에 무엇을 허용하는지 확인하기를', so: '권한을 알고 연결할 수 있다',
+  who: 'Mac 사용자', want: '무엇을 허용하는지 보고 PC의 코드만 입력하기를', so: '권한을 알고 연결할 수 있다',
   reqs: ['CON-02', 'CON-03'],
   states: [
-    { key: 'waiting', label: '승인 대기', png: true, note: '코드를 보내고 PC에서 승인을 기다린다.' },
+    { key: 'waiting', label: '연결 중', png: true, note: '코드를 보내고 연결을 확인한다. 그림의 승인 대기는 D-008로 없앴다.' },
     { key: 'wrong', label: '코드 불일치', note: '시도 횟수는 제한된다. 남은 횟수는 예시 값이다.' },
-    { key: 'rejected', label: 'PC에서 거절', note: 'PC에서 거절했다. 키를 등록하지 않았다는 사실을 분명히 한다.' },
+    { key: 'rejected', label: '연결 안 됨', note: 'PC에서 코드를 닫았거나 멈췄다. 키를 저장하지 않았다는 사실을 분명히 한다.' },
   ],
   criteria: [
     ['CON-02', 'PC 화면의 여섯 자리 코드를 입력한다.'],
     ['CON-02', '시도 횟수를 제한하고, 틀린 코드에는 다시 입력할 방법을 알린다.'],
-    ['CON-03', '승인하면 허용될 권한(명령, 파일, 화면 캡처)과 그 범위를 보여준다.'],
-    ['CON-02', '승인을 기다리는 동안 상태를 보여주고 취소할 수 있다.'],
+    ['CON-03', '연결하면 허용될 권한(명령, 파일, 화면 캡처)과 그 범위를 보여준다.'],
+    ['CON-02', '연결하는 동안 상태를 보여주고 취소할 수 있다.'],
   ] },
 { id: 'US-06', group: '준비', title: '개발 준비 확인', board: 'ready', png: 'ready',
   who: 'Mac 사용자', want: '페어링 직후 실제 명령과 파일 왕복으로 개발할 수 있는지 확인하기를', so: '잠긴 데스크톱 때문에 빌드가 막혔다고 오해하지 않는다',
@@ -279,13 +279,12 @@ const stories = [
   reqs: ['CON-03', 'CON-04', 'WS-03', 'UI-01'],
   states: [
     { key: 'lab', label: '기본 PC', png: true, note: '기기 정보, 준비 상태, 프로젝트 범위의 민감 파일 예외.' },
-    { key: 'pending', label: '해제 대기', note: 'PC가 꺼져 있어 키 제거를 확인하지 못했다. 로컬 삭제만으로 완료라 하지 않는다.' },
   ],
   criteria: [
     ['CON-04', '기기마다 안정 ID, 별칭, OS, 아키텍처와 상태를 보여준다.'],
     ['UI-01', '개발, 데스크톱, 원격 데스크톱 준비를 따로 보여준다.'],
     ['WS-03', '민감 파일 예외는 이 프로젝트와 이 PC에만 적용되고 새 기기로 넓어지지 않는다.'],
-    ['CON-03', '페어링 해제는 PC가 확인해야 완료로 표시한다. 연결할 수 없으면 해제 대기로 둔다.'],
+    ['CON-03', '해제한 PC는 목록에서 바로 사라진다. PC가 꺼져 있으면 그 사실을 알리고, 다시 보일 때 PC에 남은 권한을 자동으로 지운다.'],
     ['CON-03', '한 PC를 해제해도 다른 Mac과 개인 SSH에는 영향이 없다.'],
   ] },
 { id: 'US-11', group: '관리와 안전', title: '파일 충돌 검토', board: 'conflict', png: 'conflict',

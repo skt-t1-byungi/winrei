@@ -2,6 +2,7 @@ package process
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -66,6 +67,17 @@ func probePath(t *testing.T) string {
 	return path
 }
 
+// run waits for one command and everything it started. A nil result means no
+// launch.
+func run(dir, program string, args ...string) (*Result, error) {
+	child, err := Start(dir, program, false, nil, args...)
+	if err != nil {
+		return nil, err
+	}
+	result, err := child.Wait()
+	return result, errors.Join(err, child.WaitFamily(nil))
+}
+
 func TestRunFailureOnce(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "한글 작업 공간")
 	if err := os.Mkdir(dir, 0700); err != nil {
@@ -80,7 +92,7 @@ func TestRunFailureOnce(t *testing.T) {
 	}
 	args := []string{"한글 경로\\끝\\", "", "a\"b", "a\\\"b", "&|<>%PATH%", "a\tb"}
 	probeArgs := append([]string{"-test.run=^TestProbe$", "--", "failure"}, args...)
-	result, err := Run(dir, ".\\실행 파일.exe", probeArgs...)
+	result, err := run(dir, ".\\실행 파일.exe", probeArgs...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +109,7 @@ func TestRunFailureOnce(t *testing.T) {
 }
 
 func TestRunLargeOutput(t *testing.T) {
-	result, err := Run(t.TempDir(), probePath(t), "-test.run=^TestProbe$", "--", "large")
+	result, err := run(t.TempDir(), probePath(t), "-test.run=^TestProbe$", "--", "large")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +123,7 @@ func TestRunLargeOutput(t *testing.T) {
 }
 
 func TestRunInheritedPipe(t *testing.T) {
-	result, err := Run(t.TempDir(), probePath(t), "-test.run=^TestProbe$", "--", "inherit")
+	result, err := run(t.TempDir(), probePath(t), "-test.run=^TestProbe$", "--", "inherit")
 	if result == nil || result.State.ExitCode() != 7 || err == nil || result.Stdout.Err == nil || result.Stderr.Err != nil {
 		t.Fatalf("expected exit 7 with incomplete stdout, result %+v, error %v", result, err)
 	}
@@ -133,7 +145,7 @@ func TestRunNoLaunch(t *testing.T) {
 		{"root relative", dir, "\\probe.exe"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			result, err := Run(tc.dir, tc.program)
+			result, err := run(tc.dir, tc.program)
 			if result != nil || err == nil {
 				t.Fatalf("expected no launch, result %+v, error %v", result, err)
 			}
@@ -144,7 +156,7 @@ func TestRunNoLaunch(t *testing.T) {
 func TestRunGoCommands(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("GOWORK", "off")
-	version, err := Run(dir, "go", "version")
+	version, err := run(dir, "go", "version")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +167,7 @@ func TestRunGoCommands(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "broken.go"), []byte("package main\nfunc main() { missingFunction() }\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	build, err := Run(dir, "go", "build", "broken.go")
+	build, err := run(dir, "go", "build", "broken.go")
 	if err != nil {
 		t.Fatal(err)
 	}

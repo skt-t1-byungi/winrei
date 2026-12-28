@@ -36,7 +36,7 @@ func (p *HelperPipe) Name() string { return p.name }
 // ListenHelper only runs as the dedicated virtual service account.
 // The helper SID must be selected locally before the trusted launch.
 func ListenHelper(account *windows.SID) (*HelperPipe, error) {
-	service, _, _, err := windows.LookupSID("", "NT SERVICE\\WinReiHost")
+	service, err := serviceIdentity()
 	if err != nil {
 		return nil, ErrHelper
 	}
@@ -156,7 +156,7 @@ func connect(ctx context.Context, h windows.Handle) error {
 // DialService requires an independently trusted service process handle.
 // Merely knowing the launch address or a process ID cannot establish trust.
 func DialService(ctx context.Context, name string, service Peer) (io.ReadWriteCloser, error) {
-	sid, _, _, err := windows.LookupSID("", "NT SERVICE\\WinReiHost")
+	sid, err := serviceIdentity()
 	if err != nil {
 		return nil, ErrHelper
 	}
@@ -198,12 +198,19 @@ func dialNamed(ctx context.Context, name string, service Peer, sid *windows.SID,
 // not proof of who serves this one. Only the service itself can create an
 // object that its own SID owns.
 func ownedBy(h windows.Handle, sid *windows.SID) bool {
+	owner, err := ownerOf(h)
+	return err == nil && owner != nil && owner.Equals(sid)
+}
+
+// ownerOf is a variable only for the test that dialNamed asks for the owner.
+// An ordinary account can't create a pipe that somebody else owns.
+var ownerOf = func(h windows.Handle) (*windows.SID, error) {
 	sd, err := windows.GetSecurityInfo(h, windows.SE_KERNEL_OBJECT, windows.OWNER_SECURITY_INFORMATION)
 	if err != nil {
-		return false
+		return nil, err
 	}
 	owner, _, err := sd.Owner()
-	return err == nil && owner != nil && owner.Equals(sid)
+	return owner, err
 }
 
 // Reuse the native process wait so cancellation and peer death also interrupt

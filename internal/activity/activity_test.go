@@ -5,12 +5,12 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/skt-t1-byungi/winrei/internal/workspace/workspacetest"
 )
 
 func TestPrivateReceipts(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", home)
+	workspacetest.Home(t)
 	r := Entry{RequestID: rand.Text(), DeviceID: "lab", WorkspaceID: "project", State: "unknown"}
 	if err := Save(r); err != nil {
 		t.Fatal(err)
@@ -36,9 +36,7 @@ func TestPrivateReceipts(t *testing.T) {
 }
 
 func TestConcurrentOutcomeCommit(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", home)
+	workspacetest.Home(t)
 	entry := Entry{DeviceID: "lab", RequestID: rand.Text(), WorkspaceID: "sample", State: "submitting", InputID: "input"}
 	if err := Save(entry); err != nil {
 		t.Fatal(err)
@@ -57,9 +55,7 @@ func TestConcurrentOutcomeCommit(t *testing.T) {
 }
 
 func TestStaleOutcomeCannotResurrectPrunedReceipt(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", home)
+	workspacetest.Home(t)
 	entry := Entry{DeviceID: "lab", WorkspaceID: "sample", InputID: "input", RequestID: rand.Text(), RunID: "job", State: "running"}
 	if err := Save(entry); err != nil {
 		t.Fatal(err)

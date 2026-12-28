@@ -2,9 +2,7 @@ package host
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"fmt"
-	"image/png"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -14,7 +12,7 @@ import (
 	"time"
 
 	"github.com/skt-t1-byungi/winrei/internal/contract"
-	"github.com/skt-t1-byungi/winrei/internal/platform/windows/desktop"
+	"github.com/skt-t1-byungi/winrei/internal/host/access"
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
 )
 
@@ -61,42 +59,29 @@ func TestSelfHost(t *testing.T) {
 	run("check", ".\\candidate.exe", "--self-check")
 	run("view-build", "go", "build", "-mod=readonly", "-tags", "e2e", "-ldflags", "-H windowsgui", "-o", "preview.exe", "./internal/host/hostui/preview")
 	r.RequestID, r.Program, r.Args = "view", ".\\preview.exe", []string{"setup", "en"}
-	launch := func(old *Job) (*Job, desktop.Window) {
+	launch := func(old *Job) (*Job, *Session, string) {
 		t.Helper()
 		j, _, err := h.Start(who, r, in, Options{GUI: true, Replace: old})
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() {
-			select {
-			case <-j.done:
-				return
-			default:
-			}
-			j.child.Process().Kill()
-			<-j.done
-		})
+		t.Cleanup(func() { killLive(j) })
+		s, err := h.Bind(who)
+		if err != nil {
+			t.Fatal(err)
+		}
 		deadline := time.Now().Add(8 * time.Second)
 		for time.Now().Before(deadline) {
-			list, e := h.Windows(who, j.key, j.id)
+			list, e := s.List(j.key, j.id)
 			if e == nil && len(list) == 1 && list[0].Title == "WinRei Host QA" {
-				return j, list[0]
+				return j, s, list[0].Ref
 			}
 			time.Sleep(50 * time.Millisecond)
 		}
 		t.Fatal("no matching window")
-		return nil, desktop.Window{}
+		return nil, nil, ""
 	}
-	j, w := launch(nil)
-	session, err := h.Bind(who)
-	if err != nil {
-		t.Fatal(err)
-	}
-	targets, err := session.List(j.key, j.id)
-	if err != nil || len(targets) != 1 {
-		t.Fatal("window list", err)
-	}
-	ref := targets[0].Ref
+	j, session, ref := launch(nil)
 	other, err := h.Bind(who)
 	if err != nil {
 		t.Fatal(err)
@@ -140,48 +125,26 @@ func TestSelfHost(t *testing.T) {
 	if err = h.Policy.Pause(true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = h.Capture(who, j.key, j.id, w); err == nil {
-		t.Fatal("paused capture")
+	if _, err = other.Capture(ref); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("paused capture", err)
 	}
 	if err = h.Policy.Pause(false); err != nil {
 		t.Fatal(err)
 	}
-	capture := func(j *Job, w desktop.Window, name string) {
-		t.Helper()
-		time.Sleep(250 * time.Millisecond)
-		data, err := h.Capture(who, j.key, j.id, w)
-		if err != nil {
-			t.Fatal(err)
-		}
-		img, err := png.Decode(bytes.NewReader(data))
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Log(name, img.Bounds().Size(), len(data), "bytes")
-		if dir := os.Getenv("WINREI_TEST_EVIDENCE"); dir != "" {
-			f, e := os.OpenFile(filepath.Join(dir, name+".png"), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
-			if e != nil {
-				t.Fatal(e)
-			}
-			_, e = f.Write(data)
-			if closeErr := f.Close(); e != nil || closeErr != nil {
-				t.Fatal(e, closeErr)
-			}
-		}
-	}
-	capture(j, w, "self-en")
+	time.Sleep(250 * time.Millisecond)
+	captureWindow(t, other, ref, "self-en")
 	r.RequestID, r.Args = "replacement", []string{"setup", "ko"}
 	// An additional streamed edit exercises staged one-shot replacement.
 	edit := []byte("updated")
-	in.Files = append(in.Files, workspace.File{Path: "updated.txt", Size: int64(len(edit)), SHA256: fmt.Sprintf("%x", sha256.Sum256(edit))})
+	in.Files = append(in.Files, fileOf("updated.txt", edit))
 	in.Streams = map[string]io.Reader{"updated.txt": bytes.NewReader(edit)}
 	r.InputID = workspace.InputID(in.Files)
-	next, nw := launch(j)
+	next, latest, nextRef := launch(j)
 	if got, e := h.Pull(who, next.key, "updated.txt"); e != nil || !bytes.Equal(got, edit) {
 		t.Fatal("replacement stream", e)
 	}
-	if _, e := other.Capture(ref); e == nil {
-		t.Fatal("captured replacement with prior selection")
+	if _, e := other.Capture(ref); !errors.Is(e, ErrInstance) {
+		t.Fatal("captured replacement with prior selection", e)
 	}
 	updated, e := other.List(next.key, next.id)
 	if e != nil || len(updated) != 1 || updated[0].Ref == ref {
@@ -190,10 +153,8 @@ func TestSelfHost(t *testing.T) {
 	if e = other.Move(ref, 88, 100, 600, 720); e == nil {
 		t.Fatal("moved replacement via stale ref")
 	}
-	if _, err = h.Capture(who, j.key, j.id, w); err == nil {
-		t.Fatal("stale target")
-	}
-	capture(next, nw, "self-ko")
+	time.Sleep(250 * time.Millisecond)
+	captureWindow(t, latest, nextRef, "self-ko")
 	if err = h.Cancel(who, next.key, next.id, false); err != nil {
 		t.Fatal(err)
 	}
@@ -208,14 +169,15 @@ func TestSelfHost(t *testing.T) {
 func trackedHostInput(t *testing.T) Input {
 	t.Helper()
 	root := filepath.Join("..", "..")
-	list := exec.Command("git", "ls-files", "-z", "--", "go.mod", "go.sum", "cmd/winrei-host", "internal/host", "internal/platform/windows", "internal/workspace", "internal/projectpath", "internal/contract")
+	// All of internal, so that a package the Host starts to use is never missing.
+	list := exec.Command("git", "ls-files", "-z", "--", "go.mod", "go.sum", "cmd/winrei-host", "internal")
 	list.Dir = root
 	paths, err := list.Output()
 	if err != nil {
 		t.Fatal(err)
 	}
 	in := Input{Payload: map[string][]byte{}}
-	for _, name := range strings.Split(string(paths), "\x00") {
+	for name := range strings.SplitSeq(string(paths), "\x00") {
 		if name == "" || strings.HasSuffix(name, "_test.go") {
 			continue
 		}
@@ -223,7 +185,7 @@ func trackedHostInput(t *testing.T) Input {
 		if err != nil {
 			t.Fatal(err)
 		}
-		in.Files = append(in.Files, workspace.File{Path: name, Size: int64(len(b)), SHA256: fmt.Sprintf("%x", sha256.Sum256(b))})
+		in.Files = append(in.Files, fileOf(name, b))
 		in.Payload[name] = b
 	}
 	return in

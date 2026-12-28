@@ -40,7 +40,7 @@ func preview(t *testing.T, opts Options) Manifest {
 
 func checkFiles(t *testing.T, m Manifest, want ...string) {
 	t.Helper()
-	got := slices.Sorted(maps.Keys(index(m.Files)))
+	got := slices.Sorted(maps.Keys(Index(m.Files)))
 	slices.Sort(want)
 	if !slices.Equal(got, want) {
 		t.Errorf("got %q want %q; excluded %v", got, want, m.Excluded)
@@ -76,7 +76,7 @@ func TestGit(t *testing.T) {
 	t.Setenv("GIT_DIR", filepath.Join(dir, "bogus"))
 	m := preview(t, opts)
 	checkFiles(t, m, "tracked.txt", "new file")
-	if index(m.Files)["tracked.txt"].Size != int64(len("working tree")) {
+	if Index(m.Files)["tracked.txt"].Size != int64(len("working tree")) {
 		t.Fatal("read the wrong bytes")
 	}
 	if len(m.Excluded) != 3 {
@@ -109,7 +109,7 @@ func TestPolicy(t *testing.T) {
 		t.Errorf("files %v exclusions %v", m.Files, m.Excluded)
 	}
 	for _, name := range []string{"bin/src", "build/readme", "winrei.yaml"} {
-		if _, ok := index(m.Files)[name]; !ok {
+		if _, ok := Index(m.Files)[name]; !ok {
 			t.Errorf("missing %q", name)
 		}
 	}
@@ -117,7 +117,7 @@ func TestPolicy(t *testing.T) {
 		opts.Grants = append(opts.Grants, Grant{m.WorkspaceID, name})
 	}
 	permitted := preview(t, opts)
-	if len(permitted.Files) != 5 || index(permitted.Files)[".env.local"].Path == "" {
+	if len(permitted.Files) != 5 || Index(permitted.Files)[".env.local"].Path == "" {
 		t.Errorf("grant leak or missing input %v", permitted.Files)
 	}
 	opts.DeviceID = "b"

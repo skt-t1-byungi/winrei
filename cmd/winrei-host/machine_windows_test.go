@@ -16,7 +16,7 @@ import (
 // The approval window is the only place these risks appear before setup.
 func TestPlanText(t *testing.T) {
 	p := setup.Plan{AccountName: "synthetic", Administrator: true, Address: netip.MustParseAddr("192.168.1.2"), Dir: `C:\Program Files\WinRei`,
-		Selection: setup.Selection{Name: "Windows PC", Network: setup.Network{Name: "Office"}}}
+		Name: "Windows PC", Network: setup.Network{Name: "Office"}}
 	p.Rules = [2]setup.Rule{{ID: "WinReiHost-Enrollment", Interface: "Wi-Fi", Profile: "Public", Port: 49731}, {ID: "WinReiHost-SSH", Interface: "Wi-Fi", Profile: "Public", Port: 49732}}
 	for _, ko := range []bool{false, true} {
 		text := planText(p, ko)

@@ -3,6 +3,7 @@ package hostui
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -14,30 +15,69 @@ import (
 
 type pairTest struct {
 	*fake
-	ticket string
-	allow  bool
+	starts    int
+	cancelled []string
+	cancelErr error
+	// joins is the Mac that got in just before a cancel arrived.
+	joins *Mac
 }
 
 func (p *pairTest) StartPairing() error {
+	p.starts++
 	p.Pair = &access.PairView{Code: "000000", Ticket: "waiting", Expires: time.Now().Add(2 * time.Minute)}
 	return nil
 }
-func (p *pairTest) DecidePairing(ticket string, allow bool) error {
-	p.ticket, p.allow = ticket, allow
+
+func (p *pairTest) CancelPairing(ticket string) error {
+	p.cancelled = append(p.cancelled, ticket)
+	if p.cancelErr != nil {
+		return p.cancelErr
+	}
 	p.Pair = &access.PairView{}
+	if p.joins != nil {
+		p.join(*p.joins)
+		p.joins = nil
+	}
 	return nil
 }
 
-func TestLocalConsent(t *testing.T) {
+func (p *pairTest) join(mac Mac) {
+	p.Pair = &access.PairView{}
+	p.Macs = append([]Mac{mac}, p.Macs...)
+	p.Notices = append([]Notice{{Mac: mac, Live: true, Used: mac.Waiting.IsZero()}}, p.Notices...)
+}
+
+func (p *pairTest) Dismiss(mac Mac) error {
+	p.Notices = slices.DeleteFunc(slices.Clone(p.Notices), func(n Notice) bool { return n.Mac.Enrollment == mac.Enrollment })
+	return p.writeErr
+}
+
+func (p *pairTest) Revoke(mac Mac) error {
+	p.Dismiss(mac)
+	return p.fake.Revoke(mac)
+}
+
+func code(lang string) *pairTest {
+	return &pairTest{fake: &fake{Installed: true, Language: lang, Pair: &access.PairView{
+		Ticket: "open", Code: "000123", Expires: time.Now().Add(2 * time.Minute),
+	}}}
+}
+
+// The code is enough, so nothing on this PC may ask for more, and only a
+// click opens one.
+func TestOneCode(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		f := &pairTest{fake: &fake{State: State{Installed: true, Pair: &access.PairView{}}}}
+		f := &pairTest{fake: &fake{Installed: true, Pair: &access.PairView{}}}
 		a, tt := render(t, f, width, height)
-		click(t, tt, "Connect a new Mac")
-		if !tt.HasText("000 000") || tt.HasText("Allow access") {
-			t.Fatal(tt.Texts())
+		for range 3 {
+			a.poll()
+			settle(tt)
 		}
-		cancelRect, ok := tt.Find("Cancel")
-		if !ok {
+		if f.starts != 0 {
+			t.Fatal("opened without an action")
+		}
+		click(t, tt, "Connect a new Mac")
+		if f.starts != 1 || !tt.HasText("000 000") || !tt.HasText("run commands") || !tt.HasText("File transfer") || !tt.HasText("Window capture") {
 			t.Fatal(tt.Texts())
 		}
 		time.Sleep(time.Second)
@@ -50,58 +90,33 @@ func TestLocalConsent(t *testing.T) {
 			t.Fatal("prompt leaked")
 		}
 		click(t, tt, "Cancel")
-		if f.ticket != "waiting" || f.allow {
-			t.Fatal("cancel")
+		if !slices.Equal(f.cancelled, []string{"waiting"}) || a.data.Peek().pending() {
+			t.Fatal("cancel", f.cancelled)
 		}
-		f.Pair = &access.PairView{Name: "Studio", Check: "sample-only", Ticket: "review"}
-		a.poll()
-		synctest.Wait()
-		tt.Frame()
-		if tt.HasText("000 000") || !tt.HasText("sample-only") || !tt.HasText("run commands") || !tt.HasText("File transfer") || !tt.HasText("Window capture") || !tt.Focused("Decline") {
-			t.Fatal(tt.Texts())
-		}
-		r, ok := tt.Find("Allow access")
-		if !ok || !r.Intersect(cancelRect).Empty() {
-			t.Fatal("approval must not replace Cancel", cancelRect, r)
-		}
-		tt.ClickAt(r.Center())
-		synctest.Wait()
-		if f.allow {
-			t.Fatal("accidental approval")
-		}
-		tt.Advance(700 * time.Millisecond)
-		click(t, tt, "Allow access")
-		if !f.allow || f.ticket != "review" {
-			t.Fatal("wrong prompt")
-		}
-		f.Pair = &access.PairView{Expired: true}
-		a.poll()
-		synctest.Wait()
-		tt.Frame()
-		if !tt.HasText("Code expired") || tt.HasText("sample-only") {
-			t.Fatal(tt.Texts())
-		}
-		f.Pair = &access.PairView{Exhausted: true}
-		a.poll()
-		synctest.Wait()
-		tt.Frame()
-		if !tt.HasText("Too many incorrect attempts") || tt.HasText("Code expired") {
-			t.Fatal(tt.Texts())
+		for text, view := range map[string]access.PairView{
+			"Code expired": {Expired: true}, "Too many incorrect attempts": {Exhausted: true}, "couldn’t be added": {Failed: true},
+		} {
+			f.Pair = &view
+			a.poll()
+			settle(tt)
+			if !tt.HasText(text) || tt.HasText("000 000") || f.starts != 1 {
+				t.Fatal("renewed or unexplained", text, tt.Texts())
+			}
 		}
 	})
 }
 
 func TestConsentRequiresExchange(t *testing.T) {
-	f := &fake{State: State{Installed: true, Pair: &access.PairView{Code: "000000", Ticket: "sample"}}}
+	f := &fake{Installed: true, Pair: &access.PairView{Code: "000000", Ticket: "sample"}, Notices: []Notice{{Mac: registered("one", "Mac AAAA", ""), Live: true}}}
 	_, tt := render(t, f, 500, 420)
-	if tt.HasText("000 000") || tt.HasText("Connect a new Mac") {
+	if tt.HasText("000 000") || tt.HasText("Connect a new Mac") || tt.HasText("Disconnect") {
 		t.Fatal(tt.Texts())
 	}
 }
 
 func TestCodeDeadlineHidesDigitsWithoutPoll(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		f := &pairTest{fake: &fake{State: State{Installed: true, Pair: &access.PairView{Ticket: "only", Code: "012345", Expires: time.Now().Add(2 * time.Second)}}}}
+		f := &pairTest{fake: &fake{Installed: true, Pair: &access.PairView{Ticket: "only", Code: "012345", Expires: time.Now().Add(2 * time.Second)}}}
 		_, tt := render(t, f, 484, 411)
 		if !tt.HasText("012 345") {
 			t.Fatal("leading zero missing", tt.Texts())
@@ -114,62 +129,204 @@ func TestCodeDeadlineHidesDigitsWithoutPoll(t *testing.T) {
 	})
 }
 
-func request(lang string) *pairTest {
-	name := strings.Repeat("W", 256)
-	if lang == "ko" {
-		name = strings.Repeat("워크스테이션", 10)
-	}
-	return &pairTest{fake: &fake{State: State{Installed: true, Language: lang, Pair: &access.PairView{
-		Name: name, Ticket: "review", Check: "HKT-RWX",
-	}}}}
-}
-
-func TestReviewAtMinimumSize(t *testing.T) {
+// Whoever reads the code must also see what it grants, without scrolling.
+// That holds with a failure line above the footer too.
+func TestCodeShowsAuthority(t *testing.T) {
 	for _, lang := range []string{"en", "ko"} {
-		for i, scale := range []float32{1, 1.5, 2, 1, 1.5, 2} {
-			f := request(lang)
-			f.Administrator = i > 2
-			a, tt := render(t, f, 484, 411)
-			tt.SetScale(scale)
-			tt.Advance(time.Second)
-			m := a.data.Peek().words
-			authority := m.Authority
-			if f.Administrator {
-				authority = m.FullControl
-			}
-			for _, label := range []string{f.Pair.Name, f.Pair.Check, authority, m.FileScope, m.WindowScope} {
-				r, ok := tt.Find(label)
-				if !ok || r.Y < 40 || r.Y+r.H > 342 || r.X < 0 || r.X+r.W > 484 {
-					t.Error(lang, scale, label, r)
+		for _, administrator := range []bool{false, true} {
+			for _, failure := range []bool{false, true} {
+				for _, size := range [][2]float32{{484, 411}, {484, roomyCode - 1}, {484, roomyCode}, {608, 631}, {1200, 411}} {
+					for _, scale := range []float32{1, 1.5, 2, 2.25} {
+						f := code(lang)
+						f.Administrator = administrator
+						f.Address = "192.0.2.123"
+						a, tt := render(t, f, size[0], size[1])
+						tt.SetScale(scale)
+						// No effect today: the theme fixes every text size and only
+						// follows the display. This holds the rule if that changes.
+						tt.SetPreferences(ui.Preferences{TextScale: scale})
+						m := a.data.Peek().words
+						end := size[1] - 69
+						if failure {
+							a.failure.Set(m.LanguageFailure)
+							tt.Frame()
+							r, ok := tt.Find(m.LanguageFailure)
+							if !ok {
+								t.Fatal("no failure line")
+							}
+							end = r.Y - 8
+						}
+						tt.Advance(time.Second)
+						authority := m.Authority
+						if administrator {
+							authority = m.FullControl
+						}
+						for _, label := range []string{"000 123", m.EnterCode, m.MacRights, m.RunCommand, authority, m.Transfer, m.FileScope, m.Capture, m.WindowScope} {
+							r, ok := tt.Find(label)
+							if !ok || r.Y < 40 || r.Y+r.H > end || r.X < 0 || r.X+r.W > size[0] || r.H < 10 {
+								t.Error(lang, size, scale, failure, label, r, end)
+							}
+						}
+						if _, ok := tt.Find("192.0.2.123"); !ok && !tt.HasText("192.0.2.123") {
+							t.Error("no address")
+						}
+					}
 				}
-			}
-			info, ok := tt.AccessByRole(ui.RoleButton, m.Approve)
-			if !ok || info.Disabled || !tt.Focused(m.Decline) {
-				t.Fatal("decision unavailable or unsafe default", lang, scale)
 			}
 		}
 	}
 }
 
-func TestConsentTransitions(t *testing.T) {
-	for _, event := range []string{"expiry", "pause", "decline", "cancel", "repeated", "read-error"} {
+// The address comes below the authority. The keyboard reaches it too.
+func TestCodePageKeyboard(t *testing.T) {
+	f := code("ko")
+	f.Administrator, f.Address = true, "192.0.2.123"
+	_, tt := render(t, f, 484, 411)
+	inside := func(label string) bool {
+		r, ok := tt.Find(label)
+		return ok && r.Y >= 40 && r.Y+r.H <= 342
+	}
+	address := "Mac에서 이 PC를 찾지 못하면 입력하세요: 192.0.2.123"
+	if inside(address) || !inside("000 123") {
+		t.Fatal("nothing to scroll")
+	}
+	top, _ := tt.Find("000 123")
+	tt.Key(0, ui.KeyPageDown)
+	tt.Frame()
+	if !inside(address) {
+		t.Fatal("page down")
+	}
+	tt.Key(0, ui.KeyPageUp)
+	tt.Frame()
+	if back, _ := tt.Find("000 123"); back != top {
+		t.Fatal("page up", back, top)
+	}
+	if !(screen{State: State{Pair: &access.PairView{Ticket: "t"}}}).due(time.Unix(1, 0)) {
+		t.Fatal("reads an open code too rarely")
+	}
+}
+
+// Hiding, minimizing or closing calls hideCode. A hide that comes while the
+// code is still being opened must not get lost.
+func TestUnseenCodeIsCancelled(t *testing.T) {
+	for _, event := range []string{"hide", "hide-during-start", "hidden-window", "hide-during-language", "read-error", "pause-and-hide"} {
 		t.Run(event, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				f := request("en")
-				if event == "cancel" {
-					f.StartPairing()
+				f := code("en")
+				if event == "hide-during-start" {
+					f.Pair = &access.PairView{}
 				}
+				a, tt := render(t, f, width, height)
+				shown := true
+				a.shown = func() bool { return shown }
+				want := "open"
+				wait := make(chan struct{})
+				switch event {
+				case "hide":
+					a.hideCode()
+				case "hide-during-start":
+					want = "waiting"
+					a.apply("", func() error { <-wait; return f.StartPairing() })
+					a.hideCode()
+					close(wait)
+				case "hide-during-language":
+					a.apply("", func() error { <-wait; return f.SetLanguage("ko") })
+					a.hideCode()
+					close(wait)
+				case "hidden-window":
+					// No event told us. The next snapshot must still end it.
+					shown = false
+					a.poll()
+				case "read-error":
+					f.readErr = errors.New("failure")
+					a.poll()
+				case "pause-and-hide":
+					a.apply("", func() error { <-wait; return nil })
+					a.pause(true)
+					a.hideCode()
+					close(wait)
+				}
+				for range 4 {
+					settle(tt)
+				}
+				f.readErr = nil
+				if event == "pause-and-hide" {
+					if !f.Paused || a.data.Peek().pending() {
+						t.Fatal("pause lost")
+					}
+					return
+				}
+				if !slices.Equal(f.cancelled, []string{want}) || f.Pair.Ticket != "" || a.data.Peek().pending() {
+					t.Fatal("code stayed open", f.cancelled, f.Pair.Ticket)
+				}
+				if a.codeHidden || f.starts > 1 {
+					t.Fatal("a later code would be cancelled")
+				}
+			})
+		})
+	}
+}
+
+// A cancel has one outcome. If a Mac was faster, the PC shows that Mac.
+func TestCancelShowsMacThatGotIn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := code("en")
+		mac := registered("one", "Mac AAAA", "")
+		mac.Waiting = time.Now().Add(time.Minute)
+		f.joins = &mac
+		a, tt := render(t, f, width, height)
+		opened := 0
+		a.show = func() { opened++ }
+		tt.Advance(time.Second)
+		click(t, tt, "Cancel")
+		if tt.HasText("000 123") || !tt.HasText("Check the new Mac") || !tt.HasText("Mac AAAA") || !tt.HasText("Connecting") || opened != 1 {
+			t.Fatal(opened, tt.Texts())
+		}
+		for _, text := range tt.Texts() {
+			if strings.Contains(strings.ToLower(text), "cancel") {
+				t.Fatal("reported a cancellation next to a grant", text)
+			}
+		}
+		// The service may also refuse. Then the code must stay visible.
+		f = code("en")
+		f.cancelErr = errors.New("private")
+		a, tt = render(t, f, width, height)
+		opened = 0
+		a.show = func() { opened++ }
+		tt.Advance(time.Second)
+		a.hideCode()
+		settle(tt)
+		if opened != 1 || !tt.HasText("000 123") || !tt.HasText("Couldn’t cancel the code") || tt.HasText("private") {
+			t.Fatal("hid an open code", tt.Texts())
+		}
+	})
+}
+
+func TestConsentTransitions(t *testing.T) {
+	for _, event := range []string{"expiry", "pause", "joined", "cancel", "repeated", "read-error"} {
+		t.Run(event, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f := code("en")
 				a, tt := render(t, f, 484, 411)
 				tt.Advance(time.Second)
 				center := ui.Point{X: 420, Y: 377}
 				switch event {
-				case "decline", "cancel":
+				case "cancel":
 					tt.ClickAt(center)
+				case "joined":
+					f.join(registered("one", "Mac AAAA", ""))
+					a.poll()
 				case "read-error":
 					f.readErr = errors.New("read failure")
 					a.poll()
-					synctest.Wait()
-					tt.Frame()
+					settle(tt)
+					// The failed poll posts a second operation to cancel the
+					// exposed code. Drain its result before changing the fake
+					// or starting a poll that would be skipped while busy.
+					settle(tt)
+					if a.busy.Peek() || !slices.Equal(f.cancelled, []string{"open"}) {
+						t.Fatal("expected one completed cancellation after read failure")
+					}
 					if !tt.HasText("Try again") {
 						t.Fatal("expected recovery view")
 					}
@@ -182,15 +339,13 @@ func TestConsentTransitions(t *testing.T) {
 					f.Paused = true
 					a.poll()
 				}
-				synctest.Wait()
-				tt.Frame()
+				settle(tt)
 				if event == "repeated" {
 					tt.Advance(300 * time.Millisecond)
 					f.Paused = false
 					f.Pair = &access.PairView{}
 					a.poll()
-					synctest.Wait()
-					tt.Frame()
+					settle(tt)
 					tt.Advance(300 * time.Millisecond)
 				}
 				if event == "expiry" || event == "read-error" {
@@ -204,8 +359,7 @@ func TestConsentTransitions(t *testing.T) {
 				}
 				for range 2 {
 					tt.ClickAt(center)
-					synctest.Wait()
-					tt.Frame()
+					settle(tt)
 					if f.Paused != (event == "pause") {
 						t.Fatal("access changed after transition", f.Paused)
 					}
@@ -220,63 +374,24 @@ func TestConsentTransitions(t *testing.T) {
 	}
 }
 
-func TestReviewKeyboardOverflow(t *testing.T) {
+// A click that was aimed at the page before must not end a newer code.
+func TestReplacementTicketNeedsNewClick(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		f := request("ko")
-		f.Pair.Check = strings.Repeat("M", 256)
+		f := code("en")
 		a, tt := render(t, f, 484, 411)
 		tt.Advance(time.Second)
-		m := a.data.Peek().words
-		if info, ok := tt.AccessByRole(ui.RoleButton, m.Approve); !ok || !info.Disabled {
-			t.Fatal("approval offered before complete scope shown")
-		}
-		tt.Key(0, ui.KeyPageDown)
-		tt.Frame()
-		last, ok := tt.Find(m.WindowScope)
-		if !ok || last.Y < 40 || last.Y+last.H > 342 {
-			t.Fatal("missing final permission", last)
-		}
-		tt.Key(0, ui.KeyPageUp)
-		tt.Frame()
-		key, ok := tt.Find(f.Pair.Check)
-		if !ok || key.Y < 40 || key.Y+key.H > 342 || key.X < 0 || key.X+key.W > 484 {
-			t.Fatal("missing key", key)
-		}
-		tt.Key(ui.Shift, ui.KeyTab)
-		if !tt.Focused(m.Approve) {
-			t.Fatal("approval unreachable")
-		}
-		tt.Key(0, ui.KeySpace)
-		synctest.Wait()
-		tt.Frame()
-		if !f.allow {
-			t.Fatal("approval failed")
-		}
-	})
-}
-
-func TestReplacementTicketResetsConsent(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		f := request("en")
-		a, tt := render(t, f, 484, 411)
-		tt.Advance(time.Second)
-		f.Pair = &access.PairView{Ticket: "other", Name: "Other", Check: strings.Repeat("W", 256)}
+		f.Pair = &access.PairView{Ticket: "other", Code: "000456", Expires: time.Now().Add(time.Minute)}
 		a.poll()
-		synctest.Wait()
-		tt.Frame()
+		settle(tt)
 		tt.ClickAt(ui.Point{X: 420, Y: 377})
-		synctest.Wait()
-		tt.Frame()
-		if f.ticket != "" || !tt.HasText("Other") {
-			t.Fatal("dismissed new ticket")
+		settle(tt)
+		if len(f.cancelled) != 0 || !tt.HasText("000 456") {
+			t.Fatal("cancelled the new code")
 		}
 		tt.Advance(time.Second)
-		if b, ok := tt.AccessByRole(ui.RoleButton, "Allow access"); !ok || !b.Disabled {
-			t.Fatal("reused previous review")
-		}
-		click(t, tt, "Decline")
-		if f.ticket != "other" || f.allow {
-			t.Fatal("new decline failed")
+		click(t, tt, "Cancel")
+		if !slices.Equal(f.cancelled, []string{"other"}) {
+			t.Fatal("new cancel failed")
 		}
 	})
 }

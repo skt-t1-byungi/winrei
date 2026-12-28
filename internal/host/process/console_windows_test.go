@@ -17,19 +17,19 @@ func TestDetachedChild(t *testing.T) {
 	}
 	dir := t.TempDir()
 	for range 10 {
-		c, err := StartPinned(dir, "cmd.exe", false, nil, "/D", "/C", "exit", "0")
+		c, err := Start(dir, "cmd.exe", false, nil, "/D", "/C", "exit", "0")
 		if err != nil {
 			t.Fatal(err)
 		}
 		if _, err := c.Wait(); err != nil {
 			t.Fatal(err)
 		}
-		if err := c.WaitFamilyObserved(func() { t.Error("own console host reported as a descendant") }); err != nil {
+		if err := c.WaitFamily(func() { t.Error("own console host reported as a descendant") }); err != nil {
 			t.Fatal(err)
 		}
 	}
 	// A real descendant is still reported at once.
-	c, err := StartPinned(dir, "cmd.exe", false, nil, "/D", "/C", "start /b ping -n 6 127.0.0.1 >nul 2>nul <nul")
+	c, err := Start(dir, "cmd.exe", false, nil, "/D", "/C", "start /b ping -n 6 127.0.0.1 >nul 2>nul <nul")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +39,7 @@ func TestDetachedChild(t *testing.T) {
 	}
 	start := time.Now()
 	reported := time.Duration(-1)
-	if err := c.WaitFamilyObserved(func() { reported = time.Since(start) }); err != nil {
+	if err := c.WaitFamily(func() { reported = time.Since(start) }); err != nil {
 		t.Fatal(err)
 	}
 	if reported < 0 || reported > consoleLimit/2 {

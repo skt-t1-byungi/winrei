@@ -34,6 +34,13 @@ type Options struct {
 	Replacing             bool
 }
 
+func (opts Options) checkAccess() error {
+	if opts.CheckAccess == nil {
+		return nil
+	}
+	return opts.CheckAccess()
+}
+
 type Grant struct{ WorkspaceID, Path string }
 type Exclusion struct{ Path, Reason string }
 type File struct {
@@ -151,7 +158,7 @@ func scan(ctx context.Context, root *os.Root, opts Options) (Manifest, error) {
 					continue
 				}
 				check = detector{tail: check.tail[:0], folded: check.folded[:0]}
-				item.file, item.err = fingerprintBuffer(ctx, root, item.file.Path, &check, buf)
+				item.file, item.err = fingerprint(ctx, root, item.file.Path, &check, buf)
 				if item.err != nil {
 					return
 				}
@@ -227,11 +234,8 @@ func (r cancellable) Read(b []byte) (int, error) {
 	return r.Reader.Read(b)
 }
 
-func fingerprint(ctx context.Context, root *os.Root, name string, copyTo io.Writer) (File, error) {
-	return fingerprintBuffer(ctx, root, name, copyTo, nil)
-}
-
-func fingerprintBuffer(ctx context.Context, root *os.Root, name string, copyTo io.Writer, buf []byte) (File, error) {
+// A nil buf allocates one for this file.
+func fingerprint(ctx context.Context, root *os.Root, name string, copyTo io.Writer, buf []byte) (File, error) {
 	src, err := openRegular(root, name)
 	if err != nil {
 		return File{}, err

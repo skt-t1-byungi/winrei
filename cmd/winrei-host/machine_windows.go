@@ -245,7 +245,7 @@ const restarted = "--outside-job"
 
 // connectHost is what the installed program does when a person opens it.
 // Windows may wrap a double-clicked program in a job, where the service
-// refuses the approval window. Leave that job at most once.
+// refuses the window with the code. Leave that job at most once.
 func connectHost(again bool) error {
 	ko := korean()
 	fail := func(text string, err error) error {
@@ -263,8 +263,8 @@ func connectHost(again bool) error {
 				return nil
 			}
 		}
-		return fail(pick(ko, "Another program started WinRei Host, so it can’t show the window that approves Macs. Double-click C:\\Program Files\\WinRei\\WinReiHost.exe in File Explorer.",
-			"다른 프로그램이 WinRei Host를 실행해 Mac 승인 창을 열 수 없습니다. 파일 탐색기에서 C:\\Program Files\\WinRei\\WinReiHost.exe를 더블클릭하세요."), service.At(service.StepStart, err))
+		return fail(pick(ko, "Another program started WinRei Host, so it can’t show the window that connects Macs. Double-click C:\\Program Files\\WinRei\\WinReiHost.exe in File Explorer.",
+			"다른 프로그램이 WinRei Host를 실행해 Mac을 연결하는 창을 열 수 없습니다. 파일 탐색기에서 C:\\Program Files\\WinRei\\WinReiHost.exe를 더블클릭하세요."), service.At(service.StepStart, err))
 	}
 	var started []*service.Worker // closed by the exit that follows
 	for _, mode := range []service.Mode{service.WorkerMode, service.PanelMode} {

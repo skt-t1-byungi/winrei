@@ -49,7 +49,7 @@ func (c Client) replacement(ctx context.Context, k contract.Key, dir, program st
 			if err != nil {
 				return "", ErrReplace
 			}
-			if latest.State == Running {
+			if latest.State == contract.Running {
 				if live != "" {
 					return "", ErrReplace
 				}
@@ -68,7 +68,7 @@ func (c Client) windows(ctx context.Context, id string) (contract.Result, []Wind
 	if e != nil {
 		return job, nil, e
 	}
-	if job.State != Running {
+	if job.State != contract.Running {
 		return job, nil, ErrDesktop
 	}
 	if _, e = c.ready(ctx, job.Key, true); e != nil {
@@ -160,13 +160,22 @@ func (c Client) Pull(ctx context.Context, path, dest string) error {
 	})
 }
 
-// Publish only after verification. A concurrent local edit always wins.
-func saveNew(dest string, write func(io.Writer) error) error {
+var errNewOutput = errors.New("choose a new output file")
+
+func checkNewOutput(dest string) error {
 	if dest == "" {
 		return errors.New("specify an output file")
 	}
 	if _, err := os.Lstat(dest); !errors.Is(err, fs.ErrNotExist) {
-		return errors.New("choose a new output file")
+		return errNewOutput
+	}
+	return nil
+}
+
+// Publish only after verification. A concurrent local edit always wins.
+func saveNew(dest string, write func(io.Writer) error) error {
+	if err := checkNewOutput(dest); err != nil {
+		return err
 	}
 	f, e := os.CreateTemp(filepath.Dir(dest), ".winrei-")
 	if e != nil {

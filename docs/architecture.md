@@ -22,7 +22,7 @@ flowchart TB
   end
   subgraph PC["Paired Windows PC"]
     HostUI["MyGo · tray and settings"] --> Host["WinRei Host · enrollment and policy"]
-    SSH["OpenSSH and SFTP"]
+    SSH["WinRei SSH endpoint"]
     Jobs["Managed execution and result records"]
     Files["Dedicated workspace"]
     Desk["Interactive session helper"]
@@ -49,7 +49,7 @@ API for WinRei's desktop helper.
 |---|---|---|
 | Agent or developer | Tool choice, build order, tests and diagnosis | Execution and evidence to the CLI |
 | Mac core | Target resolution, source selection, transfer, result retrieval | Presentation to CLI and GUI |
-| Windows Host | Enrollment, local controls, recovery and instance ownership | Authentication transport to existing OS facilities where possible |
+| Windows Host | Enrollment, its own SSH endpoint, local controls, recovery and instance ownership | Account sign-in, service control and key protection to Windows |
 | Background execution | Run identity, streams, exit and cancellation records | Compilation and tests to project tools |
 | Desktop helper | User-session launch, window identity and capture | Login, unlock and secure elevation to the user |
 
@@ -105,7 +105,7 @@ completion and cancellation observable independently of the foreground CLI.
   bypass a pause. A lost Host must not restore authority that a user withdrew.
 - **File ownership.** Q67–69 require fast incremental transfers without destroying
   remote edits. A plain destination mirror cannot distinguish a generated output
-  from a retired source. Demonstrate preservation before selecting the engine.
+  from a retired source, so the [object protocol](wire-v1.md) tracks ownership.
 - **Desktop boundary.** Q74 and Q79–83 require user-session evidence. A successful
   SSH command cannot attest to the visible desktop. Distinguish login, lock,
   window availability, capture and RDP handoff.
@@ -120,14 +120,12 @@ The GUI framework is selected. Verify the following on the target platforms.
 |---|---|
 | MyGo Native UI (PKG-01, PKG-02, PKG-04) | Check first run, menu bar and tray, window closure, Korean IME, English and Korean labels, keyboard navigation and screen readers on each OS. Verify installation and startup on clean profiles (AT-03). |
 | Pairing implementation | Independent review of the established enrollment method, device binding, limited attempts, expiry, revocation and least privilege. Never use the six digits as a permanent credential. |
-| SFTP with bundled rclone or another client | Validate host identity, rapid rewrites, spaces and Unicode, links, path collisions, transfer interruption and preservation of remote-only files. Compare installed size and license obligations. |
+| Transfer on real networks | Rapid rewrites, spaces and Unicode, links, path collisions, interruption and preservation of remote-only files across an actual link failure. |
 | Windows worker and session bridge | Demonstrate keep-running, cancellation and safe replacement with two same-name processes. Test locked and disconnected sessions separately. |
 | App packaging and update trust | Prove signed Mac artifacts, permissions recovery, offline behavior, update rejection and rollback. Validate the exact Windows installer on clean profiles. |
 
 ## Primary references
 
-- [Windows OpenSSH key management](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh_keymanagement) and [server configuration](https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh_server_configuration) describe account and key boundaries.
 - [Microsoft desktop test guidance](https://learn.microsoft.com/en-us/azure/devops/pipelines/test/ui-testing-considerations?view=azure-devops) and [window capture](https://blogs.windows.com/windowsdeveloper/2019/09/16/new-ways-to-do-screen-capture/) inform session testing.
-- [rclone SFTP](https://rclone.org/sftp/) and [sync behavior](https://rclone.org/commands/rclone_sync/) inform transfer experiments.
 - [Apple local network privacy](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy) is relevant when both discovery and manual LAN entry fail.
 - [Claude Code skills](https://code.claude.com/docs/en/skills) and [Codex skills](https://developers.openai.com/codex/skills/) describe client discovery. Verify actual supported client versions before release.

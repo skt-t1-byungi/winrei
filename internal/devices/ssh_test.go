@@ -74,8 +74,8 @@ func TestApprovedCredential(t *testing.T) {
 	} {
 		stored := rec
 		change(&rec)
-		if _, err := lookup(d.Enrollment); err != ErrIdentity {
-			t.Fatal("wrong binding accepted")
+		if _, err := lookup(d.Enrollment); err != ErrNoKey {
+			t.Fatal("wrong binding accepted", err)
 		}
 		rec = stored
 	}
@@ -243,7 +243,7 @@ func TestPinnedDiscoveryRetries(t *testing.T) {
 		{"new address", ErrOffline, []string{"new.local"}, nil, 3, 1250 * time.Millisecond},
 		{"offline", ErrOffline, nil, ErrOffline, 3, 1250 * time.Millisecond},
 		{"duplicate", ErrOffline, []string{"new.local", "another.local"}, ErrIdentity, 2, 1250 * time.Millisecond},
-		{"another paired route", ErrOffline, []string{"OTHER.local."}, ErrIdentity, 2, 1250 * time.Millisecond},
+		{"another paired route", ErrOffline, []string{"OTHER.local."}, ErrIdentity, 3, 1250 * time.Millisecond},
 		{"pin mismatch", ErrIdentity, nil, ErrIdentity, 1, 0},
 		{"denied", ErrDenied, nil, ErrDenied, 1, 0},
 	} {
@@ -255,6 +255,9 @@ func TestPinnedDiscoveryRetries(t *testing.T) {
 					tries++
 					if address == d.Address {
 						return nil, tc.initial
+					}
+					if address == "OTHER.local." {
+						return nil, ErrIdentity // the pin decides, not the route
 					}
 					if address != "new.local" || tries != 3 {
 						t.Fatal("unexpected route", address)

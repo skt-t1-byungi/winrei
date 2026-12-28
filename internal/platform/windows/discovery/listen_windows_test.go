@@ -35,7 +35,7 @@ func TestVPNRouteSeparateFromMulticast(t *testing.T) {
 	a := windows.IpAdapterAddresses{FirstUnicastAddress: &u, IfIndex: 1, Luid: 11, NetworkGuid: windows.GUID{Data1: 42}, Flags: 0x10, OperStatus: windows.IfOperStatusUp}
 	for _, kind := range []uint32{windows.IF_TYPE_PPP, windows.IF_TYPE_TUNNEL, 53, windows.IF_TYPE_ETHERNET_CSMACD} {
 		a.IfType = kind
-		if len(collect(&a, true)) != 1 || len(candidates(&a)) != 0 {
+		if len(collect(&a, true)) != 1 || len(collect(&a, false)) != 0 {
 			t.Fatal("wrong scope for VPN")
 		}
 	}

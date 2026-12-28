@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -166,10 +167,7 @@ func (c *controls) snapshot(inspect bool) (hostui.State, error) {
 		}
 	}
 	report := prereq.Inspect()
-	d.Arch, d.PowerShell, d.Git, d.SSH, d.SFTP = report.Arch, report.PowerShell, report.Git, report.SSH, report.SFTP
-	d.RDPKnown, d.RDPEnabled, d.SSHService = report.RDPKnown, report.RDPEnabled, report.SSHService
-	d.DesktopState = desktop.Status()
-	d.Desktop = d.DesktopState == "available"
+	d = withReport(d, report)
 	if inspect {
 		d.Diagnostics = &report
 	}
@@ -183,11 +181,34 @@ func (c *controls) snapshot(inspect bool) (hostui.State, error) {
 	return withGrants(d, state), nil
 }
 
+func withReport(d hostui.State, r prereq.Report) hostui.State {
+	d.Arch, d.PowerShell, d.Git, d.SSH, d.SFTP = r.Arch, r.PowerShell, r.Git, r.SSH, r.SFTP
+	d.RDPKnown, d.RDPEnabled, d.SSHService = r.RDPKnown, r.RDPEnabled, r.SSHService
+	d.DesktopState = desktop.Status()
+	d.Desktop = d.DesktopState == "available"
+	// An account that can't be classified gets the stronger warning.
+	d.Administrator = r.Identity != "standard"
+	return d
+}
+
+// withGrants puts the newest grant first. A Mac that paired again has the same
+// names as its older entry, and the date shows which one to remove. A grant
+// without a date is older than any with one.
 func withGrants(d hostui.State, state access.State) hostui.State {
 	d.Paused = state.Paused
 	for id, g := range state.Macs {
-		d.Macs = append(d.Macs, hostui.Mac{ID: id, Name: g.Name, Label: g.Label, Alias: g.Alias, Waiting: g.Waiting, Enrollment: access.Principal{Device: state.Device, Mac: id, Fingerprint: g.Fingerprint, Generation: g.Generation}})
+		d.Macs = append(d.Macs, hostui.Mac{ID: id, Name: g.Name, Label: g.Label, Alias: g.Alias, Made: g.Made, Waiting: g.Waiting, Enrollment: access.Principal{Device: state.Device, Mac: id, Fingerprint: g.Fingerprint, Generation: g.Generation}})
 	}
-	slices.SortFunc(d.Macs, func(a, b hostui.Mac) int { return strings.Compare(a.ID, b.ID) })
+	slices.SortFunc(d.Macs, func(a, b hostui.Mac) int {
+		return cmp.Or(b.Made.Compare(a.Made), strings.Compare(a.ID, b.ID))
+	})
+	for _, n := range slices.Backward(state.Notices) {
+		notice := hostui.Notice{Used: n.Used, Mac: hostui.Mac{ID: n.Mac.Mac, Name: n.Name, Made: n.Made, Enrollment: n.Mac}}
+		// Only this exact grant, never a later one of the same Mac.
+		if i := slices.IndexFunc(d.Macs, func(m hostui.Mac) bool { return m.Enrollment == n.Mac }); i >= 0 {
+			notice.Mac, notice.Live = d.Macs[i], true
+		}
+		d.Notices = append(d.Notices, notice)
+	}
 	return d
 }

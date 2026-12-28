@@ -38,18 +38,6 @@ type Result struct {
 	Stdout, Stderr Output
 }
 
-// Run starts one authorized command in an absolute working directory under
-// the caller's identity. It never adds a shell or retries. A nil result means
-// no launch. After launch, wait and capture errors accompany the available
-// evidence. A nonzero exit alone is a completed command, not a Run error.
-func Run(dir, program string, args ...string) (*Result, error) {
-	child, err := startChild(dir, program, false, false, nil, args...)
-	if err != nil {
-		return nil, err
-	}
-	return child.Wait()
-}
-
 // Child owns the original process handle until Wait. Operations on Process
 // must use WithHandle or Kill to avoid targeting a recycled PID.
 type Child struct {
@@ -87,20 +75,16 @@ func (c *Child) MatchesLaunch(dir, program string) bool {
 	return err == nil && path == c.cmd.Path && os.SameFile(c.image, fileIdentity(path)) && os.SameFile(c.cwd, fileIdentity(dir))
 }
 
-// Start is the asynchronous form of Run. Its caller must arrange exactly
-// one Wait followed by WaitFamily even when the initiating client disconnects.
-func Start(dir, program string, retain bool, args ...string) (*Child, error) {
-	return StartPinned(dir, program, retain, nil, args...)
-}
-
-// StartPinned drops the caller's verification handles after CreateProcess and
-// job assignment, immediately before the suspended child can edit its inputs.
-// The caller must also release the handles if setup fails before that point.
-func StartPinned(dir, program string, retain bool, release func(), args ...string) (*Child, error) {
-	return startChild(dir, program, retain, true, release, args...)
-}
-
-func startChild(dir, program string, retain, managed bool, release func(), args ...string) (*Child, error) {
+// Start launches one authorized command in an absolute working directory under
+// the caller's identity. It never adds a shell or retries. A nil Child means no
+// launch. The caller must arrange exactly one Wait followed by WaitFamily even
+// when the initiating client disconnects.
+//
+// Start calls release after CreateProcess and job assignment, immediately
+// before the suspended child can edit its inputs, to drop the caller's
+// verification handles. If setup fails before that point the caller must
+// release them.
+func Start(dir, program string, retain bool, release func(), args ...string) (*Child, error) {
 	if !filepath.IsAbs(dir) {
 		return nil, errors.New("working directory must be absolute")
 	}
@@ -110,12 +94,10 @@ func startChild(dir, program string, retain, managed bool, release func(), args 
 	}
 	cmd := exec.Command(path, args...)
 	cmd.Dir = dir
-	if managed {
-		// The worker has no console. A new one would open a terminal window,
-		// which can also outlive the command. Windows of the program itself
-		// are not affected.
-		cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_SUSPENDED | windows.CREATE_NO_WINDOW}
-	}
+	// The worker has no console. A new one would open a terminal window,
+	// which can also outlive the command. Windows of the program itself
+	// are not affected.
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_SUSPENDED | windows.CREATE_NO_WINDOW}
 
 	// Own the pipes so a nonzero exit cannot mask a capture failure in Cmd.Wait.
 	out, outW, err := os.Pipe()
@@ -146,30 +128,25 @@ func startChild(dir, program string, retain, managed bool, release func(), args 
 		return nil, fmt.Errorf("start process: %w", err)
 	}
 
-	var group family
-	var image, cwd os.FileInfo
-	if managed {
-		// Record the targets while the new process is still suspended.
-		image, cwd = fileIdentity(path), fileIdentity(dir)
-		group, err = track(cmd.Process, release)
-		if err != nil {
-			cmd.Process.Kill()
-			cmd.Wait()
-			return nil, err
-		}
+	// Record the targets while the new process is still suspended.
+	image, cwd := fileIdentity(path), fileIdentity(dir)
+	group, err := track(cmd.Process, release)
+	if err != nil {
+		cmd.Process.Kill()
+		cmd.Wait()
+		return nil, err
 	}
 	return &Child{family: group, cmd: cmd, program: program, image: image, cwd: cwd,
 		start: start, out: out, errOut: errOut, stdout: capture(out, retain), stderr: capture(errOut, retain)}, nil
 }
 
+// Wait returns the direct exit. Wait and capture errors accompany the available
+// evidence. A nonzero exit alone is a completed command, not an error.
 func (c *Child) Wait() (*Result, error) {
-	cmd, start, out, errOut := c.cmd, c.start, c.out, c.errOut
-	defer out.Close()
-	defer errOut.Close()
-	stdout, stderr := c.stdout, c.stderr
-	var err error
-	err = cmd.Wait()
-	result := &Result{State: cmd.ProcessState, Elapsed: time.Since(start)}
+	defer c.out.Close()
+	defer c.errOut.Close()
+	err := c.cmd.Wait()
+	result := &Result{State: c.cmd.ProcessState, Elapsed: time.Since(c.start)}
 	if _, exited := err.(*exec.ExitError); exited {
 		err = nil
 	}
@@ -177,11 +154,11 @@ func (c *Child) Wait() (*Result, error) {
 	// A descendant may keep a write handle open after the direct child exits.
 	// Bound only the drain, never the command's lifetime.
 	timer := time.AfterFunc(drainTimeout, func() {
-		out.Close()
-		errOut.Close()
+		c.out.Close()
+		c.errOut.Close()
 	})
 	defer timer.Stop()
-	result.Stdout, result.Stderr = <-stdout, <-stderr
+	result.Stdout, result.Stderr = <-c.stdout, <-c.stderr
 	return result, errors.Join(err, result.Stdout.Err, result.Stderr.Err)
 }
 

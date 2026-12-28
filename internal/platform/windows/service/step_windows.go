@@ -54,16 +54,13 @@ func (e *StepError) Error() string {
 
 // At marks where err happened. The innermost mark wins.
 func At(step Step, err error) error {
-	var known *StepError
-	if err == nil || errors.As(err, &known) {
+	if _, known := errors.AsType[*StepError](err); known || err == nil {
 		return err
 	}
 	e := &StepError{Step: step, err: err}
-	var status windows.NTStatus
-	var code windows.Errno
-	if errors.As(err, &status) {
+	if status, ok := errors.AsType[windows.NTStatus](err); ok {
 		e.Code = uint16(status.Errno())
-	} else if errors.As(err, &code) {
+	} else if code, ok := errors.AsType[windows.Errno](err); ok {
 		e.Code = uint16(code)
 	}
 	return e
@@ -71,8 +68,7 @@ func At(step Step, err error) error {
 
 // exitCode is service-specific only for a marked error.
 func exitCode(err error) (specific bool, code uint32) {
-	var e *StepError
-	if errors.As(err, &e) {
+	if e, ok := errors.AsType[*StepError](err); ok {
 		return true, uint32(e.Step)<<16 | uint32(e.Code)
 	}
 	return false, uint32(windows.ERROR_EXCEPTION_IN_SERVICE)

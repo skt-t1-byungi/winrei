@@ -24,7 +24,7 @@ No runtime, installer or passing test is implied by a document.
 
 | Task | Read first |
 |---|---|
-| Current state, next work and evidence of the first physical pair | [First pair](docs/first-pair.md), [joint task #14](https://github.com/skt-t1-byungi/winrei/issues/14) |
+| Current state, next work and evidence of the first physical pair | [First pair](docs/first-pair.md) |
 | Pick a task, resolve ownership or hand off | [Development](docs/development.md), [phase plan](docs/roadmap.md) |
 | Change a shared interface or test double | [Contracts](docs/contracts.md) |
 | Scope, client support, release boundary | [Product](docs/spec/product.md), [roadmap](docs/roadmap.md) |
@@ -40,11 +40,8 @@ No runtime, installer or passing test is implied by a document.
 ## MyGo development
 
 Use MyGo Native UI for both WinRei apps. For UI work, load `mygo-skills`
-from the path above even if skill discovery is unavailable. Its CLI module
-is [tools/mygo](tools/mygo/go.mod). From the repository root, run
-`go -C tools/mygo tool mygo skills` and read the relevant guide with
-`go -C tools/mygo tool mygo skills get maintenance` for UI changes.
-See [development](docs/development.md#mygo-tooling) for the other guides.
+from the path above even if skill discovery is unavailable and read the
+guide that [development](docs/development.md#mygo-tooling) names for the task.
 
 ## Rules for decisions
 
@@ -65,5 +62,5 @@ See [development](docs/development.md#mygo-tooling) for the other guides.
 - Keep the repository private until the owner explicitly approves publication.
   Never commit credentials, pairing codes in use, private logs or signing keys.
 
-This file guides agents developing WinRei. The future end-user skill is a
-separate, short reference for operating WinRei.
+This file guides agents developing WinRei. The [end-user skill](skills/winrei/SKILL.md)
+is a separate, short reference for operating WinRei.

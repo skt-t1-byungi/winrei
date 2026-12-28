@@ -40,5 +40,6 @@ jobs:
           go mod verify
           go vet -mod=readonly ./... ./testdata/projects
           go -C tools/mygo tool mygo vet ../../internal/macui
+          go -C tools/mygo tool mygo vet ../../internal/design
           go test -mod=readonly -race -shuffle=on -count=1 ./... ./testdata/projects
           go build -mod=readonly -tags mygo_noinspector -o "$RUNNER_TEMP/WinRei" ./cmd/winrei-app

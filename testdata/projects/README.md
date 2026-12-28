@@ -19,7 +19,7 @@ build, execution and window checks remain separate.
 
 ## Real pair only
 
-Wait for reviewed transport and Host support. Put the candidate `winrei` on
+Put the candidate `winrei` on
 PATH and set `pc` to the approved test PC's exact device ID. Use a disposable
 Windows 11 x64 profile with Go and the .NET 10 desktop SDK. Keep receipts
 and output private. Record both heads, shared revision, target, session,

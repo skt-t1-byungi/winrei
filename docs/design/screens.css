@@ -40,7 +40,7 @@ article {
 
 /* Shared hierarchy */
 header { display: flex; align-items: center; font: 400 16px var(--serif) }
-header::before { content: ""; width: 16px; height: 16px; margin-right: 10px; background: url(assets/logo/mark-color.svg) center / contain no-repeat }
+header::before { content: ""; width: 16px; height: 16px; margin-right: 10px; background: url(../../internal/design/assets/mark-color.svg) center / contain no-repeat }
 header img { height: 1.1em }
 .content { flex: 1; display: flex; flex-direction: column; padding: 28px 32px 24px; counter-reset: group }
 .plate {
@@ -79,35 +79,31 @@ kbd { margin-left: auto; font: 11px var(--mono); color: var(--faint) }
 .ic { display: inline-block; width: 16px; height: 16px; flex: none; vertical-align: -3px; background: center / contain no-repeat }
 small .ic { width: 13px; height: 13px; margin-right: 4px; vertical-align: -2px; opacity: .7 }
 button .ic { width: 14px; height: 14px }
-.primary .ic { filter: invert(1) }
-.i-terminal { background-image: url(assets/icons/terminal.svg) }
-.i-transfer { background-image: url(assets/icons/transfer.svg) }
-.i-window { background-image: url(assets/icons/window.svg) }
-.i-display { background-image: url(assets/icons/display.svg) }
-.i-log { background-image: url(assets/icons/log.svg) }
-.i-plus { background-image: url(assets/icons/plus.svg) }
-.i-gear { background-image: url(assets/icons/gear.svg) }
-.i-power { background-image: url(assets/icons/power.svg) }
-.i-folder { background-image: url(assets/icons/folder.svg) }
-.i-key { background-image: url(assets/icons/key.svg) }
-.i-refresh { background-image: url(assets/icons/refresh.svg) }
+.i-terminal { background-image: url(../../internal/design/assets/terminal.svg) }
+.i-transfer { background-image: url(../../internal/design/assets/transfer.svg) }
+.i-window { background-image: url(../../internal/design/assets/window.svg) }
+.i-display { background-image: url(../../internal/design/assets/display.svg) }
+.i-log { background-image: url(../../internal/design/assets/log.svg) }
+.i-plus { background-image: url(../../internal/design/assets/plus.svg) }
+.i-gear { background-image: url(../../internal/design/assets/gear.svg) }
+.i-power { background-image: url(../../internal/design/assets/power.svg) }
+.i-folder { background-image: url(../../internal/design/assets/folder.svg) }
+.i-key { background-image: url(../../internal/design/assets/key.svg) }
+.i-refresh { background-image: url(../../internal/design/assets/refresh.svg) }
 .i-pause { background-image: url(assets/icons/pause.svg) }
 .i-block { background-image: url(assets/icons/block.svg) }
-.i-shield { background-image: url(assets/icons/shield.svg) }
+.i-shield { background-image: url(../../internal/design/assets/shield.svg) }
 .i-input { background-image: url(assets/icons/input.svg) }
-.i-mac { background-image: url(assets/icons/mac.svg) }
-.i-lock { background-image: url(assets/icons/lock.svg) }
+.i-mac { background-image: url(../../internal/design/assets/mac.svg) }
 
 /* Status points borrow the mark's grid: filled ready, hatched held,
-   hollow offline, ring busy, dashed pending, red hexagon stop. */
+   hollow offline, ring busy, red hexagon stop. */
 .st { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; color: var(--ink); white-space: nowrap }
 .st::before { content: ""; width: 8px; height: 8px; flex: none; background: var(--ink) }
 .st.hold::before { background: repeating-linear-gradient(-45deg, var(--ink) 0 1px, transparent 1px 3px); box-shadow: inset 0 0 0 1px var(--ink) }
 .st.off { color: var(--muted); font-weight: 400 }
 .st.off::before { background: none; box-shadow: inset 0 0 0 1px var(--faint) }
 .st.run::before { background: none; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--ink) }
-.st.wait { color: var(--muted) }
-.st.wait::before { background: none; outline: 1px dashed var(--muted); outline-offset: -1px }
 .st.stop::before { width: 10px; height: 9px; background: var(--red); clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%) }
 .st:empty { gap: 0 }
 .chips { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 4px }
@@ -139,9 +135,9 @@ aside .row { padding-inline: 8px }
 }
 .link::before { content: ""; flex: 1; border-top: 1px dashed var(--faint); margin-top: 10px; order: 1 }
 .paired::before { border-top-style: solid; border-color: var(--ink) }
-.link span::before { content: ""; display: block; height: 20px; margin-bottom: 4px; background: center / contain no-repeat url(assets/icons/mac.svg) }
+.link span::before { content: ""; display: block; height: 20px; margin-bottom: 4px; background: center / contain no-repeat url(../../internal/design/assets/mac.svg) }
 .link span:last-child { order: 2 }
-.link span:last-child::before { background: center / 14px no-repeat url(assets/logo/mark-color.svg) }
+.link span:last-child::before { background: center / 14px no-repeat url(../../internal/design/assets/mark-color.svg) }
 ol { list-style: none; padding: 0 0 0 14px; margin-left: 10px; color: var(--muted); border-left: 1px solid #d5dde4; position: relative }
 ol::before { content: ""; position: absolute; inset: 0 100% 0 auto; width: 4px; background: repeating-linear-gradient(#d5dde4 0 1px, transparent 1px 9px) }
 li { display: flex; align-items: center; gap: 10px; height: 36px; counter-increment: step }
@@ -156,14 +152,13 @@ li[aria-current]::after { content: ""; position: absolute; left: -15px; top: 10p
 .field { padding: 4px 8px; border: 1px solid #cfd8e0; border-radius: 4px }
 .digits { font: 300 26px var(--serif); letter-spacing: .24em }
 .lock { display: inline-flex; vertical-align: bottom; align-items: center; gap: 5px; white-space: nowrap }
-.lock::before { content: url(assets/icons/lock.svg); height: 16px }
+.lock::before { content: url(../../internal/design/assets/lock.svg); height: 16px }
 .toggle { display: block; width: 30px; background: #cfd8e0; padding: 2px; border-radius: 10px; flex: none }
 .toggle::after { content: ""; display: block; width: 14px; height: 14px; border-radius: 50%; background: white; box-shadow: 0 1px 2px #0003 }
 .on { background: var(--ink) }
 .on::after { margin-left: auto }
 button:disabled { color: var(--faint); background: var(--panel); border-color: #e0e6eb }
 
-h2 small { float: right; line-height: 20px; font-weight: 400 }
 .checks { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: var(--line) }
 .checks > div { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 14px 14px 16px }
 .checks > div + div { border-left: var(--line) }

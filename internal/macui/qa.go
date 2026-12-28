@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/skt-t1-byungi/winrei/internal/activity"
 	"github.com/skt-t1-byungi/winrei/internal/client"
+	"github.com/skt-t1-byungi/winrei/internal/design"
 	"github.com/skt-t1-byungi/winrei/internal/devices"
 	"github.com/skt-t1-byungi/winrei/internal/setup"
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
@@ -21,12 +22,13 @@ type previewStore struct{ pairing bool }
 
 func (s previewStore) PairingAvailable() bool { return s.pairing }
 
-func (previewStore) Pair(ctx context.Context, _, _ string, confirm devices.Confirm) (devices.Device, error) {
-	if err := confirm(ctx, "Mac DEMO", "KMR-TWX"); err != nil {
-		return devices.Device{}, err
-	}
+func (previewStore) MacName() (string, error) { return "Mac DEMO", nil }
+
+func (previewStore) Stored(string) (*devices.Former, error) { return nil, nil }
+
+func (previewStore) Pair(ctx context.Context, _, _ string, _ *devices.Former) (devices.Paired, error) {
 	<-ctx.Done()
-	return devices.Device{}, devices.ErrUntracked
+	return devices.Paired{}, devices.ErrUntracked
 }
 
 func (previewStore) Check(context.Context, string) (devices.Device, error) {
@@ -57,7 +59,7 @@ func Preview(screen, lang string) error {
 	nearby := []devices.Candidate{{Name: "lab-pc", OS: "Windows 11 Pro", Address: "lab-pc.local", Arch: "x64"}, {Name: "test-arm", OS: "Windows 11 Home", Address: "test-arm.local", Arch: "ARM64"}, {Name: "media-pc", OS: "Windows 11 Pro", Address: "media-pc.local", Arch: "x64"}}
 	if screen != "setup" && screen != "pick" && screen != "code" {
 		d.defaultID = "wr-3f9c-e21"
-		d.pcs = []devices.Device{{ID: d.defaultID, Alias: "lab-pc", OS: "Windows 11 Pro", Address: "lab-pc.local", Arch: "x64", State: "ready", Desktop: "locked", RDP: "disabled"}, {ID: "wr-1201-222", Alias: "test-arm", Arch: "ARM64", State: "offline", OS: "Windows 11 Home", Address: "test-arm.local"}, {ID: "wr-a71e-09b", Alias: "media-pc", Arch: "x64", State: "revocation-pending", OS: "Windows 11 Pro", Address: "media-pc.local"}}
+		d.pcs = []devices.Device{{ID: d.defaultID, Alias: "lab-pc", OS: "Windows 11 Pro", Address: "lab-pc.local", Arch: "x64", State: "ready", Desktop: "locked", RDP: "disabled"}, {ID: "wr-1201-222", Alias: "test-arm", Arch: "ARM64", State: "offline", OS: "Windows 11 Home", Address: "test-arm.local"}, {ID: "wr-a71e-09b", Alias: "media-pc", Arch: "x64", State: "paused", OS: "Windows 11 Pro", Address: "media-pc.local"}}
 		d.jobs = []activity.Entry{{DeviceID: d.defaultID, RequestID: "request-3B250E", RunID: "run-7f3a2", State: "running", Updated: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)}}
 	}
 	switch screen {
@@ -101,6 +103,7 @@ func Preview(screen, lang string) error {
 	}
 	a := newApp(lang == "ko", d)
 	a.store = previewStore{pairing: pairing}
+	a.macName.Set("Mac DEMO")
 	if fixture != nil {
 		a.reviewFor = func(activity.Entry) reviewer { return fixture }
 		a.savePath = func(name string) (string, error) { return name, nil }
@@ -119,7 +122,7 @@ func Preview(screen, lang string) error {
 	a.address.Set("lab-pc.local")
 	a.screen.Set(page(screen))
 	if screen == "menu" {
-		if err := ui.RegisterFont(asset("display.ttf"), face); err != nil {
+		if err := design.RegisterFont(); err != nil {
 			return err
 		}
 		mygo.App.WhenReady(func() {

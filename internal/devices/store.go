@@ -13,7 +13,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/skt-t1-byungi/winrei/internal/projectpath"
+	"github.com/skt-t1-byungi/winrei/internal/localfs"
 	"github.com/skt-t1-byungi/winrei/internal/transport/sshwire"
 )
 
@@ -21,7 +21,7 @@ var (
 	ErrNoDevices = errors.New("no paired PC; pair a Windows Host in WinRei")
 	ErrNotFound  = errors.New("selected PC is missing; check the mapping or explicitly choose another paired PC")
 	ErrAmbiguous = errors.New("multiple paired PCs; choose a device by ID")
-	ErrPending   = errors.New("revocation pending; reconnect to the PC and retry removal")
+	ErrPending   = errors.New("unpaired on this Mac; the PC has not confirmed the removal yet")
 	errSettings  = errors.New("invalid local WinRei settings; check the settings directory and permissions")
 )
 
@@ -48,6 +48,7 @@ type Store struct {
 	keychainID       func(string) (string, error)
 	exchange         exchangeFunc
 	introduce        func(context.Context, sshwire.Config)
+	nearby           func(context.Context) ([]Candidate, error)
 }
 
 type pairing struct {
@@ -96,6 +97,7 @@ func Open(dir string) (*Store, error) {
 		s.keychainID = keychainIdentity
 		s.exchange = exchangePC
 		s.introduce = sendName
+		s.nearby = Browse
 	}
 	return s, nil
 }
@@ -138,13 +140,13 @@ func label(v string) bool {
 }
 
 func (p pairing) valid() bool {
-	return (!p.RemoteRevoked || p.State == "revocation-pending") && label(p.ID) && label(p.Alias) && validAddress(p.Address) && label(p.OS) && label(p.Arch) && label(p.HostKey) && label(p.Credential)
+	return (!p.RemoteRevoked || p.pending()) && label(p.ID) && label(p.Alias) && validAddress(p.Address) && label(p.OS) && label(p.Arch) && label(p.HostKey) && label(p.Credential)
 }
 
 // Serialize writers across CLI and menu bar processes. No Host call holds
 // this lock. Readers see a complete snapshot via atomic rename.
 func (s *Store) update(change func(*settings) error) error {
-	lock, err := lockSettings(filepath.Join(s.dir, "devices.lock"))
+	lock, err := localfs.LockFile(filepath.Join(s.dir, "devices.lock"))
 	if err != nil {
 		return err
 	}
@@ -188,6 +190,11 @@ func (s *Store) MacID() (string, error) {
 	return id, err
 }
 
+// pending marks a PC that this Mac no longer uses. Only its key and address
+// remain, until Tidy has confirmed the removal on Windows.
+func (p pairing) pending() bool { return p.State == "revocation-pending" }
+
+// List leaves out unpaired PCs, whether or not Windows has confirmed it.
 func (s *Store) List() ([]Device, error) {
 	cfg, err := s.read()
 	if err != nil {
@@ -195,7 +202,9 @@ func (s *Store) List() ([]Device, error) {
 	}
 	list := make([]Device, 0, len(cfg.Paired))
 	for _, p := range cfg.Paired {
-		list = append(list, p.Device)
+		if !p.pending() {
+			list = append(list, p.Device)
+		}
 	}
 	return list, nil
 }
@@ -215,24 +224,20 @@ func (c *settings) find(id string) (*pairing, error) {
 }
 
 func (c *settings) choose(id string, alias bool) (Device, error) {
-	p, _ := c.find(id)
-	if alias {
-		for i := range c.Paired {
-			if c.Paired[i].Alias == id && c.Paired[i].ID != id {
-				if p != nil {
-					return Device{}, ErrAmbiguous
-				}
-				p = &c.Paired[i]
-			}
+	var found Device
+	for _, p := range c.Paired {
+		if p.pending() || p.ID != id && (!alias || p.Alias != id) {
+			continue
 		}
+		if found.ID != "" {
+			return Device{}, ErrAmbiguous
+		}
+		found = p.Device
 	}
-	if p == nil {
+	if found.ID == "" {
 		return Device{}, ErrNotFound
 	}
-	if p.State == "revocation-pending" {
-		return p.Device, ErrPending
-	}
-	return p.Device, nil
+	return found, nil
 }
 
 func projectRoot(path string) (string, error) {
@@ -243,7 +248,7 @@ func projectRoot(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	root, err := projectpath.Resolve(abs)
+	root, err := localfs.Resolve(abs)
 	if err != nil {
 		return "", err
 	}
@@ -276,12 +281,9 @@ func (s *Store) Resolve(explicit, project string) (Device, error) {
 	if cfg.Default != "" {
 		return cfg.choose(cfg.Default, false)
 	}
-	if len(cfg.Paired) == 0 {
-		return Device{}, ErrNoDevices
-	}
 	var sole Device
 	for _, p := range cfg.Paired {
-		if p.State == "revocation-pending" {
+		if p.pending() {
 			continue
 		}
 		if sole.ID != "" {
@@ -290,7 +292,7 @@ func (s *Store) Resolve(explicit, project string) (Device, error) {
 		sole = p.Device
 	}
 	if sole.ID == "" {
-		return Device{}, ErrPending
+		return Device{}, ErrNoDevices
 	}
 	return sole, nil
 }

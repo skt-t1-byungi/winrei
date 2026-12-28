@@ -15,11 +15,12 @@ import (
 type PairView struct {
 	Expires            time.Time `json:"-"`
 	Ticket, Code, Name string    `json:"-"`
-	// Check is the short value both computers show for this one approval.
-	// It is never stored. The ledger keeps the full key fingerprint.
+	// Check is the short value of the exchange. Neither side shows it any
+	// more. Never store, log or send it, not even to the local window.
 	Check     string `json:"-"`
 	Expired   bool   `json:"-"`
 	Exhausted bool   `json:"-"` // too many failed codes
+	Failed    bool   `json:"-"` // a Mac proved the code, but got no grant
 }
 
 // Pairing serializes local prompts for one policy. The authenticated adapter
@@ -33,14 +34,24 @@ type Pairing struct {
 	turn   chan struct{} // one charged attempt at a time, per prompt
 	link   *confirmation
 	panel  bool
-	// An approval is being written. See take.
-	deciding bool
+	// While this lives, a Mac that proves the code gets its grant at once.
+	// See Consent.GrantWhile.
+	holder context.Context
+	// The one grant on its way to the ledger. See hand.
+	writing *decision
+	handed  uint64 // how many there have been
 }
 
+// clear also reaches a grant that is being written. The transaction checks
+// for that once more before it stores anything.
 func (p *Pairing) clear(expired bool) {
 	if p.link != nil {
 		p.link.cancel()
 		p.link = nil
+	}
+	if p.writing != nil {
+		p.writing.stopped = true
+		p.writing.cancel()
 	}
 	p.active = nil
 	p.view = PairView{Expired: expired}
@@ -118,7 +129,7 @@ func (p *Pairing) start(code, device string) (PairView, error) {
 		return PairView{}, err
 	}
 	defer p.mu.Unlock()
-	if old != nil || p.deciding || p.Policy != policy {
+	if old != nil || p.writing != nil || p.Policy != policy {
 		return PairView{}, ErrDenied
 	}
 	p.active = e
@@ -255,6 +266,15 @@ func (p *Pairing) attempt(ctx context.Context, ticket string, link *confirmation
 	}
 	trial.pending = &Principal{trial.device, mac, key, rand.Text()}
 	trial.attempts = 0
+	if p.holder != nil && link != nil {
+		// Under the lock that just checked the prompt, so nothing can open,
+		// show or use this code between here and the ledger write.
+		link.grant = p.hand(trial, name)
+		link.grant.panel = p.holder
+		return nil
+	}
+	// Without a panel that grants, the Mac waits for a decision that no
+	// panel offers. The exchange ends with its deadline.
 	p.active = trial
 	p.view = PairView{Ticket: rand.Text(), Name: name, Check: check, Expires: trial.expires}
 	return nil
@@ -272,11 +292,37 @@ func (p *Pairing) decide(helper context.Context, ticket string, approve bool) (P
 	return p.commit(helper, d)
 }
 
-// decision is an approved prompt on its way to the ledger.
+// decision is a verified Mac on its way to the ledger.
 type decision struct {
 	*Enrollment
-	name string
-	link *confirmation
+	name   string
+	ticket string // of the prompt it came from
+	link   *confirmation
+	// Ends with the Mac's connection, a cancel, a pause or the panel.
+	ctx     context.Context
+	cancel  context.CancelFunc
+	stopped bool // cancelled on this PC, guarded by the prompt's lock
+	done    chan struct{}
+	// Set when the grant follows from the code alone. It lives as long as
+	// the panel that shows the code.
+	panel context.Context
+}
+
+// hand moves a verified Mac from the prompt to its one ledger write. Call
+// with mu held. The code leaves every view here, before the write starts, and
+// no new one can open until commit has finished.
+func (p *Pairing) hand(e *Enrollment, name string) *decision {
+	d := &decision{Enrollment: e, name: name, ticket: p.view.Ticket, link: p.link, done: make(chan struct{})}
+	peer := context.Background()
+	if d.link != nil {
+		peer = d.link.ctx
+	}
+	d.ctx, d.cancel = context.WithCancel(peer)
+	p.link = nil
+	p.clear(false)
+	p.writing = d
+	p.handed++
+	return d
 }
 
 // take hands the prompt to exactly one decision. No new prompt can open
@@ -294,26 +340,23 @@ func (p *Pairing) take(helper context.Context, ticket string, approve bool) (*de
 		p.clear(false)
 		return nil, nil
 	}
-	d := &decision{e, p.view.Name, p.link}
-	p.link = nil
-	p.clear(false)
-	p.deciding = true
-	return d, nil
+	return p.hand(e, p.view.Name), nil
 }
 
 // commit may wait for the ledger, so it holds no lock of its own. The
 // transaction checks the panel, connection, pause and deadline again.
-func (p *Pairing) commit(helper context.Context, d *decision) (Principal, error) {
+func (p *Pairing) commit(helper context.Context, d *decision) (who Principal, err error) {
 	defer func() {
 		p.mu.Lock()
-		p.deciding = false
+		p.writing = nil
+		if err != nil && d.panel != nil && !d.stopped {
+			p.view = PairView{Failed: true}
+		}
 		p.mu.Unlock()
+		d.cancel()
+		close(d.done)
 	}()
-	ctx := context.Background()
-	if d.link != nil {
-		ctx = d.link.ctx
-	}
-	who, err := d.Enrollment.decide(helper, ctx, d.name, true)
+	who, err = d.Enrollment.decide(helper, d.ctx, d.name, true)
 	if d.link != nil {
 		if err != nil {
 			d.link.cancel()
@@ -324,4 +367,74 @@ func (p *Pairing) commit(helper context.Context, d *decision) (Principal, error)
 		}
 	}
 	return who, err
+}
+
+// cancel ends the prompt with this ticket. A grant that is already being
+// written has one outcome, and cancel returns only once it is settled. So
+// after a nil error the ledger tells whether that Mac got in. A ticket that
+// is no longer in use changes nothing.
+func (p *Pairing) cancel(ctx context.Context, ticket string) error {
+	p.mu.Lock()
+	d := p.writing
+	switch {
+	case ticket == "":
+		p.mu.Unlock()
+		return ErrDenied
+	case p.active != nil && ticket == p.view.Ticket:
+		p.clear(false)
+		d = nil
+	case d != nil && ticket == d.ticket:
+		d.stopped = true
+		d.cancel()
+	default:
+		d = nil
+	}
+	p.mu.Unlock()
+	return d.wait(ctx)
+}
+
+// status reads the ledger and the prompt as of one moment. If a Mac proved
+// the code meanwhile, it reads again. So a code never stands next to the
+// grant that it led to, and never disappears without that grant.
+func (p *Pairing) status(ctx context.Context) (State, PairView, error) {
+	for {
+		p.mu.Lock()
+		e, d, n, policy := p.active, p.writing, p.handed, p.Policy
+		p.mu.Unlock()
+		if err := d.wait(ctx); err != nil {
+			return State{}, PairView{}, err
+		}
+		if d != nil {
+			continue
+		}
+		state, err := policy.Snapshot()
+		if err != nil {
+			return State{}, PairView{}, err
+		}
+		p.mu.Lock()
+		if p.active == e && p.handed == n && p.Policy == policy {
+			if e != nil {
+				p.check(state, nil)
+			}
+			v := p.view
+			p.mu.Unlock()
+			return state, v, nil
+		}
+		p.mu.Unlock()
+		if ctx.Err() != nil {
+			return State{}, PairView{}, ErrDenied
+		}
+	}
+}
+
+func (d *decision) wait(ctx context.Context) error {
+	if d == nil {
+		return nil
+	}
+	select {
+	case <-d.done:
+		return nil
+	case <-ctx.Done():
+		return ErrDenied
+	}
 }

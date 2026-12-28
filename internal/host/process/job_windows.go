@@ -72,16 +72,14 @@ func resumeChild(pid uint32, release func()) error {
 	return errors.New("missing child thread")
 }
 
-// WaitFamily follows Wait. It keeps the workspace leased while descendants
-// are still running, even when they did not inherit either output pipe.
-func (c *Child) WaitFamily() error { return c.WaitFamilyObserved(nil) }
-
 // Windows ends the console host of a command shortly after the command.
 const consoleLimit = 2 * time.Second
 
-// WaitFamilyObserved calls live once if descendants survive the direct exit.
-// The command's own console host is not one of them, so wait for it first.
-func (c *Child) WaitFamilyObserved(live func()) error {
+// WaitFamily follows Wait. It keeps the workspace leased while descendants
+// are still running, even when they did not inherit either output pipe.
+// It calls an optional live once if descendants survive the direct exit. The
+// command's own console host is not one of them, so wait for it first.
+func (c *Child) WaitFamily(live func()) error {
 	if c.family == 0 {
 		return nil
 	}

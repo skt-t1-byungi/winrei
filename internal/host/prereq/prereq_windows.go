@@ -225,14 +225,14 @@ func plan(r Report) []Action {
 // SignedIn requires the selected account's own interactive sign-in with its
 // ordinary token. Session zero, elevated processes and unknowns fail.
 func SignedIn(sid *windows.SID) bool {
-	if sid == nil || !sid.IsValid() || !Ordinary(windows.GetCurrentProcessToken()) {
+	t := windows.GetCurrentProcessToken()
+	if sid == nil || !sid.IsValid() || !Ordinary(t) {
 		return false
 	}
 	var session uint32
 	if windows.ProcessIdToSessionId(windows.GetCurrentProcessId(), &session) != nil || session == 0 || session == ^uint32(0) {
 		return false
 	}
-	t := windows.GetCurrentProcessToken()
 	user, err := t.GetTokenUser()
 	if err != nil || !user.User.Sid.Equals(sid) {
 		return false

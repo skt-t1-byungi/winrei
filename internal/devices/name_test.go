@@ -46,7 +46,7 @@ func TestNameFollowsOnlyASuccessfulPairing(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = s.register(t.Context(), id, h.Address, "000017", func(context.Context, string, string) error { return nil },
+		_, err = s.register(t.Context(), id, h.Address, "000017", nil,
 			func(context.Context, sshwire.Config) error {
 				if sent != 0 {
 					t.Error("sent before the grant was proved")

@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"golang.org/x/text/unicode/norm"
@@ -20,12 +21,9 @@ type gitSet map[string][]string
 
 func (g gitSet) add(name string) {
 	key := strings.ToUpper(name)
-	for _, existing := range g[key] {
-		if name == existing {
-			return
-		}
+	if !slices.Contains(g[key], name) {
+		g[key] = append(g[key], name)
 	}
-	g[key] = append(g[key], name)
 }
 
 func (g gitSet) contains(root *os.Root, name string) bool {

@@ -104,7 +104,7 @@ func TestWorkerLaunchPinned(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer worker.Close()
+			defer worker.Peer.Close()
 			wait, stop := context.WithTimeout(ctx, 5*time.Second)
 			defer stop()
 			err = worker.Wait(wait)
@@ -114,7 +114,7 @@ func TestWorkerLaunchPinned(t *testing.T) {
 			if LivePeer(worker.Peer) {
 				t.Fatal("dead worker reported live")
 			}
-			if worker.Close() != nil || worker.Close() != nil || !errors.Is(worker.Wait(ctx), ErrHelper) {
+			if worker.Peer.Close() != nil || worker.Peer.Close() != nil || !errors.Is(worker.Wait(ctx), ErrHelper) {
 				t.Fatal("closed observation handle")
 			}
 		})
@@ -146,7 +146,7 @@ func TestWorkerEarlyExit(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer worker.Close()
+			defer worker.Peer.Close()
 			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 			defer cancel()
 			var got *StepError

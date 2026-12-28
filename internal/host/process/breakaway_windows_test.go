@@ -92,7 +92,7 @@ func TestCommandCannotLeaveJob(t *testing.T) {
 	}
 	t.Run("direct", func(t *testing.T) {
 		dir := t.TempDir()
-		c, err := Start(dir, path, false, "-test.run=^TestBreakawayChild$", "--", "direct", dir)
+		c, err := Start(dir, path, false, nil, "-test.run=^TestBreakawayChild$", "--", "direct", dir)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -100,19 +100,19 @@ func TestCommandCannotLeaveJob(t *testing.T) {
 		if err != nil || out.State.ExitCode() != 5 {
 			t.Fatal("not refused", out.State.ExitCode(), string(out.Stdout.Bytes), err)
 		}
-		if err := c.WaitFamily(); err != nil {
+		if err := c.WaitFamily(nil); err != nil {
 			t.Fatal(err)
 		}
 	})
 	t.Run("nested", func(t *testing.T) {
 		dir := t.TempDir()
-		c, err := Start(dir, path, false, "-test.run=^TestBreakawayChild$", "--", "nested", dir)
+		c, err := Start(dir, path, false, nil, "-test.run=^TestBreakawayChild$", "--", "nested", dir)
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer func() {
 			os.WriteFile(filepath.Join(dir, "release"), nil, 0600)
-			c.WaitFamily()
+			c.WaitFamily(nil)
 		}()
 		if out, err := c.Wait(); err != nil || out.State.ExitCode() != 0 {
 			t.Fatal("inner job", out.State.ExitCode(), string(out.Stdout.Bytes), err)

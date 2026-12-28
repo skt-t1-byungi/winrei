@@ -81,9 +81,6 @@ func desktopURI(d Device) (string, error) {
 	if d.State == "identity-changed" {
 		return "", ErrIdentity
 	}
-	if d.State == "revocation-pending" {
-		return "", ErrPending
-	}
 	if d.RDP != "ready" {
 		return "", ErrRDP
 	}

@@ -89,7 +89,7 @@ func packet(s string) []byte { return append(binary.BigEndian.AppendUint32(nil, 
 func TestRejectMalformed(t *testing.T) {
 	frames := phase1.Transcript()
 	b, _ := v1.Encode(frames[0])
-	for i := 0; i < len(b); i++ {
+	for i := range b {
 		if _, err := v1.Read(bytes.NewReader(b[:i])); err == nil {
 			t.Fatalf("accepted %d bytes", i)
 		}

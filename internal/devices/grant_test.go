@@ -19,7 +19,7 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-// Exercise both confirmations and the separate SSH grant check. The peer
+// Exercise the exchange and the separate SSH grant check. The peer
 // uses synthetic in-memory identities and accepts only hello and status.
 func TestEnrollmentGrantBridge(t *testing.T) {
 	signer := func() ssh.Signer {
@@ -59,30 +59,25 @@ func TestEnrollmentGrantBridge(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			type request struct {
-				bootstrap.Mac
-				check string
-			}
-			var accepted request
-			var shown string
+			var accepted bootstrap.Mac
 			var attempts, proofs int
-			s.exchange = func(ctx context.Context, addr, code, macID string, key []byte, known func(verifiedPC, string) error) (verifiedPC, error) {
+			s.exchange = func(ctx context.Context, addr, code, macID string, key []byte, known func(verifiedPC) error) (verifiedPC, error) {
 				attempts++
 				a, b := net.Pipe()
 				defer a.Close()
 				defer b.Close()
-				response := make(chan request, 1)
+				response := make(chan bootstrap.Mac, 1)
 				go func() {
 					defer close(response)
 					defer b.Close()
-					m, check, err := bootstrap.Host(ctx, b, "012345", pc, func() error { return nil })
+					m, _, err := bootstrap.Host(ctx, b, "012345", pc, func() error { return nil })
 					if err != nil || m.MacID != id || !bytes.Equal(m.ClientKey, key) {
 						return
 					}
 					if !tc.lost && bootstrap.Complete(ctx, b) != nil {
 						return
 					}
-					response <- request{m, check}
+					response <- m
 				}()
 				peer, err := exchangeOver(ctx, a, code, macID, key, known)
 				if err != nil {
@@ -92,9 +87,6 @@ func TestEnrollmentGrantBridge(t *testing.T) {
 				accepted, ok = <-response
 				if !ok {
 					t.Fatal("no confirmed peer")
-				}
-				if accepted.check == "" || shown != accepted.Name+" "+accepted.check {
-					t.Fatal("screens differ")
 				}
 				return peer, nil
 			}
@@ -127,7 +119,7 @@ func TestEnrollmentGrantBridge(t *testing.T) {
 			}
 			// Readiness after storage uses the synthetic Host. Only the
 			// registration and the separate SSH grant check are exercised here.
-			_, err = s.register(ctx, id, h.Address, "012345", func(_ context.Context, name, check string) error { shown = name + " " + check; return nil }, prove)
+			_, err = s.register(ctx, id, h.Address, "012345", nil, prove)
 			if !errors.Is(err, tc.want) || attempts != 1 || proofs != 1 || (len(vault) == 1) != (tc.want == nil) || (h.commands == 1) != (tc.want == nil) {
 				t.Fatalf("grant %v, %d attempts, %d checks, %d keys", err, attempts, proofs, len(vault))
 			}

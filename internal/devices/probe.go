@@ -87,7 +87,7 @@ func (s *sshSession) command(ctx context.Context) (err error) {
 	if _, err = s.inspect(ctx, nil, nil); err != nil {
 		return err
 	}
-	request := contract.Request{Key: contract.Key{DeviceID: s.pair.ID, WorkspaceID: s.workspace, RequestID: rand.Text()},
+	request := contract.Request{DeviceID: s.pair.ID, WorkspaceID: s.workspace, RequestID: rand.Text(),
 		Program: "cmd.exe", Args: []string{"/D", "/C", "exit", "0"}, Dir: ".", InputID: workspace.InputID(nil)}
 	var result contract.Result
 	err = s.call(ctx, "start", &v1.Start{LeaseID: s.lease.LeaseID, Request: request, NoRetain: true, Mode: "foreground"}, &result)

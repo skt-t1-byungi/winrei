@@ -1,39 +1,52 @@
 # First physical Mac and Windows connection
 
-[Joint task #14](https://github.com/skt-t1-byungi/winrei/issues/14) · [Ownership and integration](development.md) · [Wire v1](wire-v1.md) · [Acceptance](acceptance.md)
+[Ownership and integration](development.md) · [Wire v1](wire-v1.md) · [Acceptance](acceptance.md)
 
 **The first physical connection works.** On 2026-12-22 an Apple Silicon Mac
 paired with the owner's Windows 11 x64 PC, ran commands and moved
 byte-identical files in both directions. See the
-[evidence](#evidence-from-the-physical-pair). All of it used trial builds.
-`main` can pair since [D-006](changes.md#subsequent-decisions), but builds
-from `main` have not paired two devices yet.
+[evidence](#evidence-from-the-physical-pair). Builds from `main` pair new
+devices for private use since [D-006](changes.md#subsequent-decisions) and
+did so on 2026-12-23. [#14](https://github.com/skt-t1-byungi/winrei/issues/14)
+holds the history up to that point.
 
 ## Current state
 
-| Branch | Purpose |
-|---|---|
-| `main` | Both sides since [#17](https://github.com/skt-t1-byungi/winrei/pull/17) and [#16](https://github.com/skt-t1-byungi/winrei/pull/16). Enrollment on for private use |
-| `codex/first-pair-trial-windows` | The source of the Host on the PC and of the paired CLI. Delete it once the PC and the Mac run builds from `main` |
+**Last verified pairing.** On 2026-12-24 the Mac paired again with the Host that
+was removed and installed again the day before. The Host is `aee471d`, the
+candidate of [#27](https://github.com/skt-t1-byungi/winrei/pull/27), with setup
+EXE SHA-256 `B9FED514…0FCC5B0D`. The Mac used the CLI from `b94a4e0`
+([#28](https://github.com/skt-t1-byungi/winrei/pull/28)), which let the new
+installation take the place of the stored one. The former key stays in the
+Keychain, since no PC can confirm its removal and only the old CLI binary can
+read it.
 
-The PC runs the Host from `7be83a5`, setup EXE SHA-256 `66946B65…FFF416E8`.
-The paired CLI comes from trial commit `3a741c7`. One pairing exists.
+On 2026-12-29, `inspect` from that CLI reported the PC offline. Windows
+confirmed that the service had stopped and the Host was not running. This
+does not establish the state of the grant. Keep the paired CLI for the
+existing installation.
 
-- After a PC restart, start the service `WinReiHost` and open
-  `C:\Program Files\WinRei\WinReiHost.exe`. Neither starts with Windows.
-- Only the exact CLI binary that paired can read its key. A rebuilt ad hoc
-  CLI needs a new pairing. Revoke with the old binary first, or the grant
-  has to be removed on the PC.
+**Pairing with the code only** ([D-008](changes.md#subsequent-decisions)) has
+both halves in this candidate ([Mac](https://github.com/skt-t1-byungi/winrei/pull/29),
+[Windows](https://github.com/skt-t1-byungi/winrei/pull/30)). The installed
+Host still asks for letters that the newer Mac does not display. Update both
+before testing a new pairing.
+
+- After a restart, the installed version requires starting the service
+  `WinReiHost` and opening `C:\Program Files\WinRei\WinReiHost.exe`.
+- Only the original ad hoc binary can read its existing key. Use that copy
+  for the offline removal test. If it is unavailable, the owner has to
+  remove the grant on Windows. For new pairings, see
+  [Developer ID builds](../packaging/macos/README.md).
 - Update the Host from a new setup EXE with `--machine-update`. Pairings stay.
   See the [Windows setup guide](../packaging/windows/README.md).
-- Installation, updates, elevation, pairing codes, the letter comparison
-  and revocation belong to the owner, each time.
+- Installation, updates, elevation, pairing codes and revocation belong to the
+  owner, each time.
 
 ## Resume
 
-Read [AGENTS.md](../AGENTS.md), [#14](https://github.com/skt-t1-byungi/winrei/issues/14)
-and the issue of your task. Work in a clean worktree on a new branch from
-`origin/main`. The trial branch takes no new work.
+Read [AGENTS.md](../AGENTS.md) and the issue of your task. Work in a clean
+worktree on a new branch from `origin/main`.
 
 ```sh
 git fetch origin
@@ -44,19 +57,24 @@ Each side tests natively. Preserve the Host that serves the active pairing.
 
 ## Next work
 
-[#14](https://github.com/skt-t1-byungi/winrei/issues/14) keeps the order.
+This list keeps the order. A change to the pairing exchange or its pins needs
+a new review.
 
-1. **Pair with builds from `main`** (#14). Update the Host in place, which
-   keeps the present pairing. Then pair the Mac once with a CLI from `main`
-   and repeat the checks. A change to the exchange or its pins needs a new
-   review.
-2. **Keep pairings across Mac builds** ([#18](https://github.com/skt-t1-byungi/winrei/issues/18)).
-3. **Start at sign-in on Windows** and finish update recovery ([#19](https://github.com/skt-t1-byungi/winrei/issues/19)).
-4. **Agent loop with a real window** ([#20](https://github.com/skt-t1-byungi/winrei/issues/20)).
-5. **Remaining checks** below ([#21](https://github.com/skt-t1-byungi/winrei/issues/21)).
-6. **Go 1.27.5** on both sides together ([#23](https://github.com/skt-t1-byungi/winrei/issues/23)).
-7. **A PC that was reinstalled or lost** needs an owner decision about CON-03
-   ([#22](https://github.com/skt-t1-byungi/winrei/issues/22)).
+1. **Check the old connection** with the original CLI and the running Host.
+   With owner approval, update the Host in place and check it again. Keep
+   the old binary and confirm the installed build before proceeding.
+2. **Unpair while the PC is off** with the original CLI. When the PC returns,
+   run `inspect` with that same CLI and confirm removal on Windows. Repeat
+   with a signed candidate pairing for AT-06. Only a candidate run tests
+   the new cleanup timeout. Unconfirmed removals are retried later.
+3. **Pair with the code only** using a signed Mac build and the matching Host
+   (CON-02, AT-04, AT-05). Check the grant notice on Windows. Repeat the
+   command, file, reconnect and cancel checks, then verify the same pairing
+   in the Mac app, CLI and a rebuild ([#18](https://github.com/skt-t1-byungi/winrei/issues/18)).
+4. **Start at sign-in on Windows** and finish update recovery ([#19](https://github.com/skt-t1-byungi/winrei/issues/19)).
+5. **Agent loop with a real window** ([#20](https://github.com/skt-t1-byungi/winrei/issues/20)).
+6. **Remaining checks** below ([#21](https://github.com/skt-t1-byungi/winrei/issues/21)).
+7. **Go 1.27.5** native retests and reproducible Windows setup ([#23](https://github.com/skt-t1-byungi/winrei/issues/23)).
 8. **Public alpha readiness** ([#24](https://github.com/skt-t1-byungi/winrei/issues/24)).
 
 ## Remaining checks
@@ -75,25 +93,21 @@ covers parts of AT-04, 07, 08, 13 and 15.
 Keep the full [release gates](acceptance.md#release-gates) separate.
 
 Post both heads, combined SHA and tree, contract revision, OS, architecture,
-session state, commands and each AT result on #14. Use pass, fail, blocked
-or skipped. Redact account names, addresses, codes, keys and private logs.
-Windows hands off by PR. Follow [development §5](development.md#5-integrate-on-mac)
-for subsequent coupled changes.
+session state, commands and each AT result on the issue of the task. Use pass,
+fail, blocked or skipped. Redact account names, addresses, codes, keys and
+private logs. Windows hands off by PR. Follow [development
+§5](development.md#5-integrate-on-mac) for subsequent coupled changes.
 
-## Evidence at the private merge
+## Evidence before the physical pair
 
-On 2026-12-22 the owner deferred physical testing for #13, #11 and #12
-only. The [merged code](https://github.com/skt-t1-byungi/winrei/commit/0cd8fa39aafa6395c7d795c4d6e118ccc5208737)
-and [combined candidate](https://github.com/skt-t1-byungi/winrei/commit/5297d7c4fb42e09de3c4b393a65c069aeb78fc0e)
-share tree `f3e7bab841abfc8bf28273dc7789621512568166`. The old integration
-branch is historical. [#5](https://github.com/skt-t1-byungi/winrei/issues/5)
-archives the checks. No physical acceptance or release was approved.
-
-| Revision | Evidence | Limit |
-|---|---|---|
-| [Control v1](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7917675913) `7a9e832` and [enrollment](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7919648263) `95ef946` | Shared fixtures and functional compatibility. [AI review with conditions](wire-v1.md#enrollment-review) of the exchange at `426f885`, unchanged since `95ef946` | Not a formal audit. Owner acceptance and activation remain open |
-| [Mac #11](https://github.com/skt-t1-byungi/winrei/pull/11) `2ebe8df` | [158 top-level race passes on the candidate](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7919876162), repeated on `0cd8fa3` with Bonjour and mounted DMG resources | Local SSH, disposable credentials and isolated packaging |
-| [Windows #12](https://github.com/skt-t1-byungi/winrei/pull/12) `f056d04` | [220 targeted native passes on the candidate](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7919950369), five isolated rounds of seven consent and three execution cases | 22 TCP listener checks excluded, service creation simulated, [37 earlier Mac-side failures](../packaging/windows/review.md#whole-repository-on-windows) tracked separately |
+[#5](https://github.com/skt-t1-byungi/winrei/issues/5) archives the checks of
+the private merge on 2026-12-22, at the shared tree of
+[`0cd8fa3`](https://github.com/skt-t1-byungi/winrei/commit/0cd8fa39aafa6395c7d795c4d6e118ccc5208737):
+[Mac #11](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7919876162),
+[Windows #12](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7919950369)
+and the [enrollment exchange](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7919648263).
+They used local peers and simulated service creation, and approved no physical
+acceptance or release.
 
 ## Evidence from the physical pair
 
@@ -154,6 +168,33 @@ The third round used the Host from `7be83a5` and the CLI from trial commit
 | Foreground run whose CLI was killed | Pass. Reported as `running`, then ended by `cancel --force` |
 | CLI killed after 3 s, then a new connection | Pass. The command finished and its file came back |
 
-A pause during a running job or across a Host restart, changed identity, GUI
-programs including their graceful close, two Macs, the Mac app and a Mac
-restart were not tried on this pair.
+The fourth round, on 2026-12-23, used the Host and the CLI from `main` at
+`0d08bf3`.
+
+| Check | Result |
+|---|---|
+| Update `7be83a5` to `0d08bf3` in place | Pass at the first try, reported by Windows. Expected hash, same firewall rules, one Mac still listed |
+| Old pairing after that update | **Not tested.** The PC listed no Mac any more before the check ran, most likely removed in the PC window |
+| CLI from `main` against a PC that the Mac still stores | Refused with `identity-changed`, before the letters |
+| Revoke from the Mac after the PC had already dropped the grant | Pass. `revoked`, nothing left pending |
+| New pairing with six letters and approval on the PC | Pass. Ready 3 of 3 |
+| Commands, exit codes, a missing program, exact bytes both ways, a Mac edit read on Windows, a file made on Windows | Pass, 11 of 11 |
+| `cancel --force`: a program that ignores a plain cancel, a child left behind, a killed foreground CLI | Pass, 8 of 8. No process left |
+| CLI killed after 3 s, then a new connection | Pass. The command finished and its file came back |
+
+The fifth round, on 2026-12-24, used the Host from `aee471d`, removed and
+installed again, and the CLI from `b94a4e0`.
+
+| Check | Result |
+|---|---|
+| Pair again at the stored address (AT-05, partial) | Pass at the second code. The first was refused as a wrong or closed code. The CLI named the stored PC, and the new installation took its place in the list |
+| Commands, exit codes, a missing program, exact bytes both ways, a Mac edit read on Windows, a file made on Windows | Pass, 11 of 11 |
+| `cancel --force`: a program that ignores a plain cancel, a child left behind, a killed foreground CLI | Pass, 8 of 8. No process left |
+| CLI killed after 3 s, then a new connection | Pass. The command finished and its file came back |
+| Owner's impression | Three confirmations on two devices are too many. This led to [D-008](changes.md#subsequent-decisions) |
+| Unpair while the PC is off (AT-06) | Not tested |
+
+A pause during a running job or across a Host restart, a Host with a new
+identity, GUI programs including their graceful close, two Macs, the Mac app
+and a Mac restart were not tried on this pair. Neither was a PC restart with
+the build from `main`.

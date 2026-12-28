@@ -2,7 +2,6 @@ package host
 
 import (
 	"bytes"
-	"image/png"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -48,15 +47,7 @@ func TestV1DesktopLoopback(t *testing.T) {
 		if err != nil || j == nil {
 			t.Fatal("lost job")
 		}
-		t.Cleanup(func() {
-			select {
-			case <-j.Done():
-				return
-			default:
-				j.child.Process().Kill()
-				<-j.Done()
-			}
-		})
+		t.Cleanup(func() { killLive(j) })
 		p.call("close", lease)
 		if last != nil {
 			p.receive(p.send("capture", last), "stale")
@@ -87,20 +78,8 @@ func TestV1DesktopLoopback(t *testing.T) {
 		if shot.PNG.Verify(bytes.NewReader(data)) != nil {
 			t.Fatal("PNG digest mismatch")
 		}
-		im, err := png.Decode(bytes.NewReader(data))
-		if err != nil || im.Bounds().Dx() != 624 || im.Bounds().Dy() != 504 {
-			t.Fatal("unexpected image size", err)
-		}
-		t.Logf("%s %dx%d %d bytes via SFTP", lang, im.Bounds().Dx(), im.Bounds().Dy(), len(data))
-		if dir := os.Getenv("WINREI_TEST_EVIDENCE"); dir != "" {
-			f, err := os.OpenFile(filepath.Join(dir, "v1-"+lang+".png"), os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0600)
-			if err != nil {
-				t.Fatal(err)
-			}
-			_, err = f.Write(data)
-			if f.Close() != nil || err != nil {
-				t.Fatal("cannot save evidence")
-			}
+		if size := checkPNG(t, data, "v1-"+lang).Bounds().Size(); size.X != 624 || size.Y != 504 {
+			t.Fatal("unexpected image size", size)
 		}
 	}
 	result := p.call("cancel", &last.Target).(*contract.Result)

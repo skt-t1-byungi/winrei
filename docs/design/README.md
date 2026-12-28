@@ -5,7 +5,7 @@ The [product specifications](../README.md) govern behavior.
 
 ![Three pale blue-gray panes and a red ring, app icons and seven 16 px menu and tray states](screens/identity.png)
 
-The [mark](assets/logo/mark-color.svg) is a flat 2 × 2 window grid: three
+The [mark](../../internal/design/assets/mark-color.svg) is a flat 2 × 2 window grid: three
 pale blue-gray panes (`#BACAD8`) and a thin red ring (`#C8323C`, zero) in
 place of the lower-left pane. No tilt or rounding beyond 2 units. Use it
 directly on Windows and inside both apps. The
@@ -26,10 +26,10 @@ connection. Use [MyGo Native UI](../architecture.md#mygo-native-ui) widgets
 and a 4/8 spacing grid. Preserve keyboard focus and accessible names when
 styling controls.
 
-Give each row a [16 px line icon](assets/icons/) when it names an action or
+Give each row a [16 px line icon](../../internal/design/assets/) when it names an action or
 a capability. Show state with a small point that echoes the mark: filled
-for ready, hatched for held, hollow for offline, a ring for busy, dashed for
-pending and a red hexagon for a stop. Write labels as plain Korean a user
+for ready, hatched for held, hollow for offline, a ring for busy and a red
+hexagon for a stop. Write labels as plain Korean a user
 would say; state what the Mac may do rather than what WinRei is not.
 
 A light accent layer adds stylistic cues: a short seam with a cut end on
@@ -57,7 +57,9 @@ ready while the desktop stays locked ([CON-02](../spec/connection.md#con-02),
 
 [Set up both apps](../spec/distribution.md). Keep existing tools and keys.
 [Pair the chosen PC](../spec/connection.md) and show the account's authority
-before approval. The code, timer and comparison phrase are illustrative.
+next to the code. The code and timer are illustrative. **The two pictures with
+a code are outdated:** the comparison phrase and the approval are gone since
+[D-008](../changes.md#subsequent-decisions).
 
 ![Mac terminal and agent setup with an existing skill folder](screens/setup.png)
 ![Windows installation changes and optional RDP](screens/install.png)
@@ -83,9 +85,8 @@ concurrent states in the menu. Keep the device visible when
 | 실행 중 | Show the selected run and its log. A launch alone proves no GUI result. |
 | PC 잠김 | Unlock the PC and recheck the desktop. |
 | 로컬 네트워크 권한 필요 | Show attention and offer to open System Settings. |
-| 다른 기기가 응답함 | Stop before sending anything. Ask the user to verify the PC. |
+| 다른 기기가 응답함 | Stop before sending anything. Offer to reconnect if the PC was installed again. |
 | 일시 중지됨 | Resume on the PC. Existing jobs continue. |
-| 해제 대기 · 확인 대기 | The PC has yet to confirm key removal. Retry revocation. |
 | 오프라인 / 응답 없음 | Keep the target. Recheck connectivity and authorization. |
 
 <details>
@@ -115,13 +116,29 @@ unknown and the command is never retried automatically. [Syntax is illustrative]
 
 Open [screens.html](screens.html) locally. The boards live in
 [boards.js](boards.js), shared with the playground, and use
-[shared CSS](screens.css) and local assets. Capture each changed `section` at 1× as `screens/<id>.png`
-with Noto Serif KR and Noto Sans KR installed. The [wordmark PNGs](assets/png/)
-preserve the lettering across systems.
+[shared CSS](screens.css). Capture each changed `section` at 1× as `screens/<id>.png`
+with Noto Serif KR and Noto Sans KR installed.
 
 [playground.html](playground.html) pairs each board with a user story, its
 requirement IDs and spec-derived variant states. Review criteria, edit copy or
 tokens there, then export the feedback as Markdown to apply to `boards.js`.
+
+## Artwork and attribution
+
+Both apps embed the one folder [internal/design/assets](../../internal/design/assets),
+and the boards use the same files. [assets](assets/) here holds what no app
+embeds: the macOS icon, icons of planned features, earlier candidates and the
+SVG sources of rendered PNGs. Render the menu bar and tray glyphs with
+`rsvg-convert -w 48 -h 48` and show them at 16 points. The wordmark PNGs
+preserve the lettering across systems.
+
+WinRei Display is a renamed 900-weight subset of
+[Noto Serif KR](https://github.com/google/fonts/tree/main/ofl/notoserifkr)
+by Google and Adobe, under the [SIL Open Font License](../../internal/design/assets/OFL.txt).
+Source file `NotoSerifKR[wght].ttf` has SHA-256
+`11f8d5de6f1b79195efba3828aaa2ec95c1178f5ae976fb23c8d53250a9938f3`.
+The subset retains printable ASCII, punctuation and the characters used by
+the views. MyGo falls back to system fonts for other device-name characters.
 
 MyGo rendering on both platforms, dark bars, motion and trademark clearance
 remain unverified.

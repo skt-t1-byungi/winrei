@@ -95,7 +95,7 @@ func TestMachineLedger(t *testing.T) {
 	for _, mode := range []string{"ok", "changed", "extra", "link", "stream", "occupied", "crash"} {
 		t.Run(mode, func(t *testing.T) {
 			root := t.TempDir()
-			if err := writeReceipt(root, digest, "D:P(A;;FA;;;"+id.String()+")"); err != nil {
+			if err := writeRecord(root, stageReceipt, digest[:], "D:P(A;;FA;;;"+id.String()+")"); err != nil {
 				t.Fatal(err)
 			}
 			p := filepath.Join(root, stageReceipt)

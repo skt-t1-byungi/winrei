@@ -11,15 +11,16 @@ processes.
 
 > **Private integration build.** The Mac client and Windows Host share
 > [v1](docs/wire-v1.md). Try `go run ./cmd/winrei preview` or build the
-> [Mac app and DMG](docs/development.md#mac-preview). A trial build
-> has run commands and moved files on a real Mac and PC. Pairing has AI
-> security reviews only, which the owner accepted for private use. See the
+> [Mac app and DMG](docs/development.md#mac-preview). Earlier builds paired a real Mac
+> and PC, ran commands and moved files. Pairing with just the code still needs
+> a real-device check. Pairing has AI security reviews
+> only, which the owner accepted for private use. See the
 > [current state and next work](docs/first-pair.md).
 
 ## One development loop
 
 1. Install the Mac app and Windows Host. Pick the nearby PC, enter its six-digit
-   code and approve on Windows. WinRei checks command execution and file transfer.
+   code. WinRei checks command execution and file transfer.
 2. Edit locally. A single request transfers the changes, runs the Windows build
    and returns the result, including a reference to the full log.
 3. Launch the app in a Windows desktop session. Retrieve a window screenshot or

@@ -72,6 +72,31 @@ func (c *Consent) AcquirePanel() (release func(), err error) {
 	}), nil
 }
 
+// GrantWhile lets the panel's one code be enough: until ctx ends, a Mac that
+// proves the code gets its grant without another click. ctx must live exactly
+// as long as the verified panel in its unlocked session, because the ledger
+// transaction checks it last. Call only while holding AcquirePanel. stop also
+// closes an open code. It never touches the prompt of a later panel.
+func (c *Consent) GrantWhile(ctx context.Context) (stop func()) {
+	if c == nil || c.pair == nil {
+		return func() {}
+	}
+	p := c.pair
+	ctx, cancel := context.WithCancel(ctx)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.holder = ctx
+	return func() {
+		cancel()
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if p.holder == ctx {
+			p.holder = nil
+			p.clear(false)
+		}
+	}
+}
+
 // Start requires an explicit local action. No automatic retry or fallback.
 func (c *Consent) Start() (PairView, error) {
 	if !c.Supported() {
@@ -131,26 +156,27 @@ func (c *Consent) View() PairView {
 	return c.pair.View()
 }
 
-func (c *Consent) Decide(ticket string, approve bool) (Principal, error) {
-	return c.DecideContext(context.Background(), ticket, approve)
-}
-
-// DecideContext binds approval to the live authenticated helper. A
-// disconnected helper cannot grant access after waiting on a policy lock.
-func (c *Consent) DecideContext(ctx context.Context, ticket string, approve bool) (Principal, error) {
+// Status returns the ledger and the prompt as of one moment, after any grant
+// that is being written has its outcome.
+func (c *Consent) Status(ctx context.Context) (State, PairView, error) {
 	if !c.Supported() {
-		return Principal{}, ErrUnsupported
+		return State{}, PairView{}, ErrUnsupported
 	}
-	who, err := c.pair.decide(ctx, ticket, approve)
-	if err != nil {
-		return Principal{}, ErrDenied
-	}
-	return who, nil
+	return c.pair.status(ctx)
 }
 
-// Cancel on loss of the selected interactive session or local prompt pipe.
-// A button click uses Decide(ticket, false), so a stale click cannot cancel
-// a later prompt.
+// CancelTicket is the user's own cancel. A stale one changes nothing. After a
+// nil error, read the ledger again: that Mac may already have got in.
+func (c *Consent) CancelTicket(ctx context.Context, ticket string) error {
+	if !c.Supported() {
+		return ErrUnsupported
+	}
+	return c.pair.cancel(ctx, ticket)
+}
+
+// Cancel on a pause or on loss of the selected interactive session or local
+// prompt pipe. A button click uses CancelTicket, so a stale click cannot
+// cancel a later prompt.
 func (c *Consent) Cancel() {
 	if c != nil && c.pair != nil {
 		c.pair.mu.Lock()

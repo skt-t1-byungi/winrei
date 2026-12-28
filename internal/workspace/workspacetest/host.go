@@ -22,6 +22,34 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
 )
 
+// Home gives the test an empty user settings directory of its own.
+func Home(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", home)
+}
+
+// Write replaces one file below dir and creates its folders.
+func Write(t *testing.T, dir, name, text string) {
+	t.Helper()
+	file := filepath.Join(dir, name)
+	if err := os.MkdirAll(filepath.Dir(file), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte(text), 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Check requires exactly this text in one file below dir.
+func Check(t *testing.T, dir, name, text string) {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(dir, name))
+	if err != nil || string(b) != text {
+		t.Fatalf("unexpected bytes in %s: %q %v", name, b, err)
+	}
+}
+
 type Host struct {
 	deviceID string
 	t        testing.TB

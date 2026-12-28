@@ -1,10 +1,12 @@
 #!/bin/bash
-# Private Apple Silicon preview only. No upload, keychain or system installation.
+# Private Apple Silicon preview only. No upload or system installation.
 set -euo pipefail
 [[ $(uname -sm) == 'Darwin arm64' && $# == 1 ]] || { echo 'Usage on Apple Silicon: build.sh NEW_OUTPUT_DIRECTORY' >&2; exit 2; }
 mkdir "$1"
 out=$(cd "$1" && pwd)
 cd "$(dirname "$0")/../.."
+source packaging/macos/signing.sh
+configure_signing "$(plutil -extract CFBundleIdentifier raw packaging/macos/Info.plist)"
 # File providers may add Finder metadata to app bundles during signing.
 # Stage and sign on the local temporary volume before creating the image.
 stage=$(mktemp -d)
@@ -32,7 +34,7 @@ build=(go build -mod=readonly -tags mygo_noinspector -trimpath -ldflags '-s -w')
 go list -mod=readonly -tags mygo_noinspector -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}} {{.Dir}}{{end}}{{end}}' ./cmd/winrei ./cmd/winrei-app | sort -u > "$out/modules.txt"
 {
   cat LICENSE
-  cat internal/macui/assets/OFL.txt
+  cat internal/design/assets/OFL.txt
   cat "$(go env GOROOT)/LICENSE"
   while read -r name ver dir; do
     [[ -n "$name" ]] || continue
@@ -41,9 +43,8 @@ go list -mod=readonly -tags mygo_noinspector -deps -f '{{with .Module}}{{if not 
     if [[ -f "$dir/NOTICE" ]]; then cat "$dir/NOTICE"; fi
   done < "$out/modules.txt"
 } > "$resources/Notices.txt"
-codesign --force --sign - "$resources/winrei"
-codesign --force --sign - "$app"
-codesign --verify --strict --deep "$app"
+sign_component "$resources/winrei" "$app_id.cli"
+sign_component "$app" "$app_id"
 ln -s /Applications "$stage/image/Applications"
 hdiutil create -quiet -format UDZO -volname 'WinRei Preview' -srcfolder "$stage/image" "$out/WinRei.dmg"
 hdiutil verify "$out/WinRei.dmg"

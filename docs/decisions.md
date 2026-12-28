@@ -18,6 +18,8 @@
 
 **후속 결정 [D-006](changes.md#subsequent-decisions)** — 비공개로 쓰는 동안은 AI 보안 검토를 인정하고 `main`에서 새 기기 페어링을 켭니다. 페어링에 쓰는 암호 라이브러리는 외부 감사를 받은 적이 없습니다. 공개 배포 전에는 [사람의 보안 검토](wire-v1.md#review-status)를 반드시 받습니다.
 
+**후속 결정 [D-008](changes.md#subsequent-decisions)** — PC에 뜬 여섯 자리 코드를 Mac에 입력하면 [바로 연결합니다](spec/connection.md#con-02). 글자 비교(D-004)와 PC의 승인은 없앱니다. 허용되는 권한과 바뀔 PC는 코드를 쓰기 전에 보여 주고, 연결된 Mac은 PC에서 바로 끊을 수 있습니다. 같은 네트워크에서 2분 안에 코드를 본 사람이 끼어들 수 있다는 위험은 받아들였습니다. 코드를 모르고 찍어서 맞힐 확률은 코드 하나에 100만분의 5입니다. 통신 형식은 그대로입니다.
+
 ## 1. 제품의 목적과 원칙
 
 | 번호 | 결정 | 관련 사양 |
@@ -96,7 +98,7 @@
 
 | 번호 | 결정 | 관련 사양 |
 |---|---|---|
-| Q60 | WinRei가 여섯 자리 코드와 양쪽 승인을 포함한 페어링 경험을 제공한다. | [CON-02](spec/connection.md#con-02) |
+| Q60 | WinRei가 여섯 자리 코드로 페어링한다. 양쪽 승인은 [D-008](changes.md#subsequent-decisions)로 없앴다. | [CON-02](spec/connection.md#con-02) |
 | Q61 | 시스템 변경사항을 보여주고 가능한 범위에서 한 번의 승인으로 설치한다. | [PKG-02](spec/distribution.md#pkg-02) |
 | Q62 | 기존 사용자 계정을 우선하고 관리자 권한 문제는 안전하게 처리한다. | [CON-03](spec/connection.md#con-03) |
 | Q63 | Windows Host 설치는 필수다. IP 입력과 기존 SSH 재사용은 Host 없는 연결을 허용하지 않는다. | [CON-01](spec/connection.md#con-01) |

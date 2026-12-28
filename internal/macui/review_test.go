@@ -243,7 +243,7 @@ func TestSlowReviewIsStableAndCannotApplyStaleChoice(t *testing.T) {
 		}
 		revisit = true
 		click(t, tt, "first.txt")
-		for frame := 0; frame < 20; frame++ {
+		for frame := range 20 {
 			tt.Frame()
 			if pos, ok := tt.Find("Save PC copy…"); !ok || pos.Y != before.Y {
 				t.Fatalf("action shifted on frame %d from %v to %v", frame, before, pos)

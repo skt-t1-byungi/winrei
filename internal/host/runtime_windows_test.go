@@ -39,20 +39,7 @@ func TestRuntimeRoutesAndWorkers(t *testing.T) {
 		t.Fatal(err)
 	}
 	mac, host := signer(t), signer(t)
-	e, err := policy.Begin()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := e.Attempt(func() (string, string, error) { return "mac", ssh.FingerprintSHA256(mac.PublicKey()), nil }); err != nil {
-		t.Fatal(err)
-	}
-	who, err := e.Decide("Synthetic Mac", true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := policy.StoreCredential(who, mac.PublicKey().Marshal()); err != nil {
-		t.Fatal(err)
-	}
+	approveKey(t, policy, "mac", mac.PublicKey())
 
 	type pair struct{ enrollment, ssh net.Listener }
 	opened := make(chan pair, 4)
@@ -120,11 +107,14 @@ func TestRuntimeRoutesAndWorkers(t *testing.T) {
 	}
 	fake := func(tag string) Attach {
 		return func(context.Context) (WorkerPipes, error) {
-			ca, cb := net.Pipe()
-			oa, ob := net.Pipe()
-			ga, gb := net.Pipe()
-			go func() { io.WriteString(cb, tag); io.Copy(io.Discard, cb); ob.Close(); gb.Close() }()
-			return WorkerPipes{ca, oa, ga}, nil
+			broker, worker := memoryPipes()
+			go func() {
+				io.WriteString(worker.Control, tag)
+				io.Copy(io.Discard, worker.Control)
+				worker.Objects.Close()
+				worker.Grants.Close()
+			}()
+			return broker, nil
 		}
 	}
 	clearOld := r.worker.set(fake("w1"))

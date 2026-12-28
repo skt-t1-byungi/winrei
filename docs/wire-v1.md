@@ -4,8 +4,8 @@
 Pin the reviewed Git SHA alongside version 1. Both owners must confirm that
 SHA before enabling dependent adapters. The codec and examples are executable.
 [Enrollment](#enrollment-review) is on for private builds only. The Host
-listens for it only after the machine setup and accepts a Mac only while its
-window shows a code.
+listens for it only after the machine setup and accepts a Mac only while a
+code is open.
 
 The first pair requires **workspace + foreground**. Request optional features
 only when needed. [Phase 0](contracts.md#phase-0-go-draft) remains the authority
@@ -31,20 +31,21 @@ Mac owns route selection, client credentials and the approved PC pin.
    on the Host monotonic clock, at most five serialized attempts across all
    connections. Charge an attempt before verification. Never send or log the
    code. An explicit retry needs a new exchange. A verified attempt consumes
-   the code. Refusal, expiry, pause, cancellation, restart or a replaced
-   prompt invalidates outstanding work, including late approvals.
+   the code. Expiry, pause, cancellation, restart or a replaced prompt
+   invalidates outstanding work, including late grants. Show the authority
+   that a Mac gets next to the code, before it can be used.
 3. Use [RFC 9382 SPAKE2](https://www.rfc-editor.org/rfc/rfc9382), fixed
    SPAKE2-P256-SHA256-HKDF-HMAC with mutual confirmation. Mac is A, Host is B.
    Both use a single reviewed provider for the password profile and exchange.
    Bind A to the Mac's per-PC public key and displayed name, B to the stable
    DeviceID, service address port, account and full SSH host public key.
-   Bind version and protocol purpose to the exchange. The user confirms the
-   same [check value](#check-value) on Mac and approves the exact pending
-   identity once on Windows, in either order. Pins, grants and SSH keep the
-   complete keys. A new approval creates a fresh generation. It lapses at the
-   end of the enrollment window unless a verified SSH login with that key came
-   first, also across a service restart. Never use a code as an SSH password,
-   trust a bare approval reply, or implement primitives in an adapter.
+   Bind version and protocol purpose to the exchange. A verified exchange is
+   the approval ([D-008](changes.md#subsequent-decisions)). Neither side asks
+   again. Pins, grants and SSH keep the complete keys. Each grant is a fresh
+   generation. It lapses at the end of the enrollment window unless a verified
+   SSH login with that key came first, also across a service restart. Never use
+   a code as an SSH password, trust a bare completion reply, or implement
+   primitives in an adapter.
    Provider selection, the provider's password parameters and bootstrap byte
    vectors require independent security review before enabling enrollment.
    [D-006](changes.md#subsequent-decisions) accepts the recorded AI reviews
@@ -65,19 +66,23 @@ Mac owns route selection, client credentials and the approved PC pin.
    approval. Use SSH public key blobs and OpenSSH SHA-256 fingerprints.
    Keep private keys in the Mac Keychain and Windows service-protected storage.
    Mac pins the complete approved Host key **before** client authentication
-   on every connection. A change requires explicit re-enrollment. Preserve
-   pending revocation until Windows confirms removal. A missed approval
-   response permits only a pinned authentication check, never code replay.
+   on every connection. A change requires explicit re-enrollment. The address
+   is only a route, so two stored PCs may share one. When another key answers
+   there, Mac may look for the pinned one at the announced addresses for up
+   to 15 seconds. Preserve pending revocation until Windows confirms removal.
+   A missed completion permits only a pinned authentication check,
+   never code replay.
    A public-key authentication failure from the pinned Host means that it
    holds no grant for this key and account. If the ledger cannot be read,
-   the Host closes the connection without that failure. During an explicit
-   revoke only, Mac accepts a received failure as confirmed removal. A
-   lost, altered or interrupted reply never counts. Paused Hosts still
-   admit status and revoke.
+   the Host closes the connection without that failure. Mac accepts a received
+   failure as confirmed removal only while it removes a PC that the user
+   unpaired, or pairs again with a stored PC. A lost, altered or interrupted
+   reply never counts. Paused Hosts still admit status and revoke.
 6. A dedicated least-privilege Windows service identity (service SID
    `NT SERVICE\WinReiHost`) owns the machine key and authoritative grant
    ledger, ACL-restricted to the service and system. The interactive helper
-   approves through authenticated local IPC for the selected user. Never
+   opens enrollment through authenticated local IPC for the selected user. Its
+   loss closes the window. Never
    assume another account can decrypt [user DPAPI state](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata).
    Existing preview grants are not imported implicitly. Execute only under
    the approved user token. If policy or a token is unavailable before login,
@@ -103,7 +108,7 @@ UAC is [not a security boundary](https://learn.microsoft.com/en-us/windows/win32
 Commands from an approved Mac may gain full control of the PC, including the
 WinRei service and its ledger. Pause and revoke then stop an honest Mac but
 cannot contain a hostile one. For an administrator, state this in the setup
-approval and on each Mac approval, without a separate opt-in step. No wire
+approval and next to each code, without a separate opt-in step. No wire
 field changes, so Mac shows the general warning.
 
 ## Approved network
@@ -133,15 +138,14 @@ are evidence of interoperability only. No external audit is claimed.
 1. B sends the offer including a fresh random 16-byte salt and A replies
    with the request and PA. The Host charges one serialized attempt once
    both are well formed, before any work that uses the code. The peer has
-   ten seconds to reach that charge and ten more to confirm, apart from
-   the consent wait. The Host also caps waiting connections and keeps the
-   original two-minute deadline over all of it. These public records carry only non-personal labels,
+   ten seconds to reach that charge and ten more to confirm. The Host also
+   caps waiting connections and keeps the original two-minute deadline over
+   all of it. These public records carry only non-personal labels,
    identifiers and full SSH public blobs. User is an opaque account binding
    of 26 uppercase RFC 4648 base32 characters. The actual account stays local.
    Changing accounts invalidates that binding and its grants. The Mac
    name is `Mac ` and the first four characters of its random MacID.
-   The Host rejects any other form. Both screens show that name with the
-   [check value](#check-value).
+   The Host rejects any other form.
 2. Each frame is a four-byte big-endian length followed by 1 through 4096
    bytes of compact JSON, using Go 1.27 encoding/json/v2 defaults in record
    field order. Require a canonical round trip. The full prefixed request
@@ -155,53 +159,109 @@ are evidence of interoperability only. No external audit is claimed.
    one named byte field, encoded with padded standard base64. The provider
    verifies both confirmations. B then sends Commit, A sends NA and B sends
    NB in the same form, for the [check value](#check-value). An error closes
-   the connection. On success Host returns the pending Mac and the value,
-   leaving the connection to the Windows consent controller. No further
-   client application bytes are expected.
+   the connection. On success Host returns the verified Mac and leaves the
+   connection to the Windows consent controller. No further client application
+   bytes are expected.
 4. The Host monitors disconnect and invalidates the exact ticket on
-   cancellation, unexpected bytes, expiry, refusal or session change.
-   Only after local consent and durable storage of the key and fresh grant
-   may it call Complete once. Wait and Complete both close the connection.
+   cancellation, unexpected bytes, expiry or session change. A verified Mac
+   gets its grant at once, [under the conditions below](#grant-without-a-click).
+   Only after durable storage of the key and fresh grant
+   may the Host call Complete once. Wait and Complete both close the connection.
    No new timeout extends the original deadline. A completion marker or
    loss after confirmation permits only a pinned SSH authentication check.
-   Never infer approval from the marker, replay a code or retry a grant.
+   Never infer a grant from the marker, replay a code or retry a grant.
+
+### Grant without a click
+
+Until [D-008](changes.md#subsequent-decisions) the user approved each Mac on the
+PC. That click guarded more than the choice of the Mac. The Host keeps the rest:
+
+1. **Open deliberately.** One action in the verified panel opens one code. Never
+   start, renew or repeat one automatically.
+2. **Show code and authority together.** Both are visible without scrolling, at
+   the smallest window height and with large text. Use the
+   [administrator text](#account-selection) where it applies.
+3. **A code that nobody sees is closed.** Hiding, minimizing or closing the
+   window, leaving the page, locking the session or losing the panel cancels it.
+4. **One code gives at most one grant.** Take it out of every view before the
+   grant. If the ledger write fails, do not retry and accept no other Mac with it.
+5. **Check again inside the ledger transaction** that stores the grant: panel
+   attached, same unlocked session and account, no pause since the code opened,
+   deadline not reached, Mac still connected. Cancellation and the release of the
+   panel must reach that write, so give it a context that lives as long as the
+   panel, never a background context. Hold no UI lock meanwhile.
+6. **Cancel has one outcome.** Either no grant exists, or the PC shows the Mac
+   that got in. Never report a cancellation next to a stored grant.
+7. **Call a Mac connected only after its first verified login.** Until then it is
+   still connecting. A grant that lapses there was never used. Do not ask for a
+   new pairing, because that Mac may still work with its earlier key.
+8. **Keep one notice per grant** until the user dismisses it, also across a
+   service restart, and bring back a hidden window for it. Another code neither
+   dismisses nor replaces it, or a Mac that used the first code goes unnoticed.
+   A Mac can log in between two polls of the window.
+9. **Disconnect the exact generation**, also before its first login, and refuse
+   further work on open connections. Say next to it that programs which already
+   run may go on.
+10. **Store when each grant was made** and show it in the list. A Mac that pairs
+    again has the same names as its older entry, and the user is asked to remove
+    that one. A grant without a date is older than any with one.
+
+The grant follows only when `enroll.Host` returns without an error. Hiding the
+code from screen capture is a useful addition, not a condition.
 
 ### Check value
 
-Binding version 2. The value covers one case: somebody saw or guessed the
-code and runs a separate exchange with each side. A short hash of the keys
-would let them search offline for keys that match. A commitment prevents it.
+Binding version 2. **Neither side shows this value** since
+[D-008](changes.md#subsequent-decisions). Its frames stay until the next binding
+version, so that the reviewed bytes don't change. Do not remove, reorder or
+skip them, and keep the checks below. Comments in the exchange that mention a
+comparison or an approval describe the time before that decision.
+
+It was made for one case: somebody saw or guessed the code and runs a separate
+exchange with each side. A short hash of the keys would let them search offline
+for keys that match. A commitment prevents it.
 
 1. After CB, B draws a random 32-byte NB and sends
    `Commit = SHA-256("winrei.enroll.v2.commit" || 0x00 || IdentityA || IdentityB || NB)`.
    The identities are the full prefixed request and offer.
 2. A sends its random 32-byte NA. Only then B reveals NB. A checks Commit
-   before it shows anything.
+   before it goes on.
 3. Both take `SHA-256("winrei.enroll.v2.check" || 0x00 || IdentityA || IdentityB || NA || NB)`,
    read the first eight bytes as a big-endian integer and emit six base-20
    digits, least significant first, as `XXX-XXX` in the letters
    `BCDFGHJKLMNPQRSTVWXZ` ([RFC 8628](https://www.rfc-editor.org/rfc/rfc8628#section-6.1)).
    Without digits it does not look like the code.
 
-Each exchange gives such a peer one blind guess in 64 million. The value
-grants nothing.
+Without the comparison, that peer succeeds. The code alone keeps others out:
+one guess on Mac, five on Windows, out of a million, for two minutes.
 
-**Both sides wait for the user.** A fake PC that knows the code can complete
-and accept any key. Mac therefore authenticates and stores nothing until the
-user has said that the PC shows the same letters. The CLI asks on the
-terminal, never through the pipe that carries the code. A refusal, a closed
-prompt or expiry on Mac closes the connection and reports a possibly unused
-approval on Windows, which lapses by itself. The CLI discards anything typed
-before the letters appear.
-
-Show the value only with its own approval and only after the last frame
-succeeded. Never store, log or send it. The ten-second limit for the peer
+Never store, log or send the value. The ten-second limit for the peer
 includes these frames, on Mac too except while the Host serializes attempts
 before PB. Host returns ErrVerified when these frames fail after a valid CA.
-That attempt consumes the code. A version 1 peer fails on the first frame it
-reads, before an attempt is charged. There is no fallback.
+That attempt consumes the code and grants nothing. A version 1 peer fails on
+the first frame it reads, before an attempt is charged. There is no fallback.
 
 ### Review status
+
+[D-008](changes.md#subsequent-decisions) removed the letters and the approval
+on the PC. The two halves need a matching build on both devices. The earlier
+reviews of pairing with letters do not cover that change.
+
+[Windows #30](https://github.com/skt-t1-byungi/winrei/pull/30) records separate
+AI reviews of the grant path and window at `87ffd0a` and `222f3f4`, with a
+further window check at `172e4ef`. The last timing adjustments at `7fe6742`
+followed those reviews. A program under the same Windows account can dismiss
+the notice. A long operation can also delay the controls. The paired check
+and human review remain open.
+
+The Mac half had its AI review on 2026-12-24, at `10983a5` and again at
+`85e6351`. It found no way to trust, store or use a key without a verified
+exchange, and no replacement of a PC that was not shown. It found that the Mac no
+longer said when another PC took a stored one's place, when the PC kept an older
+key, or when a cancel came too late. The Mac now says so. The reviewer
+accepted this for private builds, and the
+[conditions for the Host](#grant-without-a-click) with two additions that are in.
+It only read the Windows code. Minor fixes after `85e6351` had no further review.
 
 A separate AI review of version 2 at `8e67aba` on 2026-12-22 found the
 commitment sound and accepted it with conditions. It showed a fake PC paired
@@ -230,8 +290,16 @@ native tests at `ec5d179` pass, each condition included, except that no test
 fails if the launch pipe's owner is not checked at all.
 Two known limits remain. A Mac approved just before a pause can keep an unused
 grant on the PC while the Mac stores nothing. Code that already runs as the
-approved Windows account could imitate the click on Allow.
-A reinstalled PC has no recovery on Mac yet.
+approved Windows account could imitate the click that opens a code.
+
+Pairing again with a stored PC ([D-007](changes.md#subsequent-decisions)) had
+its own AI review on 2026-12-23. It found no way to trust a new key without the
+code, the letters and approval. It did find that a stored PC could be replaced
+without a way to tell which, and that a key could go while the PC still accepted
+it. Now the prompt shows the ID, default and projects of the PC to be replaced,
+and a key goes only after the PC refused or revoked it. Synthetic PCs cover both,
+no run on the real pair does yet. Discovery can miss a stored PC, for example on
+a VPN or when somebody floods the network. Then the PC that answers takes the place, and the user is told so before the code.
 
 The [hex fixture](../internal/transport/enroll/testdata/identity.hex) holds
 a synthetic offer, request, completion, Commit, NA and NB. The [tests](../internal/transport/enroll/exchange_test.go)
@@ -284,8 +352,10 @@ Never use a truncated response as evidence of failure before submission.
   → unknown. These are lowercase tokens as listed in the codec. Never send
   arbitrary error text. Use bounded discovery or reconnect (three total
   attempts, delays 250 ms then 1 s). Retry content only from a newly inspected
-  snapshot. Never retry approval, start, cancel, replacement or revocation
-  automatically. A fault after possible submission requires lookup.
+  snapshot. Never retry approval, start, cancel or replacement automatically.
+  A fault after possible submission requires lookup. Only a revocation may
+  repeat until the PC confirms it. It names one key and one generation, so a
+  late or second request can't touch a newer grant.
 - A direct exit can precede the end of its console host or descendants. Until
   then an acquire is busy and starts nothing. A client may repeat only that
   acquire, every 100 ms for at most 2 seconds, then reports busy.

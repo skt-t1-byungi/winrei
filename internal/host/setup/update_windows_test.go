@@ -54,40 +54,19 @@ type updateFixture struct {
 
 func newUpdateFixture(t *testing.T) *updateFixture {
 	t.Helper()
-	user, err := windows.GetCurrentProcessToken().GetTokenUser()
-	if err != nil {
-		t.Fatal(err)
-	}
 	f := &updateFixture{dir: filepath.Join(t.TempDir(), "WinRei"), before: func(string) error { return nil }}
-	first := filepath.Join(t.TempDir(), "first.exe")
-	f.source = filepath.Join(t.TempDir(), "second.exe")
-	if err := errors.Join(os.WriteFile(first, []byte("first image"), 0600), os.WriteFile(f.source, []byte("second image"), 0600)); err != nil {
-		t.Fatal(err)
+	first, old := syntheticImage(t, "first image")
+	source, next := syntheticImage(t, "second image")
+	path := filepath.Join(f.dir, "WinReiHost.exe")
+	f.source, f.old, f.next = source, service.Installation{Path: path, Digest: old}, service.Installation{Path: path, Digest: next}
+	f.in = syntheticInstaller(t, f.dir, func(service.Installation) controls {
+		return updateControls{fakeControls{log: &f.log, dir: f.dir}, func(s string) error { return f.before(s) }, &f.alive}
+	})
+	f.in.run = func(context.Context, string) (int, error) {
+		f.log = append(f.log, "firewall")
+		return 0, nil
 	}
-	f.old.Path = filepath.Join(f.dir, "WinReiHost.exe")
-	f.next.Path = f.old.Path
-	if f.old.Digest, err = digest(first); err != nil {
-		t.Fatal(err)
-	}
-	if f.next.Digest, err = digest(f.source); err != nil {
-		t.Fatal(err)
-	}
-	f.in = installer{owner: user.User.Sid.String(),
-		identity: func() (*windows.SID, error) { return windows.CreateWellKnownSid(windows.WinLocalServiceSid) },
-		control: func(service.Installation) controls {
-			return updateControls{fakeControls{log: &f.log, dir: f.dir}, func(s string) error { return f.before(s) }, &f.alive}
-		},
-		run: func(_ context.Context, script string) (int, error) {
-			f.log = append(f.log, "firewall")
-			return 0, nil
-		},
-		stage: func(_ context.Context, d [32]byte, record func(service.Installation) error) error {
-			return record(service.Installation{Path: f.old.Path, Digest: d})
-		},
-	}
-	p := Plan{Selection: synthetic(), Digest: f.old.Digest, Dir: f.dir}
-	p.Rules = firewallRules(p.Network, "Wi-Fi", p.Image())
-	if err := f.in.install(t.Context(), p, first); err != nil {
+	if err := f.in.install(t.Context(), syntheticPlan(f.dir, old), first); err != nil {
 		t.Fatal(err)
 	}
 	f.log = nil

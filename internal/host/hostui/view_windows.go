@@ -1,64 +1,22 @@
 package hostui
 
 import (
-	"embed"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/skt-t1-byungi/winrei/internal/design"
 	"github.com/skt-t1-byungi/winrei/internal/host/locale"
 )
 
-//go:embed assets/*
-var assets embed.FS
-
-func asset(name string) []byte {
-	b, err := assets.ReadFile("assets/" + name)
-	if err != nil {
-		panic(err)
-	}
-	return b
-}
-
-const face = "WinRei Display"
-
 var (
-	ink        = s.Hex("#1B1F24")
-	paper      = s.Hex("#FFFFFF")
-	footerTint = s.Hex("#F8FAFC")
-	panel      = s.Hex("#F2F6F9")
-	rule       = s.Hex("#E2E8ED")
-	slate      = s.Hex("#626F7C")
-	faint      = s.Hex("#8594A2")
-	red        = s.Hex("#C8323C")
-	row        = s.Of(s.Width(s.Fill), s.Align(s.Center), s.Gap(10))
-	grow       = s.Of(s.Width(0), s.Grow(1))
-	bottom     = s.Of(s.BorderWidth(0, 0, 1, 0), s.BorderColor(rule))
+	secondary = s.Of(design.Outlined, s.MinHeight(36), s.MinWidth(96), s.PaddingX(16), s.Pressed(s.Background(design.Line)), s.Focused(s.BorderColor(design.Ink), s.BorderWidth(2)))
 	// quiet is for actions inside a row, so the row's name leads.
-	quiet     = s.Of(s.MinHeight(36), s.PaddingX(10), s.Gap(6), s.Align(s.Center), s.BorderWidth(1), s.BorderColor(paper), s.Radius(4), s.Hover(s.Background(panel)), s.Pressed(s.Background(rule)), s.Focused(s.BorderColor(ink), s.BorderWidth(2)))
-	small     = s.Of(s.FontSize(12), s.TextColor(slate))
-	secondary = s.Of(s.MinHeight(36), s.MinWidth(96), s.PaddingX(16), s.Background(paper), s.BorderWidth(1), s.BorderColor(s.Hex("#CFD8E0")), s.Radius(4), s.Hover(s.Background(panel)), s.Pressed(s.Background(rule)), s.Focused(s.BorderColor(ink), s.BorderWidth(2)))
-	icons     = map[string]*ui.SVG{}
-	wordmark  *ui.Bitmap
+	quiet = s.Of(s.MinHeight(36), s.PaddingX(10), s.Gap(6), s.Align(s.Center), s.BorderWidth(1), s.BorderColor(design.Paper), s.Radius(4), s.Hover(s.Background(design.Panel)), s.Pressed(s.Background(design.Line)), s.Focused(s.BorderColor(design.Ink), s.BorderWidth(2)))
 )
-
-func init() {
-	files, _ := assets.ReadDir("assets")
-	for _, f := range files {
-		if name, ok := strings.CutSuffix(f.Name(), ".svg"); ok {
-			icons[name] = ui.MustParseSVG(asset(f.Name()))
-		}
-	}
-	var err error
-	wordmark, err = ui.DecodeBitmap(asset("wordmark-inapp.png"))
-	if err != nil {
-		panic(err)
-	}
-}
-
-func icon(id string) { ui.Image(icons[id]).Style(s.Size(16), s.NoShrink(true)) }
 
 func (a *app) button(label string, primary bool, action func()) ui.Element {
 	return a.guardedButton(label, primary, nil, action)
@@ -68,31 +26,20 @@ func (a *app) button(label string, primary bool, action func()) ui.Element {
 // when a settings write ends. Recheck the same predicate on activation.
 func (a *app) guardedButton(label string, primary bool, blocked func() bool, action func()) ui.Element {
 	disabled := func() bool { return a.busy.Get() || blocked != nil && blocked() }
-	el := ui.ButtonBase().Label(label).OnClick(func() {
+	el := design.Button(label, primary, secondary).OnClick(func() {
 		if !disabled() {
 			action()
 		}
-	}).Disabled(disabled).Style(secondary, s.Disabled(s.Opacity(.62)))
-	fg := ink
+	}).Disabled(disabled).Style(s.Disabled(s.Opacity(.62)))
 	if primary {
-		fg = paper
-		el.Style(s.MinWidth(112), s.Background(ink), s.BorderWidth(0), s.Radius(2), s.Hover(s.Background(s.Hex("#354353"))), s.Pressed(s.Background(slate)), s.Focused(s.BorderWidth(2), s.BorderColor(faint))).DrawOver(func(p *ui.Painter, r ui.Rect) {
-			var path ui.Path
-			path.MoveTo(r.X+r.W-7, r.Y).LineTo(r.X+r.W, r.Y).LineTo(r.X+r.W, r.Y+7).Close()
-			p.FillPath(&path, paper)
-		})
+		el.Style(s.MinWidth(112))
 	}
-	return el.Children(func() { ui.Text(label).Style(s.TextColor(fg), s.SingleLine(true)) })
+	return el
 }
 
 func (a *app) view() {
 	ui.Shortcut(ui.Ctrl, ui.KeyQ, a.quit)
-	t := ui.LightTheme().WithAccent(ink)
-	t.Background = paper
-	t.Text = ink
-	t.TextMuted = slate
-	ui.Current().SetTheme(t)
-	ui.Current().Root().Style(s.Background(paper), s.FontSize(14), s.TextColor(ink))
+	design.Theme(14)
 	// Avoid flashing a busy indicator on the usual short read.
 	slow := ui.NewSignal(false)
 	ui.Watch(a.busy.Get, func(busy, _ bool) {
@@ -102,31 +49,38 @@ func (a *app) view() {
 			slow.Set(false)
 		}
 	})
-	ui.Row().DragWindow().Style(row, bottom, s.Height(40), s.PaddingX(20)).Children(func() {
-		ui.Image(icons["mark-color"]).Style(s.Size(16))
-		ui.Image(wordmark).Label("win:rei").Style(s.Size(54, 16))
-		ui.Text("Windows "+strings.TrimPrefix(a.title, "WinRei ")).Style(small, s.MarginLeft(4))
+	ui.Row().DragWindow().Style(design.Row, design.Bottom, s.Height(40), s.PaddingX(20)).Children(func() {
+		design.Lockup(16, 54, 16)
+		ui.Text("Windows "+strings.TrimPrefix(a.title, "WinRei ")).Style(design.Small, s.MarginLeft(4))
 		ui.Show(slow, func() {
-			ui.Text(func() string { return a.data.Get().words.Working }).Style(small)
+			ui.Text(func() string { return a.data.Get().words.Working }).Style(design.Small)
 		})
 	})
-	reviewed := ui.NewSignal("")
+	guard := a.footerGuard()
+	// A new state or a detail panel, also one that a slow write closes.
+	first := true
+	ui.Watch(func() string { return a.data.Get().rows() + a.opened.Get() }, func(_, _ string) {
+		if !first {
+			a.moved = time.Now()
+		}
+		first = false
+	})
 	ui.Dynamic(func() {
 		d := a.data.Get()
 		complete := d.Installed && a.complete.Get()
-		body := ui.ScrollView().Style(s.Height(0), s.Grow(1), s.Width(s.Fill))
+		body := ui.ScrollView().Style(s.Height(0), s.Grow(1), s.Width(s.Fill)).ObserveInput(a.observe)
 		body.Children(func() {
 			if d.pending() && !complete {
-				pairing(d, body, reviewed)
+				pairing(d, body)
 				return
 			}
 			ui.Column().Style(s.Width(s.Fill), s.Padding(24, 32, 0), s.When(compactSetup(d), s.PaddingTop(12))).Children(func() { header(d, complete) })
-			ui.Box().Style(s.Height(1), s.Width(s.Fill), s.Background(rule), s.NoShrink(true))
+			design.Hairline()
 			ui.Column().Style(s.Width(s.Fill), s.PaddingX(32)).Children(func() {
 				if d.failed {
 					// Recovery must not share a double-click target with
 					// Install or Resume when a fast retry succeeds.
-					ui.Row().Style(row, s.MarginTop(24)).Children(func() {
+					ui.Row().Style(design.Row, s.MarginTop(24)).Children(func() {
 						a.button(d.words.Retry, true, a.refresh)
 						a.button(d.words.Quit, false, a.quit)
 					})
@@ -139,16 +93,17 @@ func (a *app) view() {
 					changes(d)
 				case complete:
 					if d.Paused {
-						item("mac", d.words.PausedTitle, func() {})
-						ui.Text(d.words.ResumeHint).Style(small, s.MarginTop(12))
+						item("mac", d.words.PausedTitle, nil)
+						ui.Text(d.words.ResumeHint).Style(design.Small, s.MarginTop(12))
 					}
 					if a.hide != nil {
-						ui.Row().Style(row, s.MarginTop(24)).Children(func() {
-							icon("window")
-							ui.Text(d.words.TrayHint).Style(grow)
+						ui.Row().Style(design.Row, s.MarginTop(24)).Children(func() {
+							design.Icon("window", 16)
+							ui.Text(d.words.TrayHint).Style(design.Grow)
 						})
 					}
 				default:
+					a.notices(d)
 					readiness(d)
 					a.macs(d)
 					a.checks(d)
@@ -156,21 +111,7 @@ func (a *app) view() {
 			})
 		})
 	})
-	guard := a.footerGuard()
-	ui.Show(func() bool { return !a.data.Get().failed }, func() { a.footer(reviewed, guard) })
-}
-
-// The six-pixel red tip is the only red accent outside the app mark.
-func seam() {
-	ui.Row().Style(row, s.Gap(0)).Children(func() {
-		ui.Box().Style(s.Size(30, 3), s.Background(ink))
-		ui.Box().Style(s.Size(6, 3)).Draw(func(p *ui.Painter, r ui.Rect) {
-			var path ui.Path
-			path.MoveTo(r.X, r.Y).LineTo(r.X+6, r.Y).LineTo(r.X+3, r.Y+3).LineTo(r.X, r.Y+3).Close()
-			p.FillPath(&path, red)
-		})
-		ui.Box().Style(grow, s.Height(1), s.Background(ink))
-	})
+	ui.Show(func() bool { return !a.data.Get().failed }, func() { a.footer(guard) })
 }
 
 func compactSetup(d screen) func() bool {
@@ -186,104 +127,82 @@ func header(d screen, complete bool) {
 			detail = d.words.TooMany
 		case d.Pair.Expired:
 			detail = d.words.Expired
+		case d.Pair.Failed:
+			detail = d.words.NotAdded
 		}
 	}
 	// A note about the page's main action, not about any row below.
-	if detail == "" && d.Installed && !d.Paused && len(d.Macs) > 0 {
+	if detail == "" && d.Installed && !d.Paused && len(d.Macs) > 0 && len(d.Notices) == 0 {
 		detail = d.words.PauseHint
 	}
 	if complete {
 		title, detail = d.words.Completed, d.words.Installed
 	}
-	seam()
+	design.Seam(design.Ink)
 	compact := compactSetup(d)
 	titlePanel := ui.Column().Style(s.Width(s.Fill), s.Padding(16, 0, 20), s.Gap(6), s.When(compact, s.Padding(8, 0, 12)))
-	switch {
-	case d.Paused:
-		titlePanel.Draw(cells(s.Hex("#3E5266")))
-	case d.Installed:
-		titlePanel.Draw(cells(s.Hex("#7F9AB3")))
+	if d.Paused || d.Installed {
+		titlePanel.Draw(cells(d.Paused))
 	}
 	titlePanel.Children(func() {
 		ui.Show(func() bool { return !compact() }, func() {
-			ui.Row().Style(row).Children(func() {
-				ui.Text(d.words.ThisPC).Style(small, grow)
+			ui.Row().Style(design.Row).Children(func() {
+				ui.Text(d.words.ThisPC).Style(design.Small, design.Grow)
 				if d.Installed {
-					ui.Text(strings.ToUpper(d.Arch)).Style(s.Background(paper), s.PaddingX(3), small, s.Font("monospace"), s.FontSize(10), s.LetterSpacing(1.6))
+					archTag(d.Arch)
 				}
 			})
 		})
-		ui.Row().Style(row).Children(func() {
-			ui.Text(title).Style(grow, s.Font(face), s.FontSize(32), s.FontWeight(s.Black), s.ScaleX(.84), s.Origin(0, .5), s.LetterSpacing(-.45), s.MaxLines(2), s.Ellipsis("…"))
+		ui.Row().Style(design.Row).Children(func() {
+			ui.Text(title).Style(design.Grow, design.Title)
 		})
 		if detail != "" {
-			ui.Column().Style(s.Width(s.Fill), s.Align(s.Start)).Children(func() { ui.Text(detail).Style(small, s.Background(paper), s.PaddingRight(4)) })
+			ui.Column().Style(s.Width(s.Fill), s.Align(s.Start)).Children(func() { ui.Text(detail).Style(design.Small, s.Background(design.Paper), s.PaddingRight(4)) })
 		}
 	})
 }
 
-// Keep the Host title treatment in sync with the Mac device view.
-func cells(tint s.Color) func(*ui.Painter, ui.Rect) {
-	// Hold uses a more visible slate field. Fade it out before it reaches
-	// the label, keeping the title legible even at the minimum width.
-	alpha := float32(.30)
-	if tint == s.Hex("#3E5266") {
-		alpha = .55
-	}
-	return func(p *ui.Painter, r ui.Rect) {
-		p.Clip(r, 0, func() {
-			for i := range 24 {
-				offset := float32(i+1) * 14
-				opacity := alpha * min(1, max(0, (r.W*.54-offset)/(r.W*.39)))
-				if opacity == 0 {
-					break
-				}
-				x := r.X + r.W - offset
-				var outline ui.Path
-				for y := r.Y; y < r.Y+r.H; y += 24 {
-					outline.MoveTo(x, y+4).LineTo(x+7, y).LineTo(x+14, y+4).LineTo(x+14, y+12).LineTo(x+7, y+16).LineTo(x, y+12)
-					outline.MoveTo(x+7, y+16).LineTo(x+7, y+24)
-				}
-				p.StrokePath(&outline, .8, tint.Alpha(opacity))
-			}
-		})
-	}
+// archTag stays legible on top of the cells.
+func archTag(arch string) {
+	ui.Text(strings.ToUpper(arch)).Style(design.Tag, s.Background(design.Paper), s.PaddingX(3))
 }
 
-// Sections stand 28 DIP apart, as on the Mac. No gap inside one comes close.
-func section(number, title string) ui.Element {
-	return ui.Row().Style(row, bottom, s.MarginTop(28), s.PaddingBottom(10)).Children(func() { sectionTitle(number, title).Style(grow) })
-}
-
-func sectionTitle(number, title string) ui.Element {
-	if number != "" {
-		ui.Text(number).Style(s.Font(face), s.FontSize(12), s.TextColor(faint))
+// cells fade out before they reach the label, keeping the title legible even
+// at the minimum width. Hold uses a more visible slate field.
+func cells(hold bool) func(*ui.Painter, ui.Rect) {
+	tint, strongest := design.Mist, float32(.30)
+	if hold {
+		tint, strongest = design.Slate, .55
 	}
-	return ui.Text(title).Style(s.FontSize(13), s.FontWeight(s.Semibold))
-}
-
-func item(iconID, label string, content func()) {
-	ui.Row().Style(row, bottom, s.MinHeight(48), s.PaddingY(12)).Children(func() {
-		icon(iconID)
-		ui.Text(label).Style(grow)
-		content()
+	return design.Cells(24, tint, func(column int, width float32) float32 {
+		offset := design.CellWidth * float32(column+1)
+		return strongest * min(1, max(0, (width*.54-offset)/(width*.39)))
 	})
 }
 
-func status(value string, yes bool) {
-	badge(value, yes, false)
+// Sections stand 28 DIP apart, as on the Mac. No gap inside one comes close.
+func section(number int, title string) ui.Element { return design.Section(number, title, 28) }
+
+func item(iconID, label string, content func()) {
+	ui.Row().Style(design.Row, design.Bottom, s.MinHeight(48), s.PaddingY(12)).Children(func() {
+		design.Icon(iconID, 16)
+		ui.Text(label).Style(design.Grow)
+		if content != nil {
+			content()
+		}
+	})
 }
 
 func badge(value string, yes, hold bool) {
 	ui.Row().Style(s.Gap(7), s.Align(s.Center)).Children(func() {
-		marker := ui.Box().Style(s.Size(8), s.NoShrink(true), s.BorderColor(faint), s.BorderWidth(1))
-		color := slate
+		marker := ui.Box().Style(s.Size(8), s.NoShrink(true), s.BorderColor(design.Faint), s.BorderWidth(1))
+		color := design.Muted
 		if hold {
-			marker.Style(s.BorderColor(ink)).Draw(stripes(ink, 3))
-			color = ink
+			marker.Style(s.BorderColor(design.Ink)).Draw(design.Stripes(design.Ink, 3))
+			color = design.Ink
 		} else if yes {
-			marker.Style(s.Background(ink), s.BorderColor(ink))
-			color = ink
+			marker.Style(s.Background(design.Ink), s.BorderColor(design.Ink))
+			color = design.Ink
 		}
 		ui.Text(value).Style(s.TextColor(color), s.FontSize(12))
 	})
@@ -293,10 +212,10 @@ func (a *app) checks(d screen) {
 	m := d.words
 	var details *ui.CollapsibleParts
 	var end ui.Element
-	ui.Row().Style(row, bottom, s.MarginTop(18)).Children(func() {
+	ui.Row().Style(design.Row, design.Bottom, s.MarginTop(18)).Children(func() {
 		details = ui.CollapsibleBase(a.expanded)
-		details.Trigger.Label(m.Environment).Style(grow, s.MinHeight(36), s.Gap(10), s.Align(s.Center), s.Radius(4), s.Hover(s.Background(panel)), s.Focused(s.BorderWidth(1), s.BorderColor(ink))).Children(func() {
-			sectionTitle("02", m.Environment)
+		details.Trigger.Label(m.Environment).Style(design.Grow, s.MinHeight(36), s.Gap(10), s.Align(s.Center), s.Radius(4), s.Hover(s.Background(design.Panel)), s.Focused(s.BorderWidth(1), s.BorderColor(design.Ink))).Children(func() {
+			design.SectionTitle(2, m.Environment)
 			arrow := ui.Box().Style(s.Size(16)).Draw(func(p *ui.Painter, r ui.Rect) {
 				var path ui.Path
 				if a.expanded.Peek() {
@@ -304,7 +223,7 @@ func (a *app) checks(d screen) {
 				} else {
 					path.MoveTo(r.X+6, r.Y+4).LineTo(r.X+10, r.Y+8).LineTo(r.X+6, r.Y+12)
 				}
-				p.StrokePath(&path, 1.5, slate)
+				p.StrokePath(&path, 1.5, design.Muted)
 			})
 			ui.Watch(a.expanded.Get, func(_, _ bool) { arrow.Repaint() })
 		})
@@ -322,15 +241,15 @@ func (a *app) checks(d screen) {
 				a.refresh()
 			}).Style(
 				s.MinHeight(32), s.MinWidth(96), s.PaddingX(8), s.MarginRight(-8), s.Align(s.Center), s.Justify(s.End), s.Radius(4),
-				s.Hover(s.Background(panel)), s.Pressed(s.Background(rule)), s.Focused(s.BorderColor(ink), s.BorderWidth(1))).Children(func() {
+				s.Hover(s.Background(design.Panel)), s.Pressed(s.Background(design.Line)), s.Focused(s.BorderColor(design.Ink), s.BorderWidth(1))).Children(func() {
 				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-					icon("refresh")
+					design.Icon("refresh", 16)
 					ui.Text(func() string {
 						if a.refreshed.Get() {
 							return m.Refreshed
 						}
 						return m.Refresh
-					}).Style(small)
+					}).Style(design.Small)
 				})
 			})
 			// A changed snapshot mounts a new button. Restore keyboard focus
@@ -362,21 +281,19 @@ func tools(d screen) {
 		{"key", m.SSH, d.SSH}, {"transfer", m.SFTP, d.SFTP},
 	}
 	report := func(t tool) {
-		value := m.Undetected
+		value, good := m.Undetected, t.found
 		if t.found {
 			value = m.Detected
 		}
 		if t.pic == "key" {
 			switch d.SSHService {
 			case "running":
-				status(m.Running, true)
-				return
+				value, good = m.Running, true
 			case "stopped", "paused":
-				status(m.Stopped, false)
-				return
+				value, good = m.Stopped, false
 			}
 		}
-		status(value, t.found)
+		badge(value, good, false)
 	}
 	size := ui.Current().Size()
 	narrow := ui.NewMemo(func() bool { return size.Get().Width < 580 })
@@ -388,14 +305,14 @@ func tools(d screen) {
 			return
 		}
 		for pair := range slices.Chunk(tools, 2) {
-			ui.Row().Style(row, bottom, s.MinHeight(48), s.Gap(24), s.PaddingY(12)).Children(func() {
+			ui.Row().Style(design.Row, design.Bottom, s.MinHeight(48), s.Gap(24), s.PaddingY(12)).Children(func() {
 				for j, t := range pair {
 					if j != 0 {
-						ui.Box().Style(s.Width(1), s.Height(20), s.Background(rule))
+						ui.Box().Style(s.Width(1), s.Height(20), s.Background(design.Line))
 					}
-					ui.Row().Style(grow, s.Align(s.Center), s.Gap(10)).Children(func() {
-						icon(t.pic)
-						ui.Text(t.name).Style(grow)
+					ui.Row().Style(design.Grow, s.Align(s.Center), s.Gap(10)).Children(func() {
+						design.Icon(t.pic, 16)
+						ui.Text(t.name).Style(design.Grow)
 						report(t)
 					})
 				}
@@ -455,19 +372,19 @@ func readiness(d screen) {
 			}
 			return
 		}
-		ui.Row().Style(s.Width(s.Fill), s.MarginTop(16), s.BorderWidth(1, 0), s.BorderColor(rule), s.Align(s.Stretch)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.MarginTop(16), s.BorderWidth(1, 0), s.BorderColor(design.Line), s.Align(s.Stretch)).Children(func() {
 			for i, c := range checks {
-				cell := ui.Column().Style(grow, s.Gap(7), s.Padding(14, 12))
+				cell := ui.Column().Style(design.Grow, s.Gap(7), s.Padding(14, 12))
 				if i > 0 {
-					cell.Style(s.BorderWidth(0, 0, 0, 1), s.BorderColor(rule))
+					cell.Style(s.BorderWidth(0, 0, 0, 1), s.BorderColor(design.Line))
 				}
 				if c.hold {
-					cell.Draw(stripes(rule, 8))
+					cell.Draw(design.Stripes(design.Line, 8))
 				}
 				cell.Children(func() {
-					ui.Row().Style(row, s.Gap(6)).Children(func() {
-						ui.Image(icons[c.pic]).Style(s.Size(14), s.NoShrink(true))
-						ui.Text(c.title).Style(small, grow)
+					ui.Row().Style(design.Row, s.Gap(6)).Children(func() {
+						design.Icon(c.pic, 14)
+						ui.Text(c.title).Style(design.Small, design.Grow)
 					})
 					badge(c.value, c.ready, c.hold)
 				})
@@ -476,24 +393,12 @@ func readiness(d screen) {
 	})
 }
 
-func stripes(color s.Color, step float32) func(*ui.Painter, ui.Rect) {
-	return func(p *ui.Painter, r ui.Rect) {
-		p.Clip(r, 0, func() {
-			var path ui.Path
-			for x := r.X - r.H; x < r.X+r.W; x += step {
-				path.MoveTo(x, r.Y+r.H).LineTo(x+r.H, r.Y)
-			}
-			p.StrokePath(&path, .8, color)
-		})
-	}
-}
-
 func changes(d screen) {
 	m := d.words
-	section("01", m.Changes)
+	section(1, m.Changes)
 	item("folder", m.Scope, func() { ui.Text(m.User) })
 	item("power", m.Login, func() { ui.Text(m.Startup) })
-	ui.Text(m.Preview).Style(small, s.MarginTop(16))
+	ui.Text(m.Preview).Style(design.Small, s.MarginTop(16))
 	ui.Box().Style(s.Height(16))
 }
 
@@ -514,14 +419,27 @@ func (a *app) language() {
 		}
 		return locale.For(tag).Name
 	}).Label(func() string { return a.data.Get().words.Language }).Disabled(a.busy).Style(
-		s.MinWidth(144), s.MinHeight(36), s.PaddingX(8), s.Gap(12), s.Radius(4), s.BorderWidth(1), s.BorderColor(footerTint),
-		s.Background(footerTint), s.Hover(s.Background(rule)), s.Focused(s.BorderWidth(1), s.BorderColor(ink)))
+		s.MinWidth(144), s.MinHeight(36), s.PaddingX(8), s.Gap(12), s.Radius(4), s.BorderWidth(1), s.BorderColor(design.Rail),
+		s.Background(design.Rail), s.Hover(s.Background(design.Line)), s.Focused(s.BorderWidth(1), s.BorderColor(design.Ink)))
 	ui.Watch(a.busy.Get, func(busy, _ bool) {
 		if !busy && restore {
 			restore = false
 			trigger.Focus()
 		}
 	})
+}
+
+// rows changes whenever a new state moves the buttons of the page or gives
+// them another meaning: a Mac came or went, connected or lost its access.
+func (d screen) rows() string {
+	var b strings.Builder
+	for _, n := range d.Notices {
+		fmt.Fprintln(&b, "notice", n.Mac.Enrollment, n.Live)
+	}
+	for _, m := range d.Macs {
+		fmt.Fprintln(&b, "mac", m.ID, m.Enrollment, m.Waiting.IsZero())
+	}
+	return b.String()
 }
 
 func (a *app) footerGuard() *ui.Signal[bool] {
@@ -545,26 +463,27 @@ func (a *app) footerGuard() *ui.Signal[bool] {
 			first = false
 			return
 		}
+		a.moved = time.Now()
 		guard.Set(true)
-		ui.OnCleanup(ui.Current().After(500*time.Millisecond, func() { guard.Set(false) }))
+		ui.OnCleanup(ui.Current().After(settling, func() { guard.Set(false) }))
 	})
 	return guard
 }
 
-func (a *app) footer(reviewed *ui.Signal[string], guard *ui.Signal[bool]) {
+func (a *app) footer(guard *ui.Signal[bool]) {
 	button := func(label string, primary bool, action func()) { a.guardedButton(label, primary, guard.Get, action) }
 	ui.Show(func() bool { return a.failure.Get() != "" }, func() {
-		ui.Text(a.failure).Style(small, s.Padding(8, 32))
+		ui.Text(a.failure).Style(design.Small, s.Padding(8, 32))
 	})
 	size := ui.Current().Size()
-	ui.Row().Style(row, s.Background(footerTint), s.BorderWidth(1, 0, 0, 0), s.BorderColor(rule), s.Padding(16, 32), s.When(func() bool { return size.Get().Width < 540 }, s.PaddingX(16), s.Gap(8))).Children(func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() { icon("language"); a.language() })
+	ui.Row().Style(design.Row, s.Background(design.Rail), s.BorderWidth(1, 0, 0, 0), s.BorderColor(design.Line), s.Padding(16, 32), s.When(func() bool { return size.Get().Width < 540 }, s.PaddingX(16), s.Gap(8))).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() { design.Icon("language", 16); a.language() })
 		ui.Spacer()
 		ui.Dynamic(func() {
 			d := a.data.Get()
 			m := d.words
 			if d.pending() && !a.complete.Get() {
-				a.pairActions(d, reviewed, guard)
+				a.pairActions(d, guard)
 			} else if d.Repairable {
 				button(m.Quit, false, a.quit)
 				button(m.Repair, true, func() {

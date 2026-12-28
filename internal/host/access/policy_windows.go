@@ -10,6 +10,8 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
+	"sync"
 	"time"
 
 	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
@@ -36,6 +38,18 @@ type State struct {
 	// Opaque selector for the one approved Windows account. Empty in the
 	// interactive preview. Grants never outlive the account they allow.
 	Account string `json:",omitempty"`
+	// One per code that let a Mac in, oldest first, until the user of this PC
+	// dismisses it. It outlives the grant, a locked screen and a restart.
+	Notices []Notice `json:",omitempty"`
+}
+
+// Notice tells the user of this PC that a Mac got in. Nobody clicked for that
+// Mac, so this is what makes a stranger's grant visible.
+type Notice struct {
+	Mac  Principal
+	Name string // as the Mac sent it, also once its grant is gone
+	Made time.Time
+	Used bool `json:",omitempty"` // the Mac has signed in with its key
 }
 
 type Grant struct {
@@ -46,6 +60,9 @@ type Grant struct {
 	// calls itself. Alias is what the owner typed on this PC and wins.
 	Label string `json:",omitempty"`
 	Alias string `json:",omitempty"`
+	// Made is when this grant was stored. Older Hosts left it out, so a grant
+	// without it is older than any with one.
+	Made time.Time `json:",omitzero"`
 	// Waiting is when this approval lapses unless its Mac connects first.
 	// Snapshots fill it in. It is never stored here.
 	Waiting time.Time `json:",omitzero"`
@@ -85,9 +102,9 @@ type policyRecord struct {
 	// The Windows account behind State.Account. Local evidence only, never
 	// part of a snapshot, a panel message or an enrollment record.
 	AccountSID string `json:",omitempty"`
-	// Approvals whose Mac has not yet proved its key, by generation. The Mac
-	// waits for its own user first and may refuse, so an unproven grant ends
-	// with the enrollment that made it, also across a service restart.
+	// Grants whose Mac has not yet proved its key, by generation. The Mac can
+	// still fail to store what it needs, so an unproven grant ends with the
+	// enrollment that made it, also across a service restart.
 	Unproven map[string]time.Time `json:",omitempty"`
 }
 
@@ -179,6 +196,7 @@ func (p Policy) BindAccount(sid *windows.SID) (string, error) {
 		user = rand.Text()
 		r.AccountSID, r.Account = id, user
 		clear(r.Macs)
+		r.Notices = nil // of another account's Macs, which all lose access here
 		return nil
 	})
 	if err != nil {
@@ -214,6 +232,40 @@ func (p Policy) Revoke(mac string) error {
 		delete(s.Macs, mac)
 		return nil
 	})
+}
+
+// Disconnect is the owner's own removal on this PC, for one exact grant. It
+// also settles its notice. A Mac that removes itself uses RevokeEnrollment,
+// which leaves the notice, or a Mac could use a code and vanish unseen.
+func (p Policy) Disconnect(who Principal) error {
+	return p.record(true, func(r *policyRecord) error {
+		noticed := r.settle(who)
+		if r.matches(who) {
+			delete(r.Macs, who.Mac)
+		} else if !noticed {
+			return ErrDenied
+		}
+		return nil
+	})
+}
+
+// Dismiss ends the notice of one exact grant and changes no access.
+func (p Policy) Dismiss(who Principal) error {
+	return p.record(true, func(r *policyRecord) error {
+		if !r.settle(who) {
+			return ErrDenied
+		}
+		return nil
+	})
+}
+
+func (s *State) settle(who Principal) (found bool) {
+	s.Notices = slices.DeleteFunc(s.Notices, func(n Notice) bool {
+		same := who.Generation != "" && n.Mac == who
+		found = found || same
+		return same
+	})
+	return found
 }
 
 // RevokeEnrollment is for actions against a specific approved relationship.
@@ -269,9 +321,23 @@ func (s *State) matches(who Principal) bool {
 	return ok && who.Device == s.Device && who.Generation != "" && who.Generation == g.Generation && who.Fingerprint != "" && who.Fingerprint == g.Fingerprint
 }
 
+var queues sync.Map // one *sync.Mutex per ledger folder
+
+// queue lets only one operation of a Mac at a time wait for the ledger lock.
+// Such an operation can hold it for seconds, for example during a capture.
+// Several in line would keep the user of this PC from seeing a new Mac,
+// pausing or disconnecting it. Now a local request waits for one at most.
+func (p Policy) queue() (done func()) {
+	v, _ := queues.LoadOrStore(filepath.Clean(p.Dir), new(sync.Mutex))
+	q := v.(*sync.Mutex)
+	q.Lock()
+	return q.Unlock
+}
+
 // Admit serializes a new operation with pause and revocation. Never hold the
 // policy lock while waiting for a process or remote client.
 func (p Policy) Admit(who Principal, op func() error) error {
+	defer p.queue()()
 	return p.with(false, func(s *State) error {
 		if s.Paused || !s.matches(who) {
 			return ErrDenied
@@ -283,6 +349,7 @@ func (p Policy) Admit(who Principal, op func() error) error {
 // AdmitGeneration invalidates transfers that outlive a pause, including
 // when the user has already resumed before the next operation arrives.
 func (p Policy) AdmitGeneration(who Principal, pauseGeneration string, op func() error) error {
+	defer p.queue()()
 	return p.with(false, func(s *State) error {
 		if s.Paused || !s.matches(who) || s.PauseGeneration != pauseGeneration {
 			return ErrDenied
@@ -309,9 +376,14 @@ type Enrollment struct {
 // EnrollmentLifetime is also the scale of the local code countdown.
 const EnrollmentLifetime = 2 * time.Minute
 
+// MaxNotices bounds the grants that nobody on this PC has looked at. The
+// local window reads all of them in one message of limited size. Without a
+// bound, enough of them would keep the window that removes them from opening.
+const MaxNotices = 16
+
 func (p Policy) Begin() (*Enrollment, error) {
 	state, err := p.Snapshot()
-	if err != nil || state.Paused {
+	if err != nil || state.Paused || len(state.Notices) >= MaxNotices {
 		return nil, ErrDenied
 	}
 	return &Enrollment{
@@ -368,8 +440,9 @@ func (e *Enrollment) decide(helper, peer context.Context, name string, approve b
 		if helper.Err() != nil || peer.Err() != nil || !time.Now().Before(e.expires) {
 			return ErrDenied
 		}
-		// Publish both halves of a service approval in one protected
-		// replacement. Preview-only grants carry no credential.
+		made := time.Now().UTC()
+		// Publish both halves of a service grant and its notice in one
+		// protected replacement. Preview-only grants carry no credential.
 		if key != nil {
 			if r.Credentials == nil {
 				r.Credentials = make(map[string][]byte)
@@ -379,8 +452,9 @@ func (e *Enrollment) decide(helper, peer context.Context, name string, approve b
 				r.Unproven = make(map[string]time.Time)
 			}
 			r.Unproven[who.Generation] = e.expires
+			r.Notices = append(r.Notices, Notice{Mac: *who, Name: name, Made: made})
 		}
-		r.Macs[who.Mac] = Grant{Name: name, Fingerprint: who.Fingerprint, Generation: who.Generation}
+		r.Macs[who.Mac] = Grant{Name: name, Fingerprint: who.Fingerprint, Generation: who.Generation, Made: made}
 		return nil
 	})
 	if err != nil {

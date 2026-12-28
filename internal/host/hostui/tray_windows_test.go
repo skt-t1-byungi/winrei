@@ -12,7 +12,7 @@ func TestTrayPanel(t *testing.T) {
 	for _, lang := range []string{"en", "ko"} {
 		t.Run(lang, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				f := &pairTest{fake: &fake{State: State{Installed: true, Arch: "x64", Desktop: true, Macs: []Mac{{ID: "private-id", Name: "private-name"}}, Pair: &access.PairView{Ticket: "private-ticket", Check: "private-print", Code: "000000", Name: "private-device"}}}}
+				f := &pairTest{fake: &fake{Installed: true, Arch: "x64", Desktop: true, Macs: []Mac{{ID: "private-id", Name: "private-name"}}, Notices: []Notice{{Mac: Mac{Name: "private-notice"}, Live: true}}, Pair: &access.PairView{Ticket: "private-ticket", Code: "000000"}}}
 				a := newApp(f, lang)
 				m := a.data.Peek().words
 				shown, dismissed := false, 0
@@ -23,11 +23,11 @@ func TestTrayPanel(t *testing.T) {
 					a.trayPanel(func() { dismissed++ })
 				}, trayWidth, trayHeight)
 				defer tt.Close()
-				if !tt.HasText(m.ConfirmMac) || !tt.HasText(m.Desktop) || tt.HasText("private") || tt.HasText("000000") {
+				if !tt.HasText(m.PairMac) || !tt.HasText(m.Desktop) || tt.HasText("private") || tt.HasText("000000") {
 					t.Fatal(tt.Texts())
 				}
 				click(t, tt, m.Pause)
-				if !f.Paused || !tt.HasText(m.Held) || !tt.HasText(m.Continues) || !tt.HasText(m.RunningJobs) || !tt.HasText(m.ResumeHint) || dismissed != 1 {
+				if !f.Paused || !tt.HasText(m.NewMac) || !tt.HasText(m.Held) || !tt.HasText(m.Continues) || !tt.HasText(m.RunningJobs) || !tt.HasText(m.ResumeHint) || dismissed != 1 {
 					t.Fatal(tt.Texts())
 				}
 				click(t, tt, m.Resume)

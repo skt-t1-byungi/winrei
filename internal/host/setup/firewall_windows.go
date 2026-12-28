@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode/utf16"
 
+	"github.com/skt-t1-byungi/winrei/internal/platform/windows/service"
 	"golang.org/x/sys/windows"
 )
 
@@ -23,7 +24,11 @@ var (
 	ErrFirewallRule    = errors.New("firewall rule missing, changed or already present")
 )
 
-const ruleGroup = "WinRei Host"
+const (
+	ruleGroup      = "WinRei Host"
+	enrollmentRule = "WinReiHost-Enrollment"
+	sshRule        = "WinReiHost-SSH"
+)
 
 // Rule is one inbound allowance for the service alone. Peers are limited to
 // the local subnet of one adapter. The Host also checks the network and the
@@ -39,8 +44,8 @@ func firewallRules(n Network, alias, image string) [2]Rule {
 		profile = "Public"
 	}
 	return [2]Rule{
-		{"WinReiHost-Enrollment", "WinRei Host (pairing)", alias, profile, image, 49731},
-		{"WinReiHost-SSH", "WinRei Host (connection)", alias, profile, image, 49732},
+		{enrollmentRule, "WinRei Host (pairing)", alias, profile, image, 49731},
+		{sshRule, "WinRei Host (connection)", alias, profile, image, 49732},
 	}
 }
 
@@ -80,7 +85,7 @@ func addFirewall(ctx context.Context, run powershell, rules [2]Rule) error {
 		}
 		b.WriteString("$null = New-NetFirewallRule -Name " + quote(r.ID) + " -DisplayName " + quote(r.Title) + " -Group " + quote(ruleGroup) +
 			" -Direction Inbound -Action Allow -Enabled True -Profile " + r.Profile + " -Protocol TCP -LocalPort " + strconv.Itoa(int(r.Port)) +
-			" -RemoteAddress LocalSubnet -InterfaceAlias " + quote(r.Interface) + " -Program " + quote(r.Program) + " -Service " + hostService +
+			" -RemoteAddress LocalSubnet -InterfaceAlias " + quote(r.Interface) + " -Program " + quote(r.Program) + " -Service " + service.Name +
 			" -EdgeTraversalPolicy Block\n")
 	}
 	// Read both rules back. A rule wider than requested must not stay.
@@ -90,7 +95,7 @@ func addFirewall(ctx context.Context, run powershell, rules [2]Rule) error {
 			"$f = $r | Get-NetFirewallPortFilter; $ok = $ok -and \"$($f.Protocol) $($f.LocalPort)\" -eq 'TCP " + strconv.Itoa(int(r.Port)) + "'\n" +
 			"$f = $r | Get-NetFirewallAddressFilter; $ok = $ok -and \"$($f.RemoteAddress)\" -like 'LocalSubnet*'\n" +
 			"$f = $r | Get-NetFirewallInterfaceFilter; $ok = $ok -and \"$($f.InterfaceAlias)\" -eq " + quote(r.Interface) + "\n" +
-			"$f = $r | Get-NetFirewallServiceFilter; $ok = $ok -and \"$($f.Service)\" -eq " + quote(hostService) + "\n" +
+			"$f = $r | Get-NetFirewallServiceFilter; $ok = $ok -and \"$($f.Service)\" -eq " + quote(service.Name) + "\n" +
 			"$f = $r | Get-NetFirewallApplicationFilter; $ok = $ok -and \"$($f.Program)\" -eq " + quote(r.Program) + "\n" +
 			"if (-not $ok) { exit " + strconv.Itoa(codeRule) + " }\n")
 	}
@@ -99,7 +104,7 @@ func addFirewall(ctx context.Context, run powershell, rules [2]Rule) error {
 
 // removeFirewall deletes only rules with both our name and our group.
 func removeFirewall(ctx context.Context, run powershell) error {
-	names := quote("WinReiHost-Enrollment") + "," + quote("WinReiHost-SSH")
+	names := quote(enrollmentRule) + "," + quote(sshRule)
 	return firewall(ctx, run, "$r = @(Get-NetFirewallRule -Name "+names+" -ErrorAction SilentlyContinue)\n"+
 		"if ($r | Where-Object Group -ne "+quote(ruleGroup)+") { exit "+strconv.Itoa(codeRule)+" }\n"+
 		"$r | Remove-NetFirewallRule\n"+
@@ -152,8 +157,7 @@ func systemShell(ctx context.Context, script string) (int, error) {
 	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	err = cmd.Run()
-	var exit *exec.ExitError
-	if errors.As(err, &exit) && ctx.Err() == nil {
+	if exit, ok := errors.AsType[*exec.ExitError](err); ok && ctx.Err() == nil {
 		return exit.ExitCode(), nil
 	}
 	return 0, err

@@ -2,6 +2,7 @@ package devices
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -15,12 +16,12 @@ import (
 
 var (
 	ErrAddress       = errors.New("enter a hostname or IP address without a scheme, port or account")
-	ErrCode          = errors.New("enter the six digits displayed by the Windows Host")
+	ErrCode          = errors.New("enter the six digits displayed by the Windows Host; if it says that a Mac you don't know connected, disconnect that one there")
 	ErrExpired       = errors.New("pairing expired; request a new code on Windows")
 	ErrProtocol      = errors.New("new PC pairing is unavailable in this build")
 	ErrDenied        = errors.New("access denied; check approval and account permissions on Windows")
 	errRefused       = fmt.Errorf("%w; this PC has no approval for this Mac", ErrDenied)
-	ErrIdentity      = errors.New("PC identity or route conflict; verify the existing pairing before reconnecting")
+	ErrIdentity      = errors.New("another PC answered or its identity changed; pair again if you installed this PC again")
 	ErrPaused        = errors.New("WinRei is paused; resume on Windows")
 	ErrOffline       = errors.New("PC offline; check the connection to the selected PC")
 	ErrUnknown       = errors.New("authorization unknown; reconnect to the Windows Host")
@@ -29,10 +30,19 @@ var (
 	ErrCommand       = errors.New("command check failed; verify command access on Windows")
 	ErrTransfer      = errors.New("file check failed; verify transfer permissions and available space on Windows")
 	ErrCredential    = errors.New("could not finish Keychain setup")
-	ErrCheck         = errors.New("the PC shows other letters; decline there and start again with a new code")
 	ErrUntracked     = errors.New("registration incomplete. Check Windows and remove any unused approval before trying again")
-	ErrLocalRemoval  = errors.New("Windows confirmed removal. Restore access to the original Keychain and retry revoke on this Mac")
+	ErrLocalRemoval  = errors.New("Windows confirmed the removal. This Mac still has to delete its key")
 	ErrCleanup       = errors.New("test file cleanup failed; check the Host temporary directory")
+
+	// ErrNoKey is about this Mac only. The PC may still accept the key.
+	ErrNoKey error = noKey{}
+
+	// The PC still accepts the stored key, so a new approval is unnecessary.
+	errPaired = errors.New("already paired")
+
+	// Only reported when the user's unlocked default keychain has no matching
+	// item. This local result never proves remote revocation.
+	errKeychainMissing = errors.New("approved credential not found in current keychain")
 )
 
 var (
@@ -48,7 +58,7 @@ func validAddress(address string) bool {
 	if len(host) > 253 || strings.Trim(host, "0123456789.") == "" {
 		return false
 	}
-	for _, part := range strings.Split(host, ".") {
+	for part := range strings.SplitSeq(host, ".") {
 		if !dnsLabel.MatchString(part) {
 			return false
 		}
@@ -98,7 +108,7 @@ type status struct {
 // Never surface arbitrary backend errors: enrollment diagnostics in particular
 // can contain secrets. Only return known recovery actions.
 func safeError(err, fallback error) error {
-	for _, known := range []error{context.Canceled, context.DeadlineExceeded, ErrCode, ErrCheck, ErrExpired, ErrLocalNetwork, ErrIdentity, ErrPaused, ErrOffline, errRefused, ErrDenied, ErrPending, ErrCleanup, ErrProbeUnknown} {
+	for _, known := range []error{context.Canceled, context.DeadlineExceeded, ErrCode, ErrExpired, ErrLocalNetwork, ErrIdentity, ErrPaused, ErrOffline, errRefused, ErrNoKey, ErrDenied, ErrPending, ErrCleanup, ErrProbeUnknown} {
 		if errors.Is(err, known) {
 			return known
 		}
@@ -110,64 +120,236 @@ func safeError(err, fallback error) error {
 // of the current user can, because the key belongs in its Keychain.
 func (s *Store) PairingAvailable() bool { return s.host != nil || s.exchange != nil }
 
-// Confirm shows the requesting name and the check value of one exchange. It
-// returns nil only after the user has seen both on the PC. Anybody who knows
-// the code can impersonate the PC, and nothing else on this Mac would notice.
-type Confirm func(ctx context.Context, name, check string) error
+type noKey struct{}
 
-// Pair trusts and stores the PC only after both the local comparison and the
-// approval on Windows, in either order.
-func (s *Store) Pair(ctx context.Context, address, code string, confirm Confirm) (Device, error) {
+func (noKey) Error() string {
+	return "this copy of WinRei cannot use its key for this PC; remove this Mac on the PC, and pair again to use it"
+}
+func (noKey) Is(err error) bool { return err == ErrDenied }
+
+// Former is the stored PC at an address where the user is about to pair. Every
+// Host starts with the same name, so the ID and the choices tell PCs apart.
+type Former struct {
+	Device
+	Default  bool
+	Projects []string // sorted
+	// NoKey means that this copy of WinRei cannot use the stored key, so only
+	// the user can remove it, on the PC.
+	NoKey bool
+}
+
+// Stored tells before the code is used which PC a new one would replace. It
+// is nil if there is none, or if several share the address. No PC is asked.
+func (s *Store) Stored(address string) (*Former, error) {
 	if !validAddress(address) {
-		return Device{}, ErrAddress
+		return nil, ErrAddress
 	}
-	if !sixDigits.MatchString(code) {
-		return Device{}, ErrCode
-	}
-	if !s.PairingAvailable() {
-		return Device{}, ErrProtocol
-	}
-	if err := ctx.Err(); err != nil {
-		return Device{}, err
-	}
-	// Don't request a second approval for a known route. Revalidate the
-	// existing pairing instead. The update below also checks concurrent pairs.
 	cfg, err := s.read()
 	if err != nil {
-		return Device{}, err
+		return nil, err
 	}
-	for _, p := range cfg.Paired {
-		if routeKey(p.Address) == routeKey(address) {
-			if p.State == "revocation-pending" {
-				return Device{}, ErrPending
-			}
-			return Device{}, ErrIdentity
+	p := cfg.onlyAt(address)
+	if p == nil {
+		return nil, nil
+	}
+	old := &Former{Device: p.Device, Default: cfg.Default == p.ID, Projects: cfg.projectsFor(p.ID)}
+	if s.credential != nil {
+		_, err := s.config(context.Background(), *p)
+		old.NoKey = errors.Is(err, ErrNoKey)
+	}
+	return old, nil
+}
+
+func (c *settings) onlyAt(address string) *pairing {
+	var found *pairing
+	for i := range c.Paired {
+		p := &c.Paired[i]
+		if p.pending() || routeKey(p.Address) != routeKey(address) {
+			continue
 		}
+		if found != nil {
+			return nil
+		}
+		found = p
+	}
+	return found
+}
+
+func (c *settings) projectsFor(id string) []string {
+	var roots []string
+	for root, target := range c.Projects {
+		if target == id {
+			roots = append(roots, root)
+		}
+	}
+	slices.Sort(roots)
+	return roots
+}
+
+// Paired is a PC that this Mac may use now, and what the user could not know
+// before the code. It is filled even if the first readiness check failed.
+type Paired struct {
+	Device
+	Kept     bool // nothing changed, because the stored key still works
+	Replaced bool // the PC that was shown gave up its place
+	// Twice means that the PC may still accept an older key of this Mac, which
+	// is unusable here. Only the user can remove that entry, on the PC.
+	Twice bool
+}
+
+// MacName is what the PC shows before this Mac has sent its real name. It lets
+// the user tell this Mac from another one that used the code.
+func (s *Store) MacName() (string, error) {
+	id, err := s.MacID()
+	return macName(id), err
+}
+
+// Pair trusts and stores the PC that proves the code from its screen. Nothing
+// else is asked, so whoever knows the code can pose as that PC. It is also how
+// a user repairs any connection, so no stored PC stands in its way. Only the
+// one that Stored has shown, if any, may be replaced.
+func (s *Store) Pair(ctx context.Context, address, code string, shown *Former) (Paired, error) {
+	if !validAddress(address) {
+		return Paired{}, ErrAddress
+	}
+	if !sixDigits.MatchString(code) {
+		return Paired{}, ErrCode
+	}
+	if !s.PairingAvailable() {
+		return Paired{}, ErrProtocol
+	}
+	if err := ctx.Err(); err != nil {
+		return Paired{}, err
 	}
 	macID, err := s.MacID()
 	if err != nil {
-		return Device{}, err
+		return Paired{}, err
 	}
 	if s.host == nil {
-		return s.register(ctx, macID, address, code, confirm, proveGrant)
+		return s.register(ctx, macID, address, code, shown, proveGrant)
 	}
 	a, err := s.host.enroll(ctx, macID, address, code)
 	if err != nil {
-		return Device{}, safeError(err, ErrDenied)
+		return Paired{}, safeError(err, ErrDenied)
 	}
 	if !a.approved || !a.valid() || routeKey(a.Address) != routeKey(address) {
-		return Device{}, ErrDenied
+		return Paired{}, ErrDenied
 	}
 	a.Scope = rand.Text()
-	if err = s.remember(ctx, macID, a.pairing, a.expires); err != nil {
-		return Device{}, err
+	next, err := s.settle(ctx, a.pairing, shown)
+	if errors.Is(err, errPaired) {
+		d, err := s.check(ctx, a.ID, "")
+		return Paired{Device: d, Kept: true}, err
 	}
-	return s.check(ctx, a.ID, a.Scope)
+	if err != nil {
+		return Paired{}, err
+	}
+	pc, err := s.remember(ctx, macID, a.pairing, next, a.expires)
+	if err != nil {
+		return Paired{}, err
+	}
+	err = s.first(ctx, &pc)
+	return pc, err
 }
 
-func (s *Store) remember(ctx context.Context, macID string, a pairing, expires time.Time) error {
+// first checks a PC right after it was saved. A failed check keeps it.
+func (s *Store) first(ctx context.Context, pc *Paired) error {
+	d, err := s.check(ctx, pc.ID, pc.Enrollment)
+	if d.ID != "" {
+		pc.Device = d
+	}
+	return err
+}
+
+// succession is what trusting a verified PC means for the stored ones.
+type succession struct {
+	repeats  string  // the same installation, whose stored key is finished
+	replaces *Former // the installation and choices shown before the code
+	leftover bool    // Windows may still accept the key of repeats
+}
+
+// settle runs once the exchange has proved which installation answers. It
+// returns errPaired if Windows still accepts the key that is stored here.
+func (s *Store) settle(ctx context.Context, pc pairing, shown *Former) (next succession, err error) {
+	cfg, err := s.read()
+	if err != nil {
+		return next, err
+	}
+	// A PC that is already stored can't be another one installed again.
+	for _, p := range cfg.Paired {
+		if p.ID == pc.ID && p.HostKey == pc.HostKey {
+			return s.again(ctx, p, pc.Address)
+		}
+		if p.ID == pc.ID || p.HostKey == pc.HostKey {
+			return next, ErrIdentity
+		}
+	}
+	var missing []pairing
+	for _, p := range cfg.Paired {
+		if p.pending() || routeKey(p.Address) != routeKey(pc.Address) {
+			continue
+		}
+		address, conn, _ := s.elsewhere(ctx, p)
+		if conn != nil {
+			conn.close()
+		}
+		if address == "" {
+			missing = append(missing, p)
+		} else if err = s.move(p, address); err != nil {
+			return next, err
+		}
+	}
+	// With several, nobody can tell which one was installed again. Keep all.
+	if len(missing) == 1 && shown != nil && missing[0].Scope == shown.Enrollment {
+		next.replaces = shown
+	}
+	return next, ctx.Err()
+}
+
+// again handles a stored installation that shows a new code. Windows holds a
+// second key beside the first, so find out what became of that one. A new key
+// that stays unused lapses on Windows.
+func (s *Store) again(ctx context.Context, p pairing, address string) (succession, error) {
+	next := succession{repeats: p.Scope}
+	conn, err := s.reach(ctx, p, address)
+	switch {
+	case errors.Is(err, errRefused): // removed on the PC
+		return next, nil
+	case errors.Is(err, ErrNoKey):
+		next.leftover = true
+		return next, nil
+	case err != nil:
+		return next, safeError(err, ErrDenied)
+	}
+	defer conn.close()
+	if !p.pending() {
+		return next, cmp.Or(s.move(p, address), errPaired)
+	}
+	// The user unpaired this PC and wants it back with a new key.
+	if err := conn.revoke(ctx); err != nil {
+		return next, safeError(err, ErrDenied)
+	}
+	return next, nil
+}
+
+func (s *Store) move(p pairing, address string) error {
+	return s.update(func(c *settings) error {
+		i := c.scope(p.Scope)
+		if i < 0 || c.Paired[i].pending() {
+			return ErrIdentity
+		}
+		c.Paired[i].Address = address
+		return nil
+	})
+}
+
+// remember publishes the approved PC. The pairing it replaces stays hidden
+// with its key until Windows confirms the removal, if it ever can.
+func (s *Store) remember(ctx context.Context, macID string, a pairing, next succession, expires time.Time) (Paired, error) {
 	a.State, a.Desktop, a.RDP = "unknown", "unknown", "unknown"
-	return s.update(func(cfg *settings) error {
+	pc := Paired{Twice: next.leftover}
+	var old pairing
+	err := s.update(func(cfg *settings) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -177,14 +359,43 @@ func (s *Store) remember(ctx context.Context, macID string, a pairing, expires t
 		if !time.Now().Before(expires) {
 			return ErrExpired
 		}
+		if i := cfg.scope(next.repeats); i >= 0 {
+			old = cfg.Paired[i]
+			cfg.Paired = slices.Delete(cfg.Paired, i, i+1)
+		}
 		for _, p := range cfg.Paired {
-			if p.ID == a.ID || routeKey(p.Address) == routeKey(a.Address) || p.HostKey == a.HostKey || p.Credential == a.Credential {
+			if p.ID == a.ID || p.HostKey == a.HostKey || p.Credential == a.Credential {
 				return ErrIdentity
+			}
+		}
+		// Another app or CLI may have moved the PC or changed its choices
+		// during the exchange. Keep both PCs if the notice is now stale.
+		p, shown := cfg.onlyAt(a.Address), next.replaces
+		if shown != nil && p != nil && p.Scope == shown.Enrollment && p.ID == shown.ID &&
+			(cfg.Default == p.ID) == shown.Default && slices.Equal(cfg.projectsFor(p.ID), shown.Projects) {
+			p.State, pc.Replaced = "revocation-pending", true
+			if cfg.Default == p.ID {
+				cfg.Default = a.ID
+			}
+			for root, id := range cfg.Projects {
+				if id == p.ID {
+					cfg.Projects[root] = a.ID
+				}
 			}
 		}
 		cfg.Paired = append(cfg.Paired, a)
 		return nil
 	})
+	if err != nil {
+		return Paired{}, err
+	}
+	if old.Scope != "" && !next.leftover {
+		// Windows no longer accepts this key, so one that stays is harmless.
+		old.RemoteRevoked = true
+		_ = s.eraseCredential(old)
+	}
+	pc.Device, pc.Enrollment = a.Device, a.Scope
+	return pc, nil
 }
 
 func (s *Store) connect(ctx context.Context, p pairing, capabilities ...string) (session, status, error) {
@@ -293,7 +504,7 @@ func (s *Store) live(ctx context.Context, id, enrollment string) (Device, error)
 	if enrollment != "" && p.Enrollment != enrollment {
 		return Device{}, ErrIdentity
 	}
-	if p.State == "revocation-pending" {
+	if p.pending() {
 		return p.Device, ErrPending
 	}
 	conn, st, err := s.connect(ctx, *p)
@@ -301,7 +512,7 @@ func (s *Store) live(ctx context.Context, id, enrollment string) (Device, error)
 		return Device{}, err
 	}
 	defer conn.close()
-	if err := s.checkBinding(*p, st.address); err != nil {
+	if err := s.checkBinding(*p); err != nil {
 		return Device{}, err
 	}
 	d := p.Device
@@ -358,7 +569,7 @@ func (s *Store) check(ctx context.Context, id, scope string) (Device, error) {
 	if err != nil {
 		return Device{}, err
 	}
-	if p.State == "revocation-pending" {
+	if p.pending() {
 		return p.Device, ErrPending
 	}
 	if scope != "" && p.Scope != scope {
@@ -372,14 +583,11 @@ func (s *Store) check(ctx context.Context, id, scope string) (Device, error) {
 		if err != nil {
 			return err
 		}
-		if current.State == "revocation-pending" {
+		if current.pending() {
 			return ErrPending
 		}
 		if *current != before || c.MacID != cfg.MacID {
 			return ErrUnknown
-		}
-		if err := c.routeAvailable(id, p.Address); err != nil {
-			return err
 		}
 		*current = *p
 		return nil
@@ -390,8 +598,9 @@ func (s *Store) check(ctx context.Context, id, scope string) (Device, error) {
 	return p.Device, checkErr
 }
 
-// Revoke disables local use first. After remote confirmation leave references
-// to the missing ID in place so that another PC cannot silently take its place.
+// Revoke ends local use at once. ErrPending or ErrLocalRemoval means that Tidy
+// finishes the rest. References to the missing ID stay in place so that
+// another PC cannot silently take its place.
 func (s *Store) Revoke(ctx context.Context, id string) error {
 	var target pairing
 	err := s.update(func(c *settings) error {
@@ -406,10 +615,33 @@ func (s *Store) Revoke(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
+	return s.finish(ctx, target)
+}
+
+// Tidy completes the removal of unpaired PCs that can be reached now. The user
+// has already seen them go, so a failure only means another try later.
+func (s *Store) Tidy(ctx context.Context) {
+	cfg, err := s.read()
+	if err != nil {
+		return
+	}
+	for _, p := range cfg.Paired {
+		if p.pending() && ctx.Err() == nil {
+			_ = s.finish(ctx, p)
+		}
+	}
+}
+
+// finish may run in several WinRei processes at once. It names one key and one
+// generation, so a repeated request cannot reach a newer approval.
+func (s *Store) finish(ctx context.Context, target pairing) error {
 	if !target.RemoteRevoked {
 		// A pinned Host that refuses this key has already removed it, for
 		// example on Windows or by an earlier revoke whose reply was lost.
 		conn, _, err := s.connect(ctx, target)
+		if errors.Is(err, ErrIdentity) {
+			_, conn, err = s.elsewhere(ctx, target)
+		}
 		if err == nil {
 			defer conn.close()
 			if err = conn.revoke(ctx); err != nil {
@@ -421,12 +653,9 @@ func (s *Store) Revoke(ctx context.Context, id string) error {
 		// Record the acknowledgement before touching Keychain. Subsequent
 		// cleanup attempts must not reconnect with a revoked credential.
 		err = s.update(func(c *settings) error {
-			i := slices.Index(c.Paired, target)
-			if i < 0 {
-				return ErrIdentity
+			if i := c.scope(target.Scope); i >= 0 {
+				c.Paired[i].RemoteRevoked = true
 			}
-			target.RemoteRevoked = true
-			c.Paired[i] = target
 			return nil
 		})
 		if err != nil {
@@ -434,14 +663,19 @@ func (s *Store) Revoke(ctx context.Context, id string) error {
 		}
 	}
 	return s.update(func(c *settings) error {
-		i := slices.Index(c.Paired, target)
+		i := c.scope(target.Scope)
 		if i < 0 {
-			return ErrIdentity
+			return nil
 		}
-		if err := s.eraseCredential(target); err != nil {
+		if err := s.eraseCredential(c.Paired[i]); err != nil {
 			return err
 		}
 		c.Paired = slices.Delete(c.Paired, i, i+1)
 		return nil
 	})
+}
+
+// scope finds one exact pairing. A PC that was paired again has a new one.
+func (c *settings) scope(scope string) int {
+	return slices.IndexFunc(c.Paired, func(p pairing) bool { return p.Scope == scope })
 }

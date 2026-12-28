@@ -130,16 +130,21 @@ func (h Hello) validKey(k contract.Key) bool {
 	return k.DeviceID != "" && k.DeviceID == h.DeviceID && k.WorkspaceID != "" && k.RequestID != ""
 }
 
-func validRun(id string) bool {
+// ValidRun accepts the run IDs that a Host may issue.
+func ValidRun(id string) bool {
 	return id != "" && len(id) <= 128 && !strings.HasPrefix(id, "-") && strings.Trim(id, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-") == ""
 }
 func (h Hello) validTarget(t Target) bool {
-	return h.validKey(t.Key) && validRun(t.RunID)
+	return h.validKey(t.Key) && ValidRun(t.RunID)
+}
+
+// ValidDir accepts a clean directory inside the workspace.
+func ValidDir(dir string) bool {
+	return withinPathLimit(dir) && (dir == "." || workspace.CheckFilePaths([]workspace.File{{Path: dir}}) == nil)
 }
 
 func validProgram(dir, program string) bool {
-	return program != "" && !strings.ContainsRune(program, 0) && withinPathLimit(dir) &&
-		(dir == "." || workspace.CheckFilePaths([]workspace.File{{Path: dir}}) == nil)
+	return program != "" && !strings.ContainsRune(program, 0) && ValidDir(dir)
 }
 
 func validLaunch(q contract.Request, arch string) bool {
@@ -192,7 +197,7 @@ func (h Hello) CheckRequest(f Frame, next uint32) error {
 		mode := b.Mode == "foreground" || b.Mode == "background" && h.has("live") || b.Mode == "gui" && h.has("desktop")
 		ok = mode && h.has("workspace") && b.LeaseID != "" && h.validKey(b.Request.Key) && validLaunch(b.Request, b.Architecture)
 	case *Lookup:
-		ok = h.validKey(b.Key) && digest(b.InputID) && (b.RunID == "" || validRun(b.RunID))
+		ok = h.validKey(b.Key) && digest(b.InputID) && (b.RunID == "" || ValidRun(b.RunID))
 	case *Target:
 		ok = h.validTarget(*b)
 	case *Log:
@@ -328,11 +333,11 @@ func (f Frame) Match(response Frame) bool {
 // CheckResult validates an observation against the original request and
 // optional prior evidence. It never authorizes a new launch or a retry.
 func (h Hello) CheckResult(req contract.Request, prior *contract.Result, r contract.Result) error {
-	if r.RunID != "" && !validRun(r.RunID) || !h.validKey(req.Key) || !h.has("foreground") || !validLaunch(req, "") {
+	if r.RunID != "" && !ValidRun(r.RunID) || !h.validKey(req.Key) || !h.has("foreground") || !validLaunch(req, "") {
 		return ErrFrame
 	}
 	switch r.State {
-	case "running", "cancelled", "interrupted":
+	case contract.Running, contract.Cancelled, contract.Interrupted:
 		if !h.has("live") || r.Key != req.Key || r.VerifiedInputID != req.InputID || r.RunID == "" || r.Exit != nil {
 			return ErrFrame
 		}
@@ -351,9 +356,9 @@ func (h Hello) CheckResult(req contract.Request, prior *contract.Result, r contr
 		return ErrFrame
 	}
 	switch prior.State {
-	case contract.Unknown, "running":
+	case contract.Unknown, contract.Running:
 		switch r.State {
-		case contract.Unknown, contract.Exited, "running", "cancelled", "interrupted":
+		case contract.Unknown, contract.Exited, contract.Running, contract.Cancelled, contract.Interrupted:
 		case contract.LaunchFailed:
 			if prior.RunID != "" {
 				return ErrFrame
