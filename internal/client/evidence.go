@@ -160,13 +160,22 @@ func (c Client) Pull(ctx context.Context, path, dest string) error {
 	})
 }
 
-// Publish only after verification. A concurrent local edit always wins.
-func saveNew(dest string, write func(io.Writer) error) error {
+var errNewOutput = errors.New("choose a new output file")
+
+func checkNewOutput(dest string) error {
 	if dest == "" {
 		return errors.New("specify an output file")
 	}
 	if _, err := os.Lstat(dest); !errors.Is(err, fs.ErrNotExist) {
-		return errors.New("choose a new output file")
+		return errNewOutput
+	}
+	return nil
+}
+
+// Publish only after verification. A concurrent local edit always wins.
+func saveNew(dest string, write func(io.Writer) error) error {
+	if err := checkNewOutput(dest); err != nil {
+		return err
 	}
 	f, e := os.CreateTemp(filepath.Dir(dest), ".winrei-")
 	if e != nil {

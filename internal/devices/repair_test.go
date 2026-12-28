@@ -133,6 +133,58 @@ func TestUnseenPCStays(t *testing.T) {
 	}
 }
 
+// A different CLI or the app may change the choices while pairing is in flight.
+func TestReplacementRechecksChoicesAtSave(t *testing.T) {
+	for _, change := range []string{"project", "default", "moved", "shared"} {
+		t.Run(change, func(t *testing.T) {
+			s, net, old, fresh, project := repairFixture(t)
+			shown, err := s.Stored(old.Address)
+			if err != nil || shown == nil {
+				t.Fatal(shown, err)
+			}
+			cfg := stored(t, s)
+			next, err := s.settle(t.Context(), fresh.pairing, shown)
+			if err != nil {
+				t.Fatal(err)
+			}
+			switch change {
+			case "project":
+				// Even the same number of mappings may refer to different projects.
+				if err = s.Map(project, ""); err == nil {
+					err = s.Map(t.TempDir(), old.ID)
+				}
+			case "default":
+				err = s.SetDefault("")
+			case "moved":
+				net["moved.local"] = old
+				old.Address = "moved.local"
+				_, err = pairAt(t, s, old.Address)
+			case "shared":
+				other := host("other")
+				other.Address, other.facts.address = old.Address, old.Address
+				enroll(t, s, other)
+				s.host = net
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			before := stored(t, s)
+			fresh.Scope = "fresh"
+			got, err := s.remember(t.Context(), cfg.MacID, fresh.pairing, next, fresh.expires)
+			if err != nil || got.Replaced || got.ID != fresh.ID {
+				t.Fatal(got, err)
+			}
+			net["back.local"] = old
+			s.Tidy(t.Context())
+			after := stored(t, s)
+			if after.Default != before.Default || !reflect.DeepEqual(after.Projects, before.Projects) ||
+				len(after.Paired) != len(before.Paired)+1 || after.Paired[0].pending() || old.revokes != 0 {
+				t.Fatal("changed an earlier pairing or its choices", after)
+			}
+		})
+	}
+}
+
 func TestReusedAddressKeepsBoth(t *testing.T) {
 	s, net, old, fresh, project := repairFixture(t)
 	net["moved.local"] = old

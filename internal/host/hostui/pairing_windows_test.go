@@ -320,6 +320,13 @@ func TestConsentTransitions(t *testing.T) {
 					f.readErr = errors.New("read failure")
 					a.poll()
 					settle(tt)
+					// The failed poll posts a second operation to cancel the
+					// exposed code. Drain its result before changing the fake
+					// or starting a poll that would be skipped while busy.
+					settle(tt)
+					if a.busy.Peek() || !slices.Equal(f.cancelled, []string{"open"}) {
+						t.Fatal("expected one completed cancellation after read failure")
+					}
 					if !tt.HasText("Try again") {
 						t.Fatal("expected recovery view")
 					}

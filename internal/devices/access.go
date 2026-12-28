@@ -148,27 +148,42 @@ func (s *Store) Stored(address string) (*Former, error) {
 	if err != nil {
 		return nil, err
 	}
-	var old *Former
-	for _, p := range cfg.Paired {
+	p := cfg.onlyAt(address)
+	if p == nil {
+		return nil, nil
+	}
+	old := &Former{Device: p.Device, Default: cfg.Default == p.ID, Projects: cfg.projectsFor(p.ID)}
+	if s.credential != nil {
+		_, err := s.config(context.Background(), *p)
+		old.NoKey = errors.Is(err, ErrNoKey)
+	}
+	return old, nil
+}
+
+func (c *settings) onlyAt(address string) *pairing {
+	var found *pairing
+	for i := range c.Paired {
+		p := &c.Paired[i]
 		if p.pending() || routeKey(p.Address) != routeKey(address) {
 			continue
 		}
-		if old != nil {
-			return nil, nil
+		if found != nil {
+			return nil
 		}
-		old = &Former{Device: p.Device, Default: cfg.Default == p.ID}
-		if s.credential != nil {
-			_, err := s.config(context.Background(), p)
-			old.NoKey = errors.Is(err, ErrNoKey)
-		}
-		for root, id := range cfg.Projects {
-			if id == p.ID {
-				old.Projects = append(old.Projects, root)
-			}
-		}
-		slices.Sort(old.Projects)
+		found = p
 	}
-	return old, nil
+	return found
+}
+
+func (c *settings) projectsFor(id string) []string {
+	var roots []string
+	for root, target := range c.Projects {
+		if target == id {
+			roots = append(roots, root)
+		}
+	}
+	slices.Sort(roots)
+	return roots
 }
 
 // Paired is a PC that this Mac may use now, and what the user could not know
@@ -246,12 +261,11 @@ func (s *Store) first(ctx context.Context, pc *Paired) error {
 	return err
 }
 
-// succession is what trusting a verified PC means for the stored ones. Both
-// fields hold the scope of one exact pairing.
+// succession is what trusting a verified PC means for the stored ones.
 type succession struct {
-	repeats  string // the same installation, whose stored key is finished
-	replaces string // the former installation at this address
-	leftover bool   // Windows may still accept the key of repeats
+	repeats  string  // the same installation, whose stored key is finished
+	replaces *Former // the installation and choices shown before the code
+	leftover bool    // Windows may still accept the key of repeats
 }
 
 // settle runs once the exchange has proved which installation answers. It
@@ -287,7 +301,7 @@ func (s *Store) settle(ctx context.Context, pc pairing, shown *Former) (next suc
 	}
 	// With several, nobody can tell which one was installed again. Keep all.
 	if len(missing) == 1 && shown != nil && missing[0].Scope == shown.Enrollment {
-		next.replaces = shown.Enrollment
+		next.replaces = shown
 	}
 	return next, ctx.Err()
 }
@@ -354,8 +368,11 @@ func (s *Store) remember(ctx context.Context, macID string, a pairing, next succ
 				return ErrIdentity
 			}
 		}
-		if i := cfg.scope(next.replaces); i >= 0 && !cfg.Paired[i].pending() {
-			p := &cfg.Paired[i]
+		// Another app or CLI may have moved the PC or changed its choices
+		// during the exchange. Keep both PCs if the notice is now stale.
+		p, shown := cfg.onlyAt(a.Address), next.replaces
+		if shown != nil && p != nil && p.Scope == shown.Enrollment && p.ID == shown.ID &&
+			(cfg.Default == p.ID) == shown.Default && slices.Equal(cfg.projectsFor(p.ID), shown.Projects) {
 			p.State, pc.Replaced = "revocation-pending", true
 			if cfg.Default == p.ID {
 				cfg.Default = a.ID

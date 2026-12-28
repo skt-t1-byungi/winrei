@@ -12,7 +12,7 @@ holds the history up to that point.
 
 ## Current state
 
-**One pairing works.** On 2026-12-24 the Mac paired again with the Host that
+**Last verified pairing.** On 2026-12-24 the Mac paired again with the Host that
 was removed and installed again the day before. The Host is `aee471d`, the
 candidate of [#27](https://github.com/skt-t1-byungi/winrei/pull/27), with setup
 EXE SHA-256 `B9FED514…0FCC5B0D`. The Mac used the CLI from `b94a4e0`
@@ -21,15 +21,23 @@ installation take the place of the stored one. The former key stays in the
 Keychain, since no PC can confirm its removal and only the old CLI binary can
 read it.
 
-**Pairing with the code only** ([D-008](changes.md#subsequent-decisions)) is
-done on the Mac and still missing in the Host. An older Host keeps asking for
-letters that a newer Mac no longer shows, so update both before the next pairing.
+On 2026-12-29, `inspect` from that CLI reported the PC offline. Windows
+confirmed that the service had stopped and the Host was not running. This
+does not establish the state of the grant. Keep the paired CLI for the
+existing installation.
 
-- After a PC restart, start the service `WinReiHost` and open
-  `C:\Program Files\WinRei\WinReiHost.exe`. Neither starts with Windows.
-- Only the exact CLI binary that paired can read its key. A rebuilt ad hoc
-  CLI needs a new pairing. Revoke with the old binary first, or the grant
-  has to be removed on the PC.
+**Pairing with the code only** ([D-008](changes.md#subsequent-decisions)) has
+both halves in this candidate ([Mac](https://github.com/skt-t1-byungi/winrei/pull/29),
+[Windows](https://github.com/skt-t1-byungi/winrei/pull/30)). The installed
+Host still asks for letters that the newer Mac does not display. Update both
+before testing a new pairing.
+
+- After a restart, the installed version requires starting the service
+  `WinReiHost` and opening `C:\Program Files\WinRei\WinReiHost.exe`.
+- Only the original ad hoc binary can read its existing key. Use that copy
+  for the offline removal test. If it is unavailable, the owner has to
+  remove the grant on Windows. For new pairings, see
+  [Developer ID builds](../packaging/macos/README.md).
 - Update the Host from a new setup EXE with `--machine-update`. Pairings stay.
   See the [Windows setup guide](../packaging/windows/README.md).
 - Installation, updates, elevation, pairing codes and revocation belong to the
@@ -52,28 +60,21 @@ Each side tests natively. Preserve the Host that serves the active pairing.
 This list keeps the order. A change to the pairing exchange or its pins needs
 a new review.
 
-1. **Pair with the code only, in the Host** (CON-02, AT-04, AT-05). Grant after
-   a verified exchange, show the authority next to the code, then name the Mac
-   and offer to disconnect it. The conditions are in
-   [Grant without a click](wire-v1.md#grant-without-a-click). Needs its own AI
-   review and a Host update. Places in the Host at `aee471d` to watch:
-   - `take` clears the link before the ledger write, so neither a cancel nor the
-     release of the panel reaches that write. `AcquirePanel` takes no context.
-   - Hiding the window keeps the helper attached and the code open. `perform`
-     drops an action while another one runs, so a hide during the start is lost.
-   - The ticket changes once the exchange is verified. A cancel with the earlier
-     one is refused, so read the state again instead of reporting a failure.
-   - `PairView` is cleared on lock and panel loss, so the notice can't live there.
-   - The text for a lapsed grant asks to connect again.
-   - The Mac list is sorted by a random ID and a grant has no date.
-   - No test fails if the owner of the launch pipe is not checked.
-2. **Unpair while the PC is off**, turn it on and confirm that its list loses
-   the Mac without another step (AT-06). Then pair again with the code only.
-3. **Keep pairings across Mac builds** ([#18](https://github.com/skt-t1-byungi/winrei/issues/18)).
+1. **Check the old connection** with the original CLI and the running Host.
+   With owner approval, update the Host in place and check it again. Keep
+   the old binary and confirm the installed build before proceeding.
+2. **Unpair while the PC is off** with the original CLI. When the PC returns,
+   run `inspect` with that same CLI and confirm removal on Windows. Repeat
+   with a signed candidate pairing for AT-06. Only a candidate run tests
+   the new cleanup timeout. Unconfirmed removals are retried later.
+3. **Pair with the code only** using a signed Mac build and the matching Host
+   (CON-02, AT-04, AT-05). Check the grant notice on Windows. Repeat the
+   command, file, reconnect and cancel checks, then verify the same pairing
+   in the Mac app, CLI and a rebuild ([#18](https://github.com/skt-t1-byungi/winrei/issues/18)).
 4. **Start at sign-in on Windows** and finish update recovery ([#19](https://github.com/skt-t1-byungi/winrei/issues/19)).
 5. **Agent loop with a real window** ([#20](https://github.com/skt-t1-byungi/winrei/issues/20)).
 6. **Remaining checks** below ([#21](https://github.com/skt-t1-byungi/winrei/issues/21)).
-7. **Go 1.27.5** on both sides together ([#23](https://github.com/skt-t1-byungi/winrei/issues/23)).
+7. **Go 1.27.5** native retests and reproducible Windows setup ([#23](https://github.com/skt-t1-byungi/winrei/issues/23)).
 8. **Public alpha readiness** ([#24](https://github.com/skt-t1-byungi/winrei/issues/24)).
 
 ## Remaining checks

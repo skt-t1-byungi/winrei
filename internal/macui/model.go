@@ -330,6 +330,9 @@ func (a *app) outcome(pc devices.Paired, old *devices.Former) string {
 	} else if old != nil && old.ID != pc.ID {
 		note = fmt.Sprintf(a.t("저장된 ‘%s’(%s)도 그대로 남아 있습니다. ", "The stored “%s” (%s) stays as well. "), old.Alias, old.ID)
 	}
+	if pc.Kept {
+		note += a.t("이 PC와의 기존 페어링을 유지했습니다.", "Kept the existing pairing with this PC.")
+	}
 	if pc.Twice {
 		note += a.t("PC의 Mac 목록에 이 Mac이 두 번 나오면 오래된 항목을 지우세요.", "If the PC lists this Mac twice, remove the older entry there.")
 	}

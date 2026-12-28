@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/skt-t1-byungi/winrei/internal/activity"
@@ -246,6 +247,11 @@ func TestConflictReview(t *testing.T) {
 	r.call(0, "conflict", id)
 	dest := filepath.Join(t.TempDir(), "recovered")
 	r.call(0, "recover", "--out", dest, id)
+	r.f.device.State = "paused"
+	if _, stderr := r.call(1, "recover", "--out", dest, id); stderr != "winrei [operation] choose a new output file\n" {
+		t.Fatal(stderr)
+	}
+	r.f.device.State = "ready"
 	patch := filepath.Join(t.TempDir(), "review.diff")
 	r.call(0, "diff", "--out", patch, id)
 	if b, e := os.ReadFile(patch); e != nil || !strings.Contains(string(b), "-edit") || !strings.Contains(string(b), "+Windows change") {
@@ -705,20 +711,81 @@ type tidying struct {
 
 func (f tidying) Tidy(context.Context) { time.Sleep(100 * time.Millisecond); close(f.done) }
 
-// With no PC left, inspect is what finishes a removal.
 func TestInspectFinishesRemoval(t *testing.T) {
-	r := newRig(t)
-	f := tidying{r.f, make(chan struct{})}
-	r.cli = &client.Client{Root: r.root, Registry: f, Host: r.f}
-	var out bytes.Buffer
-	if execute(t.Context(), []string{"inspect", "--target", "gone"}, strings.NewReader(""), &out, &out, r.cli) == 0 {
-		t.Fatal("found a PC", out.String())
+	for target, code := range map[string]int{"lab": 0, "gone": 1} {
+		synctest.Test(t, func(t *testing.T) {
+			r := newRig(t)
+			f := tidying{r.f, make(chan struct{})}
+			r.cli.Registry = f
+			r.call(code, "inspect", "--target", target)
+			select {
+			case <-f.done:
+			default:
+				t.Fatal("left before the removal was finished", target)
+			}
+		})
 	}
+}
+
+type delayedRemoval struct {
+	*fake
+	delay time.Duration
+}
+
+func (f delayedRemoval) Tidy(ctx context.Context) {
 	select {
-	case <-f.done:
-	default:
-		t.Fatal("left before the removal was finished")
+	case <-ctx.Done():
+	case <-time.After(f.delay):
 	}
+}
+
+func TestInspectRemovalDeadline(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		delay, wait time.Duration
+		interrupt   bool
+	}{
+		{"nothing pending", 0, 0, false},
+		{"old address silent through rediscovery", 35 * time.Second, 35 * time.Second, false},
+		{"unresponsive", time.Minute, 40 * time.Second, false},
+		{"interrupt", time.Minute, 100 * time.Millisecond, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r := newRig(t)
+				r.cli.Registry = delayedRemoval{r.f, tc.delay}
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				if tc.interrupt {
+					time.AfterFunc(tc.wait, cancel)
+				}
+				start := time.Now()
+				var out, stderr bytes.Buffer
+				code := execute(ctx, []string{"inspect", "--json", "--target", "gone"}, strings.NewReader(""), &out, &stderr, r.cli)
+				if code != 1 || !json.Valid(out.Bytes()) || stderr.Len() != 0 || time.Since(start) != tc.wait {
+					t.Fatal(code, out.String(), stderr.String(), time.Since(start))
+				}
+			})
+		})
+	}
+}
+
+func TestInspectShowsResultBeforeSlowRemoval(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.cli.Registry = delayedRemoval{r.f, 5 * time.Second}
+		var out, stderr bytes.Buffer
+		go execute(t.Context(), []string{"inspect"}, strings.NewReader(""), &out, &stderr, r.cli)
+		synctest.Wait()
+		if !strings.Contains(out.String(), "lab") {
+			t.Fatal(out.String())
+		}
+		time.Sleep(5 * time.Second)
+		synctest.Wait()
+		if strings.Count(stderr.String(), "pending PC removals") != 1 {
+			t.Fatal(stderr.String())
+		}
+	})
 }
 
 func TestDescribeStoredPC(t *testing.T) {
@@ -754,6 +821,7 @@ func TestReportPairing(t *testing.T) {
 		{pc: devices.Paired{Device: fresh, Replaced: true}, old: old, want: "It took the place of \"Windows PC\" (wr-1).\n"},
 		{pc: devices.Paired{Device: fresh}, old: old, want: "The stored \"Windows PC\" (wr-1) stays as well.\n"},
 		{pc: devices.Paired{Device: same, Twice: true}, old: old, want: "If the PC lists this Mac twice, remove the older entry there.\n"},
+		{pc: devices.Paired{Device: same, Kept: true}, old: old, want: "Kept the existing pairing with this PC.\n"},
 		{pc: devices.Paired{Device: same, Kept: true}, old: old, err: context.Canceled},
 		{pc: devices.Paired{Device: fresh}, err: context.Canceled, want: "\"Windows PC\" (wr-2) is connected, but its check did not finish. To undo it, use winrei revoke.\n"},
 	} {

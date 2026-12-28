@@ -31,7 +31,7 @@ files out of the feature PR.
 
 ### Mac preview
 
-Use Apple Silicon, Go 1.27.3, Xcode command-line tools and Git. The DMG
+Use Apple Silicon, Go 1.27.5, Xcode command-line tools and Git. The DMG
 builder also uses `rsvg-convert` from librsvg for the icon. These are build
 dependencies. The app bundles the CLI and the [operational skill](../skills/winrei/SKILL.md).
 Build in a private directory outside your checkout.
@@ -49,7 +49,8 @@ packaging/macos/verify.sh "$out/package/WinRei.dmg"
 open "$out/package/WinRei.dmg"
 ```
 
-The local image uses ad hoc code signatures. Developer ID, notarization and
+The local image defaults to ad hoc signatures. See the [Mac signing guide](../packaging/macos/README.md)
+for Developer ID builds and the disposable Keychain test. Notarization and
 release validation remain open. Open the app for per-user setup. Review the
 selected tools, then install them. Healthy installations show their status.
 Reinstall is offered for missing or unusable managed components. Check
