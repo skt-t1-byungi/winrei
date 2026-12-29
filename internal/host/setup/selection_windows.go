@@ -15,15 +15,26 @@ import (
 // also removes its grants.
 type Selection struct {
 	Account string // SID of the signed-in account
-	Name    string // public label for this PC
+	Name    string // label from setup, kept for its record but no longer announced
 	Network Network
 }
 
 const selectionFile = "selection.dat"
 
 // Stricter than discovery and enrollment require, so neither can reject a
-// stored name later. Never derived from the account or computer name.
+// name later.
 var publicName = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9 -]{0,61}[A-Za-z0-9])?$`)
+
+// PublicName is what this PC calls itself before a Mac is approved. Windows
+// shows the computer name on a private network, so other devices there can
+// see it anyway. Everywhere else, and for a computer name that does not fit,
+// only the random device ID tells two PCs apart.
+func (n Network) PublicName(computer, device string) string {
+	if n.Category == nlmPrivate && publicName.MatchString(computer) {
+		return computer
+	}
+	return "Windows PC " + device[:min(len(device), 4)]
+}
 
 func (s Selection) sid() (*windows.SID, error) {
 	sid, err := windows.StringToSid(s.Account)

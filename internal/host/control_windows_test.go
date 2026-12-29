@@ -370,7 +370,7 @@ func TestServiceBoundary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pick := Selection{Account: user.User.Sid, Digest: [32]byte{1}, Open: func(context.Context) (Route, error) {
+	pick := Selection{Account: user.User.Sid, Digest: [32]byte{1}, Open: func(context.Context, string) (Route, error) {
 		t.Error("opened a route outside the service")
 		return Route{}, access.ErrDenied
 	}}
