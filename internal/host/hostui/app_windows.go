@@ -550,7 +550,7 @@ func Run(b Backend, id, title string) error {
 	a.title = title
 	a.quit = func() { a.leave(mygo.App.Quit) }
 	mygo.App.WhenReady(func() {
-		tray, err := mygo.NewTray(mygo.TrayOptions{ID: "winrei-host", Icon: design.Glyph("offline"), IconIsTemplate: true, ToolTip: title})
+		tray, err := mygo.NewTray(mygo.TrayOptions{ID: "winrei-host", Icon: design.Glyph("offline", 16, false), ToolTip: title})
 		d := a.data.Peek()
 		h := d.preferredHeight()
 		if available := mygo.Screen.PrimaryDisplay().WorkArea.Height; available > 0 {
@@ -625,15 +625,10 @@ func Run(b Backend, id, title string) error {
 			// name and can append subsequent tooltips to it. Keep the name
 			// stable. The glyph and the menu carry the current status.
 			tray.SetAccessibilityLabel(title)
-			var previous string
+			show := design.Glyphs(tray)
 			a.updateTray = func() {
 				glyph, _ := a.data.Peek().status()
-				if previous == glyph {
-					return
-				}
-				if tray.SetIcon(design.Glyph(glyph), glyph != "needs-you") == nil {
-					previous = glyph
-				}
+				show(glyph)
 			}
 			a.updateTray()
 		}

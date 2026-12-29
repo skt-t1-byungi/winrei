@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" role="img" fill="currentColor">
+  <title>오프라인</title>
+  <style>svg { color: #6E8AA4; --red: #C8323C } @media (prefers-color-scheme: dark) { svg { color: #BACAD8; --red: #F2616B } }</style>
+  <rect width="7" height="7" rx=".4"/><rect x="8" width="7" height="7" rx=".4"/><circle cx="3.5" cy="11.5" r="2.8" fill="none" stroke="var(--red)" stroke-width="1.4"/>
+  <rect x="8.5" y="8.5" width="6" height="6" fill="none" stroke="currentColor"/>
+</svg>

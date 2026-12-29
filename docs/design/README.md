@@ -3,14 +3,14 @@
 Look of the Mac app and Windows Host. The screens below come from the apps, with
 synthetic data. The [product specifications](../README.md) govern behavior.
 
-![Three pale blue-gray panes and a red ring, app icons and seven 16 px menu and tray states](screens/identity.png)
+![Three pale blue-gray panes and a red ring, app icons and six 16 px menu and tray states on a light and a dark bar](screens/identity.png)
 
 The [mark](../../internal/design/assets/mark-color.svg) is a flat 2 × 2 window grid: three
 pale blue-gray panes (`#BACAD8`) and a thin red ring (`#C8323C`, zero) in
 place of the lower-left pane. No tilt or rounding beyond 2 units. Use it
 directly on Windows and inside both apps. The
 [macOS icon](assets/logo/app-icon-macos.svg) adds a white tile. The 16 px
-glyphs draw the ring in the system foreground color. Earlier
+glyphs keep its shape and colors. Earlier
 [candidates](assets/logo/candidates/) are kept for reference.
 
 Keep surfaces white with a cool, pale blue-gray (`#F2F6F9` panels,
@@ -72,11 +72,14 @@ next to the code.
 ![Mac menu with other PCs and recent jobs](screens/menu.png)
 ![Windows tray menu while the Host is available](screens/tray.png)
 
-The [16 px glyphs](assets/logo/) keep the lower-left ring in the system
-foreground color. The lower-right pane carries the state symbol. Only a
-safety stop uses red. Give each glyph its accessible state name and list
-concurrent states in the menu. Keep the device visible when
-[access changes](../spec/connection.md#con-03).
+The [16 px glyphs](../../internal/design/assets/) are the mark in its own
+colors, so the icon is recognized as WinRei. To stay visible, the panes are
+darker on a light bar (`#6E8AA4`) and the ring is lighter on a dark one
+(`#F2616B`), which can also show the wallpaper. The lower-right pane carries
+the state: filled, a ring for busy, bars for paused, hollow for offline and an
+exclamation mark for attention. Only a safety stop makes it red. Give each
+glyph its accessible state name and list concurrent states in the menu. Keep
+the device visible when [access changes](../spec/connection.md#con-03).
 
 | Label | Meaning and next action |
 |---|---|
@@ -131,8 +134,8 @@ tokens there, then export the feedback as Markdown to apply to `boards.js`.
 Both apps embed the one folder [internal/design/assets](../../internal/design/assets),
 and the boards use the same files. [assets](assets/) here holds what no app
 embeds: the macOS icon, icons of planned features, earlier candidates and the
-SVG sources of rendered PNGs. Render the menu bar and tray glyphs with
-`rsvg-convert -w 48 -h 48` and show them at 16 points. The wordmark PNGs
+SVG sources of rendered PNGs. The apps draw the menu bar and tray glyphs from
+their SVGs for the bar and the display. The wordmark PNGs
 preserve the lettering across systems.
 
 WinRei Display is a renamed 900-weight subset of

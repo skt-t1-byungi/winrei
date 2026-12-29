@@ -37,6 +37,8 @@ article {
 #identity div img { display: block; margin: auto }
 .specimens div { display: grid; grid-template-rows: 80px auto; gap: 8px; align-items: center }
 #identity .states img { margin-bottom: 12px }
+#identity .dark { background: #1F1F1F; color-scheme: dark }
+#identity .dark div { color: #BACAD8 }
 
 /* Shared hierarchy */
 header { display: flex; align-items: center; font: 400 16px var(--serif) }

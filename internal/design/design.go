@@ -5,9 +5,14 @@
 package design
 
 import (
+	"bytes"
 	"embed"
+	"image/png"
+	"math"
+	"runtime"
 	"strings"
 
+	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -79,9 +84,42 @@ func asset(name string) []byte {
 
 func RegisterFont() error { return ui.RegisterFont(asset("display.ttf"), Face) }
 
-// Glyph is the PNG of a menu bar or tray state. Show every state but
-// needs-you as a template: only that one has a color of its own.
-func Glyph(state string) []byte { return asset("glyph-16-" + state + ".png") }
+// Glyph draws the mark with a state in its last pane as a PNG for a menu bar
+// or taskbar. To stay visible, its panes are darker on a light bar and its ring
+// is lighter on a dark one.
+func Glyph(state string, pixels int, dark bool) []byte {
+	var b bytes.Buffer
+	if err := png.Encode(&b, icons["glyph-16-"+state].WithDark(dark).Image(pixels, pixels, nil)); err != nil {
+		panic(err)
+	}
+	return b.Bytes()
+}
+
+// Glyphs returns what shows a state on the icon, in the colors of its bar and
+// the pixels of its display. Show a state again to follow a change of scale.
+func Glyphs(tray *mygo.Tray) (show func(state string)) {
+	type look struct {
+		state  string
+		pixels int
+		dark   bool
+	}
+	var shown look
+	show = func(state string) {
+		next := look{state, 32, tray.Dark()}
+		if runtime.GOOS == "windows" { // a Mac scales one image for all of its displays
+			next.pixels = int(math.Round(16 * mygo.Screen.PrimaryDisplay().ScaleFactor))
+		}
+		if next != shown && tray.SetIconSize(Glyph(next.state, next.pixels, next.dark), false, 16, 16) == nil {
+			shown = next
+		}
+	}
+	tray.OnAppearanceChange(func() {
+		if shown.state != "" {
+			show(shown.state)
+		}
+	})
+	return show
+}
 
 // Theme styles the current window. Both apps are light only.
 func Theme(fontSize float32) {

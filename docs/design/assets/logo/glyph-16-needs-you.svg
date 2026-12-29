@@ -1,5 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" role="img" fill="currentColor">
-  <title>멈춤</title>
-  <rect x="1" y="1" width="6" height="6" rx=".6"/><rect x="9" y="1" width="6" height="6" rx=".6"/><circle cx="4" cy="12" r="2.3" fill="none" stroke="currentColor" stroke-width="1.4"/>
-  <path fill="#C8323C" d="M10.25 9.1H13.75L15.6 12L13.75 14.9H10.25L8.4 12Z"/><path fill="#FFFFFF" d="M11.45 10.1H12.55V12.5H11.45ZM11.45 13H12.55V13.9H11.45Z"/>
-</svg>
