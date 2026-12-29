@@ -3,12 +3,11 @@ package main
 import (
 	"context"
 	"errors"
-	"sync"
+	"os"
 
 	"github.com/skt-t1-byungi/winrei/internal/host"
 	"github.com/skt-t1-byungi/winrei/internal/host/access"
 	"github.com/skt-t1-byungi/winrei/internal/host/hostui"
-	"github.com/skt-t1-byungi/winrei/internal/host/locale"
 	"github.com/skt-t1-byungi/winrei/internal/host/prereq"
 	"github.com/skt-t1-byungi/winrei/internal/platform/windows/service"
 )
@@ -34,7 +33,10 @@ func runHelper(args []string) error {
 		return err
 	}
 	defer panel.Close()
-	err = hostui.Run(&serviceControls{Panel: panel, report: prereq.Inspect()}, "WinRei Host service", "WinRei Host")
+	computer, _ := os.Hostname()
+	err = hostui.Run(&serviceControls{panel, hostui.State{
+		Installed: true, Name: computer, Administrator: administrator(prereq.Inspect()),
+	}}, "WinRei Host service", "WinRei Host")
 	if errors.Is(err, hostui.ErrLost) {
 		return service.At(service.StepChannel, err)
 	}
@@ -43,23 +45,12 @@ func runHelper(args []string) error {
 
 type serviceControls struct {
 	*host.Panel
-	report   prereq.Report
-	mu       sync.Mutex
-	language string
+	pc hostui.State // what stays the same while the window runs
 }
 
 var _ hostui.Backend = (*serviceControls)(nil)
 
 func (c *serviceControls) Install() error { return access.ErrDenied }
-func (c *serviceControls) SetLanguage(tag string) error {
-	if !locale.Valid(tag) {
-		return access.ErrDenied
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.language = tag
-	return nil
-}
 func (c *serviceControls) Revoke(m hostui.Mac) error {
 	if m.ID == "" || m.ID != m.Enrollment.Mac {
 		return access.ErrDenied
@@ -83,8 +74,7 @@ func (c *serviceControls) Snapshot() (hostui.State, error) {
 	if err != nil {
 		return hostui.State{}, err
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	d := hostui.State{Installed: true, Language: c.language, Pair: pair, Route: route.State, Address: route.Address}
-	return withGrants(withReport(d, c.report), state), nil
+	d := c.pc
+	d.Pair, d.Route, d.Address, d.Announced, d.Public = pair, route.State, route.Address, route.Name, route.Public
+	return withGrants(d, state), nil
 }

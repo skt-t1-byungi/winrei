@@ -30,9 +30,9 @@ func TestAdditionalLanguage(t *testing.T) {
 	previous := catalog
 	defer func() { catalog = previous }()
 	extra := english
-	extra.Tag, extra.Name = "fr", "Français"
+	extra.Tag, extra.Quit = "fr", "Quitter"
 	catalog = append(catalog, &extra)
-	if !Valid("fr") || For("fr-CA").Name != extra.Name || Tags()[len(previous)] != "fr" {
+	if !Valid("fr") || For("fr-CA").Quit != extra.Quit || Tags()[len(previous)] != "fr" {
 		t.Fatal("language registration")
 	}
 }

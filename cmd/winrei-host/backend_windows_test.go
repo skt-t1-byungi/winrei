@@ -11,22 +11,18 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/host/setup"
 )
 
-func TestSetupDefersEnvironmentInspection(t *testing.T) {
-	c := &controls{setup: setup.Setup{Dir: filepath.Join(t.TempDir(), "host")}, language: "ko"}
-	before, err := c.Snapshot()
-	if err != nil || before.Installed || before.Language != "ko" || before.PowerShell || before.Git || before.SSH || before.SFTP || before.Desktop || before.RDPEnabled || before.Arch != "" {
-		t.Fatal("setup snapshot included diagnostics", before, err)
-	}
-	check, err := c.snapshot(true)
-	if err != nil || check.Installed || check.Diagnostics == nil || check.Diagnostics.SSHService != check.SSHService || check.Arch == "" || check.PowerShell != (prereq.Binary("powershell") || prereq.Binary("pwsh")) || check.Git != prereq.Binary("git") {
-		t.Fatal("explicit diagnostic failed", check, err)
+func TestSetupState(t *testing.T) {
+	c := &controls{setup: setup.Setup{Dir: filepath.Join(t.TempDir(), "host")}}
+	d, err := c.Snapshot()
+	if err != nil || d.Installed || d.Repairable || len(d.Macs) != 0 || d.Name == "" {
+		t.Fatal(d, err)
 	}
 }
 
 // Next to a code the window must never understate what a Mac can do.
 func TestUnknownAccountGetsStrongerWarning(t *testing.T) {
 	for identity, want := range map[string]bool{"standard": false, "administrator": true, "unknown": true, "": true} {
-		if withReport(hostui.State{}, prereq.Report{Identity: identity}).Administrator != want {
+		if administrator(prereq.Report{Identity: identity}) != want {
 			t.Error(identity)
 		}
 	}

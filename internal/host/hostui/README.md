@@ -1,108 +1,88 @@
 # Windows Host presentation
 
-The settings window and notification area panel use MyGo Native UI.
-Left-click the tray icon for a status summary and choose Open settings.
-Escape or a click outside dismisses the panel. Right-click for the native
-menu with pause, resume and quit. Ctrl+Q quits the main app. Closing
-installed settings hides the window. Closing setup cancels it before approval.
-The external installer opens [machine setup](../../../packaging/windows/README.md#machine-setup-for-the-first-trial)
-without a tray. Use `--preview` for the separate per-user settings preview.
+One window shows this PC, its state and the connected Macs. A left click on the
+tray icon opens it, or hides it if it is in front. A right click opens the
+native menu with pause, resume and quit. Ctrl+Q quits too. Closing the window
+hides it. The external installer opens
+[machine setup](../../../packaging/windows/README.md#machine-setup-for-the-first-trial).
+Use `--preview` for the separate per-user settings preview.
 
-The backend owns all changes. A tool found on disk indicates presence only.
-An RDP configuration flag does not prove a working connection. Keep display
-names separate from the stable, nonsecret device IDs used for revocation.
+The language follows Windows. English is the fallback. To add one, register a
+complete `Text` in [the Host catalog](../locale/catalog_windows.go).
 
-## Registered Macs
+## State
 
-List registered Macs first, the newest at the top. The row that connects a new
-one comes below them, without a device icon, and is hidden while paused. Show
-the owner's name for a Mac, then the name it sent, then the generated one. Keep
-the generated name visible under any other name, because two Macs can send the
-same name. The date next to it tells two entries of one Mac apart, so no long
-name may cut it. It has seconds only if two entries would otherwise read the
-same. The full key fingerprint is under Details.
+`status` gives the word and the tray icon, for the window, the menu and the
+tooltip alike. A pause with Macs hides every network problem, because the
+listeners are closed then. Without a Mac, a pause is only how an installation
+starts: there is nothing to resume, and Connect a Mac ends it.
 
-Use the section spacing, text sizes and lines of the Mac app. Each row has at
-most one bordered button. Put a note about the page's main action under the
-page title, not below a list it does not describe.
+- A problem names what is wrong and the step that helps, above everything else.
+  Nothing asks for a retry that already runs on its own.
+- Keep a failed action's message until the next action. A failed pause says that
+  Macs can still use this PC.
+- The strong button is the next step. Only one exists at a time.
+- Show who a Mac is by the owner's name for it, then the name it sent, and always
+  the generated name beside it, uncut. Two Macs can send the same name. The date
+  tells two entries of one Mac apart. It has a time only if it must.
+- A row keeps its height while it asks or is edited. The place that was clicked
+  becomes Cancel.
 
-## Pairing with one code
+## One code
 
 Entering the code on the Mac is the only confirmation. The conditions are in
 [Grant without a click](../../../docs/wire-v1.md#grant-without-a-click). For
 this window they mean:
 
 - The code page shows the digits and everything they allow, without scrolling at
-  500 × 420, in every language and with a failure line above the footer. The
-  address and the count of unseen Macs come below and may need scrolling.
+  500 × 420, in every language, with both warnings and with a failure line above
+  the footer. In a small window the address comes below and may need scrolling.
 - `hideCode` ends the code when the window is hidden, minimized or closed, or on
   another virtual desktop. An action that is still running may have opened one,
   so it is checked again when that action ends, after each new state and once a
   second. A window behind others keeps its code. Quit ends the code first and
   stays if a Mac was faster.
 - After Cancel, read the state again. It shows no code and no new Mac, or the
-  Mac that was faster. Never add a message that the pairing was cancelled.
-- A notice comes before everything else on the page. It brings the window up
-  once and stays until the owner chooses OK or Disconnect. Opening another code
-  doesn't remove it. The tray icon shows in every state that one is waiting,
-  but never a name. The first Quit with a hidden window shows it instead.
-- The headline of a notice is the owner's name for the Mac or else the generated
-  one, which the Mac showed to its user before the code. The name that the Mac
-  sent comes below, last on its own line, so that it can't pose as our text.
-- Say Connecting until the first sign-in and Connected only after it. If the
-  time runs out, say that this access was never used. Don't ask to pair again,
-  because the Mac may still work with its earlier key.
-- Disconnect acts on the exact grant of its own notice. Ignore clicks on it, on
-  OK and on Connect a new Mac for half a second after the page has moved, the
-  window has come up or another press on the page. Such a click was meant for
-  something else. Pause never waits for a list that has changed.
-- Next to Disconnect and Revoke, say what they can't stop. With administrator
-  rights that includes a hostile Mac.
-
-## Languages and layout
-
-The language selector uses native names. An empty preference follows Windows
-at launch. English is the fallback. To add a translation, register one
-complete `Text` in [the Host catalog](../locale/catalog_windows.go). The
-menu, supported tags and installer validation use that same list. Check
-the typeface, long labels, keyboard navigation and the narrow layout before
-shipping another locale. Run `go test -mod=readonly ./internal/host/locale`
-to check for missing strings and duplicate tags.
-
-Compare the [native evidence](../../../packaging/windows/verification.md#before-the-first-pair)
-with the [Mac examples](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7913987963).
-Keep the title divider full width. Reserve the outer inset for scrolling
-and keep the per-device confirmation attached to the selected row.
+  Mac that was faster. Never add a message that the code was cancelled.
+- A notice comes before the list. It brings the window up once and stays until
+  the owner chooses Close or Disconnect. Opening another code doesn't remove it.
+  The tray icon shows in every state that one is waiting, but never a name. The
+  first Quit with a hidden window shows it instead.
+- Say connecting until the first sign-in and connected only after it. If the
+  time runs out, say that the access was removed.
+- Disconnect acts on the exact grant of its own notice or row. Ignore clicks for
+  half a second after the page has moved, the window has come up or another press
+  on the page. Such a click was meant for something else. Pause never waits for
+  a list that has changed.
+- Next to Disconnect, say what it can't stop. With administrator rights that
+  includes a hostile Mac.
 
 ## Isolated view checks
 
 Build from the repository root on Windows.
 
 ```powershell
-go test -mod=readonly -count=1 ./internal/host/hostui
+go test -mod=readonly -count=1 ./internal/host/hostui ./internal/host/locale
 go -C tools/mygo tool mygo vet ../../internal/host/hostui
 $out = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString("N")))
 go build -mod=readonly -tags e2e -o "$out/preview.exe" ./internal/host/hostui/preview
 go build -mod=readonly -o "$out/qa.exe" github.com/egoist/mygo/plugins/automation/cmd/mygo-automation
 $env:MYGO_AUTOMATION = "$out/ui.sock"
 $env:MYGO_AUTOMATION_SESSION = "host-qa"
-& "$out/preview.exe" setup en
+& "$out/preview.exe" settings en
 ```
 
-The QA window uses synthetic state and a separate single-instance lock.
-Choose `setup`, `repair`, `settings`, `paused`, `long`, `error`, `pair`,
-`pair-admin`, `notice` or `notices` with `en`, `ko` or `system`. Pairing previews
-use disposable policy data and a sample code that no Mac can use. In the
-packaged app only the [machine setup](../../../packaging/windows/README.md#machine-setup-for-the-first-trial)
-offers these controls. An initial read error has no saved language and uses
-the system default.
-To open the status panel in an isolated QA session, set
-`$env:MYGO_TRAY_PREVIEW = '1'` before launching the `settings` or `paused`
-scene. Reset the variable after the run. This hook only builds with `e2e`.
-Use the pinned `automation` guide to inspect this window from another
-shell. Give the helper the same session and socket. The release executable
-does not import the fixture or automation plugin. Verify tray interaction
-and real installation separately.
+The QA window uses synthetic state, a disposable policy, sample codes that no
+Mac can use and a separate single-instance lock. Give a scene and `en`, `ko` or
+`system`. `scenes` in [the preview](preview/main_windows.go) lists all of them,
+one for each state that the window can open in. In `fail` every action fails and
+in `busy` it takes ten seconds. Check both languages at 624 × 640 and 500 × 420.
+
+Set `WINREI_TEST_WINDOW=1` for the test that opens real windows and starts the
+program again, with and without `--tray`. Use the pinned `automation` guide to
+press buttons from another shell with the same session and socket. The release
+executable does not import the fixture or the plugin. The tray icon, a lock and
+the real installation need a check by hand.
 
 ## Artwork
 

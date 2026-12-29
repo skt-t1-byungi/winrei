@@ -3,7 +3,6 @@
 package hostui
 
 import (
-	"cmp"
 	"errors"
 	"reflect"
 	"slices"
@@ -16,18 +15,15 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/design"
 	"github.com/skt-t1-byungi/winrei/internal/host/access"
 	"github.com/skt-t1-byungi/winrei/internal/host/locale"
-	"github.com/skt-t1-byungi/winrei/internal/host/prereq"
 	"golang.org/x/sys/windows"
 )
 
 // Backend serializes operations including concurrent background refreshes.
-// SetLanguage before installation only changes the current preview.
 type Backend interface {
 	Snapshot() (State, error)
 	Install() error
 	SetPaused(bool) error
 	Revoke(Mac) error
-	SetLanguage(lang string) error
 }
 
 // Only a backend with an enrollment exchange may offer this surface.
@@ -59,14 +55,10 @@ type State struct {
 	Repairable                     bool
 	Pair                           *access.PairView `json:"-"`
 	Installed, Paused, StartHidden bool
-	Administrator                  bool // commands run as an administrator account
-	SSH, SFTP, PowerShell, Git     bool // local binaries only
-	Desktop, RDPEnabled, RDP       bool // configuration and verified RDP are distinct
-	RDPKnown                       bool
-	SSHService, DesktopState       string
-	Diagnostics                    *prereq.Report `json:",omitempty"`
-	Arch, Language                 string
+	Administrator                  bool     // commands run as an administrator account
+	Name, Announced                string   // this PC, and what the list on a Mac shows if it isn't the same
 	Route, Address                 string   // installed service only, never logged
+	Public                         bool     // Windows calls the approved network public
 	Macs                           []Mac    // newest first
 	Notices                        []Notice `json:"-"`
 }
@@ -83,8 +75,6 @@ type Mac struct {
 	Waiting time.Time `json:"-"`
 }
 
-func (m Mac) title() string { return cmp.Or(m.Alias, m.Label, m.Name) }
-
 // Notice says that a code let this Mac in. It stays until the owner of this
 // PC dismisses it, even if the Mac is gone by then.
 type Notice struct {
@@ -96,89 +86,85 @@ type Notice struct {
 type screen struct {
 	State
 	failed bool
+	pairs  bool // the backend can let a Mac in
 	words  *locale.Text
 }
 
 type app struct {
-	backend                Backend
-	data                   *ui.Signal[screen]
-	busy, refreshed        *ui.Signal[bool]
-	complete, expanded     *ui.Signal[bool]
-	hide                   func()
-	fitHeight              func(int)
-	failure, choice        *ui.Signal[string]
+	backend   Backend
+	words     *locale.Text
+	data      *ui.Signal[screen]
+	busy      *ui.Signal[bool]
+	complete  *ui.Signal[bool]
+	hide      func()
+	fitHeight func(int)
+	// What the last action could not do. kept is what an action that starts
+	// by itself must not wipe out.
+	failures               *ui.Signal[[]string]
+	kept                   []string
 	post                   func(func())
 	quit, show, updateTray func()
-	defaultLanguage        string
 	title                  string
 	pausePending           bool
 	// shown reports whether the window can be seen. codeHidden remembers that
 	// it could not while an action ran, which may have opened a code.
-	shown          func() bool
-	codeHidden     bool
-	told           map[access.Principal]bool // notices that brought the window up
-	urged          bool                      // Quit has shown the window for them
-	moved          time.Time                 // when a button may last have come under a resting pointer
-	pressed        time.Time                 // the last press on the page
-	giving         string                    // ticket of the last cancel
-	generation     uint64
-	polling        bool
-	restoreRefresh bool
-	// The open row and its unsaved name survive a changed snapshot.
+	shown      func() bool
+	codeHidden bool
+	told       map[access.Principal]bool // notices that brought the window up
+	urged      bool                      // Quit has shown the window for them
+	moved      time.Time                 // when a button may last have come under a resting pointer
+	pressed    time.Time                 // the last press on the page
+	giving     string                    // ticket of the last cancel
+	generation uint64
+	polling    bool
+	// The row whose name is being edited and the unsaved name survive a changed
+	// snapshot. The focus goes back to the row in refocus.
 	opened, draft *ui.Signal[string]
+	refocus       string
 }
 
 func newApp(b Backend, lang string) *app {
-	a := &app{title: "WinRei Host", backend: b, defaultLanguage: lang,
+	a := &app{title: "WinRei Host", backend: b, words: locale.For(lang),
 		shown: func() bool { return true }, told: map[access.Principal]bool{},
-		busy: ui.NewSignal(false), refreshed: ui.NewSignal(false), complete: ui.NewSignal(false), expanded: ui.NewSignal(false),
-		failure: ui.NewSignal(""), opened: ui.NewSignal(""), draft: ui.NewSignal("")}
-	first := a.read("")
-	a.choice = ui.NewSignal(first.Language)
+		busy: ui.NewSignal(false), complete: ui.NewSignal(false),
+		failures: ui.NewSignalFunc(nil, slices.Equal[[]string]), opened: ui.NewSignal(""), draft: ui.NewSignal("")}
+	first := a.read()
 	a.data = ui.NewSignalFunc(first, func(x, y screen) bool { return reflect.DeepEqual(x, y) })
 	a.news(first) // Run opens the window for these
 	return a
 }
 
-func (a *app) read(previous string) screen {
+func (a *app) read() screen {
 	d, err := a.backend.Snapshot()
+	if _, ok := a.backend.(repairBackend); err == nil && d.Repairable && !ok {
+		err = errors.New("repair unavailable")
+	}
 	if err != nil {
-		// Show only recovery controls, in the last readable language.
-		d = State{Language: previous}
+		d = State{} // show only recovery controls
 	}
-	if d.Repairable {
-		if _, ok := a.backend.(repairBackend); !ok {
-			err = errors.New("repair unavailable")
-			d = State{Language: previous}
-		}
-	}
-	if _, ok := a.backend.(pairingBackend); !ok || !d.Installed {
+	_, pairs := a.backend.(pairingBackend)
+	if !pairs || !d.Installed {
 		d.Pair, d.Notices = nil, nil
 	}
 	if d.Paused {
 		d.Pair = nil
 	}
-	if !locale.Valid(d.Language) {
-		d.Language = ""
-	}
-	return screen{State: d, failed: err != nil, words: locale.For(cmp.Or(d.Language, a.defaultLanguage))}
+	return screen{State: d, failed: err != nil, pairs: pairs, words: a.words}
 }
 
 func (a *app) publish(d screen) {
 	if !d.Installed {
 		a.complete.Set(false)
-		a.expanded.Set(false)
 	}
 	prev := a.data.Peek()
 	a.data.Set(d)
 	if a.fitHeight != nil && (prev.failed != d.failed || prev.Repairable != d.Repairable) {
 		a.fitHeight(d.preferredHeight())
 	}
-	a.choice.Set(d.Language)
 	a.updateTray()
 	if a.news(d) {
 		a.show()
-		ui.Current().Announce(d.words.NewMac)
+		ui.Current().Announce(d.words.Check)
 	}
 }
 
@@ -293,7 +279,7 @@ func (a *app) cancelPairing(ticket string) { a.cancelThen(ticket, nil) }
 func (a *app) cancelThen(ticket string, done func(screen)) {
 	if b, ok := a.backend.(pairingBackend); ok && !a.busy.Peek() {
 		a.giving = ticket
-		a.perform(a.data.Peek().words.CancelFailure, func() error { return b.CancelPairing(ticket) }, done)
+		a.perform(or(a.words.CancelFailure, func() error { return b.CancelPairing(ticket) }), done)
 	}
 }
 
@@ -304,9 +290,8 @@ func (a *app) poll() {
 	}
 	a.polling = true
 	gen := a.generation
-	previous := a.data.Peek().Language
 	go func() {
-		d := a.read(previous)
+		d := a.read()
 		a.post(func() {
 			a.polling = false
 			if a.generation != gen || a.busy.Peek() {
@@ -319,12 +304,20 @@ func (a *app) poll() {
 	}()
 }
 
-func (a *app) apply(failure string, action func() error) {
-	a.perform(failure, action, nil)
+// or names the failure of a single step.
+func or(failure string, step func() error) func() []string {
+	return func() []string {
+		if step() != nil {
+			return []string{failure}
+		}
+		return nil
+	}
 }
 
+func (a *app) apply(failure string, step func() error) { a.perform(or(failure, step), nil) }
+
 func (a *app) install() {
-	a.perform(a.data.Peek().words.InstallFailure, a.backend.Install, func(d screen) {
+	a.perform(or(a.words.InstallFailure, a.backend.Install), func(d screen) {
 		if d.Installed {
 			a.complete.Set(true)
 			if a.fitHeight != nil {
@@ -332,78 +325,91 @@ func (a *app) install() {
 			}
 			ui.Current().Announce(d.words.Completed)
 		} else {
-			a.failure.Set(d.words.InstallFailure)
+			a.failures.Set([]string{d.words.InstallFailure})
 		}
 	})
 }
 
-func (a *app) perform(failure string, action func() error, success func(screen)) {
+// perform runs action, which returns what it could not do, and then shows the
+// state that the backend reports.
+func (a *app) perform(action func() []string, success func(screen)) {
 	if a.busy.Peek() {
 		return
 	}
 	a.generation++
-	gen := a.generation
-	previous := a.data.Peek().Language
-	a.failure.Set("")
-	a.refreshed.Set(false)
+	kept := a.kept
 	a.busy.Set(true)
 	go func() {
-		var err error
-		if action != nil {
-			err = action()
-		}
-		d := a.read(previous)
+		failed := action()
+		d := a.read()
 		a.post(func() {
 			prev := a.data.Peek()
+			a.failures.Set(slices.Concat(kept, failed))
 			a.publish(d)
 			a.busy.Set(false)
 			// Last, so that a queued pause goes first. It ends a code as well.
-			defer func() {
-				prior := a.failure.Peek()
-				a.checkCode(prev)
-				if a.busy.Peek() {
-					a.failure.Set(prior)
-				}
-			}()
+			defer a.keeping(func() { a.checkCode(prev) })
 			if a.pausePending {
-				defer func() {
+				defer a.keeping(func() {
 					a.pausePending = false
 					if !d.Paused {
-						// A queued pause must not erase a failed revoke or settings write.
-						prior := a.failure.Peek()
 						a.pause(true)
-						a.failure.Set(prior)
 					}
-				}()
+				})
 			}
-			if !d.failed && err != nil {
-				if prior := a.failure.Peek(); prior != "" {
-					failure = prior + " " + failure
-				}
-				a.failure.Set(failure)
-			}
-			if d.failed || err != nil {
-				a.restoreRefresh = false
+			if d.failed || len(failed) > 0 {
 				a.show()
 				return
 			}
 			if success != nil {
 				success(d)
 			}
-			if action == nil {
-				a.refreshed.Set(true)
-				ui.Current().Announce(d.words.Refreshed)
-				ui.Current().After(1500*time.Millisecond, func() {
-					if gen == a.generation {
-						a.refreshed.Set(false)
-					}
-				})
-			}
 		})
 	}()
 }
 
-func (a *app) refresh() { a.apply("", nil) }
+// keeping starts something that must not erase what an earlier action failed
+// to do, such as disconnecting a Mac.
+func (a *app) keeping(next func()) {
+	a.kept = a.failures.Peek()
+	next()
+	a.kept = nil
+}
+
+func (a *app) refresh() { a.perform(func() []string { return nil }, nil) }
+
+// offers reports whether a click may open a code. With a Mac connected, a
+// paused Host has to be resumed first, because that lets this Mac in as well.
+func (d screen) offers() bool {
+	return !d.unreachable() && (d.Pair != nil || d.Paused && len(d.Macs) == 0)
+}
+
+// connect opens a code. Before the first Mac it also ends the pause that every
+// installation starts with.
+func (a *app) connect() {
+	b, ok := a.backend.(pairingBackend)
+	d := a.data.Peek()
+	switch {
+	case !ok || !d.offers() || a.early(): // a page that just moved must not open a code by accident
+	case len(d.Notices) >= access.MaxNotices:
+		a.failures.Set([]string{a.words.NoticesFirst})
+	default:
+		a.perform(func() []string {
+			if d.Paused && a.backend.SetPaused(false) != nil {
+				return []string{a.words.ResumeFailure}
+			}
+			if b.StartPairing() == nil {
+				return nil
+			}
+			failed := []string{a.words.PairFailure}
+			// Nobody asked for open access without a code.
+			if d.Paused && a.backend.SetPaused(true) != nil {
+				failed = append(failed, a.words.PauseFailure)
+			}
+			return failed
+		}, nil)
+	}
+}
 
 func (a *app) openSettings() {
 	a.complete.Set(false)
@@ -417,59 +423,82 @@ func (a *app) pause(paused bool) {
 		a.pausePending = true
 		return
 	}
-	m := a.data.Peek().words
-	failure := m.PauseFailure
+	failure := a.words.PauseFailure
 	if !paused {
-		failure = m.ResumeFailure
+		failure = a.words.ResumeFailure
 	}
 	a.apply(failure, func() error { return a.backend.SetPaused(paused) })
 }
 
-func (d screen) status() (glyph, title, detail string) {
+// trouble is what keeps every Mac out, and what helps.
+func (d screen) trouble() (title, detail string) {
+	switch d.Route {
+	case "port-conflict":
+		return d.words.PortTitle, d.words.PortBusy
+	case "other-network":
+		return d.words.NetworkTitle, d.words.OtherNetwork
+	case "failed":
+		return d.words.RouteTitle, d.words.RouteFailure
+	}
+	return "", ""
+}
+
+// unreachable leaves a pause that keeps Macs out in the first place, because
+// the owner chose it.
+func (d screen) unreachable() bool {
+	title, _ := d.trouble()
+	return (title != "" || !d.pairs) && (!d.Paused || len(d.Macs) == 0)
+}
+
+// status is one of three states once the Host is installed, the same in the
+// window, the tray and its menu. The glyph has an exclamation mark only if the
+// owner has to act.
+func (d screen) status() (glyph, state string) {
 	m := d.words
 	switch {
 	case d.failed:
-		return "needs-you", m.ReadFailure, m.ReadHint
+		return "needs-you", m.ReadFailure
 	case d.Repairable:
-		return "needs-you", m.RepairTitle, m.RepairDetail
+		return "needs-you", m.RepairTitle
 	case !d.Installed:
-		return "attention", m.SetupTitle, m.SetupDetail
-	case d.pending() && len(d.Notices) > 0:
-		return "needs-you", m.PairMac, ""
-	case d.pending():
-		return "attention", m.PairMac, ""
-	case d.Paused && len(d.Notices) > 0:
-		return "needs-you", m.NewMac, m.PausedTitle
-	case len(d.Notices) > 0:
-		return "needs-you", m.NewMac, ""
+		return "offline", m.SetupTitle
+	case d.unreachable():
+		glyph, state = "offline", m.Unreachable
 	case d.Paused:
-		return "paused", m.PausedTitle, m.PausedDetail
-	case d.Route == "port-conflict":
-		return "needs-you", m.SettingsTitle, m.PortBusy
-	case d.Route == "other-network":
-		return "needs-you", m.SettingsTitle, m.OtherNetwork
-	case d.Route == "failed":
-		return "needs-you", m.SettingsTitle, m.RouteFailure
+		glyph, state = "paused", m.Paused
 	default:
-		return "attention", m.SettingsTitle, ""
+		glyph, state = "normal", m.Available
 	}
+	if len(d.Notices) > 0 || d.unreachable() && d.Route == "port-conflict" {
+		glyph = "needs-you"
+	}
+	return glyph, state
 }
 
+// toggle names the pause button. Without a Mac there is nothing to resume, and
+// connecting one ends the pause.
 func (d screen) toggle() string {
-	if d.Paused {
+	switch {
+	case !d.Paused:
+		return d.words.Pause
+	case len(d.Macs) > 0 || !d.pairs:
 		return d.words.Resume
 	}
-	return d.words.Pause
+	return ""
 }
 
 func (a *app) menu(d screen) *mygo.Menu {
-	_, status, _ := d.status()
-	items := []*mygo.MenuItem{
-		{Label: a.title + " · " + status, Disabled: true},
-		{Label: d.words.Open, Click: func(*mygo.MenuItem, *mygo.Window) { a.show() }},
+	_, state := d.status()
+	open := d.words.Open
+	if len(d.Notices) > 0 {
+		open = d.words.Check
 	}
-	if d.Installed {
-		items = append(items, &mygo.MenuItem{Label: d.toggle(), Click: func(*mygo.MenuItem, *mygo.Window) { a.pause(!d.Paused) }})
+	items := []*mygo.MenuItem{
+		{Label: a.title + " · " + state, Disabled: true},
+		{Label: open, Click: func(*mygo.MenuItem, *mygo.Window) { a.show() }},
+	}
+	if label := d.toggle(); d.Installed && label != "" {
+		items = append(items, &mygo.MenuItem{Label: label, Click: func(*mygo.MenuItem, *mygo.Window) { a.pause(!d.Paused) }})
 	}
 	items = append(items, mygo.Separator(), &mygo.MenuItem{Label: d.words.Quit, Click: func(*mygo.MenuItem, *mygo.Window) { a.quit() }})
 	return mygo.NewMenu(items)
@@ -496,6 +525,10 @@ func cloaked(h uintptr) bool {
 	return err == nil && by != 0
 }
 
+// TrayOnly among the arguments of a start leaves the window closed. A program
+// that already runs gets the arguments of a later start and obeys it as well.
+const TrayOnly = "--tray"
+
 // Run shows one window per id. The preview and the installed service use
 // different ids, so an open preview never swallows the window with the code.
 func Run(b Backend, id, title string) error {
@@ -517,7 +550,7 @@ func Run(b Backend, id, title string) error {
 	a.title = title
 	a.quit = func() { a.leave(mygo.App.Quit) }
 	mygo.App.WhenReady(func() {
-		tray, err := mygo.NewTray(mygo.TrayOptions{ID: "winrei-host", Icon: design.Glyph("attention"), IconIsTemplate: true, ToolTip: title})
+		tray, err := mygo.NewTray(mygo.TrayOptions{ID: "winrei-host", Icon: design.Glyph("offline"), IconIsTemplate: true, ToolTip: title})
 		d := a.data.Peek()
 		h := d.preferredHeight()
 		if available := mygo.Screen.PrimaryDisplay().WorkArea.Height; available > 0 {
@@ -567,10 +600,13 @@ func Run(b Backend, id, title string) error {
 				if a.complete.Peek() {
 					a.openSettings()
 				}
-				a.expanded.Set(false)
 			}
 		}
-		mygo.App.OnSecondInstance(func([]string, string) { a.show() })
+		mygo.App.OnSecondInstance(func(args []string, _ string) {
+			if !slices.Contains(args, TrayOnly) {
+				a.show()
+			}
+		})
 		w.OnClose(func(e *mygo.CloseEvent) {
 			if e.Quitting {
 				return
@@ -584,14 +620,14 @@ func Run(b Backend, id, title string) error {
 		})
 		a.updateTray = func() {}
 		if err == nil {
-			a.attachTray(tray)
+			a.attachTray(tray, w)
 			// Explorer retains the very first tooltip as the accessible
 			// name and can append subsequent tooltips to it. Keep the name
-			// stable. The glyph, flyout and menu carry current status.
+			// stable. The glyph and the menu carry the current status.
 			tray.SetAccessibilityLabel(title)
 			var previous string
 			a.updateTray = func() {
-				glyph, _, _ := a.data.Peek().status()
+				glyph, _ := a.data.Peek().status()
 				if previous == glyph {
 					return
 				}

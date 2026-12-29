@@ -58,7 +58,7 @@ func TestRuntimeRoutesAndWorkers(t *testing.T) {
 			}
 		}
 		opened <- p
-		return Route{Enrollment: p.enrollment, SSH: p.ssh, Address: "synthetic"}, nil
+		return Route{Enrollment: p.enrollment, SSH: p.ssh, Address: "synthetic", Name: "Windows PC ABCD", Public: true}, nil
 	}
 	r.next = func(ctx context.Context) (*service.Launched, error) { <-ctx.Done(); return nil, ctx.Err() }
 
@@ -67,7 +67,7 @@ func TestRuntimeRoutesAndWorkers(t *testing.T) {
 	go func() { done <- r.run(ctx, new(service.Bridge), func() { close(ready) }) }()
 	<-ready
 	p := <-opened
-	for until := time.Now().Add(time.Second); r.route() != (RouteView{RouteListening, "synthetic"}); time.Sleep(time.Millisecond) {
+	for until := time.Now().Add(time.Second); r.route() != (RouteView{RouteListening, "synthetic", "Windows PC ABCD", true}); time.Sleep(time.Millisecond) {
 		if time.Now().After(until) {
 			t.Fatal("listening state not shown", r.route())
 		}

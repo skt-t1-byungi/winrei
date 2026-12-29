@@ -9,9 +9,9 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func TestPauseGuardSurvivesLanguageWriteFailure(t *testing.T) {
+func TestPauseGuardSurvivesWriteFailure(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		f := &fake{Language: "en", Installed: true}
+		f := &fake{Installed: true, Macs: []Mac{{ID: "one", Name: "Mac AAAA"}}}
 		a, tt := render(t, f, 484, 411)
 		m := a.data.Peek().words
 		tt.Advance(time.Second)
@@ -19,12 +19,10 @@ func TestPauseGuardSurvivesLanguageWriteFailure(t *testing.T) {
 		if b, ok := tt.AccessByRole(ui.RoleButton, m.Resume); !f.Paused || !ok || !b.Disabled {
 			t.Fatal("expected guarded resume")
 		}
-		f.writeErr = errors.New("failure")
-		click(t, tt, m.Language)
-		click(t, tt, "한국어")
-		f.writeErr = nil
-		if !tt.HasText(m.LanguageFailure) {
-			t.Fatal("expected language failure")
+		a.apply(m.RenameFailure, func() error { return errors.New("failure") })
+		settle(tt)
+		if !tt.HasText(m.RenameFailure) {
+			t.Fatal("expected a failure")
 		}
 		b, _ := tt.AccessByRole(ui.RoleButton, m.Resume)
 		button, ok := tt.Find(m.Resume)
