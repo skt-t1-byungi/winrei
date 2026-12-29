@@ -5,6 +5,7 @@ package main
 import (
 	"log"
 	"os"
+	"strings"
 
 	_ "github.com/egoist/mygo/plugins/automation"
 	"github.com/skt-t1-byungi/winrei/internal/macui"
@@ -12,7 +13,7 @@ import (
 
 func main() {
 	if len(os.Args) != 3 {
-		log.Fatal("usage: preview setup|repair|pick|code|ready|settings|conflict|binary|jobs|menu|menu-empty|menu-many|menu-warning ko|en")
+		log.Fatal("usage: preview ", strings.Join(macui.Scenes, "|"), " ko|en")
 	}
 	if err := macui.Preview(os.Args[1], os.Args[2]); err != nil {
 		log.Fatal(err)
