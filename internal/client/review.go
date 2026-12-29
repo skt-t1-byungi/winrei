@@ -73,6 +73,20 @@ func (c Client) SaveCopy(ctx context.Context, requestID string, index int, dest 
 	return workspace.Recover(ctx, w, c.Host, selected[0], dest)
 }
 
+// Side is the version of a conflicting file that stays.
+type Side string
+
+const (
+	KeepMac Side = "mac"
+	KeepPC  Side = "pc"
+)
+
+// Settle applies one decision per conflict of the receipt, in its order, all
+// at once or not at all. It never reruns the command.
+func (c Client) Settle(ctx context.Context, requestID string, sides []Side) error {
+	return ErrUnavailable // filled in by the core branch
+}
+
 func (c Client) ApplyMac(ctx context.Context, requestID string, indices []int) error {
 	w, selected, err := c.selection(ctx, requestID, indices, false)
 	if err != nil {

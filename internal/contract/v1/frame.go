@@ -43,9 +43,12 @@ type Hello struct {
 	DeviceID     string
 	Capabilities []string
 }
+
+// RDP reports only the Windows edition and setting. The Mac tests the route.
 type Status struct{ Access, Desktop, RDP string }
 
-// Label is a display hint from an approved Mac. It never identifies a Mac.
+// Label is a display hint, from an approved Mac about itself or from the PC
+// about itself. It never identifies a device.
 type Label struct{ Name string }
 type Acquire struct {
 	DeviceID, WorkspaceID string
@@ -137,6 +140,7 @@ var operations = map[string]operation{
 	"status":  op[Empty, Status](""),
 	"revoke":  op[Empty, Empty](""),
 	"label":   op[Label, Empty]("label"),
+	"name":    op[Empty, Label]("name"),
 	"acquire": op[Acquire, Lease]("workspace"),
 	"inspect": op[Inspect, Inventory]("workspace"),
 	"stage":   op[Transfer, Slot]("workspace"),

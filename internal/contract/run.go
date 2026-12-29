@@ -40,6 +40,14 @@ const (
 	Interrupted State = "interrupted"
 )
 
+// The only reasons that a Host gives for LaunchFailed. They name no path,
+// account or system message. An older Host sends a sentence instead.
+const (
+	BatchFile       = "batch-file" // .bat or .cmd, which need cmd /c
+	ProgramNotFound = "program-not-found"
+	NotStarted      = "not-started"
+)
+
 // Result records the client's observation. VerifiedInputID identifies the
 // whole input verified before submission. Reason is safe for display.
 type Result struct {
@@ -60,8 +68,10 @@ type Exit struct {
 	LogRef         string
 }
 
-// Stream is a potentially sensitive raw excerpt. A bounded prefix and a
-// capture error can coexist. Neither changes the observed process exit.
+// Stream is a potentially sensitive raw excerpt. Truncated means that the
+// start is missing and Bytes end with the output. Without the v1 capability
+// tail it means the opposite. A bounded excerpt and a capture error can
+// coexist. Neither changes the observed process exit.
 type Stream struct {
 	Bytes      []byte
 	Truncated  bool

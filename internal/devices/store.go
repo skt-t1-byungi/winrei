@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -28,13 +29,16 @@ var (
 type Device struct {
 	Enrollment string `json:"-"` // local lifetime of the pairing, omitted from CLI output
 	ID         string `json:"id"`
-	Alias      string `json:"alias"`
+	Alias      string `json:"alias"`            // shown everywhere: the name chosen here, else the PC's own
+	PCName     string `json:"pcName,omitempty"` // what the PC calls itself, if known
 	Address    string `json:"address"`
 	OS         string `json:"os"`
 	Arch       string `json:"arch"`
 	State      string `json:"state"`
 	Desktop    string `json:"desktop"`
-	RDP        string `json:"rdp"`
+	RDP        string `json:"rdp"` // ready only after this Mac reached it
+	// Checked is when State was last observed. Zero in older settings.
+	Checked time.Time `json:"checked,omitzero"`
 }
 
 // Store keeps private keys and pairing codes out of settings. Credential is
@@ -329,4 +333,10 @@ func (s *Store) Map(project, id string) error {
 		c.Projects[root] = id
 		return nil
 	})
+}
+
+// Rename sets the name that this Mac shows for a PC. An empty name goes back
+// to what the PC calls itself. Neither changes how the PC is found again.
+func (s *Store) Rename(id, name string) error {
+	return errors.ErrUnsupported // filled in by the core branch
 }
