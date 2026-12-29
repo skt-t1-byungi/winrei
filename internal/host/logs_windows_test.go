@@ -33,7 +33,7 @@ func TestLogRotationOwnership(t *testing.T) {
 		}
 	}
 	var ids []string
-	logs := Logs{Stdout: contract.Stream{Bytes: []byte("output")}}
+	logs := Logs{Stdout: Log{Stream: contract.Stream{Bytes: []byte("output")}}}
 	for i := range 10 {
 		id := rand.Text()
 		if err := saveLogs(base, id, logs); err != nil {

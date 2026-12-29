@@ -17,8 +17,10 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/skt-t1-byungi/winrei/internal/contract"
+	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
 	"github.com/skt-t1-byungi/winrei/internal/host/access"
 	"github.com/skt-t1-byungi/winrei/internal/host/local"
 	"github.com/skt-t1-byungi/winrei/internal/host/process"
@@ -62,6 +64,7 @@ type Input struct {
 
 type Options struct {
 	GUI, NoRetain bool
+	Tail          bool // the result keeps the end of long output, not its start
 	// Existing verifies the last accepted input without changing the workspace.
 	Existing bool
 	Replace  *Job
@@ -337,7 +340,7 @@ func (h *Host) launch(ctx context.Context, who access.Principal, req contract.Re
 			release = nil
 		}, req.Args...)
 		if err != nil {
-			res.State, res.Reason = contract.LaunchFailed, "Could not start the executable."
+			res.State, res.Reason = contract.LaunchFailed, launchReason(err)
 			return errors.Join(err, h.write(path, pendingReceipt{res, id}), os.Remove(fence))
 		}
 		job = &Job{child: child, key: req.Key, id: id, who: who, gui: opts.GUI, done: make(chan struct{}), directDone: make(chan struct{})}
@@ -349,22 +352,63 @@ func (h *Host) launch(ctx context.Context, who access.Principal, req contract.Re
 		// Persist the live identity before acknowledging it. Even if this
 		// write fails, keep supervising the child and report the error at Wait.
 		job.err = h.write(path, res)
-		go h.finish(job, base, lease, res, opts.NoRetain)
+		go h.finish(job, base, lease, res, opts)
 		return nil
 	}()
 	return job, res, err
 }
 
-type Logs struct{ Stdout, Stderr contract.Stream }
-
-func stream(o process.Output, log bool) contract.Stream {
-	if log {
-		return contract.Stream{Bytes: o.Log, Truncated: o.LogTruncated, Incomplete: o.Err != nil}
+// The detail stays local, because it can name paths and accounts.
+func launchReason(err error) string {
+	switch {
+	case errors.Is(err, process.ErrBatch):
+		return contract.BatchFile
+	case errors.Is(err, process.ErrNotFound):
+		return contract.ProgramNotFound
 	}
-	return contract.Stream{Bytes: o.Bytes, Truncated: o.Truncated, Incomplete: o.Err != nil}
+	return contract.NotStarted
 }
 
-func (h *Host) finish(j *Job, base string, lease *os.File, r contract.Result, noRetain bool) {
+type Logs struct{ Stdout, Stderr Log }
+
+// Log is a retained stream. A Mac asks for its start or its end, so keep both.
+// Stream is the start, which is all that earlier Hosts stored and can read.
+type Log struct {
+	contract.Stream
+	End []byte `json:",omitempty"` // the last bytes after the start
+}
+
+func retained(o process.Output) Log {
+	return Log{contract.Stream{Bytes: o.Bytes, Truncated: len(o.End) > 0, Incomplete: o.Err != nil}, o.End}
+}
+
+// excerpt copies up to limit bytes from the start of the output, or from its
+// end for a Mac that negotiated tail.
+func (l Log) excerpt(limit int, tail bool) contract.Stream {
+	s := l.Stream
+	if !tail {
+		s.Bytes = slices.Clone(l.Bytes[:min(len(l.Bytes), limit)])
+		s.Truncated = l.Truncated || len(l.Bytes) > limit
+		return s
+	}
+	end := l.End[max(0, len(l.End)-limit):]
+	start := l.Bytes[max(0, len(l.Bytes)-(limit-len(end))):]
+	s.Bytes = slices.Concat(start, end)
+	s.Truncated = len(l.Bytes)+len(l.End) > limit
+	if s.Truncated {
+		for range utf8.UTFMax - 1 { // begin with a whole character
+			if !utf8.RuneStart(s.Bytes[0]) {
+				s.Bytes = s.Bytes[1:]
+			}
+		}
+	} else if l.Truncated {
+		// An earlier Host dropped the end. Nothing is missing at the start.
+		s.Incomplete = true
+	}
+	return s
+}
+
+func (h *Host) finish(j *Job, base string, lease *os.File, r contract.Result, opts Options) {
 	// Publish a direct exit as soon as we know a descendant is still
 	// keeping the workspace busy. In the common case release the lease first.
 	publish := sync.OnceFunc(func() { j.result = r; j.directErr = j.err; close(j.directDone) })
@@ -383,9 +427,9 @@ func (h *Host) finish(j *Job, base string, lease *os.File, r contract.Result, no
 		return
 	}
 	r.State, r.Reason = contract.Exited, ""
-	r.Exit = &contract.Exit{Code: uint32(p.State.ExitCode()), Elapsed: p.Elapsed, Stdout: stream(p.Stdout, false), Stderr: stream(p.Stderr, false)}
-	if !noRetain {
-		logs := Logs{stream(p.Stdout, true), stream(p.Stderr, true)}
+	logs := Logs{retained(p.Stdout), retained(p.Stderr)}
+	r.Exit = &contract.Exit{Code: uint32(p.State.ExitCode()), Elapsed: p.Elapsed, Stdout: logs.Stdout.excerpt(v1.MaxExcerpt, opts.Tail), Stderr: logs.Stderr.excerpt(v1.MaxExcerpt, opts.Tail)}
+	if !opts.NoRetain {
 		if err = saveLogs(base, j.id, logs); err == nil {
 			r.Exit.LogRef = j.id
 		} else {

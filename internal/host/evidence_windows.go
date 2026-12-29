@@ -8,10 +8,10 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"slices"
 
 	"github.com/skt-t1-byungi/winrei/internal/contract"
 	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
+	"github.com/skt-t1-byungi/winrei/internal/host/process"
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
 	"golang.org/x/sys/windows"
 )
@@ -19,7 +19,7 @@ import (
 // Only an observed, still-live direct process permits a running reply.
 // A durable reservation and a remaining child are both insufficient.
 func (c *control) observe(r contract.Result, j *Job) contract.Result {
-	if r.State == contract.Unknown && j != nil && j.id == r.RunID && slices.Contains(c.hello.Capabilities, "live") {
+	if r.State == contract.Unknown && j != nil && j.id == r.RunID && c.has("live") {
 		alive := false
 		err := j.child.Process().WithHandle(func(handle uintptr) {
 			status, e := windows.WaitForSingleObject(windows.Handle(handle), 0)
@@ -34,7 +34,9 @@ func (c *control) observe(r contract.Result, j *Job) contract.Result {
 	case contract.Unknown:
 		r.Reason = "unknown"
 	case contract.LaunchFailed:
-		r.Reason = "unavailable"
+		if r.Reason != contract.BatchFile && r.Reason != contract.ProgramNotFound {
+			r.Reason = contract.NotStarted // also for the sentence of an earlier Host
+		}
 	}
 	return r
 }
@@ -128,7 +130,8 @@ func (c *control) evidence(f v1.Frame) (any, error) {
 		if errors.Is(err, ErrInstance) {
 			return nil, os.ErrNotExist
 		}
-		return &v1.Logs{Stdout: l.Stdout, Stderr: l.Stderr}, err
+		tail := c.has("tail")
+		return &v1.Logs{Stdout: l.Stdout.excerpt(process.LogLimit, tail), Stderr: l.Stderr.excerpt(process.LogLimit, tail)}, err
 	case *v1.Target:
 		if f.Op == "stop" {
 			return c.stop(*q)

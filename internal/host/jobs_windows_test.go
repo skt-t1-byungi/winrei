@@ -59,6 +59,10 @@ func TestWorker(t *testing.T) {
 	case "large":
 		os.Stdout.Write(bytes.Repeat([]byte{0xfc}, 100000))
 		os.Exit(0)
+	case "numbered":
+		os.Stdout.Write(numbered())
+		fmt.Fprint(os.Stderr, "error: short")
+		os.Exit(7)
 	case "exit-7":
 		fmt.Printf("%q", os.Args[4:])
 		fmt.Fprint(os.Stderr, "실패")
