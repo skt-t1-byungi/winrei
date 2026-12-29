@@ -68,7 +68,8 @@ shell profiles intact. A GUI launched by Finder may have a different PATH.
   Discovery alone gives no authority.
 - Follow the [view QA guide](../internal/macui/README.md) for bilingual scenes.
   The `e2e` tag uses synthetic data. The normal app reads local device
-  and job metadata. Its menu reflects the last saved observations.
+  and job metadata and asks a ready PC about running jobs. The rest of its
+  menu reflects the last saved observations.
 - `go test -v ./cmd/winrei` exercises the client against an in-process peer.
   The CLI and GUI share the [v1 client](../internal/client/remote.go). The
   production app contains no test credential, approval shortcut or simulated Host.

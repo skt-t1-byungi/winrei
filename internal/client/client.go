@@ -492,6 +492,9 @@ func (c Client) lookup(ctx context.Context, entry activity.Entry) (contract.Resu
 			entry.RunID = r.RunID
 			return uncertain(entry), nil
 		}
+		if entry.State == string(contract.Running) && errors.Is(err, sshwire.Fault("not-found")) {
+			return uncertain(entry), nil // record must not leave it running
+		}
 		return uncertain(entry), ErrUnknown
 	}
 	switch r.State {
@@ -504,6 +507,10 @@ func (c Client) lookup(ctx context.Context, entry activity.Entry) (contract.Resu
 }
 
 func record(entry activity.Entry, r contract.Result, cause error) (contract.Result, error) {
+	return recordTo(activity.Update, entry, r, cause)
+}
+
+func recordTo(save func(activity.Entry) error, entry activity.Entry, r contract.Result, cause error) (contract.Result, error) {
 	var e error
 	previousRun := entry.RunID
 	if cause == nil && valid(r, entry) && r.State == contract.Unknown {
@@ -517,7 +524,7 @@ func record(entry activity.Entry, r contract.Result, cause error) (contract.Resu
 	if r.Exit != nil {
 		entry.ExitCode = &r.Exit.Code
 	}
-	if err := activity.Update(entry); errors.Is(err, activity.ErrChanged) {
+	if err := save(entry); errors.Is(err, activity.ErrChanged) {
 		// A different observer won the race. Do not expose the stale reply.
 		entry.RunID = previousRun
 		return uncertain(entry), ErrUnknown

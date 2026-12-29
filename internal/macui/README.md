@@ -8,6 +8,11 @@ receipts.
   the window has two places, Devices and Activity. More PCs are connected
   inside the device list.
 - The default PC is mentioned only when several PCs are connected.
+- While a job runs in the background, the app asks its PC once a minute through
+  `client.Refresh`, away from the window. It gives up after three tries without
+  an answer, or at once if the PC is paused. The job is then shown as unknown,
+  and its receipt stays as it was. A new command, a check of the PC or opening
+  the menu makes the app ask again.
 - The conflict review applies all choices at once, through `Client.Settle`.
   Nothing is chosen beforehand, and a file that changed again needs a new
   choice. Versions that can't be compared as text open in Quick Look, from

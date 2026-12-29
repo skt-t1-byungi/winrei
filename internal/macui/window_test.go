@@ -903,7 +903,8 @@ func TestMenuScrollClearance(t *testing.T) {
 					t.Fatal("missing scroll area")
 					return ui.Rect{}
 				}
-				job := "demo · " + a.t("실행 중", "Running") + " · " + a.when(time.Now())
+				_, label := a.jobState(a.data.Peek().jobs[0])
+				job := "demo · " + label + " · " + a.when(time.Now())
 				status := find(a.state(state))
 				viewport := scrollArea()
 				row := find(job)
@@ -913,7 +914,7 @@ func TestMenuScrollClearance(t *testing.T) {
 				for _, id := range []string{"a", "b", "c", "d", "e"} {
 					d.pcs = append(d.pcs, devices.Device{ID: id, Alias: strings.Repeat(id, 60), State: "offline", Arch: "x64"})
 				}
-				a.data.Set(d)
+				a.refresh(d)
 				tt.Frame()
 				viewport = scrollArea()
 				item := find("media-pc · " + a.state("paused"))

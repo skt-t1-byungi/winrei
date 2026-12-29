@@ -23,6 +23,10 @@ Starting a process does not establish readiness, test success or UI validity.
 If the user interrupts the wait, say that the command may still be running and
 how to check or end it.
 Status, logs, cancellation and evidence apply to the selected instance only.
+Nobody waits for a background or GUI job, so the menu bar app asks the PC
+whether it has ended. It soon stops asking a PC that is paused or does not
+answer, and calls the job unknown until it hears from that PC again. A job that
+the PC no longer has is unknown, never running or succeeded.
 Support the same lifecycle on each paired PC.
 
 ## RUN-03
