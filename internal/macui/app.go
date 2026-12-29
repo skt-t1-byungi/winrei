@@ -53,13 +53,22 @@ func Run() error {
 	a.store = store
 	a.load = load
 	a.install = setup.Install
-	a.reveal = func(path string) error {
-		home, err := os.UserHomeDir()
+	if len(data.pcs) > 0 {
+		name, err := store.MacName()
 		if err != nil {
 			return err
 		}
+		a.macName.Set(name)
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	a.reveal = func(path string) error {
 		return mygo.Shell.RevealItem(filepath.Join(home, strings.TrimPrefix(path, "~/")))
 	}
+	a.openTrash = func() error { return mygo.Shell.OpenPath(filepath.Join(home, ".Trash")) }
+	a.preview = mygo.Shell.PreviewItem
 	a.reviewFor = func(entry activity.Entry) reviewer {
 		return client.New(store, entry.ProjectRoot, entry.DeviceID)
 	}
@@ -88,17 +97,17 @@ func (a *app) glyph(d snapshot) (string, string) {
 		}
 	}
 	if len(d.jobs) > 0 && d.jobs[0].State == "conflict" {
-		return "needs-you", a.state("conflict")
+		return "needs-you", t("파일 충돌", "File conflict")
 	}
 	for _, j := range d.jobs {
 		if j.State == "running" {
-			return "running", a.state("running")
+			return "running", t("실행 중", "Running")
 		}
 	}
 	pc := d.target()
 	if pc.ID == "" {
 		if len(d.pcs) == 0 && !a.canPair() {
-			return "normal", t("연결된 PC 없음", "No paired PCs")
+			return "normal", t("연결한 PC 없음", "No PCs yet")
 		}
 		return "attention", t("PC 선택", "Choose a PC")
 	}
@@ -115,8 +124,9 @@ func (a *app) glyph(d snapshot) (string, string) {
 }
 
 const (
-	width, height         = 800, 660
-	menuWidth, menuHeight = 342, 576
+	width, height       = 800, 660
+	minWidth, minHeight = 760, 540
+	menuWidth           = 342
 )
 
 func (a *app) launch() error {
@@ -134,20 +144,15 @@ func (a *app) launch() error {
 			}
 			w.Hide()
 		}
-		if a.savePath == nil {
-			a.savePath = func(name string) (string, error) {
-				return mygo.Dialog.Save(mygo.SaveDialogOptions{Parent: w, Title: a.t("PC 사본 저장", "Save PC copy"), DefaultPath: name, CreateDirectories: true, Message: a.t("새 파일 이름을 선택하세요. 기존 파일은 덮어쓰지 않습니다.", "Choose a new name. Existing files will be preserved.")})
-			}
-		}
-		a.open = func(p page) {
+		a.show = func() {
 			if panel != nil {
 				panel.Close()
 			}
 			w.Show()
 			w.Focus()
-			w.Update(func() { a.navigate(p) })
 		}
-		w = mygo.NewWindow(mygo.WindowOptions{Title: "WinRei", Width: width, Height: height, MinWidth: 760, MinHeight: 540, TitleBarStyle: mygo.TitleBarHidden, TrafficLightPosition: &mygo.Point{X: 16, Y: 16}, Content: ui.View(a.window)})
+		a.within = func(f func()) { w.Update(f) }
+		w = mygo.NewWindow(mygo.WindowOptions{Title: "WinRei", Width: width, Height: height, MinWidth: minWidth, MinHeight: minHeight, TitleBarStyle: mygo.TitleBarHidden, TrafficLightPosition: &mygo.Point{X: 16, Y: 16}, Content: ui.View(a.window)})
 		w.OnClose(func(e *mygo.CloseEvent) {
 			if !e.Quitting {
 				e.PreventDefault()
@@ -181,6 +186,7 @@ func (a *app) launch() error {
 			if a.cancel != nil {
 				a.cancel()
 			}
+			a.dropCopies()
 			tray.Destroy()
 		})
 		previous := ""
@@ -203,6 +209,7 @@ func (a *app) launch() error {
 				case <-ticker.C:
 					data, err := a.load()
 					w.Update(func() {
+						a.tick(time.Now())
 						if a.busy.Peek() == "" {
 							if err == nil {
 								a.refresh(data)
