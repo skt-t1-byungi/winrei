@@ -25,9 +25,12 @@ release yet, so fixes go to `main` only.
 - **Run any command** as the Windows account that WinRei Host was installed
   with. It can also reach files outside the project. The project folder on the
   PC keeps files in order. It is not a sandbox.
-- **Control the whole PC if that account is an administrator.** Pausing and
-  disconnecting stop an honest Mac. They can't contain a hostile one that has
-  already used those rights.
+- **Possibly control the whole PC if that account is an administrator.** WinRei
+  runs commands with the ordinary rights of the account and never asks for
+  elevated ones. But Windows doesn't treat its admin prompt as a
+  [security boundary](https://learn.microsoft.com/en-us/windows/win32/secauthz/user-account-control),
+  so a hostile Mac may get around it. Pausing and disconnecting stop an honest
+  Mac. They can't contain a hostile one that has already done that.
 - **Capture the windows** of apps that it started through WinRei.
 
 Install WinRei Host with a standard Windows account if you want to limit this.

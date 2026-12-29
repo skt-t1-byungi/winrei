@@ -71,10 +71,10 @@ card. Even a project that only builds on Windows can live on your Mac.
 
 ## Get started
 
-**There is no download yet.** So far only AI has reviewed WinRei's security, and
-the first release waits for a human review. Until then, you can
-[build both apps from source](CONTRIBUTING.md#build), which gives you the two
-files below. WinRei has only been tested on
+**There is no download yet.** The first release comes after a human
+[security review](SECURITY.md#known-limits), which is still open. Until then,
+you can [build both apps from source](CONTRIBUTING.md#build), which gives you
+the two files below. WinRei has only been tested on
 [one Mac and one PC](docs/first-pair.md) so far.
 
 You need an Apple Silicon Mac with macOS 14 or later and a Windows 11 x64 PC on
@@ -89,22 +89,28 @@ the same network, with your project's build tools installed on the PC.
 The setup file isn't signed yet, so Windows may warn about it or block it. The
 [installation guide](docs/install.md) covers every step and how to remove WinRei.
 
-## Before you connect
+## Access and security
 
-A connected Mac can run any command as the Windows account you installed WinRei
-under. If that account is an administrator, the Mac has full control of the PC.
-Connect only Macs you trust. On the PC, you can pause access or disconnect a Mac
-at any time.
+**You allow each connection on the PC.** After you press **Connect a Mac**, only a
+Mac that enters the six-digit code within two minutes gets in. The WinRei window
+on the PC lists every connected Mac by name. You can pause access or disconnect a
+Mac there.
 
-- Files and commands go directly between the two machines over an encrypted SSH
-  connection. There is no WinRei account, cloud service or usage tracking. What
-  the agent reads, screenshots included, goes to its AI service as usual.
-- Files that look like secrets, such as `.env`, stay on the Mac. WinRei won't
-  catch every secret, so check the list that `winrei preview` prints.
-- If a file was changed on the PC, WinRei stops and lets you choose which version
-  to keep.
+**Connect only your own Macs.** A connected Mac runs commands with the same rights
+you have in a terminal on that PC. To narrow them, sign in to a standard Windows
+account instead of an administrator account before you install WinRei.
 
-[Security](SECURITY.md) has the details and explains how to report a problem.
+- Files and commands go over an encrypted connection between your Mac and your PC,
+  with no server in between. There is nothing to sign up for, and WinRei doesn't
+  track usage. Output and screenshots that your agent reads reach its AI service
+  the same way as the files it reads today.
+- Files that look like secrets, such as `.env`, are left out by default.
+  `winrei preview` shows you what would be sent.
+- Files that you changed on the PC are not overwritten. You choose which version
+  to keep, then run the command again.
+
+[Security](SECURITY.md) describes these rights in full, the limits that remain and
+how to report a problem.
 
 ## Contribute
 
