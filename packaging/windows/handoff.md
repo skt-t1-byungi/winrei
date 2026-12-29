@@ -4,10 +4,10 @@
 
 ## Current state
 
-| On the first PC | Observed on 2026-12-29 |
+| On the first PC | Observed on 2026-12-30 |
 |---|---|
-| Installed Host | `99eceba` from private main, updated from `f30f5a5` |
-| SHA-256 of the setup EXE and installed image | `D6706ABF0855B57413132B1FE86B184E544757EE85201DA225A3052FCF941950` |
+| Installed Host | `8042231` from private main, updated from `99eceba` |
+| SHA-256 of the setup EXE and installed image | `F6DA42298CE3AF0335EADFC1F5441DFC1F5E2797C7FB88184A1CFF942F9BE9EC` |
 | Service | Automatic start. Not restarted since this update. |
 | Ports | TCP 49731 for the connection code, TCP 49732 for SSH |
 | Paired | One signed Mac after online removal and new code-only pairing (D-008). |
