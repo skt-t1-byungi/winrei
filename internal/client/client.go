@@ -271,7 +271,7 @@ func (c Client) prepare(ctx context.Context, w *workspace.Options, k contract.Ke
 	if err != nil {
 		return err
 	}
-	w.Grants = stored
+	w.Grants = append(w.Grants, stored...)
 	w.CheckAccess = func() error {
 		if err := c.checkScope(ctx, k); err != nil {
 			return err
@@ -440,6 +440,11 @@ func (c Client) Run(ctx context.Context, opt Options) (out Outcome, _ error) {
 		if errors.As(e, &conflicts) && len(conflicts) > 0 {
 			conflict := &conflicts[0]
 			entry := activity.Entry{DeviceID: k.DeviceID, WorkspaceID: k.WorkspaceID, RequestID: k.RequestID, State: "conflict", Path: conflict.Path, Conflict: conflict, ProjectRoot: root, Conflicts: conflicts}
+			for _, f := range conflicts {
+				if slices.Contains(opt.Allow, f.Path) {
+					entry.Once = append(entry.Once, f.Path)
+				}
+			}
 			if activity.Save(entry) != nil {
 				return out, ErrReceipt
 			}

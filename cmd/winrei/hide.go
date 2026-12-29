@@ -47,14 +47,36 @@ var (
 	opener    = regexp.MustCompile(`^(?:[|>][-+0-9]*|[{\[(]+)$`)
 	position  = regexp.MustCompile(`\.\w+[:(]\d`)
 
-	element     = regexp.MustCompile(`(?i)<[\w:.-]*` + secretNames + `[\w.-]*>([^<]+)</`)
 	bearer      = regexp.MustCompile(`(?i)\b(?:bearer[ \t]+([^\s"',;\[]+)|basic[ \t]+([a-z0-9+/]{4,}={1,2}))`)
 	login       = regexp.MustCompile(`(?:^|\s)(?:-u|--user)[ =]?["']?[^\s:"'/]+:([^\s"']+)`)
-	urlPassword = regexp.MustCompile("://[^\\s/:@\"'`<>]*:([^\\s\"'`<>]*)@")
+	urlPassword = regexp.MustCompile("://([^\\s/:@\"'`<>]*):([^\\s\"'`<>]*)@")
 	urlUser     = regexp.MustCompile("(?i)https?://([^\\s/:@\"'`<>\\[]+)@")
 	urlPort     = regexp.MustCompile(`^\d{1,5}/`)
 	known       = regexp.MustCompile(`\b(?:eyJ[\w-]+\.[\w.-]+|gh[a-z]_\w{16,}|github_pat_\w+|gl[a-z]+-[\w-]{20,}|sk-[\w-]{16,}|xox[a-z]-[\w-]+|(?:AKIA|ASIA)[A-Z0-9]{16})`)
 	longRun     = regexp.MustCompile(`[[:alnum:]_/+=-]{36,}`)
+	guid        = regexp.MustCompile(`(?i)^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
+
+	// Values without = or : after the name. Every group is one of them.
+	unassigned = []*regexp.Regexp{
+		regexp.MustCompile(`^[ \t]*(?:[A-Z0-9]+_)*(?:PASS(?:WORD|WD|PHRASE)|PWD|SECRET|TOKEN|CREDENTIALS?|[A-Z0-9]+_(?:KEY|PASS))(?:_[A-Z0-9]+)*(?:[ \t]{2,}|\t)(\S.*?)[ \t]*$`), // a list of variables
+		regexp.MustCompile(`(?i)^[ \t]*[\w.-]*` + secretNames + `[\w.-]*(?:[ \t]{2,}|\t)(\S+)[ \t]*$`),                                                                           // a row of a table
+		regexp.MustCompile(`(?i)^[ \t]*\|[^|]*` + secretNames + `[^|]*\|[ \t]*([^| \t](?:[^|]*[^| \t])?)[ \t]*\|[ \t]*$`),                                                        // … in Markdown
+		regexp.MustCompile(`(?i)^[ \t]*[\w.-]*` + secretNames + `[\w-]*[ \t]+("[^"]+"|'[^']+')[ \t]*$`),                                                                          // Gradle
+		regexp.MustCompile(`(?:\b(?:ENV|ARG)|(?i:\bsetx(?:\.exe)?))[ \t]+"?(?i:[\w-]*` + secretNames + `[\w-]*)"?[ \t]+("[^"]+"|'[^']+'|\S+)`),
+		regexp.MustCompile(`(?i)<[\w:.-]*` + secretNames + `[\w.-]*(?:[ \t][^<>]*)?>([^<]+)</`),
+		regexp.MustCompile(`(?i)<[^<>]*[ \t](?:key|name|id)=["'][\w.: -]*` + secretNames + `[\w.-]*["'][^<>]*>([^<]+)</`),
+		regexp.MustCompile(`(?i)<[^<>]*[ \t]value=["']([^"'<>]+)["'][^<>]*[ \t](?:key|name|id)=["'][\w.: -]*` + secretNames),
+	}
+	// Prose, as in "token X is invalid". Words such as "is missing" stay.
+	mentioned = regexp.MustCompile(`(?i)` + secretNames + `[\w-]*[ \t]+(?:(?:is|was)[ \t]+)?["'` + "`" + `]?([\w+/=.~!@#$%^&*-]{6,})`)
+	pass      = regexp.MustCompile(`(?i)\bpass["']?[ \t]*[:=][ \t]*("[^"]+"|'[^']+')|:pass[ \t]*=[ \t]*(\S+)`)
+	// Commands whose password has no such name. -p is one in only a few.
+	flagged = regexp.MustCompile(`(?i:\b(?:docker|podman)(?:\.exe)?[ \t]+login\b|\bsigntool\b).*?[ \t][-/]p[ \t]+("[^"]+"|\S+)|(?i:\b(?:sqlcmd|bcp)\b).*?[ \t]-P[ \t]*("[^"]+"|\S+)|` +
+		`(?i:\bConvertTo-SecureString(?:[ \t]+-String)?)[ \t]+("[^"]+"|'[^']+')`)
+
+	// Kubernetes, Azure and others put name and value on lines of their own.
+	namedAbove = regexp.MustCompile(`(?i)^[ \t-]*["']?name["']?[ \t]*[:=][ \t]*["']?[\w.: -]*` + secretNames + `[\w.-]*["']?,?[ \t]*$`)
+	valueBelow = regexp.MustCompile(`(?i)^[ \t]*["']?value["']?[ \t]*[:=][ \t]*(\S.*?),?[ \t]*$`)
 )
 
 // hide replaces the values of likely secrets and counts them. It leaves the
@@ -63,7 +85,17 @@ func hide(text string) (string, int) {
 	text, n := hideKeys(text)
 	lines := strings.Split(text, "\n")
 	out := lines[:0]
-	for i := 0; i < len(lines); i++ {
+	for i, named := 0, 0; i < len(lines); i++ {
+		if named > 0 {
+			named--
+			if m := valueBelow.FindStringSubmatchIndex(lines[i]); m != nil && !harmless.MatchString(lines[i][m[2]:m[3]]) {
+				lines[i] = lines[i][:m[2]] + hidden + lines[i][m[3]:]
+				n, named = n+1, 0
+			}
+		}
+		if namedAbove.MatchString(lines[i]) {
+			named = 2 // Azure has a setting in between
+		}
 		line, count, open := hideValues(lines[i])
 		out, n = append(out, line), n+count
 		if open == complete {
@@ -186,7 +218,14 @@ type span struct{ from, to int }
 func hideValues(line string) (string, int, remainder) {
 	var spans []span
 	open := complete
-	if strings.ContainsAny(line, ":=") {
+	// Most lines hold none of these. Looking for them is far cheaper than the
+	// rules, and a log can have a hundred thousand lines.
+	lower := strings.ToLower(line)
+	has := func(words ...string) bool {
+		return slices.ContainsFunc(words, func(w string) bool { return strings.Contains(lower, w) })
+	}
+	named := has("pass", "pwd", "secret", "token", "key", "credential", "cookie", "auth", "sig", "비밀번호", "패스워드", "암호", "토큰", "인증키")
+	if named && strings.ContainsAny(line, ":=") {
 		spans, open = assigned(line)
 	}
 	add := func(from, to int) {
@@ -195,7 +234,7 @@ func hideValues(line string) (string, int, remainder) {
 		}
 	}
 	if strings.Contains(line, "-") {
-		for pos := 0; pos < len(line); {
+		for pos := 0; named && pos < len(line); {
 			m := option.FindStringIndex(line[pos:])
 			if m == nil {
 				break
@@ -209,14 +248,33 @@ func hideValues(line string) (string, int, remainder) {
 			add(m[2], m[3])
 		}
 	}
-	if strings.Contains(line, "</") {
-		for _, m := range element.FindAllStringSubmatchIndex(line, -1) {
-			add(m[2], m[3])
+	groups := func(re *regexp.Regexp, wanted func(string) bool) {
+		for _, m := range re.FindAllStringSubmatchIndex(line, -1) {
+			for i := 2; i < len(m); i += 2 {
+				if m[i] >= 0 && wanted(line[m[i]:m[i+1]]) {
+					add(m[i], m[i+1])
+				}
+			}
 		}
+	}
+	some := func(value string) bool { return !harmless.MatchString(value) }
+	if named {
+		for _, re := range unassigned {
+			groups(re, some)
+		}
+		groups(mentioned, random)
+		groups(pass, some)
+	}
+	if has("login", "signtool", "sqlcmd", "bcp", "securestring") {
+		groups(flagged, some)
 	}
 	if strings.Contains(line, "://") {
 		for _, m := range urlPassword.FindAllStringSubmatchIndex(line, -1) {
-			password := line[m[2]:m[3]]
+			password := line[m[4]:m[5]]
+			if password == "" || password == "x-oauth-basic" {
+				add(m[2], m[3]) // GitHub and others take a token as the user
+				continue
+			}
 			// The address ends at the first slash unless only a later @ exists.
 			if host, _, slash := strings.Cut(password, "/"); slash {
 				if at := strings.LastIndexByte(host, '@'); at >= 0 {
@@ -225,21 +283,20 @@ func hideValues(line string) (string, int, remainder) {
 					continue
 				}
 			}
-			add(m[2], m[2]+len(password))
+			add(m[4], m[4]+len(password))
 		}
 		for _, m := range urlUser.FindAllStringSubmatchIndex(line, -1) {
 			add(m[2], m[3])
 		}
 	}
-	for _, m := range bearer.FindAllStringSubmatchIndex(line, -1) {
-		add(m[2], m[3])
-		add(m[4], m[5])
+	if has("bearer", "basic") {
+		groups(bearer, func(string) bool { return true })
 	}
 	for _, m := range known.FindAllStringIndex(line, -1) {
 		add(m[0], m[1])
 	}
 	for _, m := range longRun.FindAllStringIndex(line, -1) {
-		if !plain(line[m[0]:m[1]]) {
+		if run := line[m[0]:m[1]]; !plain(run) && !guid.MatchString(run) {
 			add(m[0], m[1])
 		}
 	}
@@ -376,10 +433,17 @@ func valueEnd(line string, from int, quote byte, wide bool) int {
 	return from + end
 }
 
+// random tells a value from a word of a sentence.
+func random(value string) bool {
+	letter := strings.IndexFunc(value, unicode.IsLetter) >= 0
+	return letter && strings.ContainsAny(value, "0123456789") && !position.MatchString(value)
+}
+
 // plain tells a path or an identifier that consists of words from a run that
-// may be random. Digits only count at the end of a word, as in net10 or v2.
+// may be random. Digits end a word, as in net10 or v2, and may be inside one
+// name, as in UTF8. Of random runs with digits, fewer than 1 in 5,000 pass.
 func plain(run string) bool {
-	letters, upper, digits, same, digit := 0, 0, 0, 0, false
+	letters, upper, digits, same, inside, digit := 0, 0, 0, 0, 0, false
 	var last byte // the previous letter of the same word
 	for i := range len(run) {
 		switch b := run[i]; {
@@ -387,7 +451,10 @@ func plain(run string) bool {
 			digits, last, digit = digits+1, 0, true
 		case isAlnum(b):
 			if digits > 0 {
-				return false
+				if inside++; inside > 1 {
+					return false
+				}
+				digits = 0
 			}
 			if letters++; b <= 'Z' {
 				upper++
@@ -410,7 +477,7 @@ func plain(run string) bool {
 	if strings.Contains(run, "+") || padding == 1 || padding == 2 || letters*2 < len(run) {
 		return false
 	}
-	return upper*4 <= letters || upper == letters && !digit
+	return upper*7 <= letters*2 || upper == letters && !digit
 }
 
 // The PC cuts long output anywhere. What is left of a secret there has no name

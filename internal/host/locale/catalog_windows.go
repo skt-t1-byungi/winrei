@@ -100,7 +100,7 @@ var english = Text{
 	FromAddress: "If it isn’t in the list, enter its address: %s", HideHint: "Hiding this window cancels the code.",
 	AdminTitle: "This Mac will be able to control the whole PC", PublicTitle: "This is a public network",
 	PublicDetail: "Don’t let anyone else see this code.", Unread: "New Macs you haven’t checked yet: %d",
-	MacRights: "What a Mac with this code can do", RunCommand: "Commands", Authority: "As this Windows user, also outside the project folder",
+	MacRights: "What a Mac with this code can do", RunCommand: "Commands", Authority: "As this Windows user, also outside the project",
 	Transfer: "File transfer", FileScope: "The project and its results", Capture: "Window capture", WindowScope: "Only windows of apps this Mac started",
 
 	SettingUp: "Installing WinRei Host…", Updating: "Updating WinRei Host…", SettingUpNote: "WinRei Host opens when this is done.",

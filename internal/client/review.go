@@ -47,6 +47,9 @@ func (c Client) pending(requestID string) (w workspace.Options, k contract.Key, 
 	if r.State != "conflict" {
 		return w, k, r, ErrConflictChanged
 	}
+	for _, name := range r.Once {
+		w.Grants = append(w.Grants, workspace.Grant{WorkspaceID: k.WorkspaceID, Path: name})
+	}
 	return w, k, r, nil
 }
 

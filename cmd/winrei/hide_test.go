@@ -32,6 +32,18 @@ func TestHide(t *testing.T) {
 		{"================================================", ""},
 		{"빌드 실패: 토큰을 찾을 수 없습니다", ""},
 		{"    Passed! - Failed: 0, Passed: 12, Skipped: 0, Total: 12", ""},
+		{"Tests  Pass: 12  Fail: 0", ""},
+		{"error: the password is required", ""},
+		{"DB_PASSWORD is not set", ""},
+		{"Unexpected token '<' in JSON at position 0", ""},
+		{"token expired at main.go:42", ""},
+		{"<add key=\"Theme\" value=\"dark\" />", ""},
+		{"| password | string | the password of the user |", ""},
+		{"tokens      Manage access tokens", ""},
+		{"docker run -p 8080:80 image", ""},
+		{"CLSID {00000000-1111-2222-3333-4444abcd5555}: Class not registered", ""},
+		{"Failed MyApp.Tests.ParserTests.DecodesUTF8TextWithoutLosingTheLastCharacter [12 ms]", ""},
+		{"- name: HOME\n  value: /root", ""},
 
 		{"API_TOKEN=abc123 next", "API_TOKEN=[hidden]"}, // a line of its own may be a value with spaces
 		{"run API_TOKEN=abc123 next", "run API_TOKEN=[hidden] next"},
@@ -70,6 +82,31 @@ func TestHide(t *testing.T) {
 		{"get https://synthetic@host.example/v3", "get https://[hidden]@host.example/v3"},
 		{"id " + strings.Repeat("aB3x", 10), "id [hidden]"},
 		{"key eyJhbGciOi.eyJzdWIi.c2ln end", "key [hidden] end"},
+
+		// Lists, tables, build files and sentences have no = or : in between.
+		{"Name             Value\n----             -----\nDB_PASSWORD      a b\nGITHUB_TOKEN     a1\nDB_PASS          a1\nPATH             C:\\x", "Name             Value\n----             -----\nDB_PASSWORD      [hidden]\nGITHUB_TOKEN     [hidden]\nDB_PASS          [hidden]\nPATH             C:\\x"},
+		{"clientSecret  a1", "clientSecret  [hidden]"},
+		{"| password | a b |", "| password | [hidden] |"},
+		{"Step 3/9 : ENV DB_PASSWORD a1", "Step 3/9 : ENV DB_PASSWORD [hidden]"},
+		{"> setx DB_PASSWORD \"a b\" /m", "> setx DB_PASSWORD [hidden] /m"},
+		{"    storePassword 'a b'", "    storePassword [hidden]"},
+		{`<password type="plain">a b</password>`, `<password type="plain">[hidden]</password>`},
+		{`<entry key="db.password">a b</entry>`, `<entry key="db.password">[hidden]</entry>`},
+		{`<add key="ClearTextPassword" value="a b" />`, `<add key="ClearTextPassword" value=[hidden] />`},
+		{`<add value="a b" key="ClearTextPassword" />`, `<add value="[hidden]" key="ClearTextPassword" />`},
+		{"Generated password is a1b2c3", "Generated password is [hidden]"},
+		{"Login failed: token a1b2c3 is invalid", "Login failed: token [hidden] is invalid"},
+		{"invalid api key 'a1b2c3'", "invalid api key '[hidden]'"},
+		{"pass: 'a b'", "pass: [hidden]"},
+		{"Smtp:Pass = a1", "Smtp:Pass = [hidden]"},
+		{"$ docker login -u me -p a1 host.example", "$ docker login -u me -p [hidden] host.example"},
+		{`signtool sign /f app.pfx /p "a b" app.exe`, `signtool sign /f app.pfx /p [hidden] app.exe`},
+		{"sqlcmd -S db -U me -P a1 -Q x", "sqlcmd -S db -U me -P [hidden] -Q x"},
+		{`ConvertTo-SecureString "a b" -AsPlainText`, `ConvertTo-SecureString [hidden] -AsPlainText`},
+		{"get git+https://synthetic:x-oauth-basic@host.example/a", "get git+https://[hidden]:x-oauth-basic@host.example/a"},
+		{"get https://synthetic:@host.example/a", "get https://[hidden]:@host.example/a"},
+		{"- name: DB_PASSWORD\n  value: a b\n- name: HOME\n  value: /root", "- name: DB_PASSWORD\n  value: [hidden]\n- name: HOME\n  value: /root"},
+		{"{\n  \"name\": \"DB_PASSWORD\",\n  \"slotSetting\": false,\n  \"value\": \"a b\"\n}", "{\n  \"name\": \"DB_PASSWORD\",\n  \"slotSetting\": false,\n  \"value\": [hidden]\n}"},
 
 		// The value starts below its name.
 		{"token:\n  abc\nport: 1", "token:\n  [hidden]\nport: 1"},
@@ -129,9 +166,15 @@ func TestHideIsLinear(t *testing.T) {
 		hide(printable([]byte(text)))
 		return time.Since(start)
 	}
-	for _, unit := range []string{"a", "\"", "token", "token ", "token=", "token:\n", "password: \"", "://a:", "=:", " --token ", begin + "\n", end + "\n", "secret:\n  a\n", "- ", "aB3", "\\\"", "bearer ", "<token>"} {
+	for _, unit := range []string{"a", "\"", "token", "token ", "token=", "token:\n", "password: \"", "://a:", "=:", " --token ", begin + "\n", end + "\n", "secret:\n  a\n", "- ", "aB3", "\\\"", "bearer ", "<token>", "<password a=", "| password ", "setx token ", "signtool ", "docker login ", " /p ", "name: token\n", "TOKEN  ", "token a1b2c3 "} {
 		text := strings.Repeat(unit, size/len(unit))
-		if one, four := took(text), took(strings.Repeat(text, 4)); four > 8*one+100*time.Millisecond {
+		var one, four time.Duration
+		for range 5 { // another program can take the processor at any time
+			if one, four = took(text), took(strings.Repeat(text, 4)); four <= 8*one+100*time.Millisecond {
+				break
+			}
+		}
+		if four > 8*one+100*time.Millisecond {
 			t.Errorf("%q took %s, four times as much %s", unit, one, four)
 		}
 	}

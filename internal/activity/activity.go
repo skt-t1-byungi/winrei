@@ -32,6 +32,9 @@ type Entry struct {
 	// the folder in this Mac's Trash with the files that were replaced.
 	UsedPC []string `json:"-"`
 	Trash  string   `json:"-"`
+	// Once holds the conflicting paths that this one request was allowed to
+	// send. Settling its conflict is still the same request.
+	Once []string `json:"-"`
 }
 
 type diskEntry struct {
@@ -41,6 +44,7 @@ type diskEntry struct {
 	Resolved    []string             `json:",omitempty"`
 	UsedPC      []string             `json:",omitempty"`
 	Trash       string               `json:",omitempty"`
+	Once        []string             `json:",omitempty"`
 }
 
 func directory() (string, error) {
@@ -84,7 +88,7 @@ func Recent() ([]Entry, error) {
 			return nil, errors.New("invalid activity record")
 		}
 		entry.Entry.ProjectRoot, entry.Entry.Conflicts, entry.Entry.Resolved = entry.ProjectRoot, entry.Conflicts, entry.Resolved
-		entry.Entry.UsedPC, entry.Entry.Trash = entry.UsedPC, entry.Trash
+		entry.Entry.UsedPC, entry.Entry.Trash, entry.Entry.Once = entry.UsedPC, entry.Trash, entry.Once
 		list = append(list, entry.Entry)
 	}
 	slices.SortFunc(list, func(a, b Entry) int { return b.Updated.Compare(a.Updated) })
@@ -159,7 +163,7 @@ func save(entry Entry, updating bool) error {
 	}
 	defer os.Remove(f.Name())
 	entry.Updated = time.Now().UTC()
-	e = json.NewEncoder(f).Encode(diskEntry{entry, entry.ProjectRoot, entry.Conflicts, entry.Resolved, entry.UsedPC, entry.Trash})
+	e = json.NewEncoder(f).Encode(diskEntry{entry, entry.ProjectRoot, entry.Conflicts, entry.Resolved, entry.UsedPC, entry.Trash, entry.Once})
 	if closeErr := f.Close(); e == nil {
 		e = closeErr
 	}

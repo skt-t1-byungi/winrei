@@ -466,6 +466,41 @@ func TestSettleRefusesWhatIsNeverSent(t *testing.T) {
 	}
 }
 
+// A file that one run was allowed to send can be settled for that run, and
+// nothing else becomes allowed.
+func TestSettleWhatWasAllowedOnce(t *testing.T) {
+	const secret = "password" + "=synthetic"
+	for _, side := range []Side{KeepMac, KeepPC} {
+		c, pc := reviewPair(t)
+		workspacetest.Write(t, c.Root, ".env", "MAC_"+secret)
+		workspacetest.Write(t, pc, ".env", "PC_"+secret)
+		run := Options{Program: "test", Dir: ".", Allow: []string{".env"}}
+		if _, err := c.Run(t.Context(), run); err == nil {
+			t.Fatal("no conflict")
+		}
+		list, err := activity.Recent()
+		if err != nil || len(list) != 1 || !slices.Equal(list[0].Once, run.Allow) {
+			t.Fatal(list, err)
+		}
+		if _, err := c.Review(t.Context(), list[0].RequestID, 0); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.Settle(t.Context(), list[0].RequestID, []Side{side}); err != nil {
+			t.Fatal(side, err)
+		}
+		want := map[Side]string{KeepMac: "MAC_", KeepPC: "PC_"}[side] + secret
+		workspacetest.Check(t, c.Root, ".env", want)
+		workspacetest.Check(t, pc, ".env", want)
+		opts, _, err := c.scope()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if grants, err := workspace.Remembered(t.Context(), opts); err != nil || len(grants) != 0 {
+			t.Fatal(grants, err)
+		}
+	}
+}
+
 func link(t *testing.T, root, file string) {
 	workspacetest.Write(t, root, "winrei.yaml", "exclude: [dir, elsewhere]\n")
 	remove(t, root, "dir/x")
@@ -600,6 +635,32 @@ func TestSettleUndo(t *testing.T) {
 		if trash := files(t, receipt(t, r.RequestID).Trash); trash["Mac/both.txt"] != "both on the Mac" || trash["Mac/pc 삭제.txt"] != "edited on the Mac" {
 			t.Fatal(trash)
 		}
+	})
+	t.Run("saved on the Mac during the undo", func(t *testing.T) {
+		c, h, _, r, sides := prepare(t)
+		saved := make(chan error, 1)
+		h.event = func(op string) {
+			if op != "commit" {
+				return
+			}
+			h.refuse = true
+			go func() { // a program that reacts to a new file, first the copy of this one
+				for t.Context().Err() == nil {
+					list, err := os.ReadDir(c.Root)
+					if err != nil || slices.ContainsFunc(list, func(e os.DirEntry) bool { return strings.HasPrefix(e.Name(), ".winrei-") }) {
+						saved <- errors.Join(err, os.WriteFile(filepath.Join(c.Root, "pc 삭제.txt"), []byte("saved by the program"), 0600))
+						return
+					}
+				}
+			}()
+		}
+		if err := c.Settle(t.Context(), r.RequestID, sides); !errors.Is(err, ErrNotApplied) {
+			t.Fatal(err)
+		}
+		if err := <-saved; err != nil {
+			t.Fatal(err)
+		}
+		workspacetest.Check(t, c.Root, "pc 삭제.txt", "saved by the program")
 	})
 	t.Run("Mac file cannot be replaced", func(t *testing.T) {
 		c, h, pc, r, sides := prepare(t)

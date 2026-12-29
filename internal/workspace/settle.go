@@ -449,7 +449,8 @@ func (s *settlement) undo(ctx context.Context, cause error) error {
 		c := s.choices[i]
 		err := s.expect(ctx, c.Path, c.Windows)
 		if err == nil && c.Mac != nil {
-			err = s.place("old", i)
+			// The copy takes time, and an editor can react to a new file.
+			err = errors.Join(s.place("old", i), s.expect(ctx, c.Path, c.Windows))
 		}
 		if err == nil {
 			err = s.swap(i, c.Mac)
