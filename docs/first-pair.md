@@ -19,12 +19,15 @@ A rebuild kept access. The [physical checks](#code-only-pairing-and-window-captu
 covered command execution, file transfers, interrupted work and fresh captures of
 a Windows app before and after a Mac edit.
 
-The Windows service was registered for automatic start and the sign-in
-entry matched the selected account. The owner reported a WinRei error dialog
-immediately after Windows sign-in. The worker was running but the panel
-was absent when checked. A test reproduced a gap between listener instances
-on Windows. The dialog had no recorded error number, so this cause remains
-unconfirmed. Track startup and recovery in
+The owner then updated the Windows Host to `f30f5a5`. The signed pairing
+survived. Pause blocked new work and capture. A running Go window survived
+pause and lock. Capture was refused while locked and succeeded with a new
+window ID after unlock.
+
+After reboot the service and worker started, and the same Mac passed
+`inspect`. The panel failed with step 13 during a
+[locked sign-in](../packaging/windows/handoff.md#current-state).
+Verify deferred tray startup after the next approved update in
 [#19](https://github.com/skt-t1-byungi/winrei/issues/19).
 Preserve the working signed pairing and the separate, older pending removal.
 
@@ -57,9 +60,10 @@ its pins needs a new review.
    Check the reboot error, automatic start at sign-in, pause across restart
    and recovery after a failed update.
 2. **Development loop** ([#20](https://github.com/skt-t1-byungi/winrei/issues/20)).
-   Check capture with a locked desktop, a separate Host build from Mac
-   sources and Windows App handoff. Repeat both agent workflows on the
-   release candidate.
+   Check Windows App handoff. Repeat both agent workflows on the
+   release candidate. The separate Host build from Mac sources passed
+   its local self-check on Windows. Four reviewed inputs were allowed
+   once and removed on the following sync.
 3. **Reliability** ([#21](https://github.com/skt-t1-byungi/winrei/issues/21)).
    Cover network loss, a Mac restart, multiple devices and the remaining
    [acceptance checks](acceptance.md) on the appropriate systems.

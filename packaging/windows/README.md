@@ -104,8 +104,12 @@ blocked, policy ignores local rules, a port is in use or the names exist.
   `WinReiHost` value in the Windows Run key launches a short account check
   at sign-in. Only the selected interactive user can start the worker and
   tray app. They use the same service checks as opening the Host by hand.
-  They wait up to 45 seconds for the service. A paused Host stays paused.
-  Closing settings leaves the worker available.
+  The sign-in launcher waits up to 45 seconds for the service. Windows can
+  run the entry before the first unlock. The worker starts immediately once
+  admitted. The launcher waits for the interactive desktop before requesting
+  the tray, while the same worker and service remain alive. This wait does
+  not consume the tray launch deadline or grant access. A paused Host stays
+  paused. Closing settings leaves the worker available.
 - Setup records the account in `Machine\sign-in.dat` before writing the Run
   value. Removal checks the receipt, value type and complete command before
   deleting it. Setup preserves conflicting entries, even an identical entry
@@ -252,9 +256,9 @@ account identifiers, registry data and ledger contents private.
   the worker and the window. See the [evidence](verification.md#on-the-real-pc).
 - The way back after a failed update has run only with real files in a
   temporary folder and a replaced service manager.
-- Automatic service start, interactive sign-in and recovery across a real
-  reboot still need an approved test installation. The machine Run entry
-  also needs a check with a second account.
+- On the first PC, the service and worker started after reboot but the
+  panel failed before the first unlock. Verify the deferred tray launch
+  on the next approved build and repeat with a second account.
 - The code is not hidden from screen capture. A program that runs as the same
   account, or somebody who watches a shared screen, can read it while it is
   open.
