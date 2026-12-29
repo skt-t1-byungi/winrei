@@ -52,8 +52,11 @@ Then open <http://localhost:4173/>.
   pause button in the first scene stops all three, so keep it for as long as
   anything loops. The picture on the Mac stands still, because it is a picture.
 - **Nothing is tied to the scroll position,** because that stutters. What comes into
-  view moves once, in its own time (`meet()` in `page.js`). Only the line under the
-  bar shows how far the reader is.
+  view moves once, in its own time (`meet()` in `page.js`).
+- **The bar** is tall and open at the very top. As soon as the page moves it gets
+  lower by itself and draws a line, so that a title passing under it has an edge
+  (`.dense`). It only looks lower: its place in the page stays the same, so nothing
+  jumps. The line must not follow the scroll position.
 - **The hexagon field** is the one of the apps (`Cells` in
   `internal/design/design.go`), three times as large. Keep its size and shape the
   same as in the apps. At rest it is faint, lies in another place in each part

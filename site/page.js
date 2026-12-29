@@ -4,7 +4,13 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 // The download comes into the bar when the buttons of the first scene have left.
 new IntersectionObserver(([{ isIntersecting, boundingClientRect }]) => {
   document.body.classList.toggle("past", !isIntersecting && boundingClientRect.top < 200);
-}, { rootMargin: "-80px 0px 0px" }).observe($(".lead .buttons"));
+}, { rootMargin: "-56px 0px 0px" }).observe($(".lead .buttons"));
+
+// The bar gets lower as soon as the page moves, in its own time, and tall again at the very top.
+const bar = $(".bar");
+const settle = () => bar.classList.toggle("dense", scrollY > (bar.classList.contains("dense") ? 2 : 12));
+addEventListener("scroll", settle, { passive: true });
+settle();
 
 if (!calm) {
   // A part opens when its characters come up.
@@ -89,7 +95,7 @@ function scene(el, subject, share, rest, begin) {
     if (intersectionRatio < share && intersectionRect.height < rootBounds.height * 0.6) return;
     watch.disconnect();
     setTimeout(() => { begin(); el.classList.add("play"); }, Math.max(100, rest - (time - since)));
-  }, { rootMargin: "-80px 0px -10% 0px", threshold: [0.1, 0.2, 0.3, 0.4, share] });
+  }, { rootMargin: "-56px 0px -10% 0px", threshold: [0.1, 0.2, 0.3, 0.4, share] });
   watch.observe(subject);
 }
 
@@ -101,7 +107,7 @@ function meet(el, share, begin) {
     watch.disconnect();
     el.classList.add("shown");
     begin?.();
-  }, { rootMargin: "-80px 0px -8% 0px", threshold: [share / 2, share, 0.5, 0.75] });
+  }, { rootMargin: "-56px 0px -8% 0px", threshold: [share / 2, share, 0.5, 0.75] });
   watch.observe(el);
 }
 

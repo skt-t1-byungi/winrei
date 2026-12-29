@@ -27,7 +27,7 @@
 }
 
 *, ::before, ::after { box-sizing: border-box }
-html { -webkit-text-size-adjust: 100%; scroll-padding-top: 92px }
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: 47px }
 body { margin: 0; background: #fff; color: var(--text); font: 400 18px/1.6 var(--sans); -webkit-font-smoothing: antialiased; overflow-x: hidden }
 :lang(ko) { word-break: keep-all; overflow-wrap: anywhere }
 h1, h2, h3, p, ol, ul, figure { margin: 0; padding: 0 }
@@ -51,9 +51,15 @@ h2 + p { max-width: 36em; margin-top: 16px }
 :is(.lead p, h2 + p) > span { display: block; text-wrap: balance }
 
 /* Bar: stays on top, and its seam shows how far the page has been read */
-.bar { position: sticky; top: 0; z-index: 5; background: #fff }
-.bar > div { display: flex; align-items: center; justify-content: space-between; height: 80px }
-.logo { display: flex; align-items: center; gap: 14px; margin-left: -4px }
+/* The bar keeps its place in the page and only looks lower once the page has moved (.dense), so nothing below it jumps. */
+.bar { --tall: 80px; --less: 24px; position: sticky; top: 0; z-index: 5; pointer-events: none }
+.bar a { pointer-events: auto }
+.bar::before { content: ""; position: absolute; inset: 0; z-index: -1; background: #fff }
+.bar > div { display: flex; align-items: center; justify-content: space-between; height: var(--tall) }
+.logo { display: flex; align-items: center; gap: 12px; margin-left: -3px; transform-origin: 0 50% }
+.dense::before { translate: 0 calc(-1 * var(--less)) }
+.dense > div { translate: 0 calc(var(--less) / -2) }
+.dense .logo { scale: .86 }
 .bar nav { display: flex; align-items: center; font-size: 16px }
 .bar nav > a + a { margin-left: clamp(22px, 2.6vw, 38px) }
 .bar nav a { color: var(--ink); text-decoration: none; padding-block: 8px; background: linear-gradient(90deg, var(--ink) calc(100% - 7px), var(--red) 0) 0 100% / 0 2px no-repeat; transition: background-size .35s var(--ease) }
@@ -61,11 +67,11 @@ h2 + p { max-width: 36em; margin-top: 16px }
 /* The download comes into the bar when the buttons of the first scene have left. */
 .bar .jump { visibility: hidden; opacity: 0 }
 .past .bar .jump { visibility: visible; opacity: 1 }
-.bar nav .jump { padding: 8px 20px 8px 16px; color: #fff; background-color: var(--ink); clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%) }
+.bar nav .jump { padding: 6px 20px 6px 16px; color: #fff; background-color: var(--ink); clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%) }
 .bar nav .jump { background-image: linear-gradient(90deg, #fff calc(100% - 7px), var(--red) 0); background-position: 0 calc(100% - 4px); transition: background-size .35s var(--ease), opacity .16s, visibility .16s }
-.bar::after { content: ""; position: absolute; left: 0; bottom: -1px; width: 100%; height: 3px; background: linear-gradient(90deg, var(--ink) calc(100% - 16px), var(--red) 0); clip-path: polygon(0 0, 100% 0, calc(100% - 3px) 100%, 0 100%); animation: read linear both; animation-timeline: scroll(root) }
-@supports not (animation-timeline: scroll()) { .bar::after { width: auto; right: 0; height: 1px; background: var(--line); animation: none } }
-@keyframes read { from { translate: -100% } }
+.bar::after { content: ""; position: absolute; left: 0; bottom: 0; width: 100%; height: 2px; background: linear-gradient(90deg, var(--ink) calc(100% - 40px), var(--red) 0) }
+.js .bar::after { translate: -100% 0 }
+.js .dense::after { translate: 0 calc(-1 * var(--less)) }
 
 /* What a part is about: the word, and its characters set down the side with a ruler. */
 .glyph { position: relative; align-self: start; justify-self: start; display: flex; flex-direction: column; align-items: center; gap: 14px; padding-right: 20px; font-size: clamp(48px, 5.4vw, 78px) }
@@ -393,10 +399,11 @@ footer nav a { font-size: 16px; text-decoration-color: transparent }
 @media (max-width: 639px) {
   #setup .glyph, .handover { grid-area: auto }
   body { font-size: 17px }
-  .bar > div { height: 66px }
+  html { scroll-padding-top: 42px }
+  .bar { --tall: 64px; --less: 14px }
   .logo { gap: 10px }
-  .logo img { width: 32px; height: auto }
-  .logo img + img { width: 98px }
+  .logo img { width: 29px; height: auto }
+  .logo img + img { width: 89px }
   .bar nav { font-size: 15px }
   .buttons .btn, .two .btn { flex: 1 1 100%; width: 100% }
   .part { grid-template-columns: minmax(0, 1fr); row-gap: 22px }
@@ -424,6 +431,8 @@ footer nav a { font-size: 16px; text-decoration-color: transparent }
    frame, and page.js lets them go. Only the sound in the recorder and the waves go on, until the reader stops them. */
 @media (prefers-reduced-motion: no-preference) {
   html { scroll-behavior: smooth }
+  .bar::before, .bar > div, .logo { transition: translate .42s var(--ease), scale .42s var(--ease) }
+  .bar::after { transition: translate .6s var(--ease) }
   @view-transition { navigation: auto }
   @keyframes hidden { from { opacity: 0 } }
   @keyframes absent { from { visibility: hidden } }
@@ -532,7 +541,6 @@ footer nav a { font-size: 16px; text-decoration-color: transparent }
 }
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { transition: none !important }
-  .bar::after { animation: none; width: 100%; height: 1px; background: var(--line) }
 }
 @media (forced-colors: active) {
   .btn, .app, .win, .files { border: 1px solid }
