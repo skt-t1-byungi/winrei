@@ -46,12 +46,17 @@ func backend(args []string) (hostui.Backend, error) {
 	}
 	c := &controls{setup: s, exe: exe}
 	if len(args) == 0 {
-		return c, nil
+		if s.IsInstalledCopy(exe) {
+			return c, nil
+		}
+		return nil, launchInstaller(s)
 	}
 	if len(args) != 1 {
 		return nil, errors.New("invalid-options")
 	}
 	switch args[0] {
+	case "--preview":
+		return c, nil
 	case "--tray":
 		if !s.IsInstalledCopy(exe) {
 			return nil, errors.New("not-installed")
@@ -79,7 +84,12 @@ func backend(args []string) (hostui.Backend, error) {
 		}
 		err = s.Uninstall()
 	case "--help":
-		fmt.Println("WinRei Host [--inspect | --pair-check | --self-check | --install | --uninstall]\nPer-user preview. Install includes startup at sign-in. Quit the Host before removal. Workspaces and retained results remain. Display language resets.")
+		fmt.Println(`WinRei Host
+  Open the external EXE to review installation or update for this PC.
+  Machine: --machine-plan | --machine-install | --machine-update | --machine-remove
+  Diagnostics: --inspect | --pair-check | --self-check
+  Per-user settings preview only: --preview | --install | --uninstall
+Quit the Host before removal. The per-user preview cannot connect to a Mac.`)
 	default:
 		return nil, errors.New("invalid-options")
 	}

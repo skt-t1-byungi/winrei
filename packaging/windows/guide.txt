@@ -1,52 +1,54 @@
 WinRei Host · Windows 11 x64 · Private preview
 
 This build is unsigned. Follow Windows and organization policy if blocked.
-The steps below install only the settings app for this user. It can't connect
-a Mac and changes no SSH, firewall or RDP settings.
-To connect a Mac, run .\WinRei-Setup.exe --machine-install in PowerShell.
-It asks for an administrator and shows every change before it starts.
-Machine setup starts the service with Windows. A startup entry checks the
-account at sign-in and opens the worker and tray for the chosen account.
-Pausing persists across restarts.
 
-1. Open WinRei-Setup.exe. Choose a language and select Install.
-   Setup adds a sign-in entry for this user and opens the Host.
-2. Select the WinRei icon in the notification area for status, then choose
-   Open settings. Right-click the icon to quit. PC environment details are
-   optional. A detected tool does not confirm a working connection.
-3. To check the local worker without installing, run in PowerShell
+1. Sign in with the account that will run commands from your Mac. Join the
+   intended network. Finish any running commands before updating.
+2. Double-click WinRei-Setup.exe in File Explorer. Setup offers installation
+   or update. Select Review changes to request administrator approval.
+   Check the details before confirming. Cancel if anything looks wrong.
+3. Installation adds a service that starts with Windows, a startup entry
+   for the chosen account and two firewall rules for this network. Access
+   starts paused. Updates preserve approved Macs, pause state and workspaces.
+4. To add a Mac you trust, open the Host, select Resume access if needed,
+   then Connect a new Mac. Enter the code only on that Mac. The code grants
+   access without another confirmation. Keep the window open until done.
+
+To remove the Host, quit it from the tray, then run in PowerShell from the
+folder containing the external installer. This ends all Mac approvals.
+   .\WinRei-Setup.exe --machine-remove
+
+If you installed the earlier per-user settings preview, quit it and use its
+original installer with --uninstall before setup. That preview cannot
+connect to a Mac. It remains available with --preview.
+To check the local worker without installing or contacting a Mac, run
    .\WinRei-Setup.exe --self-check | Out-String
-   A successful result says local-only and exit 0. This uses temporary
-   files and a separate local policy. It does not contact a Mac.
-4. Use the same build to repair missing app files or sign-in registration.
-   To remove, quit the Host and use the external installer in PowerShell
-   Start-Process .\WinRei-Setup.exe -ArgumentList --uninstall -Wait
-   Access stays paused. Workspaces and retained results remain.
-   Display language resets.
+A successful result says local-only and exit 0.
 
 WinRei Host · Windows 11 x64 · 비공개 미리보기
 
 서명되지 않은 빌드입니다. 차단되면 Windows와 조직의 보안 정책을 따르세요.
-아래 순서는 현재 사용자의 설정 앱만 설치합니다. 이 앱으로는 Mac을 연결할 수
-없으며 SSH, 방화벽, 원격 데스크톱 설정은 유지됩니다.
-Mac을 연결하려면 PowerShell에서 .\WinRei-Setup.exe --machine-install을 실행하세요.
-관리자 승인을 요청하고, 시작하기 전에 바뀌는 내용을 모두 보여 줍니다.
-PC용으로 설치하면 Windows와 함께 서비스가 시작됩니다. 로그인할 때 시작
-프로그램이 계정을 확인하고 선택한 계정에서만 작업 프로세스와 트레이 앱을
-엽니다. 다시 부팅해도 일시 중지 상태는 유지됩니다.
 
-1. WinRei-Setup.exe를 열고 언어를 선택한 뒤 설치를 누르세요.
-   현재 사용자의 로그인 시 자동 시작이 등록되고 호스트가 실행됩니다.
-2. 알림 영역에서 WinRei 아이콘을 누르면 상태가 표시됩니다. 설정 열기를
-   누르세요. 종료하려면 아이콘을 오른쪽 클릭하세요. PC 환경 상세 정보는
-   필요할 때만 확인하세요.
-   도구가 감지돼도 연결 가능 여부를 보장하지 않습니다.
-3. 설치 없이 로컬 실행을 확인하려면 PowerShell에서 다음 명령을 실행하세요.
+1. Mac에서 보낸 명령을 실행할 계정으로 로그인하고 사용할 네트워크에
+   연결하세요. 업데이트할 때는 실행 중인 명령을 먼저 마치세요.
+2. 파일 탐색기에서 WinRei-Setup.exe를 더블클릭하세요. 설치 또는 업데이트
+   화면에서 ‘변경 내용 검토’를 누르면 관리자 승인을 요청합니다.
+   다음 화면에서 세부 내용을 확인하고 진행하세요. 이상이 있으면 취소하세요.
+3. 설치하면 Windows 시작 시 실행되는 서비스와 선택한 계정의 로그인 시
+   자동 실행 항목, 이 네트워크의 방화벽 규칙 두 개가 추가됩니다.
+   처음에는 접근이 일시 중지됩니다. 업데이트하면 승인한 Mac과 일시 중지
+   상태, 작업 폴더가 유지됩니다.
+4. 신뢰하는 Mac을 추가하려면 호스트에서 필요할 때 ‘접근 재개’를 누르고
+   ‘새 Mac 연결’을 선택하세요. 코드를 입력하면 추가 확인 없이 접근할 수
+   있습니다. 해당 Mac에만 입력하고 연결할 때까지 창을 열어 두세요.
+
+제거하려면 알림 영역에서 호스트를 종료한 뒤 외부 설치 파일이 있는 폴더에서
+PowerShell로 아래 명령을 실행하세요. 모든 Mac의 연결 승인이 해제됩니다.
+   .\WinRei-Setup.exe --machine-remove
+
+예전 사용자용 설정 미리보기를 설치했다면 먼저 종료한 뒤 기존 설치 파일의
+--uninstall 옵션으로 제거하세요. 이 미리보기는 Mac 연결을 지원하지 않으며
+--preview 옵션으로 열 수 있습니다.
+설치하거나 Mac과 통신하지 않고 로컬 작업 실행을 점검하려면 실행하세요.
    .\WinRei-Setup.exe --self-check | Out-String
-   성공하면 local-only와 종료 코드 0이 표시됩니다. 별도의 임시 파일과 권한
-   설정을 사용하며 Mac과 통신하지 않습니다.
-4. 앱 파일 또는 자동 시작 등록이 사라지면 같은 빌드로 복구할 수 있습니다.
-   제거하려면 호스트를 종료한 뒤 외부 설치 파일이 있는 폴더에서 실행하세요.
-   Start-Process .\WinRei-Setup.exe -ArgumentList --uninstall -Wait
-   접근은 일시 중지되고 작업 폴더와 저장된 실행 결과는 남습니다.
-   표시 언어는 초기화됩니다.
+성공하면 local-only와 종료 코드 0이 표시됩니다.

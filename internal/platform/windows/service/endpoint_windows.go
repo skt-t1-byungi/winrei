@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/binary"
+	"errors"
 	"io"
 	"time"
 	"unsafe"
@@ -286,7 +287,7 @@ func Launch(ctx context.Context, mode Mode) (*Worker, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, launchLimit)
 	defer cancel()
-	conn, err := dialNamed(ctx, launchName, broker, sid, 0)
+	conn, err := dialLaunch(ctx, launchName, broker, sid, 0)
 	if err != nil {
 		return nil, At(StepConnect, err)
 	}
@@ -300,6 +301,26 @@ func Launch(ctx context.Context, mode Mode) (*Worker, error) {
 		})
 	})
 	return w, At(StepStart, err)
+}
+
+// Next recreates the single launch listener after each request. The panel
+// may arrive while the worker still owns the slot, or before the next pipe
+// exists. Wait only for those two open errors within Launch's deadline.
+// Every attempt checks the same pinned service. Never replay a request.
+func dialLaunch(ctx context.Context, name string, broker Peer, sid *windows.SID, session uint32) (io.ReadWriteCloser, error) {
+	for {
+		conn, err := dialNamed(ctx, name, broker, sid, session)
+		if !errors.Is(err, windows.ERROR_PIPE_BUSY) && !errors.Is(err, windows.ERROR_FILE_NOT_FOUND) {
+			return conn, err
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(50 * time.Millisecond):
+		}
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, errors.Join(ctxErr, err)
+		}
+	}
 }
 
 type starter func(digest [sha256.Size]byte, bootstrap string, admit func(windows.Handle) error) (*Worker, error)

@@ -4,30 +4,23 @@
 
 ## Current state
 
-| On the owner's PC | Value on 2026-12-23 |
+| On the first PC | Observed on 2026-12-29 |
 |---|---|
-| Installed Host | `aee471d` from `codex/lean-repo`, removed and installed again that day |
-| SHA-256 of the setup EXE and of `C:\Program Files\WinRei\WinReiHost.exe` | `B9FED51476D606BFDDE2BDBFFD2229FED7700DA7B789709C96A538F40FCC5B0D` |
-| Service | `WinReiHost`, manual start, no recovery actions |
+| Installed Host | `e8f62f6` from private main, updated from `aee471d` |
+| SHA-256 of the setup EXE and installed image | `C222EF6C2E53544DD8C693B7414C165BE2D5ED389B468E3C053EF285300D56AD` |
+| Service | Automatic start. The service and worker ran after reboot. The panel was absent when checked. |
 | Ports | TCP 49731 for pairing, TCP 49732 for SSH |
-| Paired | None since the new installation. It starts paused and has a new PC identity |
-| Setup folder | `C:\github\winrei-local-qa\lean-aee471d\package`. Older ones are in `C:\github\winrei-trial-setup` |
+| Paired | One signed Mac after online removal and new code-only pairing (D-008). |
 
 Leave the installation, the pairing and the workspaces as they are. The owner
 approves every install, update and removal and starts every pairing. Never ask
 for a code or an address.
 
-The installed Host still shows letters and asks for an approval. The version
-that needs [only the code](README.md#a-new-mac) is not installed yet. A Mac with
-the newer version shows no letters to compare, so update both sides together.
-
-**After a restart with the older manual-start build**, run this as administrator and then open
-`C:\Program Files\WinRei\WinReiHost.exe`. The Mac can connect only while that
-program runs. Its window may be closed.
-
-```powershell
-Start-Service WinReiHost
-```
+The owner saw an error just after Windows sign-in. Verify the panel and the
+worker separately after the next approved update and restart. Check the
+[paired Mac](../../docs/first-pair.md#code-only-pairing-and-window-capture)
+with `winrei inspect`. If the error returns, record only the displayed step
+and numeric code.
 
 **To update**, [build](README.md#build) from `main`, show the owner
 both SHA-256 values and, after approval, run this from the new folder. The
@@ -37,8 +30,8 @@ pairing stays.
 .\WinRei-Setup.exe --machine-update
 ```
 
-Start every change from `origin/main`. It pairs new Macs since
-[D-006](../../docs/changes.md#subsequent-decisions).
+Start every change from `origin/main`. Follow
+[D-008](../../docs/changes.md#subsequent-decisions) for pairing.
 
 ### Open on Windows
 
@@ -51,9 +44,8 @@ Start every change from `origin/main`. It pairs new Macs since
 5. `--pair-check` still names enrollment as unsupported and under review.
 6. A helper that refuses a launch pipe of a second account. The check and its
    use are tested, but only with a replaced answer about the owner.
-7. A first sign-in during a pause can leave a permanent grant on the PC
-   while the Mac stores nothing. Grants that never sign in lapse as usual.
-   The Host now removes them from disk on the first ledger read after expiry.
+7. Verify first sign-in while paused, including access after resume and
+   expired grant cleanup. The Host removes unused expired grants on read.
 8. A notice about a new Mac needs the window. A lock ends it, and nothing opens
    it again after the unlock, although that Mac keeps its access. Decide this
    together with item 1. Whether it reaches you on another virtual desktop is
