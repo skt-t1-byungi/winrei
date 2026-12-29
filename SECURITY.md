@@ -52,8 +52,8 @@ only on the network that you approved during setup.
 
 - **No outside audit.** The library behind the key exchange,
   [`spake2-go`](https://github.com/backkem/spake2-go), has never had one. So far
-  only AI has reviewed the pairing, the Windows service and setup. A review by a
-  person is [required before the first public release](docs/wire-v1.md#review-status).
+  only AI has reviewed the pairing, the Windows service and setup. A human review
+  is [required before the first public release](docs/wire-v1.md#review-status).
 - **The Windows setup file is not signed.** A matching checksum shows that a file
   is intact, not who made it.
 - **Secrets are recognized by pattern.** WinRei leaves out files such as `.env`
@@ -62,7 +62,7 @@ only on the network that you approved during setup.
 - **The PC has a name on the network.** On a network that Windows calls private,
   other devices can see the computer name while access isn't paused. On a public
   network WinRei uses a neutral name.
-- **Your agent sees results.** Output and pictures that it reads go to its AI
+- **Your agent sees results.** Output and screenshots that it reads go to its AI
   service.
 - **Programs of the same Windows account** can read the code from the screen or
   close the notice about a new Mac.

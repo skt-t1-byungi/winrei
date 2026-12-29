@@ -22,7 +22,7 @@ network. To change either later, remove WinRei Host and install it again.
 
 1. Double-click `WinRei-Setup.exe` in File Explorer. Don't use
    "Run as administrator".
-2. Approve the question from Windows. It is the only one.
+2. Accept the Windows admin prompt. Setup asks nothing else.
 3. Wait until the small window with the progress closes. WinRei Host opens.
 
 Setup adds only this:
@@ -114,9 +114,9 @@ Everything else that `winrei` can do is in the [command guide](cli.md).
 Update both sides together. An older Mac app may not find a newer PC again after
 its address changes.
 
-- **PC.** Open the new `WinRei-Setup.exe` and approve it like the first time. If a
-  command from a Mac is still running, setup asks first. Connected Macs, the
-  pause state and your workspaces stay. If the new version doesn't start, setup
+- **PC.** Open the new `WinRei-Setup.exe` and accept the prompt like the first
+  time. If a command from a Mac is still running, setup asks first. Connected
+  Macs, the pause state and your workspaces stay. If the new version doesn't start, setup
   puts the previous one back.
 - **Mac.** Replace WinRei in Applications and open it. **Install tools** then
   offers the new command and skill.

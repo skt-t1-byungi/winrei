@@ -2,106 +2,109 @@
 
 [한국어](README.ko.md) · [Install](docs/install.md) · [Commands](docs/cli.md) · [Troubleshooting](docs/troubleshooting.md)
 
-**Build for Windows without leaving your Mac.**
+**Remote Windows development from Claude Code or Codex, without the usual setup.**
 
-WinRei connects your Mac to your own Windows PC. Claude Code or Codex builds
-and runs your latest edit there, looks at the window that opens and fixes what
-looks wrong. You stay in the same chat at the same desk. The commands are the
-same when you type them yourself.
-
-## Your agent can't see Windows
-
-On your Mac, an agent can finish the job. It builds, runs the app, reads the
-error and tries again. Once Windows is involved, it stops at "this should work
-on Windows too", and finding out is up to you.
+WinRei lets the agent on your Mac build and run your app on a Windows PC on the
+same network, and see the window that opens. You keep editing the code on your
+Mac. Here is the setup that goes away, and what you do instead:
 
 ```diff
-- Commit "wip", push, walk to the PC, pull, build. The Save button is cut off.
-- Take a screenshot, send it to the Mac, paste it into the chat.
-- Commit "wip 2", push, walk to the PC…
-+ "The Save button is cut off on Windows. Fix it and show me."
+- Install OpenSSH Server on Windows and set its service to start automatically.
+- Create a key and add it on the PC. Admin accounts use a different file.
+- Check that the firewall lets port 22 through.
+- Write a script that copies your uncommitted edits to the PC.
+- Start the app over SSH. It runs, but no window shows up on the PC.
+- Write another script that opens it on the desktop and takes a screenshot.
+- Explain all of that to the agent in CLAUDE.md.
++ Install WinRei on the Mac and the PC.
++ Type the six-digit code from the PC into the Mac.
 ```
 
-With WinRei, the agent does the finding out. It sees the cut-off button in the
-picture, changes the code and looks again. You get to see the fixed window
-instead of making the trips in between.
+You do this once per PC. After that, you ask in the chat you already have open:
 
-## What happens after you ask
+> Build this on my Windows PC and show me the window.
+
+The agent sends your latest edits, builds on the PC and looks at a screenshot of
+the window. If a button is cut off, it fixes the code and checks again.
+
+WinRei is an early alpha without a download, so for now you
+[build it from source](#get-started).
+
+## What you no longer do
+
+**Set up SSH.** WinRei installs its own service and firewall rules, so there are
+no keys, ports or accounts for you to configure. If you already use OpenSSH, it
+leaves that and your own keys alone.
+
+**Commit just to move code.** `winrei run` sends the files of your project,
+uncommitted edits included, and runs your command on the PC. After the first
+time, it sends only what changed. Your project doesn't need a WinRei
+config file, an init step or even Git.
+
+**Hunt for the window.** WinRei opens the app on the PC's real desktop and brings
+a screenshot of it back to the Mac. A successful build never counts as proof that
+the window looks right. If the PC is locked, WinRei says that it couldn't take a
+screenshot.
+
+**Teach the agent.** The Mac app installs a short skill for Claude Code and
+Codex. You add nothing to CLAUDE.md or AGENTS.md, and the agent uses the build
+and test commands your project already has.
+
+**Start over when the connection drops.** The command keeps running on the PC,
+and the agent picks up the result later. From a long log it gets the end first,
+and the rest if it asks.
+
+## What the agent runs
 
 ```sh
 winrei run -- dotnet build -o out          # send your edits, build on the PC
 winrei run --gui -- '.\out\App.exe'        # open the app on the PC's desktop
-winrei screenshot --out app.png ID         # bring back a picture of its window
+winrei screenshot --out app.png ID         # bring back a screenshot of its window
 ```
 
-WinRei prints the `ID` when the app opens. Your project already says how it is
-built, so the agent uses that. WinRei takes care of everything between the two
-machines.
+WinRei prints the `ID` when the app opens. You can run the same commands yourself,
+without an agent. Agents can open, move and capture windows, but they can't click
+or type in them yet.
 
-## Made to feel like one computer
-
-**The edit you just made is already there.** `winrei run` takes your folder as
-it is now, uncommitted changes included. There is nothing to commit, push or
-wait for in CI. After the first time, only the files that changed travel.
-
-**Your commands stay your commands.** If you test with `dotnet test`, you test
-on Windows with `winrei run -- dotnet test`. Your project needs no WinRei file
-and no init step. It doesn't even have to be a Git repository.
-
-**It's the real PC you already have.** Your SDKs, your graphics card and an x64
-processor are all there. Apps open on its actual desktop, so the picture shows
-what you would see sitting in front of it. Even a project that only builds on
-Windows can live on your Mac.
-
-**You connect once.** Type six digits from the PC into the Mac. There are no
-SSH keys, ports or accounts to set up. Claude Code and Codex get a short skill,
-so from then on "show me on Windows" is enough.
-
-**The answers are short and honest.** An agent acts on what it is told, so a
-passing build is reported as a passing build, not as a working window. If the
-PC is locked, you hear that there is no picture. If the connection drops, the
-command keeps running on the PC, and you fetch its result instead of running it
-twice. From a long log you get the end, where the reason usually is, and the
-rest when someone asks for it.
+Everything runs on the PC you already own, so you can use its SDKs and graphics
+card. Even a project that only builds on Windows can live on your Mac.
 
 ## Get started
 
-**There is no download yet.** The first release waits for a security review by
-a person. Until then you can [build both apps from source](CONTRIBUTING.md#build).
-So far they have run on [one real Mac and PC](docs/first-pair.md).
-
-1. **On the PC**, open `WinRei-Setup.exe` and approve the question from Windows.
-2. **On the Mac**, open WinRei and install the command and the skill for your
-   agent.
-3. **Connect them.** Choose **Connect a Mac** on the PC and type its six digits
-   on the Mac.
-
-Then go to your project folder and ask:
-
-> Build this app on my Windows PC and show me its first window.
-
-The [installation guide](docs/install.md) covers every step, and how to remove
-WinRei again.
+**There is no download yet.** So far only AI has reviewed WinRei's security, and
+the first release waits for a human review. Until then, you can
+[build both apps from source](CONTRIBUTING.md#build), which gives you the two
+files below. WinRei has only been tested on
+[one Mac and one PC](docs/first-pair.md) so far.
 
 You need an Apple Silicon Mac with macOS 14 or later and a Windows 11 x64 PC on
-the same network, with your project's tools on the PC. The Windows setup file
-is not signed, so Windows may warn about it or block it. Agents can open, move
-and capture windows, but not click or type in them yet.
+the same network, with your project's build tools installed on the PC.
+
+1. **On the PC**, open `WinRei-Setup.exe` and accept the Windows admin prompt.
+2. **On the Mac**, open `WinRei.dmg`, start WinRei and install the `winrei`
+   command and the skill for your agent.
+3. **Connect them.** Press **Connect a Mac** on the PC and type its six-digit code
+   on the Mac.
+
+The setup file isn't signed yet, so Windows may warn about it or block it. The
+[installation guide](docs/install.md) covers every step and how to remove WinRei.
 
 ## Before you connect
 
-A connected Mac can run any command on the PC as the Windows account that you
-installed WinRei with. For an administrator, that means the whole PC. Connect
-only Macs you trust. You can pause or disconnect them on the PC.
+A connected Mac can run any command as the Windows account you installed WinRei
+under. If that account is an administrator, the Mac has full control of the PC.
+Connect only Macs you trust. On the PC, you can pause access or disconnect a Mac
+at any time.
 
-- Files and commands go straight from one machine to the other. There is no
-  WinRei account, cloud service or usage tracking. What your agent reads,
-  pictures included, goes to its AI service as usual.
-- Files that look like secrets, such as `.env`, stay on the Mac. WinRei can't
-  recognize every secret.
-- A file that was changed on the PC is not overwritten unless you say so.
+- Files and commands go directly between the two machines over an encrypted SSH
+  connection. There is no WinRei account, cloud service or usage tracking. What
+  the agent reads, screenshots included, goes to its AI service as usual.
+- Files that look like secrets, such as `.env`, stay on the Mac. WinRei won't
+  catch every secret, so check the list that `winrei preview` prints.
+- If a file was changed on the PC, WinRei stops and lets you choose which version
+  to keep.
 
-[Security](SECURITY.md) has the details and the way to report a problem.
+[Security](SECURITY.md) has the details and explains how to report a problem.
 
 ## Contribute
 

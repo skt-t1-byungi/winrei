@@ -20,7 +20,7 @@ that it needs. `winrei jobs` lists recent commands with their IDs.
   [Lost connection](#the-connection-dropped-during-a-command) ·
   [A command doesn't stop](#a-command-doesnt-stop) ·
   [Several PCs](#winrei-asks-which-pc-to-use)
-- **Windows on the screen:** [No picture](#there-is-no-picture-of-the-window)
+- **Windows on the screen:** [No screenshot](#there-is-no-screenshot-of-the-window)
 
 ## Windows blocks the setup file
 
@@ -209,7 +209,7 @@ winrei map STUDIO-PC                          # always use it for this project
 winrei run --target STUDIO-PC -- dotnet test  # use it once
 ```
 
-## There is no picture of the window
+## There is no screenshot of the window
 
 - **The PC is locked.** Unlock it and capture again. Your app keeps running.
 - **The app has closed.** WinRei says so and names the exit code.
