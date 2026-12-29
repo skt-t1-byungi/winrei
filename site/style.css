@@ -53,7 +53,7 @@ h2 + p { max-width: 36em; margin-top: 16px }
 /* Bar: stays on top, and its seam shows how far the page has been read */
 .bar { position: sticky; top: 0; z-index: 5; background: #fff }
 .bar > div { display: flex; align-items: center; justify-content: space-between; height: 80px }
-.logo { display: flex; align-items: center; gap: 13px }
+.logo { display: flex; align-items: center; gap: 14px; margin-left: -4px }
 .bar nav { display: flex; align-items: center; font-size: 16px }
 .bar nav > a + a { margin-left: clamp(22px, 2.6vw, 38px) }
 .bar nav a { color: var(--ink); text-decoration: none; padding-block: 8px; background: linear-gradient(90deg, var(--ink) calc(100% - 7px), var(--red) 0) 0 100% / 0 2px no-repeat; transition: background-size .35s var(--ease) }
@@ -104,7 +104,6 @@ h2 + p { max-width: 36em; margin-top: 16px }
 :is(.scene, .check, .sync, .trust)::before, .lattice { content: ""; position: absolute; z-index: -1; inset: 0; pointer-events: none }
 :is(.scene, .check, .sync, .trust)::before { background: var(--hex) var(--at); mask: var(--fade); opacity: .62 }
 .lattice { width: 100%; height: 100% }
-.note { margin-top: 14px; font-size: 15px; line-height: 1.6; color: var(--muted) }
 
 /* Hero */
 .lead { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) clamp(21em, 37.3vw, 28.2em); align-items: end; gap: clamp(28px, 4vw, 64px); padding-block: clamp(30px, 4.6vw, 76px) clamp(34px, 3.9vw, 62px) }
@@ -323,15 +322,13 @@ h1 span { display: block }
 .two h3 { font-size: clamp(36px, 4vw, 56px); line-height: 1.1 }
 .two p { margin: 10px 0 24px; text-wrap: balance }
 .two .btn { margin-top: auto }
-.get .note { max-width: 52em }
 
-footer { overflow: clip; padding-block: clamp(40px, 5vw, 76px) 44px; border-top: 1px solid var(--line) }
+footer { overflow: clip; padding-block: clamp(40px, 5vw, 76px) clamp(44px, 5vw, 72px); border-top: 1px solid var(--line) }
 .zero { position: absolute; right: var(--side); bottom: 28px; font-size: clamp(150px, 19vw, 280px); line-height: 1; color: #e4ebf1; z-index: -1; user-select: none }
 footer nav { display: flex; flex-wrap: wrap; gap: 32px clamp(40px, 6vw, 96px) }
 footer nav div { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; min-width: 130px }
 footer h2 { margin-bottom: 7px; font: 600 14px/1.5 var(--sans); letter-spacing: 0; color: var(--muted) }
 footer nav a { font-size: 16px; text-decoration-color: transparent }
-footer small { display: block; max-width: 46em; margin-top: 44px; font-size: 13px; line-height: 1.6; color: var(--muted) }
 
 @media (min-width: 1080px) and (max-width: 1439px) {
   .lead { grid-template-columns: minmax(0, 1fr) max(37.3vw, 448px) }
@@ -396,7 +393,10 @@ footer small { display: block; max-width: 46em; margin-top: 44px; font-size: 13p
 @media (max-width: 639px) {
   #setup .glyph, .handover { grid-area: auto }
   body { font-size: 17px }
-  .bar > div { height: 62px }
+  .bar > div { height: 66px }
+  .logo { gap: 10px }
+  .logo img { width: 32px; height: auto }
+  .logo img + img { width: 98px }
   .bar nav { font-size: 15px }
   .buttons .btn, .two .btn { flex: 1 1 100%; width: 100% }
   .part { grid-template-columns: minmax(0, 1fr); row-gap: 22px }
@@ -416,7 +416,6 @@ footer small { display: block; max-width: 46em; margin-top: 44px; font-size: 13p
   .boxes i { width: calc(43 * var(--p)); height: calc(56 * var(--p)); font-size: calc(34 * var(--p)) }
   .auto { grid-template-columns: repeat(2, minmax(0, 1fr)) }
   .auto li { padding-right: 10px; font-size: 16px }
-  .zero { bottom: 150px }
   .crop { grid-column: 1 }
 }
 
