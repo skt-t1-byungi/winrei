@@ -25,17 +25,24 @@ Then open <http://localhost:4173/>.
 
 - **Tone:** the page introduces the product. Say what the reader gets, in plain
   sentences.
-- **Pictures:** windows on the Mac are ink and windows on the PC are white, in
-  every scene, with one cut corner. Red is only for small marks.
-- **`img/machines*.webp`, `img/joint*.webp` and `img/cable-*.webp`** were drawn
-  with Codex image generation, then cut out of their white background. The text on
-  the screens is live HTML. With a new drawing, change `--box` in `style.css`,
-  which says where each screen is, and the `.pulse` paths in both pages, which
-  follow the cable.
-- **Motion:** `page.js` runs the first scene from the times in `story()`. The
-  other parts play once, when they come into view. Endless motion stops off screen
-  and with the pause button. Without scripts, or when the reader prefers less
-  motion, every part shows its finished state.
+- **Pictures:** the agent on the Mac is ink and the sample app on the PC is white,
+  in every scene, with one cut corner. Red is only for small marks.
+- **The two windows with the code** copy the real apps: `pairing_windows.go` in
+  `internal/host/hostui` and `code()` in `internal/macui/window.go`. Sizes are in
+  `--p`, one pixel of the apps. When the apps change, change the words and sizes
+  here. All names, addresses and codes in them are samples.
+- **`img/machines*.webp`, `img/joint*.webp`, `img/lever-*.webp` and
+  `img/cable-*.webp`** were drawn with Codex image generation, then cut out of
+  their white background. The text on the screens is live HTML. With a new drawing,
+  change `--box` in `style.css`, which says where each screen is, and the `.pulse`
+  paths in both pages, which follow the cable.
+- **Motion:** words never move. The first scene starts when the PC is in view, which
+  must hold on a laptop that is 720 px high. A scene shows the moment before something happens,
+  rests, plays once and stays still. Its times are in the motion block at the end
+  of `style.css`, and `page.js` only starts it. The waves and the cable follow the
+  reader's scrolling. Move one thing at a time, let every move start at once and
+  end softly (`--ease`), and don't add flashes or endless loops. Without scripts,
+  or when the reader prefers less motion, every part shows its finished state.
 - **Size:** the page stops growing at 1480 px, and wider screens get wider
   margins. Give anything sized in `vw` an upper limit.
 - **`img/review-*.webp`** is the conflict screen of the Mac app, drawn by its UI
