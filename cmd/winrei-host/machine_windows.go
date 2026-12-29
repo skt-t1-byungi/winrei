@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
+	"time"
 	"unsafe"
 
 	"github.com/skt-t1-byungi/winrei/internal/host/setup"
@@ -14,36 +16,140 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Machine setup is separate from the per-user preview. The plan is the same
-// text on the console and in the one approval window.
-func machineSetup(command string, out io.Writer) error {
-	ctx := context.Background()
-	ko := korean()
-	elevated := windows.GetCurrentProcessToken().IsElevated()
+const (
+	planCommand    = "--machine-plan"
+	installCommand = "--machine-install"
+	updateCommand  = "--machine-update"
+	removeCommand  = "--machine-remove"
+
+	// The program adds one of these for the elevated process.
+	review = "--review" // show every detail and ask first
+	quiet  = "--quiet"  // the setup file was opened, so Windows has asked
+)
+
+// machineSetup is the command line. It is separate from the per-user preview.
+func machineSetup(args []string, out io.Writer) error {
+	ko, command, elevated := korean(), args[0], windows.GetCurrentProcessToken().IsElevated()
+	mode := strings.Join(args[1:], " ")
 	switch {
-	case command == "--machine-plan":
-		p, err := setup.NewPlan(ctx)
+	case command == planCommand && mode == "":
+		p, err := setup.NewPlan(context.Background())
 		if err != nil {
-			return errors.New(explain(err, ko))
+			return classify(err)
 		}
 		_, err = io.WriteString(out, planText(p, ko))
 		return err
-	case command != "--machine-install" && fromInstalled():
+	case !slices.Contains([]string{installCommand, updateCommand, removeCommand}, command), mode != "" && mode != review && mode != quiet, command == removeCommand && mode == quiet:
+		return errors.New("invalid-options")
+	case command != installCommand && fromInstalled():
 		// A running program cannot delete or replace its own file.
-		return errors.New(pick(ko, "Run a WinRei setup file with this option, not the installed program.", "설치된 프로그램이 아니라 WinRei 설치 파일을 이 옵션으로 실행하세요."))
-	case !elevated:
-		code, err := elevate(command)
-		return afterElevation(command, code, err, ko, openInstalled)
-	case command == "--machine-install":
-		err := setup.Install(ctx, func(p setup.Plan) bool { return ask(planText(p, ko)) })
-		return report(err, ko, pick(ko, "WinRei Host is installed and paused. If its window does not open, double-click C:\\Program Files\\WinRei\\WinReiHost.exe in File Explorer. Resume it there to pair a Mac.", "WinRei Host를 일시 중지 상태로 설치했습니다. 창이 열리지 않으면 파일 탐색기에서 C:\\Program Files\\WinRei\\WinReiHost.exe를 더블클릭하세요. 창에서 다시 시작하면 Mac을 연결할 수 있습니다."))
-	case command == "--machine-update":
-		err := setup.Update(ctx, func(old, next service.Installation) bool { return ask(updateText(old, next, ko)) })
-		return report(err, ko, pick(ko, "WinRei Host was updated. Approved Macs stay connected, and access is paused or resumed as before. If its window does not open, double-click C:\\Program Files\\WinRei\\WinReiHost.exe in File Explorer.", "WinRei Host를 업데이트했습니다. 승인한 Mac과 일시 중지 상태는 그대로입니다. 창이 열리지 않으면 파일 탐색기에서 C:\\Program Files\\WinRei\\WinReiHost.exe를 더블클릭하세요."))
-	default:
-		err := setup.Remove(ctx, func(dir string) bool { return ask(removalText(dir, ko)) })
-		return report(err, ko, pick(ko, "WinRei Host was removed.", "WinRei Host를 제거했습니다."))
+		return errors.New("run a WinRei setup file with this option, not the installed program")
+	case mode != "":
+		return change(command, mode == review, ko)
 	}
+	var err, opened error
+	if elevated {
+		err = change(command, true, ko)
+	} else {
+		var h windows.Handle
+		if h, err = elevate(command, review); err == nil {
+			err = result(h)
+		}
+	}
+	if err == nil && command != removeCommand {
+		opened = openHost()
+	}
+	return finish(command, opened, err, ko, dialog, openHost)
+}
+
+// change needs elevation and shows nothing but the review. The process that
+// waits for it tells the user how it ended.
+func change(command string, ask, ko bool) error {
+	agreed := func(text, action string) bool {
+		question, details, _ := strings.Cut(text, "\r\n\r\n")
+		return !ask || dialog(iconWarning, question, details, action, pick(ko, "Cancel", "취소")) == 0
+	}
+	ctx := context.Background()
+	var err error
+	switch command {
+	case installCommand:
+		err = setup.Install(ctx, func(p setup.Plan) bool { return agreed(planText(p, ko), pick(ko, "Install", "설치")) })
+	case updateCommand:
+		err = setup.Update(ctx, func(old, next service.Installation) bool {
+			return agreed(updateText(old, next, ko), pick(ko, "Update", "업데이트"))
+		})
+		// Only a clean, already current installation is a success. A failure
+		// joined to it must still reach the user.
+		if err == setup.ErrCurrent {
+			err = nil
+		}
+	default:
+		err = setup.Remove(ctx, func(dir string) bool { return agreed(removalText(dir, ko), pick(ko, "Remove", "제거")) })
+	}
+	return classify(err)
+}
+
+type show func(icon uint32, heading, text string, buttons ...string) int
+
+// finish says nothing about a success that shows itself: WinRei Host is open.
+// opened is the result of that first attempt.
+func finish(command string, opened, err error, ko bool, show show, open func() error) error {
+	f, failed := errors.AsType[*failure](err)
+	heading := pick(ko, "WinRei Host was installed", "WinRei Host를 설치했습니다")
+	if command == updateCommand {
+		heading = pick(ko, "WinRei Host was updated", "WinRei Host를 업데이트했습니다")
+	}
+	switch {
+	case failed:
+		title, text := f.text(command, ko)
+		show(iconError, title, text, pick(ko, "Close", "닫기"))
+		if f.state != restored && f.state != updated {
+			return err
+		}
+		// The service runs again and needs its helpers.
+		heading, opened = pick(ko, "WinRei Host isn’t open", "WinRei Host가 닫혀 있습니다"), open()
+	case err != nil: // the user said no
+		return err
+	case command == removeCommand:
+		show(iconInfo, pick(ko, "WinRei Host was removed", "WinRei Host를 제거했습니다"), "", pick(ko, "Close", "닫기"))
+	}
+	for opened != nil && show(iconInfo, heading, pick(ko, "Its window didn’t open by itself. Open it here.", "창이 저절로 열리지 않았습니다. 아래 단추로 여세요."), pick(ko, "Open WinRei Host", "WinRei Host 열기")) == 0 {
+		opened = open()
+	}
+	return errors.Join(err, opened)
+}
+
+// openHost waits until the program has started. From then on it reports its
+// own failures.
+func openHost() error {
+	before := hosts()
+	if err := openInstalled(); err != nil {
+		return err
+	}
+	for range 100 {
+		time.Sleep(200 * time.Millisecond)
+		if slices.ContainsFunc(hosts(), func(id uint32) bool { return !slices.Contains(before, id) }) {
+			return nil
+		}
+	}
+	return errors.New("WinRei Host did not start")
+}
+
+// hosts lists the running programs of the installed Host in this session.
+func hosts() (ids []uint32) {
+	snapshot, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
+	if err != nil {
+		return nil
+	}
+	defer windows.CloseHandle(snapshot)
+	session := func(id uint32) (n uint32) { windows.ProcessIdToSessionId(id, &n); return n }
+	e := windows.ProcessEntry32{Size: uint32(unsafe.Sizeof(windows.ProcessEntry32{}))}
+	for err = windows.Process32First(snapshot, &e); err == nil; err = windows.Process32Next(snapshot, &e) {
+		if strings.EqualFold(windows.UTF16ToString(e.ExeFile[:]), "WinReiHost.exe") && session(e.ProcessID) == session(windows.GetCurrentProcessId()) {
+			ids = append(ids, e.ProcessID)
+		}
+	}
+	return ids
 }
 
 func korean() bool {
@@ -81,7 +187,7 @@ func planText(p setup.Plan, ko bool) string {
 	line("Setup adds:", "추가되는 항목:")
 	line("- Program folder %s", "- 프로그램 폴더 %s", p.Dir)
 	line("- Windows service WinReiHost with its own limited account and profile folder", "- Windows 서비스 WinReiHost (전용 제한 계정과 프로필 폴더 사용)")
-	line("%s", "%s", loginText(ko))
+	line("- %s", "- %s", loginText(ko))
 	for _, r := range p.Rules {
 		line("- Firewall rule %s: inbound TCP %d, this service, %s, %s profile, local subnet only", "- 방화벽 규칙 %s: 인바운드 TCP %d, 이 서비스만, %s, %s 프로필, 같은 로컬 네트워크만", r.ID, r.Port, r.Interface, r.Profile)
 	}
@@ -107,94 +213,6 @@ func updateText(old, next service.Installation, ko bool) string {
 		"WinRei Host를 업데이트할까요?\r\n\r\n%s 파일을 바꾸고 WinReiHost 서비스를 다시 시작합니다. 승인한 Mac, 일시 중지 상태, 방화벽 규칙, 작업 폴더는 그대로 유지됩니다. 실행 중인 명령이 없을 때 진행하세요. 남은 명령은 계속 실행되지만, 끝난 뒤 WinRei Host를 다시 열어야 Mac이 연결할 수 있습니다.\r\n\r\n새 버전이 시작되지 않으면 이전 버전으로 되돌립니다.\r\n\r\n서명되지 않은 미리보기입니다.\r\n설치된 SHA-256: %X\r\n새 SHA-256: %X"), old.Path, old.Digest, next.Digest) + "\r\n\r\n" + loginText(ko)
 }
 
-func explain(err error, ko bool) string {
-	text := pick(ko, "Setup could not continue.", "설치를 계속할 수 없습니다.")
-	for _, e := range []struct {
-		err    error
-		en, kr string
-	}{
-		{setup.ErrUpdating, "An update is already in progress. Wait for it to finish.", "이미 업데이트 중입니다. 완료될 때까지 기다려 주세요."},
-		{setup.ErrLogin, "The service is running. Automatic startup is incomplete. Check the WinReiHost startup entry and run --machine-update again.", "서비스가 실행 중이지만 자동 시작 설정을 완료하지 못했습니다. WinReiHost 시작 항목을 확인한 뒤 --machine-update를 다시 실행하세요."},
-		{setup.ErrLoginConflict, "Setup left the WinReiHost startup entry unchanged. Check who owns it before trying again.", "기존 WinReiHost 시작 항목을 그대로 두었습니다. 다시 시도하기 전에 이 항목을 등록한 프로그램을 확인하세요."},
-		{setup.ErrKept, "Nothing was updated. The installed version keeps running.", "업데이트하지 않았습니다. 설치된 버전이 계속 실행 중입니다."},
-		{setup.ErrRestored, "The update failed. The previous version is running again. If its window does not open, double-click C:\\Program Files\\WinRei\\WinReiHost.exe in File Explorer. Until then Macs can’t connect.", "업데이트하지 못해 이전 버전으로 되돌렸습니다. 창이 열리지 않으면 파일 탐색기에서 C:\\Program Files\\WinRei\\WinReiHost.exe를 더블클릭하세요. 창을 열어야 Mac이 연결할 수 있습니다."},
-		{setup.ErrHalfway, "The update stopped halfway. Run it again. If that fails too, remove WinRei Host with --machine-remove and install it again.", "업데이트가 중간에 멈췄습니다. 다시 실행하세요. 또 실패하면 --machine-remove 옵션으로 제거한 뒤 다시 설치하세요."},
-		{setup.ErrAbsent, "WinRei Host is not installed on this PC.", "이 PC에 WinRei Host가 설치되어 있지 않습니다."},
-		{setup.ErrIdle, "This version is already installed, but its service doesn’t start. Remove WinRei Host with --machine-remove and install it again.", "이미 설치된 버전이지만 서비스가 시작되지 않습니다. --machine-remove 옵션으로 제거한 뒤 다시 설치하세요."},
-		{setup.ErrCurrent, "This version is already installed and its service is running. If its window does not open, double-click C:\\Program Files\\WinRei\\WinReiHost.exe in File Explorer.", "이미 설치된 버전이고 서비스가 실행 중입니다. 창이 열리지 않으면 파일 탐색기에서 C:\\Program Files\\WinRei\\WinReiHost.exe를 더블클릭하세요."},
-		{setup.ErrUndone, "Setup failed and was undone.", "설치에 실패해 되돌렸습니다."},
-		{setup.ErrManual, "Something was left in place because setup can’t prove it is WinRei’s. Don’t run setup again. Follow Manual cleanup in packaging/windows/README.md.", "WinRei의 항목인지 확인할 수 없어 일부를 그대로 두었습니다. 설치를 다시 실행하지 말고 packaging/windows/README.md의 Manual cleanup을 따르세요."},
-		{service.ErrPreserved, "Something was left in place because setup can’t prove it is WinRei’s. Don’t run setup again. Follow Manual cleanup in packaging/windows/README.md.", "WinRei의 항목인지 확인할 수 없어 일부를 그대로 두었습니다. 설치를 다시 실행하지 말고 packaging/windows/README.md의 Manual cleanup을 따르세요."},
-		{setup.ErrLeftover, "Some items could not be removed. Check the error below for access restrictions or files still in use. After resolving it, run --machine-remove again.", "일부 항목을 제거하지 못했습니다. 아래 오류에서 접근 권한이나 사용 중인 파일을 확인하세요. 원인을 해결한 뒤 --machine-remove를 다시 실행하세요."},
-		{setup.ErrDeclined, "Nothing was changed.", "변경한 내용이 없습니다."},
-		{setup.ErrInstalled, "WinRei Host, or another service with its name, is already on this PC.", "WinRei Host 또는 같은 이름의 서비스가 이미 있습니다."},
-		{setup.ErrPorts, "Another program uses port 49731 or 49732.", "다른 프로그램이 49731 또는 49732 포트를 사용 중입니다."},
-		{setup.ErrFirewallBlocked, "Windows Firewall is set to block all incoming connections. WinRei does not change that.", "Windows 방화벽이 들어오는 연결을 모두 차단하도록 설정되어 있습니다. WinRei는 이 설정을 바꾸지 않습니다."},
-		{setup.ErrFirewallPolicy, "This PC's policy ignores local firewall rules.", "이 PC의 정책이 로컬 방화벽 규칙을 허용하지 않습니다."},
-		{setup.ErrChanged, "The account, network or program changed. Start again.", "계정, 네트워크 또는 프로그램이 바뀌었습니다. 다시 시작하세요."},
-	} {
-		if errors.Is(err, e.err) {
-			text = pick(ko, e.en, e.kr)
-			break
-		}
-	}
-	return text + "\r\n\r\n" + strings.ReplaceAll(err.Error(), "\n", "\r\n")
-}
-
-func box(text string, flags uint32) int32 {
-	n, _ := windows.MessageBox(0, windows.StringToUTF16Ptr(strings.ReplaceAll(text, "\x00", "")), windows.StringToUTF16Ptr("WinRei Host"), flags|windows.MB_SETFOREGROUND)
-	return n
-}
-
-func ask(text string) bool {
-	const ok = 1
-	return box(text, windows.MB_OKCANCEL|windows.MB_ICONWARNING|windows.MB_DEFBUTTON2) == ok
-}
-
-// exitReopen is a failure. The running service still needs its helpers.
-const exitReopen = 3
-
-var errReopen = errors.New("update-incomplete")
-
-func afterElevation(command string, code uint32, err error, ko bool, open func() error) error {
-	if err != nil || code != 0 {
-		failure := errors.New(pick(ko, "The change was not completed.", "변경을 완료하지 못했습니다."))
-		if err == nil && command == "--machine-update" && code == exitReopen {
-			return errors.Join(failure, open())
-		}
-		return failure
-	}
-	if command == "--machine-remove" {
-		return nil
-	}
-	return open()
-}
-
-// Only a clean, already-current installation is a successful no-op.
-// A joined failure must still reach the caller, even after a rollback.
-func setupResult(err error) error {
-	switch {
-	case err == nil || err == setup.ErrCurrent:
-		return nil
-	case errors.Is(err, setup.ErrRestored), errors.Is(err, setup.ErrLogin):
-		return errReopen
-	default:
-		return errors.New("machine-setup-failed")
-	}
-}
-
-func report(err error, ko bool, done string) error {
-	if err != nil {
-		done = explain(err, ko)
-	}
-	if result := setupResult(err); result != nil {
-		box(done, windows.MB_ICONERROR)
-		return result
-	}
-	box(done, windows.MB_ICONINFORMATION)
-	return nil
-}
-
 type shellExecuteInfo struct {
 	size, mask                        uint32
 	window                            windows.HWND
@@ -207,29 +225,36 @@ type shellExecuteInfo struct {
 	icon, process                     windows.Handle
 }
 
-// elevate asks Windows for consent and waits for that one process. It
-// passes a fixed option and no other data.
-func elevate(command string) (uint32, error) {
+// elevate asks Windows for consent and starts this same file. It passes fixed
+// options and no other data.
+func elevate(command, mode string) (windows.Handle, error) {
 	exe, err := os.Executable()
 	if err != nil {
-		return 0, err
+		return 0, classify(service.At(service.StepElevate, err))
 	}
 	const noClose, normal = 0x40, 1 // SEE_MASK_NOCLOSEPROCESS, SW_SHOWNORMAL
-	info := shellExecuteInfo{mask: noClose, verb: windows.StringToUTF16Ptr("runas"), file: windows.StringToUTF16Ptr(exe), parameters: windows.StringToUTF16Ptr(command), show: normal}
+	info := shellExecuteInfo{mask: noClose, verb: windows.StringToUTF16Ptr("runas"), file: windows.StringToUTF16Ptr(exe), parameters: windows.StringToUTF16Ptr(command + " " + mode), show: normal}
 	info.size = uint32(unsafe.Sizeof(info))
-	if ok, _, err := windows.NewLazySystemDLL("shell32.dll").NewProc("ShellExecuteExW").Call(uintptr(unsafe.Pointer(&info))); ok == 0 || info.process == 0 {
-		return 0, err
+	ok, _, err := windows.NewLazySystemDLL("shell32.dll").NewProc("ShellExecuteExW").Call(uintptr(unsafe.Pointer(&info)))
+	switch {
+	case ok != 0 && info.process != 0:
+		return info.process, nil
+	case errors.Is(err, windows.ERROR_CANCELLED):
+		return 0, setup.ErrDeclined
 	}
-	defer windows.CloseHandle(info.process)
-	if _, err := windows.WaitForSingleObject(info.process, windows.INFINITE); err != nil {
-		return 0, err
-	}
-	var code uint32
-	err = windows.GetExitCodeProcess(info.process, &code)
-	return code, err
+	return 0, classify(service.At(service.StepElevate, err))
 }
 
-// showFailure tells a person why WinRei Host did not open.
-func showFailure(text string, err error) {
-	box(text+"\r\n\r\n"+strings.ReplaceAll(err.Error(), "\n", "\r\n"), windows.MB_ICONERROR)
+// result waits for the elevated process and closes its handle.
+func result(h windows.Handle) error {
+	defer windows.CloseHandle(h)
+	var code uint32
+	_, err := windows.WaitForSingleObject(h, windows.INFINITE)
+	if err == nil {
+		err = windows.GetExitCodeProcess(h, &code)
+	}
+	if err != nil {
+		return &failure{lost, service.At(service.StepResult, err).(*service.StepError)}
+	}
+	return fromExit(code)
 }

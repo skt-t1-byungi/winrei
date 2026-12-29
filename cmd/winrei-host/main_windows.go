@@ -55,17 +55,10 @@ func main() {
 		}
 		return
 	}
-	if len(args) == 1 && strings.HasPrefix(args[0], "--machine-") {
-		var err error
-		switch args[0] {
-		case "--machine-plan", "--machine-install", "--machine-update", "--machine-remove":
-			err = machineSetup(args[0], os.Stdout)
-		default:
-			err = errors.New("invalid-options")
-		}
-		if err != nil {
+	if len(args) > 0 && strings.HasPrefix(args[0], "--machine-") {
+		if err := machineSetup(args, os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, err)
-			os.Exit(setupExit(err))
+			os.Exit(exitCode(err))
 		}
 		return
 	}
@@ -80,16 +73,6 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-}
-
-func setupExit(err error) int {
-	if err == nil {
-		return 0
-	}
-	if errors.Is(err, errReopen) {
-		return exitReopen
-	}
-	return 1
 }
 
 // Preserve the sign-in checks across the launcher's one restart outside
