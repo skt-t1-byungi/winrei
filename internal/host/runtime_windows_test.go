@@ -31,6 +31,8 @@ func signer(t *testing.T) ssh.Signer {
 	return s
 }
 
+func noPairing(string) (access.HostExchange, error) { return nil, nil }
+
 // The ledger, route and helper source are synthetic. The listeners, SSH and
 // both serving loops are the production ones.
 func TestRuntimeRoutesAndWorkers(t *testing.T) {
@@ -44,9 +46,9 @@ func TestRuntimeRoutesAndWorkers(t *testing.T) {
 	type pair struct{ enrollment, ssh net.Listener }
 	opened := make(chan pair, 4)
 	var routes atomic.Int32
-	r := &Runtime{policy: policy, consent: &access.Consent{}, retry: 20 * time.Millisecond}
+	r := &Runtime{policy: policy, pairing: noPairing, consent: &access.Consent{}, retry: 20 * time.Millisecond}
 	r.server = sshhost.Server{HostKey: host, Account: "user", Authorize: policy.SSHPrincipal}
-	r.pick.Open = func(context.Context) (Route, error) {
+	r.pick.Open = func(context.Context, string) (Route, error) {
 		if routes.Add(1) == 1 {
 			return Route{}, discovery.ErrRouteLost
 		}
@@ -185,11 +187,11 @@ func TestAnnouncement(t *testing.T) {
 			if err := errors.Join(policy.Initialize(), policy.Pause(true)); err != nil {
 				t.Fatal(err)
 			}
-			r := &Runtime{policy: policy, consent: &access.Consent{}, retry: 5 * time.Millisecond}
+			r := &Runtime{policy: policy, pairing: noPairing, consent: &access.Consent{}, retry: 5 * time.Millisecond}
 			published, failed := make(chan struct{}, 8), make(chan struct{}, 8)
 			opened := make(chan net.Listener, 8)
 			var away atomic.Bool
-			r.pick.Open = func(context.Context) (Route, error) {
+			r.pick.Open = func(context.Context, string) (Route, error) {
 				if away.Load() {
 					return Route{}, discovery.ErrRouteLost
 				}

@@ -209,7 +209,8 @@ func (v *View) checkRead(root *os.File) error {
 
 // Match binds a staged transaction to a reviewed view. Verify that every
 // approval corresponds to one exact conflict before checking the live tree.
-func (tr *Transfer) Match(view *View, useMac []string) ([]Conflict, error) {
+// Only with adopt can an approval also cover a file that was never sent here.
+func (tr *Transfer) Match(view *View, useMac []string, adopt bool) ([]Conflict, error) {
 	desired, _, paths, err := manifest(tr.files, view.owned)
 	if err != nil {
 		return nil, err
@@ -226,7 +227,7 @@ func (tr *Transfer) Match(view *View, useMac []string) ([]Conflict, error) {
 		owned, current, want := view.owned.version(name), view.current.version(name), desired.version(name)
 		if owned != current && (want.Present || current.Present) {
 			c := Conflict{name, tr.tree.base, name, owned, current, want}
-			if !owned.Present || !choices[name] {
+			if !owned.Present && !adopt || !choices[name] {
 				return nil, &c
 			}
 			approved = append(approved, c)
@@ -235,6 +236,6 @@ func (tr *Transfer) Match(view *View, useMac []string) ([]Conflict, error) {
 	if len(approved) != len(choices) {
 		return nil, errStale
 	}
-	tr.before = view
+	tr.before, tr.adopt = view, adopt
 	return approved, nil
 }

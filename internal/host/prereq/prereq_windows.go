@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -99,6 +100,35 @@ func serviceState(state uint32, err error) string {
 	default:
 		return "unknown"
 	}
+}
+
+// RemoteDesktop reports the Windows edition and setting as a v1 status. It
+// opens no connection, so ready does not prove that a client gets through.
+func RemoteDesktop() string {
+	known, enabled := rdp()
+	return rdpStatus(edition(), known, enabled)
+}
+
+func rdpStatus(edition string, known, enabled bool) string {
+	switch {
+	case strings.HasPrefix(edition, "Core"): // every Home edition
+		return "unsupported"
+	case !known:
+		return "unknown"
+	case enabled:
+		return "ready"
+	}
+	return "disabled"
+}
+
+func edition() string {
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE, "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion", registry.QUERY_VALUE|registry.WOW64_64KEY)
+	if err != nil {
+		return ""
+	}
+	defer k.Close()
+	id, _, _ := k.GetStringValue("EditionID")
+	return id
 }
 
 func rdp() (known, enabled bool) {
