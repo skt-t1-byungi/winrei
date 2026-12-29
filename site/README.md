@@ -51,8 +51,12 @@ Then open <http://localhost:4173/>.
 - **What never stops:** the sound in the recorder, its clock and the two waves. The
   pause button in the first scene stops all three, so keep it for as long as
   anything loops. The picture on the Mac stands still, because it is a picture.
-- **The lattice** behind the sections bends around the pointer and once when a
-  scene is done. Keep the hexagons large and the bend wide and slow.
+- **The hexagon field** is the one of the apps (`Cells` in
+  `internal/design/design.go`), three times as large, and like there it fades from
+  the right edge. Keep its size and shape the same as in the apps. Light shows the
+  rest of it: a wide, soft one around the pointer, and one that spreads when a scene
+  is done. The field itself never moves, no cell lights up on its own, and the lines
+  give way to text.
 - **Without scripts,** or when the reader prefers less motion, every part shows its
   finished state and nothing loops.
 - **Size:** the page stops growing at 1480 px, and wider screens get wider

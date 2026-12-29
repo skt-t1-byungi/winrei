@@ -23,7 +23,7 @@
   --rail: clamp(118px, 13vw, 184px);
   --ease: cubic-bezier(.22, 1, .36, 1); /* starts at once and lands softly */
   --sound: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 64' preserveAspectRatio='none'%3E%3Cpath fill='none' stroke='%23000' stroke-width='2' d='M1 22.2v19.5M5 13.6v36.8M9 8.5v47.0M13 11.1v41.8M17 18.9v26.2M21 16.9v30.3M25 13.0v38.0M29 11.6v40.9M33 14.9v34.2M37 13.5v37.1M41 9.0v46.0M45 12.2v39.6M49 19.6v24.8M53 23.5v17.0M57 21.6v20.9M61 22.1v19.7M65 25.3v13.3M69 25.6v12.8M73 19.6v24.8M77 15.9v32.2M81 17.4v29.2M85 22.3v19.5M89 18.1v27.9M93 12.2v39.7M97 9.5v45.0M101 13.5v36.9M105 11.2v41.7M109 7.4v49.2M113 11.3v41.5M117 18.5v27.0M121 20.7v22.6M125 16.2v31.5M129 15.1v33.8M133 19.1v25.9M137 24.1v15.8M141 23.3v17.4M145 23.4v17.2M149 23.0v18.0M153 25.2v13.7M157 19.9v24.2M161 13.7v36.5M165 11.4v41.3M169 15.8v32.3M173 13.0v37.9M177 10.3v43.5M181 13.1v37.8M185 18.3v27.5M189 17.6v28.7M193 10.3v43.5M197 8.1v47.8M201 13.7v36.6M205 19.7v24.7M209 17.9v28.2M213 19.7v24.6M217 23.2v17.6M221 27.2v9.5M225 24.0v16.1M229 19.3v25.4M233 17.5v28.9M237 20.8v22.4'/%3E%3C/svg%3E");
-  --hex: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='112' height='192'%3E%3Cpath d='M56 0L112 32V96L56 128L0 96V32ZM56 128V192' fill='none' stroke='%237F9AB3' stroke-opacity='.5'/%3E%3C/svg%3E");
+  --hex: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='42' height='72' viewBox='0 0 14 24'%3E%3Cpath d='M7 0L14 4V12L7 16L0 12V4ZM7 16V24' fill='none' stroke='%237F9AB3' stroke-opacity='.5' stroke-width='.34'/%3E%3C/svg%3E");
 }
 
 *, ::before, ::after { box-sizing: border-box }
@@ -99,10 +99,10 @@ h2 + p { max-width: 36em; margin-top: 16px }
 .more:hover i { width: 46px }
 .mores { display: flex; flex-wrap: wrap; gap: 0 36px; padding-top: 8px }
 .hexed { position: relative; isolation: isolate }
-/* One wide lattice lies behind the parts that are not white. page.js draws the same one on a canvas, and bends it. */
-:is(.scene, .check, .sync, .trust)::before, .lattice { content: ""; position: absolute; z-index: -1; inset: 0; background: var(--hex); mask: var(--fade); pointer-events: none }
-.lattice { width: 100%; height: 100%; background: none }
-.bent::before { display: none }
+/* The hexagon field of the apps, three times as large, fades from the right edge as it does there. page.js lights the rest of it on a canvas. */
+:is(.scene, .check, .sync, .trust)::before, .lattice { content: ""; position: absolute; z-index: -1; inset: 0; pointer-events: none }
+:is(.scene, .check, .sync, .trust)::before { background: var(--hex) 100% 0; mask: var(--fade) }
+.lattice { width: 100%; height: 100% }
 .note { margin-top: 14px; font-size: 15px; line-height: 1.6; color: var(--muted) }
 
 /* Hero */
@@ -114,7 +114,7 @@ h1 span { display: block }
 
 /* The two machines, drawn as on a design sheet, with live text on both screens. --box is the place of a screen in the drawing. */
 .scene { background: var(--panel); overflow: clip }
-.scene { --fade: linear-gradient(90deg, #0008, #000 60%) }
+.scene { --fade: radial-gradient(52% 110% at 100% 0, #000 20%, #0000) }
 :is(.again, .hold) { position: absolute; right: calc(var(--side) - 8px); bottom: 4px; width: 36px; height: 36px; padding: 0; border: 0; background: var(--ink); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36' fill='none' stroke='%23000' stroke-width='2'%3E%3Cpath d='M12.2 13.2a8 8 0 1 0 5.8-2.7'/%3E%3Cpath d='m19.5 6-4.6 4.6 4.6 4.6'/%3E%3C/svg%3E"); cursor: pointer; opacity: .6; transition: opacity .2s }
 .hold { right: calc(var(--side) + 26px); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpath d='M13 11h3v14h-3zM20 11h3v14h-3z'/%3E%3C/svg%3E") }
 .hold[aria-pressed=true] { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpath d='M13 10.5v15L25.5 18z'/%3E%3C/svg%3E") }
@@ -243,8 +243,8 @@ h1 span { display: block }
 /* Check: the same window, wrong and then right, in the dark of a control room */
 .check { background: var(--ink); color: #c5d0da }
 .check .more { color: #fff }
-.check { --fade: radial-gradient(100% 130% at 100% 100%, #000b 20%, #0002) }
-:is(.sync, .trust) { --fade: radial-gradient(90% 130% at 100% 0, #000 10%, #0005) }
+.check { --fade: radial-gradient(70% 95% at 100% 100%, #000 10%, #0000) }
+:is(.sync, .trust) { --fade: radial-gradient(52% 110% at 100% 0, #000 10%, #0000) }
 .check h2, .check .glyph span { color: #fff }
 .check .glyph b { background: #fff; color: var(--ink) }
 .check .part::before { background: #6d7b88 }
