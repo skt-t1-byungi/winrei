@@ -59,10 +59,9 @@ Start every change from `origin/main`. Follow
    use are tested, but only with a replaced answer about the owner.
 7. Verify first sign-in while paused, including access after resume and
    expired grant cleanup. The Host removes unused expired grants on read.
-8. A notice about a new Mac needs the window. A lock ends it, and nothing opens
-   it again after the unlock, although that Mac keeps its access. Decide this
-   together with item 1. Whether it reaches you on another virtual desktop is
-   not checked.
+8. The tray icon now comes back after an unlock. Follow the
+   [checks](verification.md#check-on-a-real-installation) on the next approved
+   update. Whether a notice reaches you on another virtual desktop is not checked.
 9. An older Host reads the ledger of a newer one, but drops dates and notices
    with its next change. Look at the list before going back to an older version.
 10. Too many registered Macs would not fit into one message to the window, by
@@ -73,7 +72,7 @@ Start every change from `origin/main`. Follow
 12. Check revocation from a real Mac with the list visible. The window now
     polls each second while it shows Macs. A blocked read can still delay it.
 13. Check the stable tray name with UI Automation after pausing and resuming.
-    The current state is in the icon, flyout and right-click menu.
+    The current state is in the icon, its tooltip and the right-click menu.
 
 The [known gaps](README.md#known-gaps) of the setup and the shared
 [remaining checks](../../docs/first-pair.md#remaining-checks) continue this list.

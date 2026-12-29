@@ -191,7 +191,9 @@ func planText(p setup.Plan, ko bool) string {
 	for _, r := range p.Rules {
 		line("- Firewall rule %s: inbound TCP %d, this service, %s, %s profile, local subnet only", "- 방화벽 규칙 %s: 인바운드 TCP %d, 이 서비스만, %s, %s 프로필, 같은 로컬 네트워크만", r.ID, r.Port, r.Interface, r.Profile)
 	}
-	line("- Discovery on this network under the name \"%s\"", "- 이 네트워크에 \"%s\"라는 이름으로 표시", p.Name)
+	// The rest of a neutral name comes from an ID that does not exist yet.
+	computer, _ := os.Hostname()
+	line("- Discovery on this network under the name \"%s\"", "- 이 네트워크에 \"%s\"라는 이름으로 표시", p.Network.PublicName(computer, "…"))
 	line("", "")
 	line("Unsigned preview. Program SHA-256: %X", "서명되지 않은 미리보기입니다. 프로그램 SHA-256: %X", p.Digest)
 	line("To undo everything, run this program with --machine-remove.", "모두 되돌리려면 이 프로그램을 --machine-remove 옵션으로 실행하세요.")

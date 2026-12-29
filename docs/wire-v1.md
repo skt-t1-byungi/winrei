@@ -201,8 +201,8 @@ PC. That click guarded more than the choice of the Mac. The Host keeps the rest:
    dismisses nor replaces it, or a Mac that used the first code goes unnoticed.
    A Mac can log in between two polls of the window.
 9. **Disconnect the exact generation**, also before its first login, and refuse
-   further work on open connections. Say next to it that programs which already
-   run may go on.
+   further work on open connections. The question in the list says that programs
+   which already run may go on, or that an administrator's Mac may keep control.
 10. **Store when each grant was made** and show it in the list. A Mac that pairs
     again has the same names as its older entry, and the user is asked to remove
     that one. A grant without a date is older than any with one.
@@ -387,8 +387,8 @@ succeeded, Mac sends the computer name from its own settings once with
 `label`, over the pinned SSH connection. A failure changes nothing.
 
 ValidName allows 1 to 64 printable characters on one line, without surrounding
-spaces, blank fillers, joiners or direction overrides. Any approved Mac can choose any name, so
-it is a hint. Keep the generated name visible next to it, keep equal names
+spaces, blank fillers, joiners or direction overrides. Any approved Mac can
+choose any name, so it is a hint. Keep the generated name visible next to it, keep equal names
 distinguishable and never use it to decide or authorize anything. A name typed
 by the owner on the PC wins and is not overwritten. Store it with that grant,
 delete it with that grant and never log it. Label is refused while paused.
@@ -505,8 +505,9 @@ desktop and the approved interactive session. Wire modes are lowercase
    start, as before. The Host keeps up to that much of both ends, because it
    doesn't know who will ask. A log from before `tail` has no end: it comes back
    incomplete. Launch-failed carries one Reason: `batch-file`,
-   `program-not-found` or `not-started`. An older Host sends a sentence. NoRetain omits logs and
-   LogRef. Receipts retain no raw output. Missing logs return not-found.
+   `program-not-found` or `not-started`. An older Host sends a sentence.
+   NoRetain omits logs and LogRef. Receipts retain no raw output. Missing logs
+   return not-found.
 5. Before GUI replacement, reserve only the verified incumbent in the same
    workspace. Supply the intended program and directory on acquire.
    Bind them to the reservation and require a matching GUI start with a new

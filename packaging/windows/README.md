@@ -58,13 +58,10 @@ always gives the same bytes. `TestManifest` fails until the two match.
 
 The settings-only preview cannot connect to a Mac. To use it separately,
 run `.\WinRei-Setup.exe --preview`. Install registers the current user's
-sign-in entry. Select Done to leave the app in the tray or open settings.
-Expand PC environment details to check the local tools and refresh their
-status. Missing tools require no action in this preview. For explicit
-diagnostics before setup, use `--inspect`.
+sign-in entry. Select Done to leave the app in the tray. For diagnostics
+before setup, use `--inspect`.
 The installed path is `%LOCALAPPDATA%\WinRei\WinRei-Host.exe`. Click the
-tray icon for a status summary and choose Open settings. Right-click for
-pause, resume and quit. The panel omits names and credentials.
+tray icon to open or hide the window. Right-click for pause, resume and quit.
 
 When the original receipt and binary match, Repair can restore a missing
 sign-in entry. The same external build can restore a missing app file.
@@ -118,7 +115,11 @@ blocked, policy ignores local rules, a port is in use or the names exist.
   admitted. The launcher waits for the interactive desktop before requesting
   the tray, while the same worker and service remain alive. This wait does
   not consume the tray launch deadline or grant access. A paused Host stays
-  paused. Closing settings leaves the worker available.
+  paused. Only the tray icon appears. Closing the window leaves the worker
+  available.
+- The launcher stays until the user quits, because only it may
+  [bring the tray icon back](#who-can-open-the-window-with-the-code). It ends
+  when another start takes over, and after an update or a removal.
 - Setup records the account in `Machine\sign-in.dat` before writing the Run
   value. Removal checks the receipt, value type and complete command before
   deleting it. Setup preserves conflicting entries, even an identical entry
@@ -198,8 +199,9 @@ On a normal start, step 3 can also mean that DPAPI could not read the ledger.
 ### A new Mac
 
 Choose **Connect a Mac** in the Host window. Without any registered Mac this
-also resumes a paused Host. It opens one six-digit connection code for two minutes and shows next to it what a Mac with this code
-can do. Whoever enters it gets that access, without another question here.
+also resumes a paused Host. It opens one six-digit connection code for two
+minutes and shows next to it what a Mac with this code can do. Whoever enters
+it gets that access, without another question here.
 
 - Hiding, minimizing or closing the window cancels the code. So do Cancel, a
   pause, a locked screen, another virtual desktop and the end of the window.
@@ -207,7 +209,7 @@ can do. Whoever enters it gets that access, without another question here.
   doesn't try again. Start again for a new code.
 - The window then names the Mac, with the name that the Mac showed before you
   entered the code. It comes back if it was hidden and keeps the notice until
-  you choose **OK**, also after a restart. Choose **Disconnect** for a Mac you
+  you choose **Close**, also after a restart. Choose **Disconnect** for a Mac you
   don't know. Programs that it already started may keep running.
 - A Mac is connected after its first sign-in with its own key. Without one, the
   access lapses two minutes after the code was opened.
@@ -227,11 +229,13 @@ window directly. That is the only thing the check stops. It is not a boundary
 against code of the same account: a command can ask Explorer to open the
 installed program. A code still takes an action in the window.
 
-Locking the PC, switching users or stopping the service ends the window and
-its tray icon and cancels an open code. Open `WinReiHost.exe` again. While the
-PC is locked, registered Macs can still connect. If a new one got in just
-before, its notice waits until the window is open again, and nothing else on
-the PC points to it.
+Locking the PC, switching users, an approval by Windows or a restart of the
+service ends the window and its tray icon and cancels an open code. The icon
+comes back as soon as the desktop is available again, without the window.
+After three failed attempts in a row the launcher gives up. Open
+`WinReiHost.exe` again then. While the PC is locked, registered Macs can still
+connect. If a new one got in just before, its notice opens the window after the
+unlock.
 
 If Windows doesn't confirm that a discovery record was added or removed,
 the Host stops announcing until the next service start and keeps serving.
@@ -299,7 +303,7 @@ account identifiers, registry data and ledger contents private.
   account, or somebody who watches a shared screen, can read it while it is
   open.
 - The notice is no boundary against code of the same account either. A Mac that
-  got in can start a program that chooses OK in the window, and then remove
+  got in can start a program that chooses Close in the window, and then remove
   itself, so that neither the notice nor the list shows it any more. Such a
   program can also end the window.
 - One operation of a Mac can keep the window from working. Pause, Disconnect and

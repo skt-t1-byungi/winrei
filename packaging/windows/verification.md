@@ -80,11 +80,23 @@ SHA-256 first. Note every error number.
 6. **Clean installation**, after `--machine-remove` with approval. Remove asks
    once and says when it is done. Let another program listen on port 49731 and
    open the setup file. The failure comes to the front, names the port, says
-   that nothing was changed and shows 25-10048. No folder, service, rule or startup entry stays. End that
-   program and repeat. WinRei Host opens paused and offers Connect a Mac.
+   that nothing was changed and shows 25-10048. No folder, service, rule or
+   startup entry stays. End that program and repeat. WinRei Host opens paused
+   and offers Connect a Mac.
 7. **Command line.** `--machine-install` and `--machine-update` show the plan
    or both SHA-256 values after the approval, and Cancel changes nothing.
 8. Repeat steps 2 and 5 at 150 % display scale. Text and icons are sharp.
+9. **Sign-in.** Sign out and in. Only the tray icon appears.
+10. **Lock.** Open the window, press Win+L and unlock. One icon is back within
+    seconds, without the window. Repeat three times, once with an open code,
+    which must be cancelled, and once paused. Also lock within five seconds of
+    opening: no error appears.
+11. **Quit.** Quit, lock and unlock. No icon appears. Then open the program
+    twice. One icon exists and the window is in front.
+12. **Icon.** A click opens the window or brings it forward, and another one
+    hides it. A double click only opens it. The right-click menu says the same
+    as the window.
+13. Update with the icon running. No old `WinReiHost.exe` stays.
 
 ## Pairing with the code only
 
