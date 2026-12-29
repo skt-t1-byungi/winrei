@@ -74,7 +74,8 @@ its pins needs a new review.
    `inspect` from the same build and check removal on Windows (AT-05, AT-06).
    An unconfirmed removal remains pending.
 3. **Korean output** ([#66](https://github.com/skt-t1-byungi/winrei/issues/66)).
-   Text from built-in Windows commands arrives broken. The direction is open.
+   Update the Host and the Mac app to a build with [D-016](changes.md#subsequent-decisions).
+   Check `ping` and a failing `cmd /c type`, and `--raw` for the original bytes.
 4. **Public alpha readiness** ([#24](https://github.com/skt-t1-byungi/winrei/issues/24)).
    Verify the rest of the setup, installation on clean profiles and VoiceOver.
    Repeat both agent workflows on the release candidate and complete the

@@ -232,7 +232,7 @@ func (c *console) logs(ctx context.Context, cli client.Client, id string) int {
 	if err != nil && len(s) == 0 {
 		return c.fail("logs", err)
 	}
-	text, n := hide(printable([]byte(s.whole(err))))
+	text, n := hide(printable(readable([]byte(s.whole(err)), c.page)))
 	if c.json {
 		if err != nil && !cut {
 			return c.fail("logs", err)

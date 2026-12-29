@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/skt-t1-byungi/winrei/internal/activity"
@@ -303,6 +304,7 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 	default:
 		return c.fail("device", err)
 	}
+	c.page = sync.OnceValue(func() uint32 { return cli.CodePage(ctx) })
 	switch cmd {
 	case "status", "logs", "cancel", "windows", "screenshot", "place":
 		if job.State == "conflict" || job.State == "resolved" {

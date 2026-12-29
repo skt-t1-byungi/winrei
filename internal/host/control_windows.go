@@ -17,6 +17,7 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/host/prereq"
 	"github.com/skt-t1-byungi/winrei/internal/platform/windows/desktop"
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
+	"golang.org/x/sys/windows"
 )
 
 const idleLimit = 120 * time.Second
@@ -207,7 +208,7 @@ func (c *control) answer(ctx context.Context, f v1.Frame) v1.Frame {
 	// Even an invalid control operation ends the preceding read slot.
 	pending := c.store.Next()
 	if c.hello.CheckRequest(f, f.Seq) != nil {
-		full := v1.Hello{DeviceID: c.hello.DeviceID, Capabilities: []string{"workspace", "foreground", "live", "desktop", "replace", "pull", "logs", "force", "label", "tail", "adopt", "name"}}
+		full := v1.Hello{DeviceID: c.hello.DeviceID, Capabilities: []string{"workspace", "foreground", "live", "desktop", "replace", "pull", "logs", "force", "label", "tail", "adopt", "name", "console"}}
 		if full.CheckRequest(f, f.Seq) == nil {
 			return fail("unsupported")
 		}
@@ -287,7 +288,11 @@ func (c *control) dispatch(ctx context.Context, f v1.Frame) (any, error) {
 		return c.lookup(q.Key, q.InputID, q.RunID)
 	case *v1.Label:
 		return &v1.Empty{}, c.gate.host.grants().SetLabel(c.who, q.Name)
-	case *v1.Empty: // name, the only operation without arguments that gets here
+	case *v1.Empty: // name or console, the only operations without arguments that get here
+		if f.Op == "console" {
+			number, _, _ := windows.NewLazySystemDLL("kernel32.dll").NewProc("GetOEMCP").Call()
+			return &v1.Console{CodePage: uint32(number)}, nil
+		}
 		name, err := os.Hostname()
 		if err == nil && !v1.ValidName(name) {
 			err = errors.New("computer name cannot be shown")

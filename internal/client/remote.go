@@ -363,6 +363,12 @@ func (h *remote) Logs(ctx context.Context, k contract.Key, id string) (logs v1.L
 	return logs, err
 }
 
+func (h *remote) CodePage(ctx context.Context, k contract.Key) (uint32, error) {
+	var r v1.Console
+	err := h.call(ctx, k, []string{"console"}, "console", &v1.Empty{}, &r)
+	return r.CodePage, err
+}
+
 func desktopCaps() []string { return []string{"foreground", "live", "desktop"} }
 func (h *remote) Windows(ctx context.Context, k contract.Key, id string) ([]Window, error) {
 	var list v1.List

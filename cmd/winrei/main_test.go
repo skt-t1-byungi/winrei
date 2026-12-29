@@ -23,6 +23,7 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/contract"
 	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
 	"github.com/skt-t1-byungi/winrei/internal/devices"
+	"github.com/skt-t1-byungi/winrei/internal/transport/sshwire"
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
 	"github.com/skt-t1-byungi/winrei/internal/workspace/workspacetest"
 	"github.com/skt-t1-byungi/winrei/testdata/phase0"
@@ -40,6 +41,7 @@ type fake struct {
 	windows                                                     []client.Window
 	log                                                         func() (v1.Logs, error)
 	cancel                                                      func(*contract.Result) // one cancel without force
+	page, asked                                                 uint32                 // code page of the console, 0 for an older Host
 }
 
 func (f *fake) Resolve(target, project string) (devices.Device, error) {
@@ -93,6 +95,13 @@ func (f *fake) Logs(_ context.Context, _ contract.Key, id string) (v1.Logs, erro
 		return f.log()
 	}
 	return v1.Logs{Stdout: contract.Stream{Bytes: []byte(id + "\npassword" + "=synthetic\n")}}, nil
+}
+func (f *fake) CodePage(context.Context, contract.Key) (uint32, error) {
+	f.asked++
+	if f.page == 0 {
+		return 0, sshwire.Fault("unsupported")
+	}
+	return f.page, nil
 }
 func (f *fake) Cancel(_ context.Context, k contract.Key, id string, force bool) (contract.Result, error) {
 	f.forced = force

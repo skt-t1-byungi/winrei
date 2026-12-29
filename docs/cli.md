@@ -25,6 +25,9 @@ or personal SSH identity.
   its name, credentials in a URL or an authorization header, private keys and
   long random text. In doubt it is hidden. Detection cannot know every secret.
   `--raw` shows the output unchanged.
+- Built-in Windows commands such as `ping` write in the code page of the console.
+  On a Korean PC, Korean in it is converted to readable text, also in `--json`.
+  The PC keeps the original bytes, and `--raw` shows them.
 - IDs appear only in a command to run next. Their first six characters are
   enough, or more if the notice shows more. An ID also finds its project and PC,
   so these commands work from any directory.

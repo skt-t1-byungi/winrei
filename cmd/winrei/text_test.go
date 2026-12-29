@@ -23,6 +23,7 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/transport/sshwire"
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
 	"github.com/skt-t1-byungi/winrei/internal/workspace/workspacetest"
+	"golang.org/x/text/encoding/korean"
 )
 
 func newStudio(t *testing.T) rig {
@@ -110,13 +111,13 @@ func TestTailHidesBeforeCutting(t *testing.T) {
 	line := "password: " + secret + "\n"
 	for n := range 400 {
 		text := line + strings.Repeat("x", excerptLimit-n) + "\n"
-		if got, _, _ := tail(contract.Stream{Bytes: []byte(text)}, false); strings.Contains(got, "s3cr3t") {
+		if got, _, _ := tail(contract.Stream{Bytes: []byte(text)}, false, nil); strings.Contains(got, "s3cr3t") {
 			t.Fatal(n, got)
 		}
-		if got, _, _ := tail(contract.Stream{Bytes: []byte((line + "end\n")[min(n, len(line)-1):]), Truncated: true}, false); strings.Contains(got, "s3cr3t") || n < len(line) && got != "end\n" {
+		if got, _, _ := tail(contract.Stream{Bytes: []byte((line + "end\n")[min(n, len(line)-1):]), Truncated: true}, false, nil); strings.Contains(got, "s3cr3t") || n < len(line) && got != "end\n" {
 			t.Fatal(n, got)
 		}
-		if got, _, _ := tail(contract.Stream{Bytes: []byte("start\ntoken " + strings.Repeat("q7", 60)[:n%100]), Truncated: true}, true); got != "start\n" {
+		if got, _, _ := tail(contract.Stream{Bytes: []byte("start\ntoken " + strings.Repeat("q7", 60)[:n%100]), Truncated: true}, true, nil); got != "start\n" {
 			t.Fatal(n, got)
 		}
 	}
@@ -138,7 +139,7 @@ func TestTail(t *testing.T) {
 		{strings.Repeat("한 ", 1000), false, "… the start is not shown"},
 		{line + strings.Repeat("한 ", 1000), false, "… 1+ earlier lines not shown"},
 	} {
-		got, missing, _ := tail(contract.Stream{Bytes: []byte(tc.text), Truncated: tc.truncated}, false)
+		got, missing, _ := tail(contract.Stream{Bytes: []byte(tc.text), Truncated: tc.truncated}, false, nil)
 		if missing != tc.missing || len(got) > excerptLimit || !strings.HasSuffix(tc.text, got) || !utf8.ValidString(got) || strings.HasPrefix(got, "\n") {
 			t.Errorf("%d bytes: %q %q, want %q", len(tc.text), got, missing, tc.missing)
 		}
@@ -271,6 +272,93 @@ func TestStatusShowsTheEnd(t *testing.T) {
 	out, stderr = r.call(1, "status", "--json", "job-1")
 	if strings.Contains(out, "start") || strings.Contains(out, "Incomplete") || !strings.Contains(out, `"stdoutTruncated":true`) || stderr != "" {
 		t.Fatal(out, stderr)
+	}
+}
+
+// Built-in Windows commands write in the code page of the console, next to
+// programs that write UTF-8. The bytes for --raw stay as they came.
+func TestKoreanConsole(t *testing.T) {
+	r := newStudio(t)
+	legacy := func(s string) string {
+		b, err := korean.EUCKR.NewEncoder().String(s)
+		if err != nil || utf8.ValidString(b) {
+			t.Fatal(s, err)
+		}
+		return b
+	}
+	stderr := "개발 종료\n" + legacy("지정된 파일을 찾을 수 없습니다. 너무 큰 표\r\n비밀번호: synthetic1\r\n") + "\xff\xfe\x00\n끝\n"
+	want := []string{"개발 종료", "지정된 파일을 찾을 수 없습니다. 너무 큰 표", "비밀번호: [hidden]", "�", "끝"}
+	r.f.reply = exited(1, "ok\n", stderr)
+	r.f.log = func() (v1.Logs, error) {
+		return v1.Logs{Stdout: contract.Stream{Bytes: []byte("ok\n")}, Stderr: contract.Stream{Bytes: []byte(stderr)}}, nil
+	}
+	r.f.page = 949
+	out, got := r.call(1, "run", "--", "cmd", "/c", "build")
+	says(t, out, "ok")
+	says(t, got, append(want[:5:5], "winrei: STUDIO-PC (x64) · failed (exit 1) · 18 s", "  1 secret value hidden.")...)
+	out, _ = r.call(1, "run", "--json", "--", "cmd", "/c", "build")
+	if !strings.Contains(out, `"stderr":"`+strings.Join(want, `\n`)+`\n"`) {
+		t.Fatal(out)
+	}
+	out, _ = r.call(0, "logs", "job-1")
+	says(t, out, append([]string{"ok"}, want...)...)
+	if r.f.asked != 3 {
+		t.Fatal("asked", r.f.asked)
+	}
+
+	if _, got = r.call(1, "run", "--raw", "--", "cmd", "/c", "build"); got != stderr {
+		t.Fatalf("%q", got)
+	}
+	if out, _ = r.call(0, "logs", "--raw", "job-1"); out != "ok\n"+stderr {
+		t.Fatalf("%q", out)
+	}
+	r.f.reply = exited(0, "통과\n", "")
+	r.call(0, "run", "--", "go", "test")
+	if r.f.asked != 3 {
+		t.Fatal("asked without a need")
+	}
+
+	r.f.reply = exited(1, "", legacy("없음"))
+	for _, page := range []uint32{0, 437, 65001} { // an older Host, or another language
+		r.f.page = page
+		if _, got = r.call(1, "run", "--", "cmd", "/c", "build"); !strings.HasPrefix(got, "�") {
+			t.Fatal(page, got)
+		}
+	}
+}
+
+func TestReadable(t *testing.T) {
+	legacy := func(s string) string {
+		b, err := korean.EUCKR.NewEncoder().String(s)
+		if err != nil {
+			t.Fatal(s, err)
+		}
+		return b
+	}
+	failure := legacy("지정된 파일을 찾을 수 없습니다.")
+	for _, tc := range []struct{ in, want string }{
+		{"기존 코어 종료: " + failure, "기존 코어 종료: 지정된 파일을 찾을 수 없습니다."}, // two programs, one line
+		{"개발 기술 공개 배포 종료\r" + failure, "개발 기술 공개 배포 종료\n지정된 파일을 찾을 수 없습니다."},
+		{"빌드 중\r" + legacy("완료"), "빌드 중\n완료"},
+		{"개발" + legacy("종료") + " 개발·종료 종료\xeb", "개발종료 개발·종료 종료�"},
+		{"café\n25°\r" + failure, "café\n25°\n지정된 파일을 찾을 수 없습니다."},
+		// What a conversion would hide from the rules for secrets.
+		{"DB\xa0password=synthetic1", "DB�password=[hidden]"},
+		{"\xb0token: synthetic1", "�token: [hidden]"},
+		{"\x95AKIA" + "ABCDEFGHIJKLMNOP", "�[hidden]"},
+		{"개인증키: synthetic1 " + legacy("종료"), "개인증키: [hidden]"},
+		{legacy("파일똠방"), "파일�c방"}, // 똠 ends with a letter
+		{legacy("완료") + "\x1b[2J" + legacy("다음"), "완료다음"},
+	} {
+		if got, _ := hide(printable(readable([]byte(tc.in), func() uint32 { return 949 }))); got != tc.want {
+			t.Errorf("%q\n got %q\nwant %q", tc.in, got, tc.want)
+		}
+	}
+
+	// The PC cuts long output anywhere, also inside a character.
+	s := contract.Stream{Bytes: []byte(legacy("시작\n완료\n")[1:]), Truncated: true}
+	if text, _, _ := tail(s, false, func() uint32 { return 949 }); text != "완료\n" {
+		t.Fatal(text)
 	}
 }
 
