@@ -90,20 +90,19 @@ Pairing again is the way to repair any connection. No cleanup comes first:
 
 - **A PC that was installed again** has a new identity. With its code it takes
   the place of the PC stored at that address, including the default and project
-  choices. Before the code, show the ID of the stored PC and the choices that
-  would move, because every PC starts with the same name. Replace only the PC
-  that was shown, and none if several share the address.
+  choices. Before the code, show the name of the stored PC and the choices that
+  would move. Replace only the PC that was shown, and none if several share the
+  address.
 - **Another PC at a reused address** must not push out one that can be found.
   Look for the stored PC at the other announced addresses first. If it proves
   its pinned key there, keep it with its new address and add the other PC
   beside it. A PC that is off, paused, not announced or whose key this copy of
   WinRei can't use looks like one that was installed again, and gives up its
-  place. Say so before the code, with the way to keep both.
+  place. Say so before the code, and that a different PC is a reason to cancel.
 - **A PC that still accepts this Mac** keeps its key. Windows would hold a
   second one beside it, so retire a key only after the PC has given it up. If
   this copy of WinRei can't use the key, the user has to remove the older entry
-  on the PC. Say so before the code if the PC is stored at that address, and
-  after pairing in any case.
+  on the PC. Say so after the connection, when it is known.
 - A failed attempt drops no stored PC. Only a verified new address may stay.
 
 The PC lists each Mac by its [own name](../wire-v1.md#mac-name) next to the
