@@ -36,6 +36,9 @@ type loopback struct {
 	cfg    ssh.ClientConfig
 }
 
+// loopbackInput has room for the sources of the Host itself.
+const loopbackInput = 4 << 20
+
 func newLoopback(t *testing.T, mode string) *loopback { return loopbackWith(t, mode, testPipes) }
 func loopbackWith(t *testing.T, mode string, connect func(*Gateway) Attach) *loopback {
 	h, _, req, in := fixture(t, mode)
@@ -43,7 +46,7 @@ func loopbackWith(t *testing.T, mode string, connect func(*Gateway) Attach) *loo
 	ledger := h.Policy
 	who := approveKey(t, ledger, "peer", mac.PublicKey())
 	h = &Host{Policy: access.Policy{Dir: t.TempDir()}, authority: ledger}
-	g, err := NewGateway(h, Budget{Connections: 6, Jobs: 2, Files: 256, InputBytes: 1 << 20, Handshake: 3 * time.Second, Lifetime: 90 * time.Second})
+	g, err := NewGateway(h, Budget{Connections: 6, Jobs: 2, Files: 256, InputBytes: loopbackInput, Handshake: 3 * time.Second, Lifetime: 90 * time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -316,7 +319,7 @@ func TestV1SlotExpiryAndQuotas(t *testing.T) {
 		t.Fatal("stale download survived malformed control request")
 	}
 	p.receive(p.send("start", &v1.Start{LeaseID: lease.LeaseID, Request: l.req, Mode: "foreground"}), "unsupported")
-	for _, size := range []int64{v1.MaxFileSize + 1, 1<<20 + 1} {
+	for _, size := range []int64{v1.MaxFileSize + 1, loopbackInput + 1} {
 		file := p.in.Files[0]
 		file.Size = size
 		p.receive(p.send("inspect", &v1.Inspect{LeaseID: lease.LeaseID, Files: []workspace.File{file}}), "limit")
