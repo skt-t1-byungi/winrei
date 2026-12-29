@@ -6,7 +6,9 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"errors"
 	"net"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -32,34 +34,135 @@ func TestDisplayName(t *testing.T) {
 	}
 }
 
-func TestNameFollowsOnlyASuccessfulPairing(t *testing.T) {
+func TestNamesFollowOnlyASuccessfulPairing(t *testing.T) {
 	for _, ready := range []error{nil, ErrCommand} {
 		s, h, _, pc := enrollmentFixture(t)
 		sent := 0
-		s.introduce = func(_ context.Context, cfg sshwire.Config) {
-			if sent++; cfg.DeviceID != pc.id || string(cfg.HostKey) != string(pc.hostKey) || h.commands == 0 {
+		s.names = func(_ context.Context, cfg sshwire.Config, introduce bool) string {
+			if sent++; !introduce || cfg.DeviceID != pc.id || string(cfg.HostKey) != string(pc.hostKey) || h.commands == 0 {
 				t.Error("sent before the checks or to another PC")
 			}
+			return "STUDIO-PC"
 		}
 		h.commandErr = ready
 		id, err := s.MacID()
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = s.register(t.Context(), id, h.Address, "000017", nil,
+		d, err := s.register(t.Context(), id, h.Address, "000017", nil,
 			func(context.Context, sshwire.Config) error {
 				if sent != 0 {
 					t.Error("sent before the grant was proved")
 				}
 				return nil
 			})
-		if err != ready || (sent == 1) != (ready == nil) {
-			t.Fatal(err, sent)
+		if err != ready || (sent == 1) != (ready == nil) || (d.Alias == "STUDIO-PC") != (ready == nil) {
+			t.Fatal(err, sent, d)
+		}
+		if list, _ := s.List(); len(list) != 1 || list[0] != d.Device {
+			t.Fatal("not saved", list)
 		}
 	}
 }
 
-func TestSendLabel(t *testing.T) {
+func TestPCName(t *testing.T) {
+	s, h, _, pc, pair := pairFixture(t)
+	announced := h.Alias
+	if d, err := s.Resolve("", ""); err != nil || d.Alias != announced || d.PCName != "" {
+		t.Fatal(d, err)
+	}
+	answer := "STUDIO-PC"
+	s.names = func(_ context.Context, cfg sshwire.Config, introduce bool) string {
+		if cfg.DeviceID != h.ID {
+			t.Error("asked another PC")
+		}
+		return answer
+	}
+	shows := func(alias, name string) {
+		t.Helper()
+		d, err := s.Check(t.Context(), h.ID)
+		if err != nil || d.Alias != alias || d.PCName != name {
+			t.Fatal(d, err)
+		}
+		if list, _ := s.List(); len(list) != 1 || list[0] != d {
+			t.Fatal("not saved", list, d)
+		}
+		if got := stored(t, s).Paired[0]; got.Alias != announced {
+			t.Fatal("lost the announced name", got.Alias)
+		}
+	}
+	shows("STUDIO-PC", "STUDIO-PC")
+	// A PC that cannot answer or sends something odd keeps its last name.
+	for _, answer = range []string{"", "\u202eOIDUTS", strings.Repeat("x", 65)} {
+		shows("STUDIO-PC", "STUDIO-PC")
+	}
+	if err := s.Rename(h.ID, " Studio "); err != nil {
+		t.Fatal(err)
+	}
+	answer = "DESK"
+	shows("Studio", "DESK")
+	for _, name := range []string{"a\nb", "\u3164", strings.Repeat("x", 65)} {
+		if err := s.Rename(h.ID, name); err != ErrName {
+			t.Fatal(name, err)
+		}
+	}
+	if err := s.Rename("missing", "x"); err != ErrNotFound {
+		t.Fatal(err)
+	}
+	for _, again := range []bool{true, false} {
+		h.connectErr = nil
+		if again {
+			h.connectErr = errRefused // removed on the PC, then paired again
+		}
+		if d, _, err := pair(); err != nil || d.Alias != "Studio" || d.PCName != "DESK" || d.Kept == again {
+			t.Fatal("lost the names", d, err)
+		}
+	}
+	// The new installation may be called differently. The user's name stays.
+	reinstall(s, h, pc)
+	answer = "FRESH"
+	if d, _, err := pair(); err != nil || !d.Replaced || d.Alias != "Studio" || d.PCName != "FRESH" {
+		t.Fatal(d, err)
+	}
+	for _, name := range []string{"", "FRESH"} {
+		if s.Rename(h.ID, "other") != nil || s.Rename(h.ID, name) != nil {
+			t.Fatal("rename")
+		}
+		if d, err := s.Resolve("fresh", ""); err != nil || d.Alias != "FRESH" || stored(t, s).Paired[1].Name != "" {
+			t.Fatal("did not go back to the name of the PC", d, err)
+		}
+	}
+	h.connectErr = ErrOffline
+	if err := s.Revoke(t.Context(), h.ID); !errors.Is(err, ErrPending) {
+		t.Fatal(err)
+	}
+	if err := s.Rename(h.ID, "x"); err != ErrNotFound {
+		t.Fatal("renamed an unpaired PC", err)
+	}
+}
+
+// A rename or another check that ends first is not a changed pairing.
+func TestCheckToleratesARename(t *testing.T) {
+	s, h := testStore(t), host("one")
+	enroll(t, s, h)
+	s.host = interrupted{h, func() {
+		if err := s.Rename(h.ID, "Studio"); err != nil {
+			t.Error(err)
+		}
+		if err := s.update(func(c *settings) error { c.Paired[0].Checked = time.Now().Add(-time.Hour); return nil }); err != nil {
+			t.Error(err)
+		}
+	}}
+	d, err := s.Check(t.Context(), h.ID)
+	if err != nil || d.Alias != "Studio" || time.Since(d.Checked) > time.Minute || d.Checked.IsZero() {
+		t.Fatal(d, err)
+	}
+	if list, _ := s.List(); list[0] != d {
+		t.Fatal(list[0], d)
+	}
+}
+
+func TestCallNames(t *testing.T) {
 	signer := func() ssh.Signer {
 		_, k, _ := ed25519.GenerateKey(rand.Reader)
 		s, err := ssh.NewSignerFromKey(k)
@@ -71,54 +174,94 @@ func TestSendLabel(t *testing.T) {
 	host, mac := signer(), signer()
 	srv := &ssh.ServerConfig{PublicKeyCallback: func(ssh.ConnMetadata, ssh.PublicKey) (*ssh.Permissions, error) { return nil, nil }}
 	srv.AddHostKey(host)
-	ln, err := net.Listen("tcp4", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ln.Close()
-	got := make(chan string, 1)
-	go func() {
-		defer close(got)
-		raw, err := ln.Accept()
-		if err != nil {
-			return
-		}
-		defer raw.Close()
-		raw.SetDeadline(time.Now().Add(5 * time.Second))
-		_, in, reqs, err := ssh.NewServerConn(raw, srv)
-		if err != nil {
-			return
-		}
-		go ssh.DiscardRequests(reqs)
-		ch, sub, err := (<-in).Accept()
-		if err != nil {
-			return
-		}
-		(<-sub).Reply(true, nil)
-		for range 2 {
-			f, err := v1.Read(ch)
+	for _, tc := range []struct {
+		name, mac, want string
+		knows           []string
+		ops             []string
+		refuse          string
+	}{
+		{"after pairing", "작업용 Mac", "STUDIO-PC", []string{"label", "name"}, []string{"label", "name"}, ""},
+		{"check", "", "STUDIO-PC", []string{"label", "name"}, []string{"name"}, ""},
+		{"old Host", "작업용 Mac", "", []string{"label"}, []string{"label"}, ""},
+		{"check of an old Host", "", "", []string{"label"}, nil, ""},
+		{"paused", "", "", []string{"label", "name"}, []string{"name"}, "name"},
+		{"unusable Mac name", "\u202e", "STUDIO-PC", []string{"label", "name"}, []string{"name"}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ln, err := net.Listen("tcp4", "127.0.0.1:0")
 			if err != nil {
-				return
+				t.Fatal(err)
 			}
-			if l, ok := f.Body.(*v1.Label); ok {
-				got <- l.Name
-				f.Body = &v1.Empty{}
+			var ops []string
+			serve := func(raw net.Conn) {
+				defer raw.Close()
+				raw.SetDeadline(time.Now().Add(5 * time.Second))
+				_, in, reqs, err := ssh.NewServerConn(raw, srv)
+				if err != nil {
+					return
+				}
+				go ssh.DiscardRequests(reqs)
+				ch, sub, err := (<-in).Accept()
+				if err != nil {
+					return
+				}
+				(<-sub).Reply(true, nil)
+				for {
+					f, err := v1.Read(ch)
+					if err != nil {
+						return
+					}
+					f.Reply = true
+					switch q := f.Body.(type) {
+					case *v1.Hello:
+						if slices.ContainsFunc(q.Capabilities, func(c string) bool { return !slices.Contains(tc.knows, c) }) {
+							f.Body, f.Fault = &v1.Empty{}, "unsupported"
+						}
+					case *v1.Label:
+						if ops = append(ops, f.Op); q.Name != tc.mac {
+							t.Error(q.Name)
+						}
+						f.Body = &v1.Empty{}
+					case *v1.Empty:
+						ops = append(ops, f.Op)
+						f.Body = &v1.Label{Name: "STUDIO-PC"}
+						if tc.refuse == f.Op {
+							f.Body, f.Fault = &v1.Empty{}, "paused"
+						}
+					}
+					b, err := v1.Encode(f)
+					if err != nil {
+						t.Error(err)
+					}
+					ch.Write(b)
+				}
 			}
-			f.Reply = true
-			b, _ := v1.Encode(f)
-			ch.Write(b)
-		}
-	}()
-	cfg := sshwire.Config{DeviceID: "pc", User: "user", Address: ln.Addr().String(), Signer: mac, HostKey: host.PublicKey().Marshal()}
-	if err := sendLabel(t.Context(), cfg, "작업용 Mac"); err != nil || <-got != "작업용 Mac" {
-		t.Fatal(err)
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				for {
+					raw, err := ln.Accept()
+					if err != nil {
+						return
+					}
+					serve(raw)
+				}
+			}()
+			cfg := sshwire.Config{DeviceID: "pc", User: "user", Address: ln.Addr().String(), Signer: mac, HostKey: host.PublicKey().Marshal()}
+			got := callNames(t.Context(), cfg, tc.mac)
+			ln.Close()
+			<-done
+			if got != tc.want || !slices.Equal(ops, tc.ops) {
+				t.Fatalf("%q after %v", got, ops)
+			}
+		})
 	}
 }
 
-func TestOpenPairsAndSendsTheName(t *testing.T) {
+func TestOpenPairsAndExchangesNames(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	if s, err := Open(""); err != nil || !s.PairingAvailable() || s.introduce == nil {
+	if s, err := Open(""); err != nil || !s.PairingAvailable() || s.names == nil || s.answers == nil {
 		t.Fatal(err)
 	}
 }

@@ -2,8 +2,10 @@ package activity
 
 import (
 	"crypto/rand"
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/skt-t1-byungi/winrei/internal/workspace/workspacetest"
@@ -75,6 +77,47 @@ func TestStaleOutcomeCannotResurrectPrunedReceipt(t *testing.T) {
 		t.Fatal("unstamped update after pruning", err)
 	}
 	if err = Save(list[0]); err != ErrChanged {
+		t.Fatal(err)
+	}
+}
+
+func TestExpand(t *testing.T) {
+	workspacetest.Home(t)
+	id := func(start string) string { return start + strings.Repeat("Q", 26-len(start)) }
+	for _, j := range [][2]string{
+		{id("3B25RE"), id("7F3A2C")},
+		{id("3B25AA"), ""},
+		{id("KM4T"), id("KM4T2")}, // one job, whichever ID is meant
+	} {
+		if err := Save(Entry{RequestID: j[0], RunID: j[1], DeviceID: "lab", WorkspaceID: "sample", State: "running"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for prefix, want := range map[string]string{
+		"3B25RE":         id("3B25RE"),
+		"3b25a":          id("3B25AA"),
+		"7f3a":           id("7F3A2C"),
+		id("7F3A2C"):     id("7F3A2C"),
+		"km4t":           id("KM4T"),
+		id("KM4T2"):      id("KM4T2"),
+		id("Z"):          id("Z"), // its record is gone
+		id("3B25"):       id("3B25"),
+		"3B25":           "",
+		"3B2":            "",
+		"":               "",
+		"QQQQ":           "",
+		id("3B25RE")[1:]: "",
+	} {
+		got, err := Expand(prefix)
+		if got != want || (err == nil) != (want != "") {
+			t.Errorf("%q: %q %v", prefix, got, err)
+		}
+		_, several := errors.AsType[Ambiguous](err)
+		if want == "" && several != (prefix == "3B25") || want == "" && !several && err != ErrNoRecord {
+			t.Errorf("%q: %v", prefix, err)
+		}
+	}
+	if _, err := Expand("3b25"); len(err.(Ambiguous)) != 2 {
 		t.Fatal(err)
 	}
 }

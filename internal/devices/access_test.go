@@ -166,6 +166,10 @@ func TestVerifiedProbeAndRecovery(t *testing.T) {
 	s, h := testStore(t), host("one")
 	d := enroll(t, s, h)
 	assertPrivate(t, s)
+	if since := time.Since(d.Checked); since < 0 || since > time.Minute {
+		t.Fatal("missing time of the check", d.Checked)
+	}
+	s.answers = func(_ context.Context, address string) bool { return address == h.facts.address }
 	if d.Desktop != "locked" || d.RDP != "disabled" || h.removes != 1 || h.commands != 1 || h.closes != 1 || h.lastKey != "ref-one" {
 		t.Fatal("incomplete readiness evidence")
 	}
@@ -248,5 +252,47 @@ func TestAuthorizeChecksLiveAccessWithoutProbe(t *testing.T) {
 	}
 	if h.commands != commands || h.writes != writes || h.removes != removes {
 		t.Fatal("authorization issued a probe")
+	}
+}
+
+// The PC reports a setting. Only an answer to this Mac makes it ready.
+func TestRemoteDesktop(t *testing.T) {
+	s, h := testStore(t), host("one")
+	enroll(t, s, h)
+	h.facts.address = "vpn.example"
+	for _, tc := range []struct {
+		reported string
+		answers  bool
+		want     string
+		live     string
+	}{
+		{"ready", true, "ready", "ready"},
+		{"ready", false, "unavailable", "unavailable"},
+		{"disabled", true, "disabled", "disabled"},
+		{"unsupported", true, "unsupported", "unsupported"},
+		{"unknown", true, "unknown", "unknown"},
+		{"", true, "unknown", "unknown"},
+	} {
+		h.facts.rdp = tc.reported
+		s.answers = func(_ context.Context, address string) bool {
+			if address != "vpn.example" || tc.reported != "ready" {
+				t.Error("tested", address, tc.reported)
+			}
+			return tc.answers
+		}
+		if d, err := s.Check(t.Context(), h.ID); err != nil || d.RDP != tc.want || d.State != "ready" {
+			t.Fatal(tc, d, err)
+		}
+		s.answers = nil
+		if d, err := s.Live(t.Context(), h.ID); err != nil || d.RDP != tc.live {
+			t.Fatal("live", tc, d, err)
+		}
+	}
+	// Canceling is no evidence of a closed port.
+	ctx, stop := context.WithCancel(t.Context())
+	h.facts.rdp = "ready"
+	s.answers = func(context.Context, string) bool { stop(); return false }
+	if d, _ := s.Check(ctx, h.ID); d.RDP != "unknown" {
+		t.Fatal(d)
 	}
 }
