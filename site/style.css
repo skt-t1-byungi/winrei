@@ -81,112 +81,115 @@ h1 span { display: block }
 .lead p:not(.note) { text-wrap: pretty }
 .buttons { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px }
 
-/* The two machines. The Mac stands on the left and the PC on the right, here and in every later scene. */
-.scene { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) clamp(104px, 11.4vw, 160px) minmax(0, 1.06fr); align-items: end; padding-block: clamp(22px, 2.4vw, 36px) 40px; background: var(--panel); isolation: isolate; overflow: clip }
+/* The two machines, drawn as on a design sheet, with live text on both screens. --box is the place of a screen in the drawing. */
+.scene { position: relative; background: var(--panel); isolation: isolate; overflow: clip }
 .scene::before { content: ""; position: absolute; z-index: -1; inset: 0; background: var(--hex) right top; mask: radial-gradient(52% 110% at 100% 0, #000 20%, transparent) }
-.scene figcaption { position: absolute; right: var(--side); bottom: 14px; font-size: 13px; line-height: 30px; color: var(--muted) }
-.device { container-type: inline-size }
-.screen { position: relative; aspect-ratio: 16 / 10.2; border: 9px solid #12161a; overflow: hidden }
-.mac .screen { aspect-ratio: auto; min-height: 63.75cqi; border-radius: 16px 16px 0 0; background: var(--ink) }
-.pc .screen { border-radius: 8px }
-.name { padding-bottom: 10px; font-size: 21px; line-height: 30px }
-.mac::after { content: ""; display: block; height: 13px; margin: 0 -3.4% 32px; border-radius: 0 0 13px 13px; background: linear-gradient(90deg, #0000 43%, #8fa2b3 43% 57%, #0000 57%) top / 100% 5px no-repeat, linear-gradient(#cbd6df, #a9b9c7) }
-.pc::after { content: ""; display: block; width: 31%; height: 45px; margin: 0 auto; background: linear-gradient(#a9b9c7, #c2ced8) 50% 0 / 42% 38px no-repeat, linear-gradient(#a9b9c7 0 0) 50% 100% / 100% 7px no-repeat; border-radius: 0 0 3px 3px }
+.scene figcaption { position: absolute; right: var(--side); bottom: 0; font-size: 13px; line-height: 38px; color: var(--muted) }
+.stage { margin-left: calc(var(--side) - 3.1vw); padding-block: clamp(20px, 2.4vw, 40px) 26px }
+.stage img { width: 100% }
+.art { position: relative }
+/* The floor line runs on to the edge of the page. */
+.art::before { content: ""; position: absolute; right: 99.8%; bottom: 3.35%; width: 50vw; height: 1.5px; background: var(--ink) }
+.screen { position: absolute; inset: var(--box); container-type: inline-size }
+.mac { --box: 23.8% 59.79% 9.3% 3.48% }
+.pc { --box: 6.1% 10.24% 37.75% 49.60% }
+.name { position: absolute; bottom: 100%; left: -.1em; padding-bottom: 2.7cqi; font-size: clamp(19px, 4.5cqi, 28px); line-height: 1.3; white-space: nowrap }
 
-.tabs { display: flex; align-items: center; height: 34px; padding-left: 13px; background: #2b3138; font: 500 12.5px/34px var(--sans); color: #aebac5 }
-.dots { display: flex; gap: 7px }
-.dots i { width: 10px; height: 10px; border-radius: 50%; background: #ec6a5e }
-.dots i:nth-child(2) { background: #f4bf4f }
-.dots i:nth-child(3) { background: #61c554 }
-.tabs b { margin-left: 16px; padding: 0 15px; font-weight: 500; color: #fff; background: var(--ink) }
-.tabs span:last-child { padding: 0 12px }
-.ask, .say { text-wrap: balance; padding-inline: 20px; font-size: clamp(14px, 3.3cqi, 17px); line-height: 1.45; color: #fff }
-.ask { margin: 14px 14px 0; padding: 9px 12px; background: #2f363e; border-radius: 6px }
-.work { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 14px 20px 12px 24px }
-.work li { position: relative; padding-left: 24px; font-size: clamp(13.5px, 3.15cqi, 16px); line-height: 1.85; color: #d3dce4; white-space: nowrap }
-.work li::before, .auto li::before { content: ""; position: absolute; left: 1px; top: .52em; width: 12px; height: 6px; border: solid #7fc8a0; border-width: 0 0 2px 2px; rotate: -45deg }
-.shot { flex: none; font-size: clamp(4px, 1.42cqi, 7.4px) }
-.shot .app { box-shadow: 0 0 0 1px #59636d, 0 0 0 5px #2f363e }
-.say { padding: 0 20px 18px 24px }
+.agent { display: flex; flex-direction: column; height: 100%; padding-bottom: 1.5em; overflow: hidden; background: var(--ink); color: #fff; font-size: 3.45cqi; line-height: 1.5 }
+.tabs { display: flex; gap: 1.6em; height: 2.6em; padding-left: 1.6em; border-bottom: 1px solid #3b444d; font-size: .86em; line-height: 2.6em; color: #93a1ae }
+.tabs b { position: relative; font-weight: 500; color: #fff }
+/* The open tab carries the seam. */
+.tabs b::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; background: linear-gradient(90deg, #fff calc(100% - .7em), var(--red) 0) }
+.ask { margin: 1.1em 1.4em 0; padding-left: .9em; border-left: 2px solid var(--red); text-wrap: balance }
+.work { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 1em; padding: .4em 1.4em }
+.work li, .auto li, .linked { position: relative }
+.work li { padding-left: 1.6em; line-height: 1.9; color: #c5d0da; white-space: nowrap }
+.work li::before, .auto li::before { content: ""; position: absolute; left: .1em; top: .56em; width: .78em; height: .4em; border: solid #fff; border-width: 0 0 2px 2px; rotate: -45deg }
+.shot { flex: none; font-size: .47em }
+.say { padding: 0 1.4em; text-wrap: balance }
 
-.link { align-self: center; display: flex; flex-direction: column; align-items: center; gap: 16px; margin-bottom: 14px; padding-inline: 14px; text-align: center; font-size: 15px; line-height: 1.3; color: var(--ink) }
-.link span { writing-mode: vertical-rl; font-size: clamp(38px, 4.2vw, 58px); line-height: 1; letter-spacing: .04em }
+.link { position: absolute; inset: 6.4% 51.51% auto 41.12%; display: flex; flex-direction: column; align-items: center; gap: clamp(8px, 1.1vw, 18px); text-align: center; font-size: clamp(13px, 1.12vw, 17px); line-height: 1.3; color: var(--ink) }
+.link span { writing-mode: vertical-rl; font-size: clamp(34px, 4.4vw, 74px); line-height: 1; letter-spacing: .04em }
 .link p { position: relative; width: 100%; padding-bottom: 15px }
 .link .from { padding: 15px 0 0 }
 /* The seam with its red tip, pointing where the work goes */
 .link p::after, .arrow { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 9px; background: linear-gradient(var(--ink) 0 0) 0 50% / calc(100% - 9px) 2px no-repeat, linear-gradient(var(--red) 0 0) 100% 0 / 11px 100% no-repeat; clip-path: polygon(0 0, calc(100% - 11px) 0, 100% 50%, calc(100% - 11px) 100%, 0 100%) }
 .link .from::after { bottom: auto; top: 0; scale: -1 1 }
 
-.desktop { position: absolute; inset: 0; display: grid; place-items: center; padding-bottom: 34px; background: radial-gradient(60% 90% at 78% 108%, #6d9cc6, transparent), radial-gradient(70% 100% at 18% -8%, #eef5fa, transparent), linear-gradient(150deg, #cfe0ee, #8fb3d3) }
-.desktop .app { font-size: clamp(6.8px, 2.55cqi, 15.4px) }
-.taskbar { position: absolute; inset: auto 0 0; display: flex; align-items: center; justify-content: center; gap: 10px; height: 34px; background: #f3f7fae6; color: #2b3138 }
-.taskbar i { width: 16px; height: 16px; border-radius: 4px; background: #5f8db4 }
-.taskbar i:nth-child(1) { border-radius: 2px; background: linear-gradient(#f3f7fa 0 0) 50% / 2px 100% no-repeat, linear-gradient(#f3f7fa 0 0) 50% / 100% 2px no-repeat, #2f6ea8 }
-.taskbar i:nth-child(2) { background: #e0b65a }
-.taskbar i:nth-child(3) { background: #8a97a4 }
-.taskbar i:nth-child(4) { background: #202020; box-shadow: 0 8px 0 -6px #2f6ea8 }
-.taskbar span { position: absolute; right: 12px; font-size: 11.5px }
+.desktop { display: grid; place-items: center; height: 100% }
+.desktop .app { font-size: 2.12cqi }
 
-/* The sample app. Everything is in em, so that one drawing serves every size. */
-.app { position: relative; width: 27em; padding-bottom: 1.1em; background: #202020; color: #f3f3f3; border-radius: .6em; box-shadow: 0 0 0 1px #0006, 0 1.6em 3.4em -1em #0b1a2a99; font-family: "Segoe UI Variable Text", "Segoe UI", var(--sans); line-height: 1.4; white-space: nowrap }
-.app .title { display: flex; align-items: center; height: 2.7em; padding-left: 1.1em }
-.ctl { display: flex; margin-left: auto }
-.ctl i { position: relative; width: 2.9em; height: 2.7em }
-.ctl i::before { content: ""; position: absolute; inset: calc(50% - .33em) calc(50% - .33em); border: 0 solid; border-bottom-width: max(1px, .07em); translate: 0 -.3em }
-.ctl i:nth-child(2)::before { border-width: max(1px, .07em); border-radius: .1em; translate: 0 }
+/* Windows on the Mac are ink and windows on the PC are white, in every scene. One corner is cut, as on the buttons. */
+.on-mac, .on-pc { --cut: 20px; clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%) }
+.on-mac { background: var(--ink); color: #fff }
+.on-pc { border: 1.5px solid var(--ink); background: linear-gradient(45deg, #0000 calc(50% - 1.5px), var(--ink) 0) 100% 0 / var(--cut) var(--cut) no-repeat border-box, #fff; color: var(--ink) }
+.top { display: flex; align-items: center; gap: .7em; height: 44px; padding-left: 20px; font: 500 14px/1 var(--sans); border-bottom: 1px solid }
+.on-mac .top { border-color: #3b444d }
+
+/* The sample app, a recorder. Everything is in em, so that one drawing serves every size. */
+.app { --cut: 1.3em; position: relative; width: 27em; line-height: 1.4; white-space: nowrap }
+.app .top { height: 2.7em; padding-left: 1.2em; font-size: 1em }
+.app .time { padding: .22em 0 .1em; font-size: 5.6em; line-height: 1; text-align: center; font-variant-numeric: tabular-nums }
+.bars { height: 6.2em; margin: 0 1.6em; background: url(img/bars.svg) center / 100% 100% no-repeat }
+.rec { margin: 1.5em auto 1.55em; width: 3.2em; height: 3.2em; border: .16em solid var(--ink); border-radius: 50%; background: radial-gradient(circle, var(--red) 0 .98em, #0000 1.04em) }
+.ctl { display: flex; margin-left: auto; padding-right: 1.1em }
+.ctl i { position: relative; width: 2.5em; height: 2.6em }
+.ctl i::before { content: ""; position: absolute; inset: calc(50% - .33em); border: 0 solid; border-bottom-width: max(1px, .08em); translate: 0 -.3em }
+.ctl i:nth-child(2)::before { border-width: max(1px, .08em); translate: 0 }
 .ctl i:nth-child(3)::before { border: 0; translate: 0; background: currentcolor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M.4.4 9.6 9.6M9.6.4.4 9.6' stroke='%23000' stroke-width='1.15'/%3E%3C/svg%3E") }
-.app .row { display: flex; align-items: center; justify-content: space-between; height: 3.7em; margin: 0 1.1em .45em; padding: 0 1.1em; background: #2d2d2d; border-radius: .35em }
-.pick { min-width: 6.6em; padding: .28em .8em; background: #3a3a3a; border-radius: .3em }
-.pick::after { content: ""; float: right; width: .45em; height: .45em; margin-top: .35em; border: solid #ccc; border-width: 0 .08em .08em 0; rotate: 45deg }
-.tog { width: 2.7em; height: 1.35em; border-radius: 1em; background: radial-gradient(circle at 2.02em 50%, #111 .42em, #0000 .47em) #60cdff }
-.app .foot { display: flex; justify-content: flex-end; padding: .7em 1.1em 0 }
-.aim { position: relative }
-.save { display: block; padding: 0 1.1em; line-height: 2.3em; background: #60cdff; color: #06202e; border-radius: .3em }
 /* Four corners close on what is being looked at. */
-.lock { position: absolute; inset: -.85em; --c: var(--red); background: linear-gradient(var(--c) 0 0) 0 0 / 1.2em 2px, linear-gradient(var(--c) 0 0) 0 0 / 2px 1.2em, linear-gradient(var(--c) 0 0) 100% 0 / 1.2em 2px, linear-gradient(var(--c) 0 0) 100% 0 / 2px 1.2em, linear-gradient(var(--c) 0 0) 0 100% / 1.2em 2px, linear-gradient(var(--c) 0 0) 0 100% / 2px 1.2em, linear-gradient(var(--c) 0 0) 100% 100% / 1.2em 2px, linear-gradient(var(--c) 0 0) 100% 100% / 2px 1.2em; background-repeat: no-repeat }
+.lock { position: absolute; --c: var(--red); background: linear-gradient(var(--c) 0 0) 0 0 / 1.2em 2px, linear-gradient(var(--c) 0 0) 0 0 / 2px 1.2em, linear-gradient(var(--c) 0 0) 100% 0 / 1.2em 2px, linear-gradient(var(--c) 0 0) 100% 0 / 2px 1.2em, linear-gradient(var(--c) 0 0) 0 100% / 1.2em 2px, linear-gradient(var(--c) 0 0) 0 100% / 2px 1.2em, linear-gradient(var(--c) 0 0) 100% 100% / 1.2em 2px, linear-gradient(var(--c) 0 0) 100% 100% / 2px 1.2em; background-repeat: no-repeat }
 
 /* Connect: the code goes from one window into the other */
 .pairing { position: relative; display: grid; grid-template-columns: minmax(0, 1.42fr) clamp(56px, 7vw, 96px) minmax(0, 1fr); align-items: center; margin-top: clamp(28px, 3.4vw, 46px) }
-.host, .enter { container-type: inline-size; background: #fff; border-radius: 10px; box-shadow: 0 0 0 1px #1b2a3a24, 0 26px 60px -26px #1b2a3a66 }
-.host .title, .enter .title { display: flex; align-items: center; gap: 9px; height: 40px; padding-left: 16px; font-size: 13px; color: var(--text); background: var(--panel); border-radius: 10px 10px 0 0 }
-.pairing h3 { padding: clamp(18px, 2.2vw, 30px) clamp(18px, 2.4vw, 34px) 0; font: 600 clamp(16px, 1.4vw, 19px)/1.4 var(--sans) }
+.host, .enter { container-type: inline-size }
+.pairing h3 { padding: clamp(18px, 2.2vw, 30px) clamp(18px, 2.4vw, 34px) 0; font: 600 clamp(16px, 1.4vw, 19px)/1.4 var(--sans); color: inherit }
 .digits { padding: .14em 0 .15em; margin-left: clamp(16px, 2.2vw, 31px); font-size: 26.4cqi; line-height: .98; white-space: nowrap }
 .timer { display: flex; align-items: flex-end; gap: 20px; padding: 0 clamp(18px, 2.4vw, 34px) clamp(24px, 2.6vw, 38px) }
 .timer b { min-width: 2em; font-size: clamp(24px, 2.6vw, 36px); line-height: .8; font-variant-numeric: tabular-nums }
 .timer i { flex: 1; height: 17px; border-bottom: 3px solid; border-image: linear-gradient(90deg, var(--ink) calc(var(--left) * 100%), var(--rule) 0) 1; background: repeating-linear-gradient(90deg, var(--rule) 0 1px, transparent 1px calc((100% - 1px) / 60)) bottom / 100% 7px no-repeat, repeating-linear-gradient(90deg, var(--faint) 0 1px, transparent 1px calc((100% - 1px) / 12)) }
 .pairing .arrow, .fix .arrow { position: static; margin-inline: 14px }
 .boxes { display: flex; gap: 1.8cqi; padding: clamp(16px, 1.8vw, 24px) clamp(18px, 2.4vw, 34px) 0 }
-.boxes i { flex: 1; aspect-ratio: 1 / 1.22; display: grid; place-items: center; font-size: 11cqi; font-style: normal; line-height: 1; border: 1px solid var(--faint); border-radius: 4px }
+.boxes i { flex: 1; aspect-ratio: 1 / 1.22; display: grid; place-items: center; font-size: 11cqi; font-style: normal; line-height: 1; color: #fff; border: 1px solid #5b6874 }
 .boxes i:nth-child(4) { margin-left: 2.4cqi }
-.linked { position: relative; margin: clamp(18px, 2vw, 28px) clamp(18px, 2.4vw, 34px) clamp(22px, 2.6vw, 34px); padding: 13px 0 0 26px; border-top: 1px solid var(--line); font-weight: 500; font-size: 16px; color: var(--ink) }
-.linked::before { content: ""; position: absolute; left: 2px; top: 1.32em; width: 13px; height: 7px; border: solid #2c7a4f; border-width: 0 0 2px 2px; rotate: -45deg }
+.linked { position: relative; margin: clamp(18px, 2vw, 28px) clamp(18px, 2.4vw, 34px) clamp(22px, 2.6vw, 34px); padding: 13px 0 0 26px; border-top: 1px solid #3b444d; font-weight: 500; font-size: 16px }
+.linked::before { content: ""; position: absolute; left: 2px; top: 1.32em; width: 13px; height: 7px; border: solid; border-width: 0 0 2px 2px; rotate: -45deg }
 .sub { margin-top: clamp(30px, 3.6vw, 48px); font: 600 17px/1.4 var(--sans) }
-:is(.pairing h3, .sub, .files h3, .three h3):lang(ko) { letter-spacing: 0 }
+:is(.pairing h3, .sub, .three h3):lang(ko) { letter-spacing: 0 }
 .auto { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 12px; column-gap: 32px }
 .auto li { position: relative; padding: 11px 0 11px 28px; border-top: 1px solid var(--line); color: var(--ink) }
-.auto li::before { left: 3px; top: 1.28em; border-color: #2c7a4f }
+.auto li::before { left: 3px; top: 1.28em; border-color: var(--ink) }
 
-/* Check: before and after */
-.fix { display: grid; grid-template-columns: minmax(0, 1fr) clamp(56px, 7vw, 96px) minmax(0, 1fr); align-items: center; margin-top: clamp(26px, 3.2vw, 44px) }
-.fix figcaption { position: relative; min-height: 3em; display: flex; align-items: flex-end; padding: 0 0 12px; font-size: 17px; line-height: 1.5; font-weight: 500; color: var(--ink) }
+/* Check: the same window, wrong and then right, in the dark of a control room */
+.check { position: relative; background: var(--ink); color: #c5d0da; isolation: isolate }
+.check::before { content: ""; position: absolute; z-index: -1; inset: 0; background: var(--hex) right bottom; mask: radial-gradient(70% 95% at 100% 100%, #000 10%, transparent) }
+.check h2, .check .glyph span { color: #fff }
+.check .glyph b { background: #fff; color: var(--ink) }
+.check .part::before { background: #6d7b88 }
+.check .part::after { background: linear-gradient(90deg, #fff 76px, var(--red) 76px) }
+.fix { display: grid; grid-template-columns: minmax(0, 1fr) clamp(48px, 6vw, 88px) minmax(0, 1fr); align-items: start; margin-top: clamp(30px, 3.6vw, 52px) }
 .fix figure { container-type: inline-size }
-.fix .arrow { margin-top: 48px }
-.view { display: grid; place-items: start center; padding-block: clamp(32px, 3.8vw, 56px); background: var(--hex) right top var(--panel) }
-.view .app { font-size: clamp(8.4px, 2.98cqi, 16px) }
-.view .lock { --c: #2c7a4f }
-.cut { height: 13.2em; margin-bottom: 1.95em }
-.cut .save { clip-path: inset(0 0 50%) }
-.cut .lock { --c: var(--red) }
+.view { display: grid; grid-template-columns: 17.4cqi minmax(0, 1fr); align-items: start }
+.view > span { writing-mode: vertical-rl; justify-self: start; margin-top: -.06em; font-size: 14.2cqw; line-height: 1; letter-spacing: 0; color: #fff }
+.view.bad > span { color: #e5525b }
+.frame { position: relative; width: 27em; font-size: 2.92cqi }
+.frame .lock { inset: auto auto .75em 50%; width: 4.8em; height: 4.8em; margin-left: -2.4em; --c: var(--ink) }
+.bad .app { height: 19.6em; margin-bottom: 3.06em }
+.bad .lock { --c: var(--red) }
+.fix figcaption { position: relative; margin: 20px 0 0 17.4cqi; padding-top: 12px; border-top: 1px solid #59656f; font-size: 17px; line-height: 1.5; font-weight: 500; color: #fff }
+.fix .arrow { --ink: #fff; margin-top: 9vw }
 
 /* Sync: two lines that become one */
 .sync { background: var(--panel); overflow: hidden }
 .flow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .92fr) minmax(0, 1fr); align-items: center; margin-top: clamp(26px, 3vw, 42px) }
-.files { background: #fff; box-shadow: 0 0 0 1px #1b2a3a1c, 0 20px 50px -28px #1b2a3a66; border-radius: 8px; padding: 20px clamp(15px, 1.9vw, 24px) 12px }
-.files h3 { font: 600 17px/1.4 var(--sans); padding-bottom: 12px }
+.files { padding: 20px clamp(15px, 1.9vw, 24px) 12px }
+.files h3 { font-size: 24px; line-height: 1.3; padding-bottom: 12px; color: inherit }
 .files li { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); font: clamp(13px, 1.14vw, 14.5px)/1.6 var(--mono); color: var(--muted) }
-.files .new { color: var(--ink) }
-.files b { font: 500 14px/1.6 var(--sans); color: #346a94 }
-.files:last-child b { color: #2c7a4f }
+.files .new { color: inherit }
+.files.on-mac li { border-color: #3b444d; color: #93a1ae }
+.files.on-mac .new { color: #fff }
+.files b { font: 500 14px/1.6 var(--sans); color: var(--red) }
+.files.on-mac b { color: #ff8b92 }
 .flow svg { width: 100%; height: clamp(90px, 9vw, 128px); overflow: visible }
 .flow path { fill: none; stroke: var(--ink); stroke-width: 2.5; vector-effect: non-scaling-stroke }
 .flow .pc { stroke: #5f8db4 }
@@ -194,12 +197,16 @@ h1 span { display: block }
 /* Keep: the real screen of the Mac app, running off the page */
 .keep { grid-template-columns: var(--rail) minmax(0, 5fr) minmax(0, 7fr); padding-bottom: 0; overflow-x: clip }
 .keep > div:nth-child(2) { padding: 0 clamp(24px, 3.4vw, 52px) clamp(56px, 6vw, 90px) 0 }
+.keep p { text-wrap: balance }
 .keep h2 { font-size: clamp(33px, 3.5vw, 50px) }
 .crop { height: clamp(330px, 34vw, 480px); margin-right: calc(-1 * var(--side)); clip-path: inset(-40px 0 0 -80px) }
-.crop img { width: max(104%, 620px); max-width: none; border-radius: 12px; box-shadow: 0 0 0 1px #1b2a3a26, 0 24px 60px -18px #1b2a3a59 }
+.crop img { width: max(104%, 620px); max-width: none; border-radius: 12px; box-shadow: 0 0 0 1.5px var(--ink) }
 
 /* Trust */
 .trust { background: var(--panel) }
+.trust > .part { padding-bottom: clamp(20px, 2.4vw, 36px) }
+/* One cable, locked in the middle, from edge to edge */
+.cable { width: 100%; height: clamp(170px, 21vw, 340px); object-fit: cover }
 .three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: clamp(24px, 3vw, 42px) }
 .three li { padding-right: clamp(18px, 2.4vw, 34px) }
 .three li + li { padding-left: clamp(18px, 2.4vw, 34px); border-left: 1px solid var(--rule) }
@@ -231,19 +238,24 @@ footer small { max-width: 44em; font-size: 13px; line-height: 1.6; color: var(--
   .keep > div:nth-child(2) { padding: 0 0 32px }
   .crop { grid-column: 2 }
 }
+@media (max-width: 1023px) {
+  .stage { margin-inline: auto; max-width: 640px; padding-top: 44px }
+  .mac { --box: 2.4% 14.95% 62.4% 7.75% }
+  .pc { --box: 57.8% 5.7% 13.7% 5.7% }
+  .agent { font-size: clamp(10.8px, 4.1cqi, 18px) }
+  .desktop .app { font-size: 2cqi }
+  .art::before { display: none }
+  .shot { font-size: min(.36em, 1.5cqi) }
+  .work { padding-right: 1em; gap: .6em }
+  .name { font-size: clamp(14px, 4.9cqi, 26px) }
+  /* The cable says it all here. */
+  .link { inset: 41.5% auto auto 6%; }
+  .link p { display: none }
+  .link span { writing-mode: horizontal-tb; font-size: clamp(34px, 10vw, 58px) }
+}
 @media (max-width: 859px) {
-  .scene { grid-template-columns: minmax(0, 1fr); justify-items: center }
-  .device { width: 100%; max-width: 560px }
-  .mac { padding-inline: 3.4% }
-  .link { flex-direction: row; margin: 30px 0 18px; width: 100%; max-width: 420px }
-  .link span { writing-mode: horizontal-tb; flex: none; font-size: 38px }
-  .link p, .link .from { flex: 1; display: flex; align-items: center; justify-content: flex-end; gap: 4px; padding: 0 }
-  .link .from { flex-direction: row-reverse }
-  .link p::after { position: static; width: 38px; rotate: 90deg }
-  .mac::after { margin-bottom: 0 }
   .pairing, .fix, .flow { grid-template-columns: minmax(0, 1fr) }
   .pairing .arrow, .fix .arrow { justify-self: center; width: 64px; margin: 34px 0; rotate: 90deg }
-  .fix figcaption { min-height: 0 }
   .flow svg { height: 84px; margin-block: 12px }
   .three { grid-template-columns: minmax(0, 1fr) }
   .three li, .three li + li { padding: 18px 0; border: 0; border-top: 1px solid var(--rule) }
@@ -259,15 +271,12 @@ footer small { max-width: 44em; font-size: 13px; line-height: 1.6; color: var(--
   .buttons .btn, .two .btn { flex: 1 1 100%; width: 100% }
   .part { grid-template-columns: minmax(0, 1fr); row-gap: 22px }
   .part::after { width: 64px; background: linear-gradient(90deg, var(--ink) 48px, var(--red) 48px) }
+  .check .part::after { background: linear-gradient(90deg, #fff 48px, var(--red) 48px) }
   /* On a phone the characters lie down, and the ruler with them. */
   .glyph { flex-direction: row; align-items: flex-end; gap: 12px; padding: 0 0 14px; font-size: 40px; justify-self: stretch }
   .glyph span { writing-mode: horizontal-tb }
   .glyph b { align-self: center }
   .glyph::after { top: auto; left: 0; bottom: 0; width: auto; height: 10px; border-right: 0; border-bottom: 1px solid var(--faint); background: repeating-linear-gradient(90deg, var(--faint) 0 1px, transparent 1px 40px) bottom / 100% 10px no-repeat, repeating-linear-gradient(90deg, var(--faint) 0 1px, transparent 1px 8px) bottom / 100% 5px no-repeat }
-  .work { padding-inline: 18px 9px; gap: 8px }
-  .ask, .say { font-size: 14px }
-  .say { padding: 0 18px 16px }
-  .shot { font-size: clamp(2.8px, 3cqi - 4.9px, 6px) }
   .auto { grid-template-columns: minmax(0, 1fr) }
   .crop { grid-column: 1 }
 }
@@ -285,7 +294,7 @@ footer small { max-width: 44em; font-size: 13px; line-height: 1.6; color: var(--
   .js .timer { transition: --left 1.3s .7s cubic-bezier(.2, .6, .35, 1) }
   .js .pairing:not(.seen) .timer { --left: 1 }
   .js .boxes i { transition: color .12s, border-color .12s; transition-delay: calc(.8s + var(--i, 0) * .17s) }
-  .js .pairing:not(.seen) .boxes i { color: transparent; border-color: var(--rule) }
+  .js .pairing:not(.seen) .boxes i { color: transparent; border-color: #3b444d }
   .boxes i:nth-child(2) { --i: 1 } .boxes i:nth-child(3) { --i: 2 } .boxes i:nth-child(4) { --i: 3 } .boxes i:nth-child(5) { --i: 4 } .boxes i:nth-child(6) { --i: 5 }
   .js .linked { transition: opacity .3s 2.2s }
   .js .pairing:not(.seen) .linked { opacity: 0 }
@@ -306,5 +315,5 @@ footer small { max-width: 44em; font-size: 13px; line-height: 1.6; color: var(--
   *, ::before, ::after { transition: none !important }
 }
 @media (forced-colors: active) {
-  .btn, .screen, .app, .host, .enter, .files { border: 1px solid }
+  .btn, .app, .host, .enter, .files { border: 1px solid }
 }

@@ -24,7 +24,13 @@ Then open <http://localhost:4173/>.
   ```
 
 - **Tone:** the page introduces the product. Say what the reader gets, in plain
-  sentences. Every picture shows the Mac and the PC, not a symbol.
+  sentences.
+- **Pictures:** windows on the Mac are ink and windows on the PC are white, in
+  every scene, with one cut corner. Red is only for small marks.
+- **`img/machines*.webp` and `img/cable.webp`** were drawn with Codex image
+  generation, then cut out of their white background. The text on the screens is
+  live HTML. With a new drawing, change `--box` in `style.css`, which says where
+  each screen is.
 - **`img/review-*.webp`** is the conflict screen of the Mac app, drawn by its UI
   code with made-up files.
 
@@ -33,7 +39,7 @@ Then open <http://localhost:4173/>.
 - Fill in `release.js`.
 - Add the final address: `canonical`, absolute `hreflang` links and an image for
   link previews.
-- Replace the drawn session and Settings window with real captures, or keep the
-  note that calls them an example.
+- Keep the note that calls the session and the recorder app an example, or
+  replace them with real captures.
 - Compare the setup steps, requirements and access section with the installation
   guide and `SECURITY.md`.
