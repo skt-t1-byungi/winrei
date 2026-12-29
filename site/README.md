@@ -23,8 +23,8 @@ Then open <http://localhost:4173/>.
   uv run site/fonts/build.py PATH_TO_SOURCE_FONT
   ```
 
-- **Lines that start with `winrei:`** follow the wording in `cmd/winrei`. Check
-  them when the CLI changes.
+- **Commands** in the drawn session and in part 03 are real ones. Check them
+  when the CLI changes.
 - **`img/review-*.webp`** is the conflict screen of the Mac app, drawn by its UI
   code with made-up files.
 
@@ -33,7 +33,7 @@ Then open <http://localhost:4173/>.
 - Fill in `release.js`.
 - Add the final address: `canonical`, absolute `hreflang` links and an image for
   link previews.
-- Replace the drawn Settings window with a real capture, or keep the note that
-  calls it an example.
+- Replace the drawn session and Settings window with real captures, or keep the
+  note that calls them an example.
 - Compare the setup steps, requirements and access section with the installation
   guide and `SECURITY.md`.
