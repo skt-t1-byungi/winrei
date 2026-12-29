@@ -17,11 +17,12 @@ CON-01–06, PKG-02, UI-01, AT-03–07. Windows owns installation, the listener,
 machine identity, grant store, service, scoped firewall entries and rollback.
 Mac owns route selection, client credentials and the approved PC pin.
 
-1. Browse `_winrei._tcp.local.` with instance display name, SRV target and
+1. Browse `_winrei._tcp.local.` with instance [display name](#pc-name), SRV target and
    TCP port 49731, TXT `v=1`, `os=Windows 11`, `arch=x64` or `arch=arm64`.
    Add `ip4=` with the IPv4 address of the opened route in dotted form.
    Register it again when the route changes. Windows answers address queries
-   only for its own computer name, so keep a neutral SRV target instead.
+   only for its own computer name, which a public network must not learn, so
+   keep a neutral SRV target instead.
    A client prefers a valid unicast `ip4` over the target. It proves nothing.
    The same port applies to a manually entered hostname or IP. Never publish
    account names, codes or credentials. Records are hints only. On a port
@@ -140,7 +141,7 @@ are evidence of interoperability only. No external audit is claimed.
    both are well formed, before any work that uses the code. The peer has
    ten seconds to reach that charge and ten more to confirm. The Host also
    caps waiting connections and keeps the original two-minute deadline over
-   all of it. These public records carry only non-personal labels,
+   all of it. These public records carry only the [announced name](#pc-name), non-personal labels,
    identifiers and full SSH public blobs. User is an opaque account binding
    of 26 uppercase RFC 4648 base32 characters. The actual account stays local.
    Changing accounts invalidates that binding and its grants. The Mac
@@ -501,7 +502,9 @@ desktop and the approved interactive session. Wire modes are lowercase
    incomplete/truncated flags. Optional logs are bounded to 4 MiB per stream
    and the last eight owned pairs per workspace. With `tail` both keep their end
    and truncated means that the start is missing. Without it they keep their
-   start, as before. Launch-failed carries one Reason: `batch-file`,
+   start, as before. The Host keeps up to that much of both ends, because it
+   doesn't know who will ask. A log from before `tail` has no end: it comes back
+   incomplete. Launch-failed carries one Reason: `batch-file`,
    `program-not-found` or `not-started`. An older Host sends a sentence. NoRetain omits logs and
    LogRef. Receipts retain no raw output. Missing logs return not-found.
 5. Before GUI replacement, reserve only the verified incumbent in the same
