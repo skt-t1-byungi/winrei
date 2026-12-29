@@ -44,7 +44,7 @@ func firewallRules(n Network, alias, image string) [2]Rule {
 		profile = "Public"
 	}
 	return [2]Rule{
-		{enrollmentRule, "WinRei Host (pairing)", alias, profile, image, 49731},
+		{enrollmentRule, "WinRei Host (connection code)", alias, profile, image, 49731},
 		{sshRule, "WinRei Host (connection)", alias, profile, image, 49732},
 	}
 }
@@ -69,7 +69,7 @@ const (
 // checkFirewall changes nothing. It runs with or without elevation.
 func checkFirewall(ctx context.Context, run powershell, rules [2]Rule) error {
 	if !rules[0].valid() {
-		return ErrFirewallRule
+		return at(service.StepRules, ErrFirewallRule)
 	}
 	return firewall(ctx, run, "$p = Get-NetFirewallProfile -Name "+rules[0].Profile+" -PolicyStore ActiveStore\n"+
 		"if (\"$($p.AllowInboundRules)\" -eq 'False') { exit "+strconv.Itoa(codeBlocked)+" }\n"+
@@ -81,7 +81,7 @@ func addFirewall(ctx context.Context, run powershell, rules [2]Rule) error {
 	var b strings.Builder
 	for _, r := range rules {
 		if !r.valid() {
-			return ErrFirewallRule
+			return at(service.StepRules, ErrFirewallRule)
 		}
 		b.WriteString("$null = New-NetFirewallRule -Name " + quote(r.ID) + " -DisplayName " + quote(r.Title) + " -Group " + quote(ruleGroup) +
 			" -Direction Inbound -Action Allow -Enabled True -Profile " + r.Profile + " -Protocol TCP -LocalPort " + strconv.Itoa(int(r.Port)) +
@@ -118,17 +118,18 @@ func firewall(ctx context.Context, run powershell, script string) error {
 	code, err := run(ctx, "$ErrorActionPreference = 'Stop'\ntry {\n"+script+"exit 0\n} catch { exit 1 }\n")
 	switch {
 	case err != nil:
-		return err
 	case code == 0:
 		return nil
 	case code == codeBlocked:
-		return ErrFirewallBlocked
+		return at(service.StepBlocked, ErrFirewallBlocked)
 	case code == codePolicy:
-		return ErrFirewallPolicy
+		return at(service.StepPolicy, ErrFirewallPolicy)
 	case code == codeRule:
-		return ErrFirewallRule
+		err = ErrFirewallRule
+	default:
+		err = errors.New("firewall command failed")
 	}
-	return errors.New("firewall command failed")
+	return at(service.StepRules, err)
 }
 
 // systemShell starts the inbox PowerShell with a fixed environment. An

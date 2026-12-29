@@ -183,7 +183,7 @@ func TestUpdate(t *testing.T) {
 				want = f.next
 			}
 			err := f.in.update(t.Context(), f.old, f.next, f.source)
-			if outcome == nil && err != nil || !errors.Is(err, outcome) {
+			if outcome == nil && err != nil || !errors.Is(err, outcome) || outcome != nil && outcome != ErrCurrent && stepOf(err) == 0 {
 				t.Fatal(err)
 			}
 			if !slices.Equal(f.log, log) || f.alive != (mode != "restart") {

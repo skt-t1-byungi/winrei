@@ -162,7 +162,7 @@ func TestInstallAndRollback(t *testing.T) {
 				if err == nil {
 					t.Fatal("failure hidden")
 				}
-				if !errors.Is(err, ErrUndone) || errors.Is(err, ErrManual) {
+				if !errors.Is(err, ErrUndone) || errors.Is(err, ErrManual) || stepOf(err) == 0 {
 					t.Fatal("outcome", err)
 				}
 				// The network closes before the service and files go.
@@ -219,9 +219,12 @@ func TestFirewallScripts(t *testing.T) {
 			t.Error("changes a machine-wide setting")
 		}
 	}
-	for c, want := range map[int]error{codeBlocked: ErrFirewallBlocked, codePolicy: ErrFirewallPolicy, codeRule: ErrFirewallRule} {
+	for c, want := range map[int]struct {
+		err  error
+		step service.Step
+	}{codeBlocked: {ErrFirewallBlocked, service.StepBlocked}, codePolicy: {ErrFirewallPolicy, service.StepPolicy}, codeRule: {ErrFirewallRule, service.StepRules}} {
 		code = c
-		if err := checkFirewall(t.Context(), run, rules); err != want {
+		if err := checkFirewall(t.Context(), run, rules); !errors.Is(err, want.err) || stepOf(err) != want.step {
 			t.Error(c, err)
 		}
 	}
@@ -530,4 +533,12 @@ func TestPrivilegeReadBack(t *testing.T) {
 	if !enabled(token, usual) || enabled(token, absent) {
 		t.Fatal("wrong privilege state")
 	}
+}
+
+// stepOf is the first half of the error number, or 0 without one.
+func stepOf(err error) service.Step {
+	if e, ok := errors.AsType[*service.StepError](err); ok {
+		return e.Step
+	}
+	return 0
 }

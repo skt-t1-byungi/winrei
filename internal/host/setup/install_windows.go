@@ -32,6 +32,15 @@ var (
 	ErrManual    = errors.New("manual cleanup needed")
 )
 
+// at names the step that failed for the error number. Something that setup
+// can't prove to be WinRei's counts as that, wherever it turned up.
+func at(step service.Step, err error) error {
+	if errors.Is(err, service.ErrPreserved) {
+		step = service.StepRecords
+	}
+	return service.At(step, err)
+}
+
 // Plan is everything setup will do, computed without changing anything.
 type Plan struct {
 	Selection
@@ -51,26 +60,26 @@ func NewPlan(ctx context.Context) (Plan, error) {
 	p := Plan{}
 	sid, name, err := sessionAccount()
 	if err != nil {
-		return p, err
+		return p, at(service.StepPlan, err)
 	}
 	route, err := CurrentRoute()
 	if err != nil {
-		return p, err
+		return p, at(service.StepRoute, err)
 	}
 	iface, err := net.InterfaceByIndex(int(route.Link.Index))
 	if err != nil {
-		return p, err
+		return p, at(service.StepRoute, err)
 	}
 	root, err := machineRoot()
 	if err != nil {
-		return p, err
+		return p, at(service.StepPlan, err)
 	}
 	exe, err := os.Executable()
 	if err != nil {
-		return p, err
+		return p, at(service.StepPlan, err)
 	}
 	if p.Digest, err = digest(exe); err != nil {
-		return p, err
+		return p, at(service.StepPlan, err)
 	}
 	p.Selection = Selection{Account: sid.String(), Name: "Windows PC", Network: route.Network()}
 	p.AccountName, p.Administrator, p.Address, p.Dir = name, administrator(sid), route.Link.Address, filepath.Dir(root)
@@ -84,16 +93,16 @@ func NewPlan(ctx context.Context) (Plan, error) {
 // check finds conflicts before anyone is asked to approve.
 func (p Plan) check(ctx context.Context, run powershell) error {
 	if _, err := p.encode(); err != nil {
-		return err
+		return at(service.StepPlan, err)
 	}
 	if _, err := os.Lstat(p.Dir); !errors.Is(err, os.ErrNotExist) {
-		return ErrInstalled
+		return at(service.StepInstalled, ErrInstalled)
 	}
 	if present, err := service.Present(); err != nil || present {
-		return errors.Join(ErrInstalled, err)
+		return at(service.StepInstalled, errors.Join(ErrInstalled, err))
 	}
 	if err := discovery.PortsFree(p.Address); err != nil {
-		return errors.Join(ErrPorts, err)
+		return at(service.StepPorts, errors.Join(ErrPorts, err))
 	}
 	return checkFirewall(ctx, run, p.Rules)
 }
@@ -125,11 +134,12 @@ func machineInstaller() installer {
 	}
 }
 
-// Install runs elevated. approve must show the plan. Any failure after that
-// removes everything this call added, or reports what stayed.
+// Install runs elevated. approve can show the plan, if the user has not
+// agreed yet. Any failure after that removes everything this call added, or
+// reports what stayed.
 func Install(ctx context.Context, approve func(Plan) bool) error {
 	if !windows.GetCurrentProcessToken().IsElevated() {
-		return access.ErrDenied
+		return at(service.StepElevate, access.ErrDenied)
 	}
 	p, err := NewPlan(ctx)
 	if err != nil {
@@ -143,11 +153,11 @@ func Install(ctx context.Context, approve func(Plan) bool) error {
 		return err
 	}
 	if again != p {
-		return ErrChanged
+		return at(service.StepChanged, ErrChanged)
 	}
 	exe, err := os.Executable()
 	if err != nil {
-		return err
+		return at(service.StepPlan, err)
 	}
 	return machineInstaller().install(ctx, p, exe)
 }
@@ -163,7 +173,7 @@ func (in installer) install(ctx context.Context, p Plan, source string) (err err
 	acl := "O:" + in.owner + "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;" + in.owner + ")(A;OICI;FRFX;;;BU)"
 	dir, err := machineFile(p.Dir, acl, true)
 	if err != nil {
-		return err
+		return at(service.StepFiles, err)
 	}
 	// The directory is new and ours, so everything below can be undone, even
 	// after a timeout. Release it first.
@@ -183,20 +193,20 @@ func (in installer) install(ctx context.Context, p Plan, source string) (err err
 		}
 	}()
 	if err = deploy(source, image, imageFileACL(in.owner)); err != nil {
-		return err
+		return at(service.StepFiles, err)
 	}
 	if err = stageMachine(ctx, machine, p.Digest, p.Selection, func() bool { return true }, in.stage, in.identity, in.owner); err != nil {
-		return err
+		return at(service.StepService, err)
 	}
 	if err = addFirewall(ctx, in.run, p.Rules); err != nil {
 		return err
 	}
 	control := in.control(image)
 	if err = control.Provision(ctx); err != nil {
-		return err
+		return at(service.StepService, err)
 	}
 	if err = control.Start(ctx); err != nil {
-		return err
+		return at(service.StepService, err)
 	}
 	return in.enableLogin(image, p.Account)
 }
@@ -229,15 +239,15 @@ func deploy(source string, image service.Installation, acl string) error {
 // Remove runs elevated. It also finishes a removal that stopped halfway.
 func Remove(ctx context.Context, approve func(dir string) bool) error {
 	if !windows.GetCurrentProcessToken().IsElevated() {
-		return access.ErrDenied
+		return at(service.StepElevate, access.ErrDenied)
 	}
 	root, err := machineRoot()
 	if err != nil {
-		return err
+		return at(service.StepPlan, err)
 	}
 	image, err := installation(root, service.Present)
 	if err != nil {
-		return err
+		return at(service.StepRecords, err)
 	}
 	if approve == nil || !approve(filepath.Dir(root)) {
 		return ErrDeclined
@@ -274,12 +284,12 @@ func (in installer) remove(ctx context.Context, image service.Installation) erro
 	// Stop the service even if a rule stays, so nothing listens behind it.
 	limited, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
-	if err = errors.Join(err, in.control(image).Remove(limited)); err != nil {
+	if err = errors.Join(err, at(service.StepService, in.control(image).Remove(limited))); err != nil {
 		return errors.Join(err, ErrLeftover)
 	}
 	done, err := restorePrivilege()
 	if err != nil {
-		return errors.Join(err, ErrLeftover)
+		return errors.Join(at(service.StepDelete, err), ErrLeftover)
 	}
 	defer done()
 	machine, receipt := machinePaths(image.Path)
@@ -296,7 +306,7 @@ func (in installer) remove(ctx context.Context, image service.Installation) erro
 			if errors.Is(err, windows.ERROR_DIR_NOT_EMPTY) {
 				err = errors.Join(ErrManual, err) // an unknown file stays on every try
 			}
-			return errors.Join(ErrLeftover, err)
+			return errors.Join(ErrLeftover, at(service.StepDelete, err))
 		}
 	}
 	return nil
