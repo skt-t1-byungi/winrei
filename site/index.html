@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WinRei · Your Mac’s code, running on your own Windows PC</title>
+<meta name="description" content="Tell Claude Code or Codex “show me on Windows”. WinRei runs your uncommitted edits on your own Windows PC and brings back the window that opened.">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="img/mark.svg" type="image/svg+xml">
+<link rel="alternate" hreflang="ko" href="ko/">
+<link rel="preload" href="fonts/display-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script>document.documentElement.classList.add("js")</script>
+<script src="release.js"></script>
+<script src="page.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="bar wrap">
+  <a class="logo" href="./" aria-label="win:rei, home"><img src="img/mark.svg" width="26" height="26" alt=""><img src="img/wordmark.png" width="78" height="23" alt=""></a>
+  <nav aria-label="Main">
+    <a href="#commands">Commands</a>
+    <a href="#stops">When it stops</a>
+    <a href="#setup">Set up</a>
+    <a href="https://github.com/skt-t1-byungi/winrei">GitHub</a>
+    <a href="ko/" lang="ko" hreflang="ko">한국어</a>
+  </nav>
+</header>
+
+<main id="main">
+
+<section class="hero wrap">
+  <h1>“Show me <span>on Windows.”</span></h1>
+  <div class="pitch">
+    <p class="lede">Say that to Claude Code or Codex on your Mac. Your edits run on your own Windows PC, uncommitted ones too, and the window that opens there comes back to you.</p>
+    <div class="get">
+      <div class="buttons">
+        <span class="btn held" data-get="mac">Download for Mac</span>
+        <span class="btn held" data-get="windows">Download for Windows</span>
+      </div>
+      <p class="note" data-when="soon">You will need both. There is nothing to download yet, because the first alpha waits for a security review by a person. <a href="https://github.com/skt-t1-byungi/winrei">Follow it on GitHub</a></p>
+      <p class="note" data-when="out" hidden>You need both. This is an alpha <span data-version></span>. <a href="#setup">See how to set it up</a></p>
+    </div>
+  </div>
+
+  <figure class="stage" data-demo data-pause="Pause" data-play="Play" data-replay="Play again">
+    <div class="wire" aria-hidden="true">
+      <span class="end"><img src="img/mac.svg" width="22" height="22" alt=""> This Mac</span>
+      <span class="line"><i></i><b data-wire data-2="sending files" data-2.5="running" data-3="opening the app" data-4="window captured"></b></span>
+      <span class="end"><img src="img/mark.svg" width="22" height="22" alt=""> STUDIO-PC <small>Windows 11 x64</small></span>
+    </div>
+
+    <div class="session" role="group" aria-label="A session with an agent on the Mac">
+      <p class="ask">The Save button is cut off on Windows. Fix it and show me.</p>
+      <div data-at="1">
+        <p class="act">Edit <span>SettingsWindow.xaml</span></p>
+        <p class="diff"><del>Width="64"</del> <ins>MinWidth="64"</ins></p>
+      </div>
+      <div data-at="2">
+        <p class="cmd">winrei run -- dotnet build -o out</p>
+        <p class="out" data-at="2.5">winrei: STUDIO-PC (x64) · succeeded · 7.1 s</p>
+      </div>
+      <div data-at="3">
+        <p class="cmd">winrei run --gui -- '.\out\App.exe'</p>
+        <p class="out" data-at="3.5">winrei: STUDIO-PC (x64) · app started<br>Capture it: winrei screenshot --out NEW.png 57NCTB</p>
+      </div>
+      <div data-at="4">
+        <p class="cmd">winrei screenshot --out settings.png 57NCTB</p>
+        <p class="out" data-at="4.5">winrei: Saved settings.png · Settings · 460 × 252</p>
+      </div>
+      <p class="say" data-at="5">“Save changes” fits now. This is the window on <span class="nb">STUDIO-PC.</span></p>
+    </div>
+
+    <div class="desk" role="img" aria-label="The Settings window on the PC. Before the fix its Save changes button is cut off. After it, the whole label shows.">
+      <div class="win" aria-hidden="true">
+        <div class="title">Settings <span class="ctl"><i></i><i></i><i></i></span></div>
+        <div class="row">Theme <span class="pick">Light</span></div>
+        <div class="row">Compact view <span class="tog"></span></div>
+        <div class="foot"><span class="save"><span>Save changes</span></span></div>
+        <svg class="ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46"/></svg>
+        <i class="scan"></i>
+      </div>
+    </div>
+
+    <div class="deck">
+      <button class="play" type="button"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path class="i-play" d="M4.5 2.5V13.5L13 8Z"/><path class="i-pause" d="M4.5 3H6.5V13H4.5ZM9.5 3H11.5V13H9.5Z"/></svg><span></span></button>
+      <div class="scrub">
+        <input type="range" min="0" max="5" step="1" value="5" aria-label="Step of the session">
+        <span class="seam" aria-hidden="true"></span>
+        <ol aria-hidden="true"><li>Ask</li><li>Edit</li><li>Build</li><li>Open</li><li>Look</li><li>Done</li></ol>
+      </div>
+    </div>
+    <figcaption>An example. The lines that start with “winrei:” are worded as the tool words them. The app, the PC and the times are made up.</figcaption>
+  </figure>
+</section>
+
+<section class="why wrap seamed">
+  <span class="mark" lang="ja" aria-hidden="true" data-display>往復</span>
+  <h2>Five commits to fix one&nbsp;button.</h2>
+  <div class="cols">
+    <ol class="log" aria-label="Example of a Git history">
+      <li><code>9c41e07</code> wip</li>
+      <li><code>2fa8b13</code> wip, trying it on windows</li>
+      <li><code>e70d5c9</code> button still cut off</li>
+      <li><code>41b96aa</code> maybe now</li>
+      <li><code>b08f3d2</code> ok this is the one</li>
+    </ol>
+    <div class="prose">
+      <p>Your code is on the Mac, but only the PC can show what it does on Windows. So you commit something half done just to get it across. You push, change seats, pull, build, look, take a picture and carry it back to your agent. It says: “Please check again.”</p>
+      <p><strong>WinRei makes that trip for you.</strong> Your files go over as they are, without a commit. Your agent builds on the PC, looks at the window itself and fixes what it sees. You commit once, when it is right.</p>
+    </div>
+  </div>
+</section>
+
+<section class="commands" id="commands">
+  <div class="wrap seamed">
+    <span class="mark" lang="ja" aria-hidden="true" data-display>一行</span>
+    <h2>Two words in front of the command you already use.</h2>
+    <p class="big"><code><b>winrei run --</b> dotnet test</code></p>
+    <div class="cols three">
+      <p>WinRei never asks how your project is built. It sends what changed, runs the program you name on the PC, and hands back its output and exit code.</p>
+      <p>There is no config file to write and no project to register. Claude Code and Codex learn the command from one short skill, which the Mac app installs for you.</p>
+      <p>Long output stays on the PC. You get the end of it, where the error usually is, so your agent’s context is left for your code.</p>
+    </div>
+
+    <fieldset class="book">
+      <legend>What you can ask for</legend>
+      <div class="entry">
+        <input type="radio" name="cmd" id="c1" checked>
+        <label for="c1">Test what I just changed <code>winrei run -- dotnet test</code></label>
+        <pre><span>winrei: … 212 earlier lines not shown</span>
+  Failed SettingsTests.CompactIsSaved [12 ms]
+  Error Message:
+   Assert.True() Failure
+Expected: True
+Actual:   False
+
+Failed! - Failed: 1, Passed: 5, Skipped: 0, Total: 6
+<span>winrei: STUDIO-PC (x64) · failed (exit 1) · 19 s
+  All output: winrei logs B2MJX7</span></pre>
+      </div>
+      <div class="entry">
+        <input type="radio" name="cmd" id="c2">
+        <label for="c2">Open my app <code>winrei run --gui -- '.\out\App.exe'</code></label>
+        <pre><span>winrei: STUDIO-PC (x64) · app started
+  Capture it: winrei screenshot --out NEW.png 57NCTB</span></pre>
+      </div>
+      <div class="entry">
+        <input type="radio" name="cmd" id="c3">
+        <label for="c3">Show me its window <code>winrei screenshot --out now.png 57NCTB</code></label>
+        <pre><span>winrei: Saved now.png · Settings · 460 × 252</span></pre>
+      </div>
+      <div class="entry">
+        <input type="radio" name="cmd" id="c4">
+        <label for="c4">Bring one file back <code>winrei pull --out report.html out/report.html</code></label>
+        <pre><span>winrei: Saved report.html</span></pre>
+      </div>
+      <div class="entry">
+        <input type="radio" name="cmd" id="c5">
+        <label for="c5">Ask the PC, send nothing <code>winrei exec -- dotnet --version</code></label>
+        <pre>10.0.100
+<span>winrei: STUDIO-PC (x64) · succeeded · 0.4 s</span></pre>
+      </div>
+      <div class="entry">
+        <input type="radio" name="cmd" id="c6">
+        <label for="c6">Get it wrong <code>winrei run -- npm test</code></label>
+        <pre><span>winrei: npm is a batch file on Windows and needs cmd. Nothing ran.
+  Use: winrei run -- cmd /c npm test</span></pre>
+      </div>
+    </fieldset>
+    <p class="after">You don’t need an agent for any of this. It is an ordinary command in an ordinary terminal. <a data-doc="commands" hidden>All commands</a></p>
+  </div>
+</section>
+
+<section class="stops wrap seamed" id="stops">
+  <span class="mark" lang="ja" aria-hidden="true" data-display>停止</span>
+  <h2>When it isn’t sure, it&nbsp;stops.</h2>
+  <p class="lede">Agents are quick to try again. On a real PC that can cost you work, so WinRei stops first and tells you what it did not do.</p>
+
+  <div class="stop first">
+    <div>
+      <h3><img src="img/stop.svg" width="22" height="22" alt=""> Somebody edited a file on the PC</h3>
+      <blockquote>3 files were changed on STUDIO-PC since the last run. Nothing was sent or run.</blockquote>
+      <p>You compare them and keep the Mac or the PC version of each file. The ones that get replaced go to the Trash on your Mac.</p>
+      <div class="cli"><p>Or keep one side for all, from the terminal</p><blockquote>winrei resolve --mac all QI4IPP</blockquote></div>
+    </div>
+    <figure>
+      <img src="img/review-en.webp" width="1600" height="1240" loading="lazy" alt="The WinRei app on the Mac: three files are in conflict, the two versions of Settings.cs side by side, and a choice between the Mac version and the PC version. Nothing is chosen yet.">
+      <figcaption>The Mac app with example files</figcaption>
+    </figure>
+  </div>
+  <div class="trio">
+    <div class="stop">
+      <h3>The connection drops</h3>
+      <blockquote>Lost the connection to STUDIO-PC. The command may still be running there.</blockquote>
+      <p>It keeps running on the PC. Ask for the result later with <code>winrei status</code>. WinRei never runs it a second time to find out.</p>
+    </div>
+    <div class="stop">
+      <h3>The PC is locked</h3>
+      <blockquote>STUDIO-PC is locked, so its windows cannot be captured. The app is still running.</blockquote>
+      <p>Builds and tests carry on. Only the picture has to wait until you unlock, and you never get an old one instead.</p>
+    </div>
+    <div class="stop">
+      <h3>A file looks like a secret</h3>
+      <blockquote>Not sent, may hold secrets: .env</blockquote>
+      <p>Secret values in the output show as <code>[hidden]</code>. It can’t recognize every secret, so check what goes over with <code>winrei preview</code>.</p>
+    </div>
+  </div>
+</section>
+
+<section class="wrap" id="access">
+  <div class="card">
+    <div>
+      <h2>A connected Mac can run commands as&nbsp;you.</h2>
+      <p class="lede">Everything your Windows account may do, also outside the project folder. With an administrator account, that is the whole PC. So connect only a Mac that is yours.</p>
+    </div>
+    <ul>
+      <li><strong>You can end it on the PC.</strong> Pause all access or disconnect one Mac, at any time. Jobs that are already running continue.</li>
+      <li><strong>Nothing goes through us.</strong> Files and commands travel between your two devices. There is no WinRei account, relay server or usage tracking.</li>
+      <li><strong>Your agent has its own cloud.</strong> Output and window pictures that it reads go to the AI service behind it.</li>
+    </ul>
+    <a class="more" data-doc="security" hidden>How the connection is protected</a>
+  </div>
+</section>
+
+<section class="setup wrap seamed" id="setup">
+  <span class="mark" lang="ja" aria-hidden="true" data-display>接続</span>
+  <h2>Six digits, once.</h2>
+  <div class="cols">
+    <ol class="steps">
+      <li><h3>On the PC</h3><p>Run <b>WinRei-Setup.exe</b> and approve it. The installer isn’t signed yet, so Windows may warn you or block it.</p></li>
+      <li><h3>On the Mac</h3><p>Open <b>WinRei.dmg</b>, start the app and choose where to install it: your terminal, Claude Code, Codex.</p></li>
+      <li><h3>Between them</h3><p>Press <b>Connect a Mac</b> on the PC and type the code it shows into your Mac. No SSH keys, ports or accounts.</p></li>
+    </ol>
+    <div class="code">
+      <p data-display aria-hidden="true">000 000</p>
+      <div class="timer" aria-hidden="true"><b data-display data-clock>2:00</b> <span>left</span><i></i></div>
+      <small>The PC shows a code like this. It works once, for two minutes. Whoever types it first is connected, so keep it to yourself.</small>
+    </div>
+  </div>
+
+  <div class="first-words">
+    <p>Then open any project and say</p>
+    <p class="line"><q data-copy-text>Build this on Windows and show me the first screen.</q> <button type="button" class="copy" data-done="Copied">Copy</button></p>
+  </div>
+
+  <div class="need">
+    <dl>
+      <div><dt>Mac</dt><dd>Apple Silicon, macOS 14 or later</dd></div>
+      <div><dt>PC</dt><dd>Windows 11 x64, with the SDKs and tools your project needs</dd></div>
+      <div><dt>Network</dt><dd>Both on the same one</dd></div>
+      <div><dt>Price</dt><dd>Free and open source, MIT license</dd></div>
+    </dl>
+    <div class="get">
+      <div class="buttons">
+        <span class="btn held" data-get="mac">Download for Mac</span>
+        <span class="btn held" data-get="windows">Download for Windows</span>
+      </div>
+      <p class="note" data-when="soon">These buttons will work when the first alpha is out.</p>
+      <p class="note" data-when="out" hidden>Alpha <span data-version></span>. Install both. <a data-doc="install" hidden>Installation guide</a> <a data-doc="help" hidden>Troubleshooting</a></p>
+    </div>
+  </div>
+</section>
+
+<section class="asked wrap seamed">
+  <h2>Fair questions.</h2>
+  <dl>
+    <div><dt>Isn’t this just SSH?</dt><dd>SSH runs the command. You still move uncommitted files yourself, and an app started that way doesn’t open on the desktop you are signed in to. WinRei takes care of the files, the window and dropped connections. Your own SSH setup stays untouched.</dd></div>
+    <div><dt>Why not a virtual machine?</dt><dd>If it does the job, use it. On an Apple Silicon Mac it is usually Windows for Arm, so x64 apps run in emulation. WinRei is for the x64 PC you already own.</dd></div>
+    <div><dt>Isn’t CI enough?</dt><dd>For code you have pushed, yes. WinRei is for the minutes before that, when you want to see the window and change it again.</dd></div>
+    <div><dt>Can my agent click through the app?</dt><dd>Not yet. It can open, move and capture a window. Clicking and typing inside it still takes you, at the PC.</dd></div>
+  </dl>
+</section>
+
+</main>
+
+<footer class="wrap">
+  <span class="zero" lang="ja" aria-hidden="true" data-display>零</span>
+  <p class="rei"><b>rei</b>, zero. The exit code we are all hoping for.</p>
+  <nav aria-label="Footer">
+    <a href="https://github.com/skt-t1-byungi/winrei">GitHub</a>
+    <a data-doc="install" hidden>Installation</a>
+    <a data-doc="commands" hidden>Commands</a>
+    <a data-doc="help" hidden>Troubleshooting</a>
+    <a data-doc="security" hidden>Security</a>
+    <a href="fonts/OFL.txt">Font license</a>
+    <a href="ko/" lang="ko" hreflang="ko">한국어</a>
+  </nav>
+  <small>MIT license. Titles are set in a narrowed Noto Serif KR. Windows, Mac, Claude Code and Codex belong to their owners, who have nothing to do with this project.</small>
+</footer>
+</body>
+</html>

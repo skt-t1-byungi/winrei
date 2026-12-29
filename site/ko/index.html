@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WinRei · Mac에서 고친 코드를 내 Windows PC에서 바로</title>
+<meta name="description" content="Claude Code나 Codex에게 “Windows에서 보여 줘”라고 하면, 커밋하지 않은 코드까지 내 Windows PC에서 돌리고 거기 뜬 창을 보여 줍니다.">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="../img/mark.svg" type="image/svg+xml">
+<link rel="alternate" hreflang="en" href="../">
+<link rel="preload" href="../fonts/display-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../fonts/display-cjk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../style.css">
+<script>document.documentElement.classList.add("js")</script>
+<script src="../release.js"></script>
+<script src="../page.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+
+<header class="bar wrap">
+  <a class="logo" href="./" aria-label="win:rei 처음 화면"><img src="../img/mark.svg" width="26" height="26" alt=""><img src="../img/wordmark.png" width="78" height="23" alt=""></a>
+  <nav aria-label="주 메뉴">
+    <a href="#commands">명령어</a>
+    <a href="#stops">멈추는 때</a>
+    <a href="#setup">시작하기</a>
+    <a href="https://github.com/skt-t1-byungi/winrei">GitHub</a>
+    <a href="../" lang="en" hreflang="en">English</a>
+  </nav>
+</header>
+
+<main id="main">
+
+<section class="hero wrap">
+  <h1>“Windows에서 <span>보여 줘.”</span></h1>
+  <div class="pitch">
+    <p class="lede">Mac에서 Claude Code나 Codex에게 이렇게만 말하면 됩니다. 아직 커밋하지 않은 코드까지 내 Windows PC에서 돌리고, 거기 뜬 창을 그대로 보여 줍니다.</p>
+    <div class="get">
+      <div class="buttons">
+        <span class="btn held" data-get="mac">Mac용 내려받기</span>
+        <span class="btn held" data-get="windows">Windows용 내려받기</span>
+      </div>
+      <p class="note" data-when="soon">두 기기에 모두 설치해야 합니다. 첫 알파는 사람이 직접 하는 보안 검토를 마친 뒤에 내므로, 지금은 받을 파일이 없습니다. <a href="https://github.com/skt-t1-byungi/winrei">GitHub에서 소식 보기</a></p>
+      <p class="note" data-when="out" hidden>두 기기에 모두 설치하세요. 알파 버전 <span data-version></span>입니다. <a href="#setup">설치 순서 보기</a></p>
+    </div>
+  </div>
+
+  <figure class="stage" data-demo data-pause="멈춤" data-play="재생" data-replay="다시 보기">
+    <div class="wire" aria-hidden="true">
+      <span class="end"><img src="../img/mac.svg" width="22" height="22" alt=""> 이 Mac</span>
+      <span class="line"><i></i><b data-wire data-2="파일 보내는 중" data-2.5="실행 중" data-3="앱 여는 중" data-4="창 캡처"></b></span>
+      <span class="end"><img src="../img/mark.svg" width="22" height="22" alt=""> STUDIO-PC <small>Windows 11 x64</small></span>
+    </div>
+
+    <div class="session" role="group" aria-label="Mac에서 에이전트와 나눈 대화">
+      <p class="ask">Windows에서 저장 버튼이 잘려 보여. 고쳐서 보여 줘.</p>
+      <div data-at="1">
+        <p class="act">Edit <span>SettingsWindow.xaml</span></p>
+        <p class="diff"><del>Width="64"</del> <ins>MinWidth="64"</ins></p>
+      </div>
+      <div data-at="2">
+        <p class="cmd">winrei run -- dotnet build -o out</p>
+        <p class="out" data-at="2.5">winrei: STUDIO-PC (x64) · succeeded · 7.1 s</p>
+      </div>
+      <div data-at="3">
+        <p class="cmd">winrei run --gui -- '.\out\App.exe'</p>
+        <p class="out" data-at="3.5">winrei: STUDIO-PC (x64) · app started<br>Capture it: winrei screenshot --out NEW.png 57NCTB</p>
+      </div>
+      <div data-at="4">
+        <p class="cmd">winrei screenshot --out settings.png 57NCTB</p>
+        <p class="out" data-at="4.5">winrei: Saved settings.png · 설정 · 460 × 252</p>
+      </div>
+      <p class="say" data-at="5">이제 ‘변경 사항 저장’이 다 보입니다. <span class="nb">STUDIO-PC에</span> 뜬 창입니다.</p>
+    </div>
+
+    <div class="desk" role="img" aria-label="PC에 뜬 설정 창. 고치기 전에는 변경 사항 저장 버튼의 글자가 잘려 있고, 고친 뒤에는 다 보인다.">
+      <div class="win" aria-hidden="true">
+        <div class="title">설정 <span class="ctl"><i></i><i></i><i></i></span></div>
+        <div class="row">테마 <span class="pick">라이트</span></div>
+        <div class="row">간단히 보기 <span class="tog"></span></div>
+        <div class="foot"><span class="save"><span>변경 사항 저장</span></span></div>
+        <svg class="ring" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46"/></svg>
+        <i class="scan"></i>
+      </div>
+    </div>
+
+    <div class="deck">
+      <button class="play" type="button"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path class="i-play" d="M4.5 2.5V13.5L13 8Z"/><path class="i-pause" d="M4.5 3H6.5V13H4.5ZM9.5 3H11.5V13H9.5Z"/></svg><span></span></button>
+      <div class="scrub">
+        <input type="range" min="0" max="5" step="1" value="5" aria-label="대화의 단계">
+        <span class="seam" aria-hidden="true"></span>
+        <ol aria-hidden="true"><li>부탁</li><li>수정</li><li>빌드</li><li>실행</li><li>확인</li><li>완료</li></ol>
+      </div>
+    </div>
+    <figcaption>예시입니다. ‘winrei:’로 시작하는 줄은 실제 출력 문구를 따랐고, 앱과 PC, 시간은 지어낸 것입니다.</figcaption>
+  </figure>
+</section>
+
+<section class="why wrap seamed">
+  <span class="mark" lang="ja" aria-hidden="true" data-display>往復</span>
+  <h2>버튼 하나 고치는&nbsp;데 커밋 다섯&nbsp;번.</h2>
+  <div class="cols">
+    <ol class="log" aria-label="Git 기록 예시">
+      <li><code>9c41e07</code> wip</li>
+      <li><code>2fa8b13</code> 윈도우 확인용</li>
+      <li><code>e70d5c9</code> 버튼 아직도 잘림</li>
+      <li><code>41b96aa</code> 이번엔 되겠지</li>
+      <li><code>b08f3d2</code> 진짜 마지막</li>
+    </ol>
+    <div class="prose">
+      <p>코드는 Mac에 있는데 Windows 화면은 PC에서만 볼 수 있습니다. 그래서 하다 만 코드를 옮기려고 커밋합니다. 푸시하고, PC로 자리를 옮겨 받아서 빌드하고, 화면을 찍어 돌아와 에이전트에게 붙여 줍니다. 그러면 이런 답이 옵니다. “다시 확인해 주세요.”</p>
+      <p><strong>그 왕복을 WinRei가 대신합니다.</strong> 파일은 커밋 없이 고친 그대로 갑니다. 에이전트가 PC에서 빌드하고, 뜬 창을 직접 보고, 이상하면 또 고칩니다. 커밋은 다 됐을 때 한 번만 하면 됩니다.</p>
+    </div>
+  </div>
+</section>
+
+<section class="commands" id="commands">
+  <div class="wrap seamed">
+    <span class="mark" lang="ja" aria-hidden="true" data-display>一行</span>
+    <h2>쓰던 명령 앞에 두 단어만.</h2>
+    <p class="big"><code><b>winrei run --</b> dotnet test</code></p>
+    <div class="cols three">
+      <p>어떻게 빌드하는 프로젝트인지 묻지 않습니다. 바뀐 파일을 보내고, 적어 준 프로그램을 PC에서 실행하고, 출력과 종료 코드를 그대로 돌려줍니다.</p>
+      <p>설정 파일도, 프로젝트 등록도 없습니다. Claude Code와 Codex는 Mac 앱이 설치해 주는 짧은 스킬 하나로 쓰는 법을 익힙니다.</p>
+      <p>긴 출력은 PC에 두고 끝부분만 가져옵니다. 오류는 대개 끝에 있으니까요. 에이전트의 컨텍스트를 로그로 채우지 않습니다.</p>
+    </div>
+
+    <fieldset class="book">
+      <legend>이럴 때 이렇게</legend>
+      <div class="entry">
+        <input type="radio" name="cmd" id="c1" checked>
+        <label for="c1">방금 고친 코드 테스트 <code>winrei run -- dotnet test</code></label>
+        <pre><span>winrei: … 212 earlier lines not shown</span>
+  Failed SettingsTests.CompactIsSaved [12 ms]
+  Error Message:
+   Assert.True() Failure
+Expected: True
+Actual:   False
+
+Failed! - Failed: 1, Passed: 5, Skipped: 0, Total: 6
+<span>winrei: STUDIO-PC (x64) · failed (exit 1) · 19 s
+  All output: winrei logs B2MJX7</span></pre>
+      </div>
+      <div class="entry">
+        <input type="radio" name="cmd" id="c2">
+        <label for="c2">앱 열기 <code>winrei run --gui -- '.\out\App.exe'</code></label>
+        <pre><span>winrei: STUDIO-PC (x64) · app started
+  Capture it: winrei screenshot --out NEW.png 57NCTB</span></pre>
+      </div>
+      <div class="entry">
+        <input type="radio" name="cmd" id="c3">
+        <label for="c3">뜬 창 보기 <code>winrei screenshot --out now.png 57NCTB</code></label>
+        <pre><span>winrei: Saved now.png · 설정 · 460 × 252</span></pre>
+      </div>
+      <div class="entry">
+        <input type="radio" name="cmd" id="c4">
+        <label for="c4">결과 파일 하나 가져오기 <code>winrei pull --out report.html out/report.html</code></label>
+        <pre><span>winrei: Saved report.html</span></pre>
+      </div>
+      <div class="entry">
+        <input type="radio" name="cmd" id="c5">
+        <label for="c5">파일은 안 보내고 PC에 묻기만 <code>winrei exec -- dotnet --version</code></label>
+        <pre>10.0.100
+<span>winrei: STUDIO-PC (x64) · succeeded · 0.4 s</span></pre>
+      </div>
+      <div class="entry">
+        <input type="radio" name="cmd" id="c6">
+        <label for="c6">잘못 썼을 때 <code>winrei run -- npm test</code></label>
+        <pre><span>winrei: npm is a batch file on Windows and needs cmd. Nothing ran.
+  Use: winrei run -- cmd /c npm test</span></pre>
+      </div>
+    </fieldset>
+    <p class="after">에이전트 없이 써도 똑같습니다. 터미널에서 쓰는 평범한 명령입니다. <a data-doc="commands" hidden>명령어 모두 보기</a></p>
+  </div>
+</section>
+
+<section class="stops wrap seamed" id="stops">
+  <span class="mark" lang="ja" aria-hidden="true" data-display>停止</span>
+  <h2>애매하면 멈춥니다.</h2>
+  <p class="lede">에이전트는 안 되면 일단 다시 해 봅니다. 진짜 PC에서는 그러다 작업을 날릴 수 있습니다. 그래서 WinRei는 먼저 멈추고, 무엇을 하지 않았는지 알려 줍니다.</p>
+
+  <div class="stop first">
+    <div>
+      <h3><img src="../img/stop.svg" width="22" height="22" alt=""> PC에서 고친 파일이 있을 때</h3>
+      <blockquote lang="en">3 files were changed on STUDIO-PC since the last run. Nothing was sent or run.</blockquote>
+      <p>덮어쓰지 않고, 보내지도 실행하지도 않습니다. 파일마다 Mac 버전과 PC 버전을 비교해서 남길 쪽을 고르면 됩니다. 밀려난 쪽은 Mac의 휴지통에 들어갑니다.</p>
+      <div class="cli"><p>터미널에서 한쪽으로 모두 고를 때</p><blockquote>winrei resolve --mac all QI4IPP</blockquote></div>
+    </div>
+    <figure>
+      <img src="../img/review-ko.webp" width="1600" height="1240" loading="lazy" alt="Mac의 WinRei 앱. 파일 세 개가 충돌했고, Settings.cs의 두 버전을 나란히 보여 주며 Mac 버전과 PC 버전 중 하나를 고르게 한다. 아직 아무것도 고르지 않았다.">
+      <figcaption>Mac 앱의 화면. 파일은 예시입니다.</figcaption>
+    </figure>
+  </div>
+  <div class="trio">
+    <div class="stop">
+      <h3>연결이 끊겼을 때</h3>
+      <blockquote lang="en">Lost the connection to STUDIO-PC. The command may still be running there.</blockquote>
+      <p>PC에서는 하던 일을 계속합니다. 결과는 나중에 <code>winrei status</code>로 물어보면 됩니다. 확인하겠다고 같은 명령을 또 돌리지 않습니다.</p>
+    </div>
+    <div class="stop">
+      <h3>PC가 잠겨 있을 때</h3>
+      <blockquote lang="en">STUDIO-PC is locked, so its windows cannot be captured. The app is still running.</blockquote>
+      <p>빌드와 테스트는 그대로 됩니다. 화면만 잠금을 풀 때까지 기다립니다. 예전에 찍은 그림을 대신 내밀지 않습니다.</p>
+    </div>
+    <div class="stop">
+      <h3>비밀값 같은 파일이 있을 때</h3>
+      <blockquote lang="en">Not sent, may hold secrets: .env</blockquote>
+      <p>출력에 섞인 비밀값도 <code>[hidden]</code>으로 가립니다. 다 알아보지는 못하니, 무엇이 넘어가는지 <code>winrei preview</code>로 확인하세요.</p>
+    </div>
+  </div>
+</section>
+
+<section class="wrap" id="access">
+  <div class="card">
+    <div>
+      <h2>연결한 Mac은 내 계정으로 명령을 실행합니다.</h2>
+      <p class="lede">내 Windows 계정으로 할 수 있는 일은 다 할 수 있고, 프로젝트 폴더 밖에서도 마찬가지입니다. 관리자 계정이라면 PC 전체입니다. 그러니 내 Mac만 연결하세요.</p>
+    </div>
+    <ul>
+      <li><strong>PC에서 언제든 끊을 수 있습니다.</strong> 접근을 모두 멈추거나 Mac 한 대만 연결을 해제합니다. 이미 실행 중인 작업은 계속됩니다.</li>
+      <li><strong>중간에 거치는 곳이 없습니다.</strong> 파일과 명령은 두 기기 사이에서만 오갑니다. WinRei 계정도, 중계 서버도, 사용 기록 수집도 없습니다.</li>
+      <li><strong>에이전트가 읽은 것은 다릅니다.</strong> 에이전트가 본 출력과 창 그림은 그 AI 서비스로 전송됩니다.</li>
+    </ul>
+    <a class="more" data-doc="security" hidden>연결을 보호하는 방식</a>
+  </div>
+</section>
+
+<section class="setup wrap seamed" id="setup">
+  <span class="mark" lang="ja" aria-hidden="true" data-display>接続</span>
+  <h2>처음 한 번, 숫자 여섯 개.</h2>
+  <div class="cols">
+    <ol class="steps">
+      <li><h3>PC에서</h3><p><b>WinRei-Setup.exe</b>를 실행하고 설치를 승인합니다. 아직 서명하지 않은 파일이라 Windows가 경고하거나 막을 수 있습니다.</p></li>
+      <li><h3>Mac에서</h3><p><b>WinRei.dmg</b>를 열어 앱을 켜고, 터미널과 Claude Code, Codex 중 쓸 곳을 고릅니다.</p></li>
+      <li><h3>둘 사이에서</h3><p>PC에서 <b>Mac 연결</b>을 누르고, 화면에 뜬 코드를 Mac에 입력합니다. SSH 키도, 포트도, 회원 가입도 없습니다.</p></li>
+    </ol>
+    <div class="code">
+      <p data-display aria-hidden="true">000 000</p>
+      <div class="timer" aria-hidden="true"><b data-display data-clock>2:00</b> <span>남음</span><i></i></div>
+      <small>PC에 이런 코드가 뜹니다. 2분 동안 한 번만 쓸 수 있습니다. 먼저 입력한 쪽이 연결되니 남에게 보여 주지 마세요.</small>
+    </div>
+  </div>
+
+  <div class="first-words">
+    <p>이제 아무 프로젝트나 열고 말해 보세요</p>
+    <p class="line"><q data-copy-text>이 앱을 Windows에서 빌드하고 첫 화면을 보여 줘</q> <button type="button" class="copy" data-done="복사됨">복사</button></p>
+  </div>
+
+  <div class="need">
+    <dl>
+      <div><dt>Mac</dt><dd>Apple Silicon, macOS 14 이상</dd></div>
+      <div><dt>PC</dt><dd>Windows 11 x64, 프로젝트에 필요한 SDK와 도구</dd></div>
+      <div><dt>네트워크</dt><dd>두 기기가 같은 네트워크에 있어야 합니다</dd></div>
+      <div><dt>가격</dt><dd>무료 오픈소스, MIT 라이선스</dd></div>
+    </dl>
+    <div class="get">
+      <div class="buttons">
+        <span class="btn held" data-get="mac">Mac용 내려받기</span>
+        <span class="btn held" data-get="windows">Windows용 내려받기</span>
+      </div>
+      <p class="note" data-when="soon">첫 알파가 나오면 이 버튼으로 받을 수 있습니다.</p>
+      <p class="note" data-when="out" hidden>알파 버전 <span data-version></span>. 둘 다 설치하세요. <a data-doc="install" hidden>설치 안내</a> <a data-doc="help" hidden>문제 해결</a></p>
+    </div>
+  </div>
+</section>
+
+<section class="asked wrap seamed">
+  <h2>이런 것도 궁금할 겁니다.</h2>
+  <dl>
+    <div><dt>SSH로도 되지 않나요?</dt><dd>명령은 됩니다. 하지만 커밋하지 않은 파일은 직접 옮겨야 하고, 그렇게 띄운 앱은 로그인한 바탕 화면에 나타나지 않습니다. WinRei는 파일과 창, 끊긴 연결까지 맡습니다. 원래 쓰던 SSH 설정은 건드리지 않습니다.</dd></div>
+    <div><dt>가상 머신을 쓰면 안 되나요?</dt><dd>그걸로 충분하면 그게 낫습니다. 다만 Apple Silicon Mac에서는 보통 Arm용 Windows라 x64 앱이 에뮬레이션으로 돕니다. WinRei는 이미 가진 x64 PC에서 확인하려고 만들었습니다.</dd></div>
+    <div><dt>CI가 있는데 필요할까요?</dt><dd>푸시한 코드는 CI가 봅니다. WinRei는 그 전에, 창을 보면서 고치고 또 보는 동안 씁니다.</dd></div>
+    <div><dt>에이전트가 앱을 눌러 보기도 하나요?</dt><dd>아직은 못 합니다. 창을 띄우고, 옮기고, 캡처하는 데까지입니다. 창 안을 클릭하고 입력하는 일은 PC 앞에서 직접 해야 합니다.</dd></div>
+  </dl>
+</section>
+
+</main>
+
+<footer class="wrap">
+  <span class="zero" lang="ja" aria-hidden="true" data-display>零</span>
+  <p class="rei"><b>rei</b>, 영(0). 모두가 바라는 종료 코드.</p>
+  <nav aria-label="바닥글">
+    <a href="https://github.com/skt-t1-byungi/winrei">GitHub</a>
+    <a data-doc="install" hidden>설치 안내</a>
+    <a data-doc="commands" hidden>명령어</a>
+    <a data-doc="help" hidden>문제 해결</a>
+    <a data-doc="security" hidden>보안 안내</a>
+    <a href="../fonts/OFL.txt">글꼴 라이선스</a>
+    <a href="../" lang="en" hreflang="en">English</a>
+  </nav>
+  <small>MIT 라이선스. 제목은 폭을 줄인 Noto Serif KR입니다. Windows, Mac, Claude Code, Codex는 각 소유자의 상표이며 이 프로젝트와 관계가 없습니다.</small>
+</footer>
+</body>
+</html>
