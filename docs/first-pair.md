@@ -64,28 +64,21 @@ on the affected devices after merge. A change to the pairing exchange or
 its pins needs a new review.
 
 1. **Windows startup** ([#19](https://github.com/skt-t1-byungi/winrei/issues/19)).
-   Check the reboot error, automatic start at sign-in, pause across restart
-   and recovery after a failed update.
-2. **Development loop** ([#20](https://github.com/skt-t1-byungi/winrei/issues/20)).
-   Check Windows App handoff. Repeat both agent workflows on the
-   release candidate. The separate Host build from Mac sources passed
-   its local self-check on Windows. Four reviewed inputs were allowed
-   once and removed on the following sync.
-3. **Reliability** ([#21](https://github.com/skt-t1-byungi/winrei/issues/21)).
-   Cover network loss, a Mac restart, multiple devices and the remaining
-   [acceptance checks](acceptance.md) on the appropriate systems.
-4. **Repair and offline removal** ([#22](https://github.com/skt-t1-byungi/winrei/issues/22)).
-   Verify the replacement notice and saved choices after reinstalling a PC.
-   With owner approval, unpair an offline test PC. When it returns, use
+   Check the reboot error, the tray without a window at sign-in, pause
+   across restart and recovery after a failed update.
+2. **Real devices** ([#21](https://github.com/skt-t1-byungi/winrei/issues/21)).
+   Cover network loss, a Mac restart, Windows App handoff, multiple devices
+   and the remaining [acceptance checks](acceptance.md) on the appropriate
+   systems. Verify the replacement notice and saved choices after reinstalling
+   a PC. With owner approval, unpair an offline test PC. When it returns, use
    `inspect` from the same build and check removal on Windows (AT-05, AT-06).
    An unconfirmed removal remains pending.
-5. **Decisions from the screen review.** Check the rest of the setup
-   ([#38](https://github.com/skt-t1-byungi/winrei/issues/38)), sign-in
-   ([#43](https://github.com/skt-t1-byungi/winrei/issues/43)), Windows App
-   ([#47](https://github.com/skt-t1-byungi/winrei/issues/47)) and VoiceOver
-   ([#62](https://github.com/skt-t1-byungi/winrei/issues/62)).
-6. **Public alpha readiness** ([#24](https://github.com/skt-t1-byungi/winrei/issues/24)).
-   Verify installation on clean profiles and complete the remaining release checks.
+3. **Korean output** ([#66](https://github.com/skt-t1-byungi/winrei/issues/66)).
+   Text from built-in Windows commands arrives broken. The direction is open.
+4. **Public alpha readiness** ([#24](https://github.com/skt-t1-byungi/winrei/issues/24)).
+   Verify the rest of the setup, installation on clean profiles and VoiceOver.
+   Repeat both agent workflows on the release candidate and complete the
+   remaining release checks.
 
 ## Remaining checks
 
