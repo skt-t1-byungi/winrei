@@ -181,3 +181,16 @@ func save(entry Entry, updating bool) error {
 	}
 	return nil
 }
+
+// Expand finds the full request or run ID that starts with prefix. Several
+// matches give an Ambiguous and none gives ErrNoRecord.
+func Expand(prefix string) (string, error) {
+	return prefix, nil // filled in by the core branch
+}
+
+// Ambiguous lists the jobs whose IDs start with the same characters.
+type Ambiguous []Entry
+
+func (Ambiguous) Error() string { return "several jobs start with this ID" }
+
+var ErrNoRecord = errors.New("no job with this ID on this Mac")

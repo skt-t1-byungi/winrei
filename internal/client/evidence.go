@@ -29,6 +29,11 @@ type Image struct {
 	PNG             []byte
 }
 
+// Choose reports the open windows when an action names none of them.
+type Choose struct{ Windows []Window }
+
+func (Choose) Error() string { return "select one current window from this run" }
+
 func programHash(dir, program string) string {
 	return fmt.Sprintf("%x", sha256.Sum256(fmt.Appendf(nil, "%q %q", dir, program)))
 }
@@ -131,7 +136,7 @@ func (c Client) WindowAction(ctx context.Context, id, window, dest string, rect 
 			return e
 		})
 	}
-	return errors.New("select one current window from this run")
+	return Choose{windows}
 }
 
 func (c Client) Pull(ctx context.Context, path, dest string) error {

@@ -60,7 +60,18 @@ type Client struct {
 	Registry     Registry
 	Host         Host
 	Root, Target string
+	// Progress, if set, hears each step of Run before it starts.
+	Progress func(devices.Device, Step)
 }
+
+// Step is what Run waits for.
+type Step string
+
+const (
+	StepConnect Step = "connecting"
+	StepSend    Step = "sending files"
+	StepRun     Step = "running"
+)
 
 type Options struct {
 	Program, Dir                             string
@@ -73,6 +84,8 @@ type Outcome struct {
 	contract.Result
 	Sent, Deleted       int
 	Arch, RequestedArch string
+	PC                  string   // the name that this Mac shows for it
+	Withheld            []string // sensitive files that were not sent
 }
 
 var (
@@ -80,10 +93,14 @@ var (
 	ErrScope       = errors.New("select a unique receipt from this device and workspace")
 	ErrUnknown     = errors.New("outcome unknown; use status with the original request ID, do not resubmit")
 	ErrDesktop     = errors.New("desktop not ready; unlock or reconnect and retry only the visual check")
-	ErrReceipt     = errors.New("could not persist job receipt")
-	ErrNoForce     = errors.New("WinRei on this PC cannot force a stop; update it there")
-	ErrNotStopped  = errors.New("forced stop not confirmed; some of its processes may remain, also when status shows an exit")
-	ErrReplace     = errors.New("replacement requires a unique live managed GUI instance in this workspace")
+	ErrClosed      = errors.New("the app has closed; its windows are gone")
+	// Logs writes everything that the PC kept before it returns one of these.
+	ErrLogStart   = errors.New("the PC kept only the end of this log")
+	ErrLogEnd     = errors.New("the PC kept only the start of this log")
+	ErrReceipt    = errors.New("could not persist job receipt")
+	ErrNoForce    = errors.New("WinRei on this PC cannot force a stop; update it there")
+	ErrNotStopped = errors.New("forced stop not confirmed; some of its processes may remain, also when status shows an exit")
+	ErrReplace    = errors.New("replacement requires a unique live managed GUI instance in this workspace")
 )
 
 func (c Client) scope() (workspace.Options, contract.Key, error) {

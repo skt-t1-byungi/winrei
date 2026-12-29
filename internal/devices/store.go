@@ -22,6 +22,7 @@ var (
 	ErrNoDevices = errors.New("no paired PC; pair a Windows Host in WinRei")
 	ErrNotFound  = errors.New("selected PC is missing; check the mapping or explicitly choose another paired PC")
 	ErrAmbiguous = errors.New("multiple paired PCs; choose a device by ID")
+	ErrNoDefault = errors.New("several PCs are connected and none is the default")
 	ErrPending   = errors.New("unpaired on this Mac; the PC has not confirmed the removal yet")
 	errSettings  = errors.New("invalid local WinRei settings; check the settings directory and permissions")
 )
@@ -340,3 +341,14 @@ func (s *Store) Map(project, id string) error {
 func (s *Store) Rename(id, name string) error {
 	return errors.ErrUnsupported // filled in by the core branch
 }
+
+// Choice says why a command has no PC and lists the ones to choose from.
+// Reason is ErrAmbiguous for two PCs with the requested name, ErrNoDefault or
+// ErrNotFound, also for a project whose own PC was disconnected.
+type Choice struct {
+	Reason error
+	PCs    []Device
+}
+
+func (c Choice) Error() string { return c.Reason.Error() }
+func (c Choice) Unwrap() error { return c.Reason }

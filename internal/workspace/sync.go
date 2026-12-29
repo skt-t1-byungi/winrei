@@ -72,6 +72,31 @@ func (c *Conflict) Error() string {
 	return fmt.Sprintf("Windows changed %q; recover it or explicitly use the Mac version", c.Path)
 }
 
+// Change says where a conflicting file differs from the last agreed version.
+type Change string
+
+const (
+	ChangedPC   Change = "changed on the PC"
+	ChangedBoth Change = "changed on both"
+	DeletedMac  Change = "deleted on the Mac"
+	DeletedPC   Change = "deleted on the PC"
+	Unsent      Change = "not sent by WinRei"
+)
+
+func (c Conflict) Change() Change {
+	switch {
+	case c.Owned == nil:
+		return Unsent
+	case c.Mac == nil:
+		return DeletedMac
+	case c.Windows == nil:
+		return DeletedPC
+	case same(c.Owned, c.Mac):
+		return ChangedPC
+	}
+	return ChangedBoth
+}
+
 func optional(files map[string]File, name string) *File {
 	if f, ok := files[name]; ok {
 		return &f
