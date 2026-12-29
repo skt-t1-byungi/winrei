@@ -39,16 +39,22 @@ Then open <http://localhost:4173/>.
   follow the cable.
 - **The connector** has no separate picture of its closed state. Its two halves and
   its hook, used twice, are the whole drawing, so moving and closed always match.
-- **Motion:** in every scene something crosses from one machine to the other: the
-  code and the picture, the six digits, the repaired window, the changed files and
-  the cable. A scene shows the moment before, plays once and stays still. The first
-  one starts when the PC is in view, which must hold on a laptop that is 720 px
-  high. Most times are in the motion block at the end of `style.css`. `page.js`
-  starts the scenes, carries things between the machines and draws the rings in the
-  hexagons, so change a time there too. Let one thing lead at a time, let every move
-  start at once and end softly (`--ease`), and don't add flashes or endless loops.
-  Without scripts, or when the reader prefers less motion, every part shows its
-  finished state.
+- **Motion:** nothing flies across the page. A signal runs along the line between
+  the two machines, and where it arrives something is read, locked or put together
+  in its place: the picture on the Mac, the six digits, the repaired window, the
+  changed files and the cable. A scene shows the moment before, plays once and keeps
+  its result. The first one starts when the PC is in view, which must hold on a
+  laptop that is 720 px high. Most times are in the motion block at the end of
+  `style.css`. `page.js` starts the scenes, reads the digits and puts the windows
+  together, so change a time there too. Let one thing lead at a time, let every move
+  start at once and end softly (`--ease`), and don't add flashes.
+- **What never stops:** the sound in the recorder, its clock and the two waves. The
+  pause button in the first scene stops all three, so keep it for as long as
+  anything loops. The picture on the Mac stands still, because it is a picture.
+- **The lattice** behind the sections bends around the pointer and once when a
+  scene is done. Keep the hexagons large and the bend wide and slow.
+- **Without scripts,** or when the reader prefers less motion, every part shows its
+  finished state and nothing loops.
 - **Size:** the page stops growing at 1480 px, and wider screens get wider
   margins. Give anything sized in `vw` an upper limit.
 - **`img/review-*.webp`** is the conflict screen of the Mac app, drawn by its UI
