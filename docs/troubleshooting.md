@@ -2,21 +2,21 @@
 
 [README](../README.md) · [Install and remove](install.md) · [Commands](cli.md) · [Security](../SECURITY.md)
 
-Find what you see. Run follow-up commands such as `winrei status` from the same
-project folder as the first one.
+Find what you see. WinRei usually prints the next command to run, with the `ID`
+that it needs. `winrei jobs` lists recent commands with their IDs.
 
 - **Setup:** [Windows blocks the setup file](#windows-blocks-the-setup-file) ·
   [Setup stops](#setup-stops-on-the-pc)
 - **Connection:** [The Mac doesn't find the PC](#the-mac-doesnt-find-the-pc) ·
   [The code doesn't work](#the-code-doesnt-work) ·
   [WinRei Host is gone](#the-winrei-host-window-is-gone) ·
-  [Paused, denied or another PC](#paused-access-denied-or-another-pc-answered)
+  [The PC refuses or doesn't answer](#the-pc-refuses-or-doesnt-answer)
 - **Mac tools:** [No `winrei` in the terminal](#the-terminal-cant-find-winrei) ·
   [The agent doesn't use WinRei](#the-agent-doesnt-use-winrei)
 - **Commands:** [npm and yarn](#npm-npx-yarn-or-pnpm-doesnt-start) ·
   [A file is missing](#a-file-is-missing-on-the-pc) ·
   [File conflict](#winrei-reports-a-conflict) ·
-  [Output is cut off](#the-output-is-cut-off-or-says-redacted) ·
+  [Output is cut off](#the-output-is-cut-off-or-says-hidden) ·
   [Lost connection](#the-connection-dropped-during-a-command) ·
   [A command doesn't stop](#a-command-doesnt-stop) ·
   [Several PCs](#winrei-asks-which-pc-to-use)
@@ -30,22 +30,29 @@ of your organization blocks the file, WinRei can't be used on that PC for now.
 
 ## Setup stops on the PC
 
-| Message | What to do |
-|---|---|
-| Another program uses port 49731 or 49732 | Close that program and start setup again. |
-| Windows Firewall is set to block all incoming connections | WinRei doesn't change this. Allow incoming connections for this network first. |
-| This PC's policy ignores local firewall rules | An administrator of the PC has to decide this. |
-| The account, network or program changed | Start setup again with the account and network that you want to use. |
-| Something was left in place | Don't run setup again and don't delete anything by hand. Follow [Manual cleanup](../packaging/windows/README.md#manual-cleanup). |
+The message says what to do and ends with an error number, such as
+`Error number 25-10048`. The first part tells you where it stopped:
 
-If WinRei Host is installed but doesn't start, note the step number in the
-message. The [list of steps](../packaging/windows/README.md#machine-setup-for-the-first-trial)
-says which part failed.
+| Number | What to do |
+|---|---|
+| 23 | Turn off any VPN and join the network that you share with the Mac. |
+| 25 | Another program uses port 49731 or 49732. Close it and start setup again. |
+| 26 | Windows Firewall blocks all incoming connections. WinRei doesn't change this. Allow them for this network first. |
+| 27 | A policy of this PC ignores local firewall rules. An administrator of the PC has to decide this. |
+| 36 | The account, the network or the setup file changed meanwhile. Start setup again. |
+| 38 | Open the setup file with a double-click, not with "Run as administrator". |
+
+For every other number, restart the PC, sign in with the account that you
+installed with and start setup again. If items are left over, don't delete them
+by hand. Remove WinRei Host with [the command](install.md#remove) or follow
+[Manual cleanup](../packaging/windows/README.md#manual-cleanup). All numbers are
+in the [Windows guide](../packaging/windows/README.md#failures-and-error-numbers).
 
 ## The Mac doesn't find the PC
 
-1. Open WinRei Host on the PC. If access is paused, choose **Resume access**. A
-   paused PC doesn't show up on the network.
+1. Open WinRei Host on the PC and choose **Connect a Mac**. If access is paused
+   and a Mac is already connected, choose **Resume access** first. A paused PC
+   doesn't show up on the network.
 2. Check that both are on the same network, and that the PC is on the one that
    you installed WinRei Host on. It accepts Macs only there.
 3. On the Mac, allow WinRei under **System Settings > Privacy & Security >
@@ -57,26 +64,28 @@ says which part failed.
 
 A code lasts two minutes, works once and allows five attempts. Hiding or closing
 the window, locking the PC and pausing access cancel it. Choose
-**Connect a new Mac** again and leave the window open until the Mac is
-connected.
+**Connect a Mac** again and leave the window open until the Mac is connected.
 
 If the PC says that a Mac connected and it isn't yours, choose **Disconnect**
 there.
 
 ## The WinRei Host window is gone
 
-Locking the PC or switching users closes the window and its tray icon. Macs that
-are already connected keep working. To open it again, double-click
+Locking the PC or switching users closes the window. Macs that are already
+connected keep working. After you unlock the PC, only the tray icon comes back.
+Click it to open the window. If there is no icon, double-click
 `C:\Program Files\WinRei\WinReiHost.exe`. Don't use "Run as administrator".
 
-## Paused, access denied or another PC answered
+## The PC refuses or doesn't answer
 
-| `winrei` says | Meaning |
+| `winrei` says | What to do |
 |---|---|
-| `paused` | Somebody paused access. Choose **Resume access** on the PC. |
-| `denied` | The PC no longer knows this Mac. [Connect it again](install.md#3-connect-them). |
-| `identity-changed` | A different PC answers at this address, or WinRei Host was installed again. If you installed it again, connect with a new code. The new connection takes the place of the old one. |
-| `offline` | The PC is off, asleep or on another network. |
+| Access is paused | Choose **Resume access** in WinRei Host on the PC. |
+| The PC did not answer | Check that it is on, awake and on the same network as the Mac. |
+| The PC does not accept this Mac | The PC no longer knows this Mac. [Connect it again](install.md#3-connect-them). |
+| Another PC answered | Nothing was sent. If you installed WinRei Host again, connect with a new code. Your projects stay set up. If you didn't, find out which PC has this address now. |
+| This copy of WinRei cannot use its key | The app was built again with another signature. Disconnect this Mac on the PC and connect it again. |
+| WinRei on the PC is too old | [Update the PC](install.md#update) to the version of the Mac. |
 
 `winrei inspect` checks the connection with a real command and a small file.
 
@@ -98,7 +107,8 @@ export PATH="$HOME/.local/bin:$PATH"
 
 ## npm, npx, yarn or pnpm doesn't start
 
-On Windows these are batch files, and they need `cmd`:
+On Windows these are batch files, and they need `cmd`. WinRei prints the command
+to use instead:
 
 ```sh
 winrei run -- cmd /c npm test
@@ -107,8 +117,9 @@ winrei run -- cmd /c npm test
 ## A file is missing on the PC
 
 WinRei leaves out what Git ignores, dependencies such as `node_modules`, and
-files that look like secrets, such as `.env`. This shows the choice without
-sending anything:
+files that look like secrets, such as `.env`. If your program fails, the result
+names the possible secrets that were not sent. This lists everything without
+sending it:
 
 ```sh
 winrei preview
@@ -134,36 +145,45 @@ winrei run --allow-once .env -- dotnet test
 
 ## WinRei reports a conflict
 
-A file that WinRei sent earlier was changed on the PC. WinRei stopped before it
-replaced anything, and it didn't run your command.
+Files were changed on the PC, so WinRei sent nothing and didn't run your
+command. Choose which version to keep for each file.
 
-Open WinRei on the Mac, then **Activity**, and choose **Review conflicts**. You
-can compare the versions, save a copy of the one from the PC and choose which
-files the Mac version may replace. Then run your command again. The
-[command guide](cli.md) has the same steps for the terminal.
+- **In the app.** Open **Activity** on the Mac and choose **Resolve** next to the
+  job. Compare the files, choose the Mac or the PC version for each and
+  apply.
+- **In the terminal.** List the files, then settle them. `--mac` and `--pc` take
+  a path or `all`:
 
-## The output is cut off or says `[redacted]`
+  ```sh
+  winrei conflict ID
+  winrei resolve --mac src/main.cs --pc appsettings.json ID
+  ```
 
-`winrei run` shows a short excerpt and hides lines that may hold a secret. This
-prints all that the PC kept, unfiltered:
+Every version that is replaced goes to the Trash of the Mac first. Then run your
+command again. WinRei doesn't do that for you.
+
+## The output is cut off or says `[hidden]`
+
+`winrei run` shows the end of a long output. This prints all that the PC kept:
 
 ```sh
-winrei logs --raw RUN_ID
+winrei logs ID
 ```
 
-Read it before you paste it anywhere, because it can contain secrets.
+`[hidden]` takes the place of a value that may be a secret. If WinRei hid
+something harmless, `winrei logs --raw ID` shows it. Read that output before you
+paste it anywhere, because it can contain real secrets.
 
 ## The connection dropped during a command
 
-The command keeps running on the PC. Don't start it again. Look up its ID, then
-ask for the result:
+The command keeps running on the PC. Don't start it again. Ask for its result:
 
 ```sh
-winrei jobs
-winrei status REQUEST_ID
+winrei status ID
 ```
 
-`running` means that it hasn't finished. Only an exit code is a result.
+Only an exit code is a result. `winrei jobs` shows what the Mac heard last and
+doesn't ask the PC.
 
 ## A command doesn't stop
 
@@ -172,32 +192,33 @@ without a window can't be asked. This ends the run and everything it started.
 Unsaved work in it is lost:
 
 ```sh
-winrei cancel --force RUN_ID
+winrei cancel --force ID
 ```
 
-Do the same if WinRei says that the workspace is busy, although the command has
-returned. Something that it started is then still running.
+Do the same if WinRei says that another command still uses the project, although
+yours has returned. Something that it started is then still running.
 
 ## WinRei asks which PC to use
 
-With several connected PCs, WinRei doesn't guess. Open the PC in WinRei on the
-Mac and choose **Set default**, or use its ID from `winrei list`:
+The first PC that you connected is the default. If you disconnect it and several
+remain, WinRei doesn't guess. Choose one by its name from `winrei list`:
 
 ```sh
-winrei map DEVICE_ID                           # always use it for this project
-winrei run --target DEVICE_ID -- dotnet test   # use it once
+winrei default STUDIO-PC                      # use it for all projects
+winrei map STUDIO-PC                          # always use it for this project
+winrei run --target STUDIO-PC -- dotnet test  # use it once
 ```
 
 ## There is no picture of the window
 
-- **The PC is locked.** Unlock it and capture again. Your build isn't affected.
-- **The app has closed.** WinRei gives the same answer as for a locked PC. Ask
-  `winrei status RUN_ID` whether the app is still running.
+- **The PC is locked.** Unlock it and capture again. Your app keeps running.
+- **The app has closed.** WinRei says so and names the exit code.
+  `winrei logs ID` may show why.
 - **The app has several windows.** List them, then name one:
 
   ```sh
-  winrei windows RUN_ID
-  winrei screenshot --window WINDOW_ID --out app.png RUN_ID
+  winrei windows ID
+  winrei screenshot --window WINDOW --out app.png ID
   ```
 
 - **You started it with `winrei run` alone.** Only apps started with

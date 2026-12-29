@@ -31,11 +31,11 @@ instead of making the trips in between.
 ```sh
 winrei run -- dotnet build -o out          # send your edits, build on the PC
 winrei run --gui -- '.\out\App.exe'        # open the app on the PC's desktop
-winrei screenshot --out app.png RUN_ID     # bring back a picture of its window
+winrei screenshot --out app.png ID         # bring back a picture of its window
 ```
 
-Opening the app prints the `RUN_ID`. Your project already says how it is built,
-so the agent uses that. WinRei takes care of everything between the two
+WinRei prints the `ID` when the app opens. Your project already says how it is
+built, so the agent uses that. WinRei takes care of everything between the two
 machines.
 
 ## Made to feel like one computer
@@ -61,7 +61,8 @@ so from then on "show me on Windows" is enough.
 passing build is reported as a passing build, not as a working window. If the
 PC is locked, you hear that there is no picture. If the connection drops, the
 command keeps running on the PC, and you fetch its result instead of running it
-twice. Long logs stay out of the chat until someone asks for them.
+twice. From a long log you get the end, where the reason usually is, and the
+rest when someone asks for it.
 
 ## Get started
 
@@ -69,11 +70,11 @@ twice. Long logs stay out of the chat until someone asks for them.
 a person. Until then you can [build both apps from source](CONTRIBUTING.md#build).
 So far they have run on [one real Mac and PC](docs/first-pair.md).
 
-1. **On the PC**, open `WinRei-Setup.exe` and approve the changes it shows.
+1. **On the PC**, open `WinRei-Setup.exe` and approve the question from Windows.
 2. **On the Mac**, open WinRei and install the command and the skill for your
    agent.
-3. **Connect them.** Choose **Connect a new Mac** on the PC and type its six
-   digits on the Mac.
+3. **Connect them.** Choose **Connect a Mac** on the PC and type its six digits
+   on the Mac.
 
 Then go to your project folder and ask:
 

@@ -57,8 +57,11 @@ only on the network that you approved during setup.
 - **The Windows setup file is not signed.** A matching checksum shows that a file
   is intact, not who made it.
 - **Secrets are recognized by pattern.** WinRei leaves out files such as `.env`
-  and private keys and hides lines that look like secrets in the output. It will
+  and private keys and hides values that look like secrets in the output. It will
   miss some. Check `winrei preview` before the first run of a project.
+- **The PC has a name on the network.** On a network that Windows calls private,
+  other devices can see the computer name while access isn't paused. On a public
+  network WinRei uses a neutral name.
 - **Your agent sees results.** Output and pictures that it reads go to its AI
   service.
 - **Programs of the same Windows account** can read the code from the screen or
