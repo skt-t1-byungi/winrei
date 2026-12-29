@@ -46,7 +46,7 @@ h1, h2, h3, [data-display] { font-family: var(--display); font-weight: 900; colo
 h2 { font-size: clamp(33px, 4.1vw, 58px); line-height: 1.12; text-wrap: balance }
 :is(h1, h2, h3):lang(ko) { letter-spacing: -.02em }
 h2:lang(ko) { line-height: 1.24 }
-h2 + p { max-width: 36em; margin-top: 20px }
+h2 + p { max-width: 36em; margin-top: 16px }
 :is(.lead p, h2 + p) > span { display: block; text-wrap: balance }
 
 /* Bar: stays on top, and its seam shows how far the page has been read */
@@ -73,7 +73,7 @@ h2 + p { max-width: 36em; margin-top: 20px }
 .glyph::after { content: ""; position: absolute; right: 0; top: 0; bottom: 0; width: 11px; border-right: 1px solid var(--faint); background: repeating-linear-gradient(var(--faint) 0 1px, transparent 1px 40px) right / 11px 100% no-repeat, repeating-linear-gradient(var(--faint) 0 1px, transparent 1px 8px) right / 5px 100% no-repeat }
 
 /* A seam opens every part, as it opens every result in the apps. */
-.part { position: relative; display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); padding-block: clamp(44px, 5.4vw, 84px) clamp(84px, 10vw, 156px) }
+.part { position: relative; display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); padding-block: clamp(34px, 4vw, 58px) clamp(50px, 6vw, 88px) }
 .part::before, .part::after { content: ""; position: absolute; top: 0; left: var(--side); transform-origin: left }
 .part::before { right: var(--side); height: 1px; background: var(--ink) }
 .part::after { top: -3px; width: 92px; height: 7px; background: linear-gradient(90deg, var(--ink) 76px, var(--red) 76px); clip-path: polygon(0 0, 100% 0, calc(100% - 7px) 100%, 0 100%) }
@@ -91,17 +91,18 @@ h2 + p { max-width: 36em; margin-top: 20px }
 .btn:hover .down::before, .btn:hover .down::after { translate: 0 2px }
 .down::before { content: ""; position: absolute; inset: 0 1px 3px; background: linear-gradient(currentColor 0 0) 50% 0 / 2px 100% no-repeat; clip-path: none }
 .down::after { content: ""; position: absolute; left: 3px; bottom: 5px; width: 8px; height: 8px; border: solid; border-width: 0 2px 2px 0; rotate: 45deg }
-.more { display: inline-flex; align-items: center; gap: 12px; margin-top: 28px; padding-block: 6px; font-size: 17px; font-weight: 600; color: var(--ink); text-decoration: none }
+.more { display: inline-flex; align-items: center; gap: 12px; margin-top: 22px; padding-block: 6px; font-size: 17px; font-weight: 600; color: var(--ink); text-decoration: none }
 .more span { background: linear-gradient(currentColor 0 0) 0 100% / 0 1.5px no-repeat; transition: background-size .35s var(--ease) }
 .more i { flex: none; width: 26px; height: 9px; background: linear-gradient(currentColor 0 0) 0 50% / calc(100% - 9px) 2px no-repeat, linear-gradient(var(--red) 0 0) 100% 0 / 11px 100% no-repeat; clip-path: polygon(0 0, calc(100% - 11px) 0, 100% 50%, calc(100% - 11px) 100%, 0 100%); transition: width .35s var(--ease) }
 .more:hover span { background-size: 100% 1.5px }
 .more:hover i { width: 46px }
 .mores { display: flex; flex-wrap: wrap; gap: 0 36px; padding-top: 8px }
 .hexed { position: relative; isolation: isolate }
+.hexes { position: absolute; z-index: -1; inset: 0; width: 100%; height: 100%; pointer-events: none }
 .note { margin-top: 14px; font-size: 15px; line-height: 1.6; color: var(--muted) }
 
 /* Hero */
-.lead { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) clamp(21em, 37.3vw, 28.2em); align-items: end; gap: clamp(28px, 4vw, 64px); padding-block: clamp(36px, 5.5vw, 100px) clamp(44px, 4.9vw, 84px) }
+.lead { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) clamp(21em, 37.3vw, 28.2em); align-items: end; gap: clamp(28px, 4vw, 64px); padding-block: clamp(30px, 4.6vw, 76px) clamp(34px, 3.9vw, 62px) }
 h1 { font-size: clamp(42px, 5.35vw, 82px); line-height: 1.06; white-space: nowrap }
 h1:lang(ko) { font-size: clamp(38px, 5.95vw, 86px); line-height: 1.2; letter-spacing: -.03em }
 h1 span { display: block }
@@ -118,7 +119,7 @@ h1 span { display: block }
 /* The floor line runs on to the edge of the page. */
 .art::before, .art::after { content: ""; position: absolute; right: 99.8%; bottom: 3.35%; width: 100vw; height: 1.5px; background: var(--ink) }
 .art::after { right: auto; left: 99.8% }
-.pulse { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; fill: none; stroke: #8ea3b5; stroke-width: 70; stroke-dasharray: 12 200; stroke-dashoffset: 13; mix-blend-mode: color-dodge }
+.pulse { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; fill: none; stroke: #9fb8cf; stroke-width: 70; stroke-dasharray: 20 200; stroke-dashoffset: 21; mix-blend-mode: color-dodge }
 .pulse.tall { display: none; stroke-width: 58 }
 .screen { position: absolute; inset: var(--box); container-type: inline-size }
 .mac { --box: 23.8% 63.1% 9.3% 3.19% }
@@ -174,79 +175,59 @@ h1 span { display: block }
 /* Four corners close on what is being looked at. */
 .lock { position: absolute; --c: var(--red); background: linear-gradient(var(--c) 0 0) 0 0 / 1.2em 2px, linear-gradient(var(--c) 0 0) 0 0 / 2px 1.2em, linear-gradient(var(--c) 0 0) 100% 0 / 1.2em 2px, linear-gradient(var(--c) 0 0) 100% 0 / 2px 1.2em, linear-gradient(var(--c) 0 0) 0 100% / 1.2em 2px, linear-gradient(var(--c) 0 0) 0 100% / 2px 1.2em, linear-gradient(var(--c) 0 0) 100% 100% / 1.2em 2px, linear-gradient(var(--c) 0 0) 100% 100% / 2px 1.2em; background-repeat: no-repeat }
 
-/* Connect: both windows as the apps draw them. Their sizes are those of the apps, in --p. */
-.pairing { container-type: inline-size; grid-column: 1 / -1; display: grid; grid-template-columns: 500fr 56fr 760fr; margin-top: clamp(44px, 5vw, 76px) }
-.rest { grid-column: 2 }
-.whose { grid-row: 1; margin: 0 0 16px 2px; font-size: clamp(19px, 2vw, 26px); line-height: 1.3 }
-.win, .pairing .arrow { grid-row: 2; --p: calc(100cqi / 1316) }
-.win { display: flex; height: calc(600 * var(--p)); overflow: hidden; border-radius: calc(10 * var(--p)); background: #fff; box-shadow: 0 0 0 1.5px var(--ink); color: var(--ink); font-size: calc(13 * var(--p)); line-height: 1.45 }
-.win .dim, .hat, .side { color: #626f7c }
-.win .dim, .hat, .ends { font-size: calc(12 * var(--p)) }
-.win .sheet { padding: calc(20 * var(--p)) calc(32 * var(--p)) }
-.brand { display: flex; align-items: center; gap: calc(12 * var(--p)) }
-.brand img { width: calc(20 * var(--p)); height: auto }
-.brand img + img { width: calc(61 * var(--p)) }
-.seam { display: block; position: relative; height: calc(3 * var(--p)); background: linear-gradient(var(--ink) 0 0) 0 50% / 100% 1px no-repeat }
+/* Connect: the windows of the two apps, cut down to the number and where it goes. --p is one of their pixels. */
+.handover { grid-column: 2; min-width: 0 }
+/* Its two lines of text stand beside the characters, so that the windows can follow at once. */
+#setup { grid-template-rows: auto 1fr; row-gap: clamp(22px, 2.2vw, 32px) }
+#setup .glyph { grid-row: 1 / 3 }
+.pairing { container-type: inline-size; position: relative; display: grid; grid-template-columns: 540fr 76fr 700fr }
+.win, .pairing .arrow { --p: calc(100cqi / 1316) }
+.win { display: flex; flex-direction: column; min-height: calc(322 * var(--p)); overflow: hidden; border-radius: calc(10 * var(--p)); background: #fff; box-shadow: 0 0 0 1.5px var(--ink); color: var(--ink); font-size: calc(14 * var(--p)); line-height: 1.45 }
+.win .dim, .win ol { color: #626f7c }
+.win .sheet { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: calc(22 * var(--p)) calc(32 * var(--p)) }
+.hat { display: flex; align-items: center; justify-content: space-between; height: calc(48 * var(--p)); padding-inline: calc(32 * var(--p)) calc(24 * var(--p)); border-bottom: 1px solid var(--line); background: #f8fafc }
+.hat b { font-size: calc(20 * var(--p)) }
+.brand { display: flex; align-items: center; gap: calc(9 * var(--p)) }
+.brand img { width: calc(16 * var(--p)); height: auto }
+.brand img + img { width: calc(54 * var(--p)) }
+.seam { display: block; position: relative; height: calc(3 * var(--p)); margin-top: calc(12 * var(--p)); background: linear-gradient(var(--ink) 0 0) 0 50% / 100% 1px no-repeat }
 .seam::before { content: ""; position: absolute; inset: 0 auto 0 0; width: calc(37 * var(--p)); background: linear-gradient(90deg, var(--ink) calc(30 * var(--p)), var(--red) 0); box-shadow: 0 0 0 1px #fff; clip-path: polygon(0 0, 100% 0, calc(100% - 3 * var(--p)) 100%, 0 100%) }
-.can { margin: calc(18 * var(--p)) 0 calc(4 * var(--p)); font-weight: 600 }
-.win ul li { display: flex; align-items: center; gap: calc(10 * var(--p)); min-height: calc(34 * var(--p)); border-bottom: 1px solid var(--line) }
-.win ul b { flex: none; min-width: calc(70 * var(--p)); font-weight: 400 }
-.win ul span { flex: 1; text-align: right; font-size: calc(12 * var(--p)); color: #626f7c }
-.win svg { flex: none; width: calc(16 * var(--p)); height: calc(16 * var(--p)); fill: none; stroke: var(--ink); stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round }
-.foot { display: flex; align-items: center; justify-content: space-between; margin-top: auto }
-.key { display: grid; place-items: center; min-width: calc(76 * var(--p)); height: calc(30 * var(--p)); padding-inline: calc(14 * var(--p)); border: 1px solid #cfd8e0; border-radius: calc(4 * var(--p)); background: #fff; font-weight: 400 }
-.key.ink { border: 0; border-radius: calc(2 * var(--p)); background: var(--ink); color: #fff; clip-path: polygon(0 0, calc(100% - 7 * var(--p)) 0, 100% calc(7 * var(--p)), 100% 100%, 0 100%) }
-
-.host { grid-column: 1; flex-direction: column }
-.whose:not(:first-child), .client { grid-column: 3 }
-.hat { display: flex; align-items: center; gap: calc(16 * var(--p)); height: calc(40 * var(--p)); padding-inline: calc(20 * var(--p)); border-bottom: 1px solid var(--line) }
-.hat img { width: calc(16 * var(--p)) }
-.hat img + img { width: calc(54 * var(--p)) }
-.host .title { margin-bottom: calc(6 * var(--p)); font-size: calc(24 * var(--p)); line-height: 1.35 }
-.host .dim { margin-top: calc(4 * var(--p)) }
-.host .seam { margin-top: calc(14 * var(--p)) }
-.digits { margin-top: calc(12 * var(--p)); font-size: calc(64 * var(--p)); line-height: 1.25; letter-spacing: .02em; white-space: nowrap }
-.timer { display: flex; align-items: center; gap: calc(10 * var(--p)); margin-top: calc(6 * var(--p)) }
-.timer b { min-width: calc(44 * var(--p)); font-size: calc(22 * var(--p)); line-height: 1.2; font-variant-numeric: tabular-nums }
-.timer .dim { margin: 0 }
-.timer i { flex: 1; height: calc(10 * var(--p)); background: linear-gradient(var(--ink) 0 0) 0 100% / calc(var(--left, .858) * 100%) 1.5px no-repeat, linear-gradient(var(--line) 0 0) 0 100% / 100% 1px no-repeat, repeating-linear-gradient(90deg, var(--rule) 0 1px, #0000 1px calc(40 * var(--p))), repeating-linear-gradient(90deg, var(--rule) 0 1px, #0000 1px calc(8 * var(--p))) 0 100% / 100% calc(5 * var(--p)) no-repeat }
-.host .can { margin-top: calc(24 * var(--p)) }
-.host ul b { min-width: calc(108 * var(--p)) }
-.host .foot { padding: calc(16 * var(--p)) calc(32 * var(--p)); border-top: 1px solid var(--line); background: #f8fafc }
-.host .foot .dim { margin: 0 }
-.host .key { min-width: calc(96 * var(--p)); height: calc(36 * var(--p)) }
-
-.side { flex: none; display: flex; flex-direction: column; width: calc(202 * var(--p)); padding: calc(44 * var(--p)) calc(16 * var(--p)) calc(24 * var(--p)); border-right: 1px solid var(--line); background: #f8fafc }
-.side .brand { padding: 0 calc(6 * var(--p)) calc(36 * var(--p)) }
-.side ol { position: relative; margin-left: calc(6 * var(--p)); padding-left: calc(16 * var(--p)); border-left: 1px solid #cfd8e0 }
-.side ol::before { content: ""; position: absolute; inset: 0 100% 0 auto; width: calc(4 * var(--p)); background: repeating-linear-gradient(#cfd8e0 0 1px, #0000 1px calc(9 * var(--p))) }
-.side li { display: flex; align-items: center; gap: calc(6 * var(--p)); height: calc(40 * var(--p)) }
-.side u { text-decoration: none; scale: 1.19 1 }
-.side li b { display: grid; place-items: center; width: calc(23 * var(--p)); height: calc(24 * var(--p)); color: inherit; letter-spacing: 0 }
-.side li i { margin: calc(-3 * var(--p)) calc(3 * var(--p)) 0 auto; width: calc(9 * var(--p)); height: calc(5 * var(--p)); border: solid; border-width: 0 0 1.5px 1.5px; rotate: -48deg }
-.side .on { font-weight: 600; color: var(--ink) }
-.side .on b { background: var(--ink); color: #fff; clip-path: polygon(0 0, calc(100% - 7 * var(--p)) 0, 100% calc(7 * var(--p)), 100% 100%, 0 100%) }
-.ends { display: flex; margin-top: auto; white-space: nowrap }
-.ends span { display: grid; justify-items: center; gap: calc(5 * var(--p)) }
-.ends :is(svg, img) { width: calc(18 * var(--p)); height: calc(18 * var(--p)); stroke-width: 1 }
-.ends i { flex: 1; height: 1px; margin: calc(9 * var(--p)) calc(6 * var(--p)) 0; background: repeating-linear-gradient(90deg, #8594a2 0 calc(3 * var(--p)), #0000 0 calc(5 * var(--p))) }
-.page { flex: 1; min-width: 0; display: flex; flex-direction: column }
-.page .sheet:first-child { padding-block: calc(32 * var(--p)) calc(24 * var(--p)); border-bottom: 1px solid var(--line) }
-.plate { display: flex; align-items: center; justify-content: space-between; margin-top: calc(14 * var(--p)) }
-.plate code { font-size: calc(10 * var(--p)); letter-spacing: .16em; color: #626f7c }
-.page .title { margin-block: calc(5 * var(--p)); font-size: calc(32 * var(--p)); line-height: 1.3 }
-.boxes { display: flex; gap: calc(6 * var(--p)); padding-bottom: calc(14 * var(--p)) }
-.boxes i { display: grid; place-items: center; width: calc(54 * var(--p)); height: calc(60 * var(--p)); border: 1px solid #d9d9de; border-radius: calc(3 * var(--p)); background: #f4f4f5; font-size: calc(26 * var(--p)); font-style: normal; line-height: 1 }
-.boxes b { font-weight: inherit; scale: 1.19 1 }
-.boxes s { align-self: center; width: calc(8 * var(--p)); height: calc(2 * var(--p)); background: #626f7c }
-.page .foot { justify-content: flex-end; gap: calc(10 * var(--p)); padding: 0 calc(32 * var(--p)) calc(24 * var(--p)) }
+.title { display: flex; align-items: baseline; justify-content: space-between; font-size: calc(24 * var(--p)); line-height: 1.3 }
+.title .dim { font-size: calc(14 * var(--p)) }
+.digits { margin: auto 0; font-size: calc(134 * var(--p)); line-height: 1.12; letter-spacing: .01em; white-space: nowrap }
+.timer { display: flex; align-items: center; gap: calc(10 * var(--p)) }
+.timer b { font-size: calc(22 * var(--p)); line-height: 1.2; font-variant-numeric: tabular-nums }
+.timer i { flex: 1; height: calc(10 * var(--p)); background: linear-gradient(var(--ink) 0 0) 0 100% / 85.8% 1.5px no-repeat, linear-gradient(var(--line) 0 0) 0 100% / 100% 1px no-repeat, repeating-linear-gradient(90deg, var(--rule) 0 1px, #0000 1px calc(40 * var(--p))), repeating-linear-gradient(90deg, var(--rule) 0 1px, #0000 1px calc(8 * var(--p))) 0 100% / 100% calc(5 * var(--p)) no-repeat }
+.host { grid-column: 1 }
+.client { grid-column: 3 }
+.body { flex: 1; display: flex }
+.win ol { flex: none; width: calc(184 * var(--p)); padding: calc(26 * var(--p)) calc(16 * var(--p)) 0 calc(28 * var(--p)); border-right: 1px solid var(--line); background: #f8fafc }
+.win li { position: relative; display: flex; align-items: center; gap: calc(8 * var(--p)); height: calc(40 * var(--p)); padding-left: calc(16 * var(--p)); border-left: 1px solid #cfd8e0; white-space: nowrap }
+.win li::before { content: ""; position: absolute; inset: 0 100% 0 auto; width: calc(4 * var(--p)); background: repeating-linear-gradient(#cfd8e0 0 1px, #0000 1px calc(8 * var(--p))) }
+.win li b { display: grid; place-items: center; width: calc(25 * var(--p)); height: calc(25 * var(--p)); color: inherit; letter-spacing: 0 }
+.win li i { margin: calc(-3 * var(--p)) 0 0 auto; width: calc(9 * var(--p)); height: calc(5 * var(--p)); border: solid; border-width: 0 0 1.5px 1.5px; rotate: -48deg }
+.win .on { font-weight: 600; color: var(--ink) }
+.win .on b { background: var(--ink); color: #fff; clip-path: polygon(0 0, calc(100% - 7 * var(--p)) 0, 100% calc(7 * var(--p)), 100% 100%, 0 100%) }
+.client .sheet { padding-inline: calc(34 * var(--p)) calc(32 * var(--p)) }
+.client .title { font-size: calc(30 * var(--p)) }
+.client .dim { margin-top: calc(2 * var(--p)) }
+.dim span { white-space: nowrap }
+.boxes { display: flex; justify-content: space-between; margin: auto 0 }
+.boxes i { display: grid; place-items: center; width: calc(63 * var(--p)); height: calc(78 * var(--p)); border: 1px solid #cfd8e0; border-radius: calc(4 * var(--p)); background: #f4f6f8; font-size: calc(46 * var(--p)); font-style: normal; line-height: 1 }
+.boxes b { font-weight: inherit }
+.boxes s { align-self: center; width: calc(11 * var(--p)); height: calc(2 * var(--p)); background: #626f7c }
+.key { align-self: flex-end; display: grid; place-items: center; min-width: calc(104 * var(--p)); height: calc(38 * var(--p)); background: var(--ink); color: #fff; font-weight: 500; clip-path: polygon(0 0, calc(100% - 9 * var(--p)) 0, 100% calc(9 * var(--p)), 100% 100%, 0 100%) }
 .pairing .arrow, .fix .arrow { position: static; margin-inline: 14px }
-.pairing .arrow { margin: calc(228 * var(--p)) calc(11 * var(--p)) 0 }
-.sub { margin-top: clamp(48px, 5.4vw, 84px); font: 600 17px/1.4 var(--sans) }
+.pairing .arrow { align-self: center; margin-inline: calc(12 * var(--p)) }
+.head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 24px; margin-top: clamp(20px, 2.2vw, 30px) }
+.head .more { margin: 0; font-size: 16px }
+.sub { font: 600 18px/1.4 var(--sans) }
 :is(.sub, .three h3):lang(ko) { letter-spacing: 0 }
-.auto { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 12px; column-gap: 32px }
-.auto li { padding: 14px 0 14px 28px; border-top: 1px solid var(--line); color: var(--ink) }
-.auto li::before { left: 3px; top: 1.46em; border-color: var(--ink) }
+/* What is done with that: a line runs along, and ticks one after the other. */
+.auto { display: grid; grid-template-columns: repeat(6, auto); margin-top: 8px }
+.auto li { padding: 13px 8px 8px 26px; border-top: 1px solid var(--rule); font-size: 16px; line-height: 1.4; color: var(--ink) }
+.auto li::before { left: 2px; top: 17px; border-color: var(--ink) }
+.auto li::after { content: ""; position: absolute; inset: -1px 0 auto; height: 1px; background: var(--ink) }
 
 /* Check: the same window, wrong and then right, in the dark of a control room */
 .check { background: var(--ink); color: #c5d0da }
@@ -256,7 +237,7 @@ h1 span { display: block }
 .check .glyph b { background: #fff; color: var(--ink) }
 .check .part::before { background: #6d7b88 }
 .check .part::after { background: linear-gradient(90deg, #fff 76px, var(--red) 76px) }
-.fix { display: grid; grid-template-columns: minmax(0, 1fr) clamp(48px, 6vw, 88px) minmax(0, 1fr); align-items: start; margin-top: clamp(40px, 5vw, 76px) }
+.fix { display: grid; grid-template-columns: minmax(0, 1fr) clamp(48px, 6vw, 88px) minmax(0, 1fr); align-items: start; margin-top: clamp(28px, 3vw, 44px) }
 .fix figure { container-type: inline-size }
 .view { display: grid; grid-template-columns: 17.4cqi minmax(0, 1fr); align-items: start }
 .view > span { writing-mode: vertical-rl; justify-self: start; margin-top: -.06em; font-size: 14.2cqw; line-height: 1; letter-spacing: 0; color: #fff }
@@ -271,7 +252,7 @@ h1 span { display: block }
 
 /* Sync: two lines that become one */
 .sync { background: var(--panel); overflow: hidden }
-.flow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .92fr) minmax(0, 1fr); align-items: center; margin-top: clamp(40px, 4.4vw, 68px) }
+.flow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .92fr) minmax(0, 1fr); align-items: center; margin-top: clamp(26px, 2.8vw, 40px) }
 .files { padding: 20px clamp(15px, 1.9vw, 24px) 12px }
 .files h3 { font-size: 24px; line-height: 1.3; padding-bottom: 12px; color: inherit }
 .files li { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); font: clamp(13px, 1.14vw, 14.5px)/1.6 var(--mono); color: var(--muted) }
@@ -280,32 +261,36 @@ h1 span { display: block }
 .files.on-mac .new { color: #fff }
 .files b { font: 500 14px/1.6 var(--sans); color: var(--red) }
 .files.on-mac b { color: #ff8b92 }
-.flow svg { width: 100%; height: clamp(90px, 9vw, 128px); overflow: visible }
+.line { position: relative; height: clamp(90px, 9vw, 128px) }
+.flow svg { width: 100%; height: 100%; overflow: visible }
+/* A changed file on its way to the PC */
+.line i { position: absolute; left: 0; top: 50%; width: 20px; height: 26px; margin: -13px -10px; background: linear-gradient(var(--red) 0 0) 5px 100% / 10px 7px no-repeat, var(--ink); background-position: 5px 13px, 0 0; clip-path: polygon(0 0, 60% 0, 100% 31%, 100% 100%, 0 100%); visibility: hidden }
 .flow path { fill: none; stroke: var(--ink); stroke-width: 2.5; vector-effect: non-scaling-stroke }
 .flow .far { stroke: #5f8db4 }
 
 /* Keep: the real screen of the Mac app, running off the page */
 .keep { grid-template-columns: var(--rail) minmax(0, 5fr) minmax(0, 7fr); padding-bottom: 0; overflow-x: clip }
-.keep > div:nth-child(2) { padding: 0 clamp(24px, 3.4vw, 52px) clamp(56px, 6vw, 90px) 0 }
+.keep > div:nth-child(2) { padding: 0 clamp(24px, 3.4vw, 52px) clamp(40px, 4.4vw, 64px) 0 }
 .keep h2 { font-size: clamp(33px, 3.5vw, 50px) }
-.crop { height: clamp(330px, 34vw, 480px); margin-right: calc(-1 * var(--side)); clip-path: inset(-40px 0 0 -80px) }
+.crop { height: clamp(320px, 31vw, 440px); margin-right: calc(-1 * var(--side)); clip-path: inset(-40px 0 0 -80px) }
 .crop img { width: clamp(620px, 104%, 1000px); max-width: none; border-radius: 12px; box-shadow: 0 0 0 1.5px var(--ink) }
 
 /* Trust */
 .trust { background: var(--panel) }
-.trust > .part { padding-bottom: clamp(20px, 2.4vw, 36px) }
-/* One cable from edge to edge. Its two halves come together, and the levers lock them. 1 --u is one pixel of the drawings, which are 2172 by 724. */
-.joint { --u: calc(clamp(210px, 25vw, 372px) / 724); position: relative; height: calc(724 * var(--u)); margin-block: -10px 14px; overflow-x: clip }
+.trust > .part { padding-bottom: clamp(10px, 1.4vw, 20px) }
+/* One cable from edge to edge. The halves and the hooks are the whole drawing: closed, they are the picture without scripts. 1 --u is one pixel
+   of the drawings, which are 2172 by 724. */
+.joint { --u: calc(clamp(210px, 25vw, 372px) / 724); position: relative; height: calc(724 * var(--u)); margin-block: 6px 10px; overflow-x: clip }
 .joint i { position: absolute; inset: 0; background: 50% 0 / auto 100% no-repeat }
-.joint .shut { background-image: url(img/joint.webp) }
-.joint :is(.half, .lever) { visibility: hidden }
 .joint .left { background-image: url(img/joint-left.webp) }
 .joint .right { background-image: url(img/joint-right.webp) }
-.joint .lever { background-image: url(img/lever-top.webp); transform-origin: calc(50% - 189 * var(--u)) calc(208 * var(--u)) }
-.joint .low { background-image: url(img/lever-bottom.webp); transform-origin: calc(50% - 189 * var(--u)) calc(510 * var(--u)) }
-.joint i:not(.lever)::before, .joint i:not(.lever)::after { content: ""; position: absolute; inset: 0 calc(50% + 1085 * var(--u)) 0 -300px; background: url(img/cable-left.webp) 100% 0 / auto 100% repeat-x }
-.joint i:not(.lever)::after { inset: 0 -300px 0 calc(50% + 1085 * var(--u)); background: url(img/cable-right.webp) 0 0 / auto 100% repeat-x }
-.joint .half.left::after, .joint .half.right::before { display: none }
+.joint .arm { background-image: url(img/joint-hook.webp); transform-origin: calc(50% - 183.5 * var(--u)) calc(210 * var(--u)) }
+.joint .low { translate: 0 calc(300.5 * var(--u)); scale: 1 -1 }
+.joint .left::before, .joint .right::after { content: ""; position: absolute; inset: 0 calc(50% + 1085 * var(--u)) 0 -300px; background: url(img/cable-left.webp) 100% 0 / auto 100% repeat-x }
+.joint .right::after { inset: 0 -300px 0 calc(50% + 1085 * var(--u)); background: url(img/cable-right.webp) 0 0 / auto 100% repeat-x }
+/* The light stays in the cable: the connector itself, which is white already, would only flash. */
+.joint .surge { overflow: hidden; background: none; mix-blend-mode: color-dodge; mask: linear-gradient(90deg, #000 calc(50% - 560 * var(--u)), #0000 calc(50% - 470 * var(--u)) calc(50% + 470 * var(--u)), #000 calc(50% + 560 * var(--u))), url(img/joint-left.webp) 50% 0 / auto 100% no-repeat, url(img/joint-right.webp) 50% 0 / auto 100% no-repeat, url(img/cable-left.webp) 50% 0 / auto 100% repeat-x; mask-composite: intersect, add, add, add }
+.surge::before, .surge::after { content: ""; position: absolute; inset: 0 auto 0 50%; width: 20vw; margin-left: -10vw; opacity: 0; background: linear-gradient(90deg, #0000, #5b6874 45% 55%, #0000) }
 
 .three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: clamp(24px, 3vw, 42px) }
 .three li { padding-right: clamp(18px, 2.4vw, 34px) }
@@ -314,7 +299,7 @@ h1 span { display: block }
 .three p { margin-top: 8px; font-size: 17px; text-wrap: pretty }
 
 /* Get */
-.get { padding-bottom: 64px }
+.get { padding-bottom: 52px }
 .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: clamp(24px, 3vw, 42px); border-block: 1px solid var(--line) }
 .two > div { display: flex; flex-direction: column; align-items: flex-start; padding: clamp(24px, 2.6vw, 36px) 0 clamp(26px, 3vw, 40px) }
 .two > div + div { padding-left: clamp(24px, 3.6vw, 56px); border-left: 1px solid var(--line) }
@@ -336,20 +321,24 @@ footer small { display: block; max-width: 46em; margin-top: 44px; font-size: 13p
   .lead .btn { gap: 10px; padding: 0 16px; font-size: 16px }
   .lead .buttons { gap: 8px }
 }
-/* One window above the other, at their own size */
+/* The number stays large: the Mac app leaves out its steps. */
 @media (max-width: 1199px) {
+  .win ol { display: none }
+  .pairing { grid-template-columns: 540fr 76fr 540fr }
+  .win, .pairing .arrow { --p: calc(100cqi / 1156) }
+  .auto { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 8px }
+}
+/* One window above the other */
+@media (max-width: 959px) {
   .pairing { grid-template-columns: minmax(0, 1fr); justify-items: center }
   .pairing > * { grid-area: auto !important }
-  .win { --p: min(1.1px, 100cqi / 764) }
-  .host { width: calc(500 * var(--p)) }
-  .client { width: calc(760 * var(--p)) }
-  .pairing .arrow { width: 56px; margin: 40px 0; rotate: 90deg }
+  .win { --p: min(1px, 100cqi / 544); width: calc(540 * var(--p)) }
+  .pairing .arrow { width: 48px; margin: 30px 0; rotate: 90deg }
 }
 @media (max-width: 1079px) {
   .lead { grid-template-columns: minmax(0, 1fr) }
   h1 { font-size: clamp(30px, 9.6vw, 88px) }
   h1:lang(ko) { font-size: clamp(35px, 8.6vw, 82px) }
-  .auto { grid-template-columns: repeat(2, minmax(0, 1fr)) }
   .keep { grid-template-columns: var(--rail) minmax(0, 1fr) }
   .keep > div:nth-child(2) { padding: 0 0 32px }
   .crop { grid-column: 2 }
@@ -375,17 +364,9 @@ footer small { display: block; max-width: 46em; margin-top: 44px; font-size: 13p
 @media (max-width: 859px) {
   :is(.lead p, h2 + p) > span { display: inline }
   .lead p, h2 + p { text-wrap: pretty }
-  /* The windows stay readable: the Mac app leaves out its side. */
-  .win { --p: min(1.1px, 100cqi / 360); width: min(100%, 500 * var(--p)); height: auto }
-  .win .sheet, .host .foot, .page .foot { padding-inline: calc(22 * var(--p)) }
-  .win ul b { min-width: calc(76 * var(--p)) }
-  .win ul li { padding-block: calc(7 * var(--p)) }
-  .side { display: none }
-  .boxes i { width: calc(42 * var(--p)); height: calc(52 * var(--p)) }
-  .page .foot { padding-top: calc(12 * var(--p)) }
   .fix, .flow { grid-template-columns: minmax(0, 1fr) }
   .fix .arrow { justify-self: center; width: 64px; margin: 34px 0; rotate: 90deg }
-  .flow svg { height: 84px; margin-block: 12px }
+  .line { height: 84px; margin-block: 12px }
   .three { grid-template-columns: minmax(0, 1fr) }
   .three li, .three li + li { padding: 18px 0; border: 0; border-top: 1px solid var(--rule) }
 }
@@ -396,6 +377,7 @@ footer small { display: block; max-width: 46em; margin-top: 44px; font-size: 13p
   .two > div + div { padding-left: 0; border-left: 0; border-top: 1px solid var(--line) }
 }
 @media (max-width: 639px) {
+  #setup .glyph, .handover { grid-area: auto }
   body { font-size: 17px }
   .bar > div { height: 62px }
   .bar nav { font-size: 15px }
@@ -408,67 +390,121 @@ footer small { display: block; max-width: 46em; margin-top: 44px; font-size: 13p
   .glyph span { writing-mode: horizontal-tb }
   .glyph b { align-self: center }
   .glyph::after { top: auto; left: 0; bottom: 0; width: auto; height: 10px; border-right: 0; border-bottom: 1px solid var(--faint); background: repeating-linear-gradient(90deg, var(--faint) 0 1px, transparent 1px 40px) bottom / 100% 10px no-repeat, repeating-linear-gradient(90deg, var(--faint) 0 1px, transparent 1px 8px) bottom / 100% 5px no-repeat }
-  .auto { grid-template-columns: minmax(0, 1fr) }
-  .rest { grid-column: 1 }
+  .win { --p: min(1.1px, 100cqi / 360); width: 100%; min-height: 0 }
+  .win .sheet { padding: calc(18 * var(--p)) calc(22 * var(--p)) calc(20 * var(--p)) }
+  .hat { padding-inline: calc(22 * var(--p)) calc(18 * var(--p)) }
+  .digits { margin-block: calc(10 * var(--p)); font-size: calc(94 * var(--p)) }
+  .client .title { font-size: calc(26 * var(--p)) }
+  .boxes { margin-block: calc(18 * var(--p)) }
+  .boxes i { width: calc(43 * var(--p)); height: calc(56 * var(--p)); font-size: calc(34 * var(--p)) }
+  .auto { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .auto li { padding-right: 10px; font-size: 16px }
   .zero { bottom: 150px }
   .crop { grid-column: 1 }
 }
 
-/* Motion. Words never move. Every scene shows the moment before something happens, waits, plays it once and
-   stays as it is without scripts. The animations below are the whole score: page.js holds them at their first frame and lets them go. */
+/* Motion. One idea runs through the page: something crosses from one machine to the other. Every scene shows the moment before, plays once and
+   stays as it is without scripts. The animations below are held at their first frame, and page.js lets them go. */
 @media (prefers-reduced-motion: no-preference) {
   html { scroll-behavior: smooth }
   @view-transition { navigation: auto }
   @keyframes hidden { from { opacity: 0 } }
-  .js :is(.stage, .pairing, .fix):not(.play) *, .js .stage:not(.play) ::before { animation-play-state: paused !important }
+  @keyframes absent { from { visibility: hidden } }
+  .js :is(.stage, .handover, .fix):not(.play) *, .js :is(.stage, .handover, .fix):not(.play) ::before, .js :is(.stage, .handover, .fix):not(.play) ::after,
+  .js .part:not(.in)::before, .js .part:not(.in)::after, .js .part:not(.in) .glyph span, .js .part:not(.in) .glyph::after, .js .part:not(.in) h2 { animation-play-state: paused !important }
+  .carried { position: absolute; z-index: 3; left: 0; top: 0; visibility: hidden; pointer-events: none; will-change: transform }
 
-  /* The code goes over, the app comes up with its waveform, and the picture comes back. */
+  /* A part opens: its seam is drawn, its characters come down along the ruler, and its title is uncovered with the seam. */
+  .js .part::before { animation: along 1.1s var(--ease) backwards }
+  .js .part::after { animation: along .5s var(--ease) backwards }
+  @keyframes along { from { scale: 0 1 } }
+  .js .glyph span { animation: down .9s .08s var(--ease) backwards }
+  .js .glyph::after { animation: down 1.1s .08s var(--ease) backwards }
+  @keyframes down { from { clip-path: inset(0 0 100% 0) } to { clip-path: inset(0) } }
+  .js .part h2 { animation: uncover .7s var(--ease) backwards }
+  @keyframes uncover { from { clip-path: inset(-.15em 100% -.2em 0) } to { clip-path: inset(-.15em 0 -.2em 0) } }
+
+  /* First scene: the code goes over, the app gets its waveform, and page.js carries the picture back. */
   .js .work li { --at: 0s; animation: todo .12s var(--at) backwards }
   .js .work li::before { animation: hidden .12s var(--at) backwards }
-  .js .work li:nth-child(2) { --at: .65s } .js .work li:nth-child(3) { --at: .8s } .js .work li:nth-child(4) { --at: 2.15s }
+  .js .work li:nth-child(2) { --at: .56s } .js .work li:nth-child(3) { --at: .76s } .js .work li:nth-child(4) { --at: 2.45s }
   @keyframes todo { from { color: #8799a7 } }
-  .js .pulse path { animation: over .45s .2s linear, over .45s 1.7s linear reverse }
-  .js .pulse { animation: carry .45s .2s, carry .45s 1.7s }
-  @keyframes over { from { stroke-dashoffset: 13 } to { stroke-dashoffset: -101 } }
-  @keyframes carry { 0%, 100% { opacity: 0 } 15%, 85% { opacity: 1 } }
-  .js .desktop .bars { animation: draw .7s .7s var(--ease) backwards }
+  .js .pulse path { animation: over .5s .1s linear }
+  .js .pulse { animation: carry .5s .1s }
+  @keyframes over { from { stroke-dashoffset: 21 } to { stroke-dashoffset: -101 } }
+  @keyframes carry { 0%, 100% { opacity: 0 } 12%, 88% { opacity: 1 } }
+  .js .desktop .bars { animation: draw .75s .56s var(--ease) backwards }
   @keyframes draw { from { clip-path: inset(0 100% 0 0) } to { clip-path: inset(0) } }
-  .js .desktop .lock { animation: sight .75s 1.35s linear }
-  @keyframes sight { 0% { opacity: 0; scale: 1.08; animation-timing-function: var(--ease) } 45%, 75% { opacity: 1; scale: 1 } to { opacity: 0; scale: 1 } }
-  .js .stage .shot { animation: land .5s 2.15s var(--ease) backwards }
-  @keyframes land { from { opacity: 0; translate: 1.6em 0 } }
-  .js .stage .say { animation: hidden .2s 2.6s backwards }
+  .js .desktop .lock { animation: sight .45s 1.2s linear }
+  @keyframes sight { from { opacity: 0; scale: 1.14; animation-timing-function: var(--ease) } 70%, to { opacity: 1; scale: 1 } }
+  .art > .carried .lock { inset: -.9em }
+  .js .stage .shot { animation: absent 1ms 2.5s backwards }
+  .js .stage .say { animation: hidden .2s 2.65s backwards }
 
-  /* Six digits, typed three and three */
-  .js .boxes i { --at: calc(.3s + var(--n) * .085s); animation: turn .085s calc(var(--at) - .085s) }
-  .js .boxes b { animation: hidden 1ms var(--at) backwards }
+  /* Connect: page.js takes the digits over, three and three. Then what is left gets done, one after the other. */
+  .fly { line-height: 1; color: var(--ink) }
+  .trail { position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; fill: none; stroke: var(--red); stroke-width: 1.5 }
+  .trail path { visibility: hidden }
+  .js .boxes i { --at: calc(.75s + var(--n) * .13s); animation: taken .6s var(--at) backwards }
+  .js .boxes b { animation: absent 1ms var(--at) backwards }
   .js .boxes i:nth-of-type(1) { --n: 0 } .js .boxes i:nth-of-type(2) { --n: 1 } .js .boxes i:nth-of-type(3) { --n: 2 }
-  .js .boxes i:nth-of-type(4) { --n: 5 } .js .boxes i:nth-of-type(5) { --n: 6 } .js .boxes i:nth-of-type(6) { --n: 7 }
-  .js .boxes i:nth-of-type(1) { animation-delay: 0s; animation-duration: .3s; animation-fill-mode: backwards }
-  .js .boxes i:nth-of-type(4) { animation-delay: .47s; animation-duration: .255s }
-  @keyframes turn { from, to { border-color: var(--ink); background-color: #fff } }
-  .js .pairing .key.ink { animation: off .15s .9s backwards }
-  @keyframes off { from { opacity: .5 } }
+  .js .boxes i:nth-of-type(4) { --n: 4 } .js .boxes i:nth-of-type(5) { --n: 5 } .js .boxes i:nth-of-type(6) { --n: 6 }
+  @keyframes taken { from { border-color: var(--ink); background-color: #fff } }
+  .js .key { animation: off .15s 1.55s backwards }
+  @keyframes off { from { opacity: .35 } }
+  .js :is(.pairing, .fix) .arrow { animation: reach .45s 1.55s var(--ease) backwards }
+  @keyframes reach { from { clip-path: polygon(0 0, 0 0, 0 50%, 0 100%, 0 100%) } }
+  .js .auto li { --at: calc(1.7s + var(--i) * .13s); animation: waiting .15s calc(var(--at) + .1s) backwards }
+  @keyframes waiting { from { color: #627382 } }
+  .js .auto li::after { transform-origin: left; animation: along .13s var(--at) linear backwards }
+  .js .auto li::before { animation: tick .3s calc(var(--at) + .1s) var(--ease) backwards }
+  @keyframes tick { from { clip-path: inset(-3px calc(100% + 4px) -3px -3px) } to { clip-path: inset(-3px) } }
+  .js .auto li:nth-child(1) { --i: 0 } .js .auto li:nth-child(2) { --i: 1 } .js .auto li:nth-child(3) { --i: 2 }
+  .js .auto li:nth-child(4) { --i: 3 } .js .auto li:nth-child(5) { --i: 4 } .js .auto li:nth-child(6) { --i: 5 }
 
-  /* The sight finds the button that is cut off, the window grows, and only then is it called right. */
-  .js .fix .lock { animation: close .35s .62s var(--ease) backwards }
-  .js .fix .bad .lock { animation-delay: 0s }
-  .js .fix .view:not(.bad) .app { animation: grow .4s .3s var(--ease) backwards }
-  @keyframes grow { from { height: 19.6em } }
-  .js .fix .view:not(.bad) > span, .js .fix .view:not(.bad) + figcaption { animation: hidden .16s .62s linear backwards }
+  /* Check: a line reads the window, the sight finds the button, and the window that is right comes out of the wrong one. */
+  .js .bad .frame::after { content: ""; position: absolute; inset: 0 -.9em auto; height: 2px; background: var(--red); opacity: 0; animation: read-down .5s var(--ease) }
+  @keyframes read-down { from { opacity: 1; translate: 0 0 } 80% { opacity: 1 } to { opacity: 0; translate: 0 19.6em } }
+  .js .fix .lock { animation: close .35s 1.4s var(--ease) backwards }
+  .js .fix .bad .lock { animation-delay: .3s }
   @keyframes close { from { opacity: 0; scale: 1.7 } }
+  .js .fix .arrow { animation-delay: .75s }
+  .js .fix .view:not(.bad) .frame { z-index: 1; animation: absent 1ms .7s backwards, part .7s .7s var(--ease) backwards }
+  @keyframes part { from { translate: var(--from, 0); filter: drop-shadow(-8px 0 14px #1b1f2466) } to { filter: drop-shadow(0 0 0 #1b1f2400) } }
+  .js .fix .view:not(.bad) .app { animation: grow .4s 1.1s var(--ease) backwards }
+  @keyframes grow { from { height: 19.6em } }
+  .js .fix .view:not(.bad) > span { animation: stamp .4s 1.4s var(--ease) backwards }
+  @keyframes stamp { from { opacity: 0; scale: 1.4 } }
+  .js .fix .view:not(.bad) + figcaption { animation: hidden .16s 1.4s linear backwards }
 
-  /* The reader brings the two halves together, and the levers close by themselves. page.js turns the page's own movement into --gap. */
-  .js .joint :is(.half, .lever) { visibility: visible; will-change: transform }
-  .js .joint :is(.left, .lever) { translate: calc(-213 * var(--gap, 1) * var(--u)) }
-  .js .joint .right { translate: calc(201 * var(--gap, 1) * var(--u)) }
-  .js .joint .lever { transition: rotate .36s var(--ease) }
-  .js .joint .low { transition-delay: .04s }
-  .js .joint.locked .lever { rotate: 69deg }
-  .js .joint.locked .low { rotate: -69deg }
-  .js .joint.locked .shut { animation: shut .1s .22s linear backwards }
-  @keyframes shut { from { clip-path: inset(0 50%) } to { clip-path: inset(0 -300px) } }
-  .js .joint:not(.locked) .shut { clip-path: inset(0 50%) }
+  /* Sync: a file has arrived when it has come over on the wave. */
+  .js .on-pc .new { transition: color .3s } .js .on-pc .new b { transition: opacity .2s }
+  .js .flow:not(.got0) .on-pc li:nth-child(1), .js .flow:not(.got1) .on-pc li:nth-child(2) { color: #5f6d7a }
+  .js .flow:not(.got0) .on-pc li:nth-child(1) b, .js .flow:not(.got1) .on-pc li:nth-child(2) b { opacity: 0 }
+
+  /* Trust: the halves meet, and the hooks close. Then the light runs out to both ends. */
+  .js .joint { --far: min(26vw, 440px); --open: calc(var(--gap, 1) * var(--far)) }
+  .js .joint :is(.half, .arm) { will-change: translate }
+  .js .joint .left, .js .joint .arm { translate: calc(-1 * var(--open)) }
+  .js .joint .right { translate: var(--open) }
+  .js .joint .low { translate: calc(-1 * var(--open)) calc(300.5 * var(--u)) }
+  .js .joint .arm { transition: rotate .36s .09s var(--ease) }
+  .js .joint .low { transition-delay: .15s }
+  .js .joint:not(.locked) .arm { rotate: -32deg } .js .joint:not(.locked) .low { rotate: 32deg }
+  .js .locked .surge::before { animation: out-left .9s .3s linear }
+  .js .locked .surge::after { animation: out-right .9s .3s linear }
+  @keyframes out-left { from, to { opacity: 1 } to { translate: -62vw } }
+  @keyframes out-right { from, to { opacity: 1 } to { translate: 62vw } }
+
+  /* These move with the page itself. */
+  @supports (animation-timeline: view()) {
+    .check { animation: widen linear both; animation-timeline: view(); animation-range: entry 0% entry 42% }
+    @keyframes widen { from { clip-path: polygon(4vw 0, calc(96vw - 72px) 0, 96vw 72px, 96vw 100%, 4vw 100%) } to { clip-path: polygon(0 0, 100vw 0, 100vw 0, 100vw 100%, 0 100%) } }
+    .crop img { animation: come linear both; animation-timeline: view(); animation-range: entry 0% cover 45% }
+    @keyframes come { from { translate: 22% } }
+    .zero { animation: up linear both; animation-timeline: view(); animation-range: entry 0% entry 100% }
+    @keyframes up { from { clip-path: inset(85% 0 0 0) } to { clip-path: inset(0) } }
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { transition: none !important }

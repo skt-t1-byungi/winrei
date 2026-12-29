@@ -27,22 +27,28 @@ Then open <http://localhost:4173/>.
   sentences.
 - **Pictures:** the agent on the Mac is ink and the sample app on the PC is white,
   in every scene, with one cut corner. Red is only for small marks.
-- **The two windows with the code** copy the real apps: `pairing_windows.go` in
-  `internal/host/hostui` and `code()` in `internal/macui/window.go`. Sizes are in
-  `--p`, one pixel of the apps. When the apps change, change the words and sizes
-  here. All names, addresses and codes in them are samples.
-- **`img/machines*.webp`, `img/joint*.webp`, `img/lever-*.webp` and
-  `img/cable-*.webp`** were drawn with Codex image generation, then cut out of
-  their white background. The text on the screens is live HTML. With a new drawing,
-  change `--box` in `style.css`, which says where each screen is, and the `.pulse`
-  paths in both pages, which follow the cable.
-- **Motion:** words never move. The first scene starts when the PC is in view, which
-  must hold on a laptop that is 720 px high. A scene shows the moment before something happens,
-  rests, plays once and stays still. Its times are in the motion block at the end
-  of `style.css`, and `page.js` only starts it. The waves and the cable follow the
-  reader's scrolling. Move one thing at a time, let every move start at once and
-  end softly (`--ease`), and don't add flashes or endless loops. Without scripts,
-  or when the reader prefers less motion, every part shows its finished state.
+- **The two windows with the code** follow the real apps (`pairing_windows.go` in
+  `internal/host/hostui` and `code()` in `internal/macui/window.go`), cut down to
+  the number and where it goes. Keep it that way: on a laptop the title, both
+  windows and the list below them fit on one screen. Sizes are in `--p`, one pixel
+  of the apps. All names and codes in them are samples.
+- **`img/machines*.webp`, `img/joint-*.webp` and `img/cable-*.webp`** were drawn
+  with Codex image generation, then cut out of their white background. The text on
+  the screens is live HTML. With a new drawing, change `--box` in `style.css`,
+  which says where each screen is, and the `.pulse` paths in both pages, which
+  follow the cable.
+- **The connector** has no separate picture of its closed state. Its two halves and
+  its hook, used twice, are the whole drawing, so moving and closed always match.
+- **Motion:** in every scene something crosses from one machine to the other: the
+  code and the picture, the six digits, the repaired window, the changed files and
+  the cable. A scene shows the moment before, plays once and stays still. The first
+  one starts when the PC is in view, which must hold on a laptop that is 720 px
+  high. Most times are in the motion block at the end of `style.css`. `page.js`
+  starts the scenes, carries things between the machines and draws the rings in the
+  hexagons, so change a time there too. Let one thing lead at a time, let every move
+  start at once and end softly (`--ease`), and don't add flashes or endless loops.
+  Without scripts, or when the reader prefers less motion, every part shows its
+  finished state.
 - **Size:** the page stops growing at 1480 px, and wider screens get wider
   margins. Give anything sized in `vw` an upper limit.
 - **`img/review-*.webp`** is the conflict screen of the Mac app, drawn by its UI
