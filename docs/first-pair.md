@@ -204,6 +204,9 @@ because the PC lacked the .NET 10 SDK and desktop runtime.
 - A disposable parent returned 0 while its child still held the workspace.
   The next command reported busy. Forced cancellation by run ID freed the
   workspace. The child had started and its delayed write never happened.
+  In another trial, a console run stayed active after a normal cancel.
+  Forced cancellation stopped its tree. A same-name executable in a second
+  managed workspace finished independently with its expected exit 12.
 - A Windows name collision between `I.txt` and `ı.txt` blocked preview and
   execution. A synthetic sensitive file was excluded, sent once with
   `--allow-once`, then deleted from the managed copy on the next sync.
