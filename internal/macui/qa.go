@@ -166,7 +166,7 @@ func (f *previewData) conflicts(binary bool, n int) {
 	root := filepath.Join(os.TempDir(), "winrei-demo")
 	if binary { // the only files of this project that are ever read
 		os.MkdirAll(filepath.Join(root, "assets"), 0700)
-		os.WriteFile(filepath.Join(root, "assets", "demo.png"), design.Glyph("normal"), 0600)
+		os.WriteFile(filepath.Join(root, "assets", "demo.png"), design.Glyph("normal", 48, false), 0600)
 	}
 	f.data.jobs = append([]activity.Entry{{DeviceID: f.data.defaultID, RequestID: "request-C9901", ProjectRoot: root, State: "conflict", Conflicts: list[:n], Updated: time.Now()}}, f.data.jobs...)
 }
