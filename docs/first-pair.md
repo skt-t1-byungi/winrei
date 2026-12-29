@@ -11,39 +11,25 @@ holds the history up to that point.
 
 ## Current state
 
-**Last verified pairing.** On 2026-12-24 the Mac paired again with the Host that
-was removed and installed again the day before. The Host is `aee471d`, the
-candidate of [#27](https://github.com/skt-t1-byungi/winrei/pull/27), with setup
-EXE SHA-256 `B9FED514…0FCC5B0D`. The Mac used the CLI from `b94a4e0`
-([#28](https://github.com/skt-t1-byungi/winrei/pull/28)), which let the new
-installation take the place of the stored one. The former key stays in the
-Keychain, since no PC can confirm its removal and only the old CLI binary can
-read it.
+**Code-only pairing and the Go sample loop worked on the first pair.**
+On 2026-12-29 the [signed Mac app and CLI](../packaging/macos/README.md)
+and Windows Host used [`e8f62f6`](https://github.com/skt-t1-byungi/winrei/commit/e8f62f69125fbdff6677ee17d43deb16455e0f37)
+with [D-008](changes.md#subsequent-decisions). The owner paired once.
+A rebuild kept access. The [physical checks](#code-only-pairing-and-window-capture)
+covered command execution, file transfers, interrupted work and fresh captures of
+a Windows app before and after a Mac edit.
 
-On 2026-12-29, `inspect` from that CLI reported the PC offline. Windows
-confirmed that the service had stopped and the Host was not running. This
-does not establish the state of the grant. Keep the paired CLI for the
-existing installation.
+The Windows service was registered for automatic start and the sign-in
+entry matched the selected account. The owner reported a WinRei error dialog
+during a Windows reboot. Track startup and recovery in
+[#19](https://github.com/skt-t1-byungi/winrei/issues/19).
+Preserve the working signed pairing and the separate, older pending removal.
 
-**Merged, awaiting physical verification.** Private `main` at `7d36d05`
-includes [code-only pairing and Mac signing](https://github.com/skt-t1-byungi/winrei/pull/31),
-[Windows startup and recovery](https://github.com/skt-t1-byungi/winrei/pull/32)
-and [unused grant cleanup](https://github.com/skt-t1-byungi/winrei/pull/33).
-Its source tree matches `bf8aee9`. The last installed Host still asked for
-letters that the newer Mac does not display. Use matching builds for the
-[D-008](changes.md#subsequent-decisions) check and record the actual build
-on each device.
-
-- After a restart, the installed version requires starting the service
-  `WinReiHost` and opening `C:\Program Files\WinRei\WinReiHost.exe`.
-- Only the original ad hoc binary can read its existing key. Use that copy
-  for the offline removal test. If it is unavailable, the owner has to
-  remove the grant on Windows. For new pairings, see
-  [Developer ID builds](../packaging/macos/README.md).
-- Update the Host from a new setup EXE with `--machine-update`. Pairings stay.
-  See the [Windows setup guide](../packaging/windows/README.md).
 - Installation, updates, elevation, pairing codes and revocation belong to the
-  owner, each time.
+  owner, each time. See the [Windows setup guide](../packaging/windows/README.md).
+- Retain original binaries for any ad hoc credentials still in use.
+  [Changing the signature](../packaging/macos/README.md#existing-ad-hoc-pairings)
+  can leave the original key inaccessible to the new build.
 
 ## Resume
 
@@ -64,38 +50,28 @@ its required checks pass. Report failures there and verify each follow-up PR
 on the affected devices after merge. A change to the pairing exchange or
 its pins needs a new review.
 
-1. **Check the old connection** with the original CLI and the running Host.
-   With owner approval, update the Host in place and check it again. Keep
-   the old binary and confirm the installed Go 1.27.5 build
-   ([#23](https://github.com/skt-t1-byungi/winrei/issues/23)) before proceeding.
-2. **Unpair while the PC is off** with the original CLI. When the PC returns,
-   run `inspect` with that same CLI and confirm removal on Windows. Repeat
-   with a signed pairing on the merged build to check the new cleanup
-   timeout (AT-06, [#22](https://github.com/skt-t1-byungi/winrei/issues/22)).
-   Unconfirmed removals are retried later.
-3. **Pair with the code only** using a signed Mac build and the matching Host
-   (CON-02, AT-04, AT-05). Check the grant notice on Windows. Repeat the
-   command, file, reconnect and cancel checks, then verify the same pairing
-   in the Mac app, CLI and a rebuild ([#18](https://github.com/skt-t1-byungi/winrei/issues/18)).
-4. **Start at sign-in on Windows** and finish update recovery ([#19](https://github.com/skt-t1-byungi/winrei/issues/19)).
-5. **Agent loop with a real window** ([#20](https://github.com/skt-t1-byungi/winrei/issues/20)).
-6. **Remaining checks** below ([#21](https://github.com/skt-t1-byungi/winrei/issues/21)).
-7. **Public alpha readiness** ([#24](https://github.com/skt-t1-byungi/winrei/issues/24)).
+1. **Windows startup** ([#19](https://github.com/skt-t1-byungi/winrei/issues/19)).
+   Check the reboot error, automatic start at sign-in, pause across restart
+   and recovery after a failed update.
+2. **Development loop** ([#20](https://github.com/skt-t1-byungi/winrei/issues/20)).
+   Check replacement of a managed window, capture with a locked desktop,
+   both agents, a separate Host build and Windows App handoff.
+3. **Reliability** ([#21](https://github.com/skt-t1-byungi/winrei/issues/21)).
+   Cover network loss, a Mac restart, multiple devices and the remaining
+   [acceptance checks](acceptance.md) on the appropriate systems.
+4. **Repair and offline removal** ([#22](https://github.com/skt-t1-byungi/winrei/issues/22)).
+   Verify the replacement notice and saved choices after reinstalling a PC.
+   With owner approval, unpair an offline test PC. When it returns, use
+   `inspect` from the same build and check removal on Windows (AT-05, AT-06).
+   An unconfirmed removal remains pending.
+5. **Public alpha readiness** ([#24](https://github.com/skt-t1-byungi/winrei/issues/24)).
+   Verify installation on clean profiles and complete the remaining release checks.
 
 ## Remaining checks
 
-No acceptance test is closed yet. The [evidence](#evidence-from-the-physical-pair)
-covers parts of AT-04, 07, 08, 13 and 15.
-
-1. AT-03–07: an address without a Host, a changed Host identity, two Macs, and
-   pause during a running job or across a Host restart.
-2. AT-08–15: interrupted transfers, conflict preservation and GUI programs,
-   including their graceful close.
-3. AT-16–18 and AT-20: actual windows, fresh PNGs, unavailable desktops, both
-   agents, the Mac app and a separate Host build. Also a Mac restart.
-4. Windows setup: the way back after a failed update on a real installation.
-
-Keep the full [release gates](acceptance.md#release-gates) separate.
+These results cover parts of the acceptance cases. Follow the linked issues
+for individual checks and keep the [release gates](acceptance.md#release-gates)
+open until the release candidate passes them.
 
 Record the merged SHA and tree, builds used on each device, contract revision,
 OS, architecture, session state, commands and each AT result on the issue.
@@ -199,7 +175,19 @@ installed again, and the CLI from `b94a4e0`.
 | Owner's impression | Three confirmations on two devices are too many. This led to [D-008](changes.md#subsequent-decisions) |
 | Unpair while the PC is off (AT-06) | Not tested |
 
-A pause during a running job or across a Host restart, a Host with a new
-identity, GUI programs including their graceful close, two Macs, the Mac app
-and a Mac restart were not tried on this pair. Neither was a PC restart with
-the build from `main`.
+## Code-only pairing and window capture
+
+On 2026-12-29 both sides ran Go 1.27.5 builds of `e8f62f6`, source tree
+`9775b544b2aab8227230ce08ff365d2ceb67292e`. The pair was an Apple Silicon
+Mac on macOS 27.3 and a Windows 11 Pro x64 PC with an active desktop.
+
+| Check | Observed result |
+|---|---|
+| [In-place Host update](https://github.com/skt-t1-byungi/winrei/issues/23) | The original CLI at `b94a4e0` reported offline while the manual service was stopped. After service start, `inspect` passed on both `aee471d` and the updated Host with the same grant. The installed unsigned EXE matched two Windows builds. |
+| Online removal and new pairing (AT-04, AT-05) | After revocation from the original CLI, Windows listed zero Macs. After the owner entered the code in the signed app, Windows listed one Mac and showed the new Mac notice. The same PC and Host identity were retained. |
+| [Access after rebuild](https://github.com/skt-t1-byungi/winrei/issues/18) | The rebuilt CLI passed `inspect`. The rebuilt app refreshed the same pairing to ready without a second code. The app code hash changed and the CLI code hash stayed the same. |
+| [Files and commands](https://github.com/skt-t1-byungi/winrei/issues/21) (AT-08–AT-14) | Console arguments, bytes and exit codes matched. The CLI preserved conflicting edits. Interrupting a 16 MiB transfer left prior content intact. Interrupting the CLI during execution returned unknown, then status and logs confirmed one execution and exit 0. |
+| [Actual Go window](https://github.com/skt-t1-byungi/winrei/issues/20) (AT-15–AT-17, AT-20) | An equal-length edit with unchanged modification time produced a different verified input. Fresh captures showed `dialog-A` and `dialog-B` with Korean text. Moving and resizing the second window changed its bounds and image. Both runs exited 0 after targeted cancel requests. |
+
+The CLI reported RDP status as unknown. The WPF sample was skipped
+because the PC lacked the .NET 10 SDK and desktop runtime.
