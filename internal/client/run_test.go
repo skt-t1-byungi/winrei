@@ -111,15 +111,19 @@ func TestStatusTakesTheEndOfTheLog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, incomplete := range []bool{false, true} {
+	all := len(pc.logs.Stdout.Bytes)
+	for _, tc := range []struct {
+		incomplete, old, cut bool
+		size                 int
+	}{{false, false, true, v1.MaxExcerpt}, {true, false, true, 0}, {false, true, false, all}} {
 		pc.result.Exit = &contract.Exit{Code: 7, LogRef: "log-id", Stdout: contract.Stream{Truncated: true}, Stderr: contract.Stream{Truncated: true}}
-		pc.logs.Stdout.Incomplete = incomplete // stored by an earlier version
+		pc.logs.Stdout.Incomplete, pc.old = tc.incomplete, tc.old // stored by, or still, an earlier version
 		r, err := c.Report(t.Context(), o.RequestID)
-		if err != nil || string(r.Exit.Stderr.Bytes) != "실패" || r.Exit.Stderr.Truncated || !r.Exit.Stdout.Truncated || r.Exit.Stdout.Incomplete {
+		if err != nil || string(r.Exit.Stderr.Bytes) != "실패" || r.Exit.Stderr.Truncated || r.Exit.Stdout.Truncated != tc.cut || r.Exit.Stdout.Incomplete || r.NoTail != tc.old {
 			t.Fatal(r, err)
 		}
-		if b := r.Exit.Stdout.Bytes; incomplete && len(b) != 0 || !incomplete && (len(b) != v1.MaxExcerpt || !strings.HasSuffix(string(b), "\nlast\n")) {
-			t.Fatal(incomplete, len(b))
+		if b := r.Exit.Stdout.Bytes; len(b) != tc.size || tc.size > 0 && !strings.HasSuffix(string(b), "\nlast\n") {
+			t.Fatal(tc, len(b))
 		}
 	}
 }

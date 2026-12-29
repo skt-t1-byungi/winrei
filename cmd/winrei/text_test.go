@@ -302,7 +302,6 @@ func TestLogText(t *testing.T) {
 	}{
 		{client.ErrLogStart, "cret\n", "winrei: The PC kept only the end of this log.\n"},
 		{client.ErrOldHost, "se", "winrei: This is the start of the log. WinRei on STUDIO-PC is too old to keep the end. Update it there.\n"},
-		{client.ErrLogEnd, "se", "winrei: The end of this log may be missing.\n"},
 	} {
 		r.f.log = func() (v1.Logs, error) {
 			full := append([]byte("cret\n"), long[:len(long)-8]...) // the Host dropped half a character
@@ -321,9 +320,15 @@ func TestLogText(t *testing.T) {
 		}
 	}
 	r.f.log = func() (v1.Logs, error) {
-		return v1.Logs{Stdout: contract.Stream{Bytes: []byte("password:\n")}, Stderr: contract.Stream{Bytes: []byte("synthetic\n")}}, errors.New("capture failed")
+		return v1.Logs{Stdout: contract.Stream{Bytes: []byte("whole\nse"), Incomplete: true}}, client.ErrLogEnd
 	}
 	out, stderr := r.call(1, "logs", "job-1")
+	says(t, out, "whole")
+	says(t, stderr, "winrei: The end of this log may be missing.")
+	r.f.log = func() (v1.Logs, error) {
+		return v1.Logs{Stdout: contract.Stream{Bytes: []byte("password:\n")}, Stderr: contract.Stream{Bytes: []byte("synthetic\n")}}, errors.New("capture failed")
+	}
+	out, stderr = r.call(1, "logs", "job-1")
 	says(t, out, "password:", "[hidden]")
 	says(t, stderr, "winrei: 1 secret value hidden.", "winrei: Capture failed.")
 }

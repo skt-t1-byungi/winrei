@@ -73,12 +73,10 @@ var (
 	closing = regexp.MustCompile(`^[,;)}\] \t]*$`)
 	// Prose, as in "token X is invalid". Words such as "is missing" stay.
 	mentioned = regexp.MustCompile(`(?i)` + secretNames + `[\w-]*[ \t]+(?:(?:is|was)[ \t]+)?["'` + "`" + `]?([\w+/=.~!@#$%^&*-]{6,})`)
-	// A dotted name before a colon can also be a file or a test, as in
-	// token.go:12 or TokenTests.Parse: FAILED.
-	dotted = regexp.MustCompile(`(?i)` + secretNames + `[\w-]*\.[\w.-]*["']?[ \t]*:[ \t]*(?:("[^"]+"|'[^']+')[ \t]*(?:[,;)}\]#]|$)|([^\s"':/]\S*?)[,;)}\]]*[ \t]*(?:[ \t]#.*)?$)`)
-	amount = regexp.MustCompile(`(?i)^[\d.,]+[a-zµ%]{1,3}$`) // 12ms or 4KB
-	piped  = regexp.MustCompile(`(?i)\becho(?:[ \t]+-\w+)*[ \t]+("[^"]+"|'[^']+'|[^\s|]+)[ \t]*\|[^|]*[ \t]login\b[^|]*--password-stdin`)
-	pass   = regexp.MustCompile(`(?i)\bpass["']?[ \t]*[:=][ \t]*("[^"]+"|'[^']+')|:pass[ \t]*=[ \t]*(\S+)`)
+	dotted    = regexp.MustCompile(`(?i)` + secretNames + `[\w-]*\.[\w.-]*["']?[ \t]*:[ \t]*`)
+	amount    = regexp.MustCompile(`(?i)^\d{1,6}(?:\.\d{1,6})?[a-zµ%]{1,3}$`) // 12ms or 4KB
+	piped     = regexp.MustCompile(`(?i)\becho(?:[ \t]+-\w+)*[ \t]+("[^"]+"|'[^']+'|[^\s|]+)[ \t]*\|[^|]*[ \t]login\b[^|]*--password-stdin`)
+	pass      = regexp.MustCompile(`(?i)\bpass["']?[ \t]*[:=][ \t]*("[^"]+"|'[^']+')|:pass[ \t]*=[ \t]*(\S+)`)
 	// Commands whose password has no such name. -p is one in only a few.
 	flagged = regexp.MustCompile(`(?i:\b(?:docker|podman)(?:\.exe)?[ \t]+login\b|\bsigntool\b).*?[ \t][-/]p[ \t]+("[^"]+"|\S+)|(?i:\b(?:sqlcmd|bcp)\b).*?[ \t]-P[ \t]*("[^"]+"|\S+)|` +
 		`(?i:\bConvertTo-SecureString(?:[ \t]+-String)?)[ \t]+("[^"]+"|'[^']+')`)
@@ -290,9 +288,9 @@ func hideValues(line string) (string, int, remainder) {
 		groups(mentioned, random)
 		groups(pass, some)
 		if strings.Contains(line, ":") {
-			groups(dotted, func(value string) bool {
-				return isQuote(value[0]) && some(value) || random(value) && !amount.MatchString(value)
-			})
+			for _, s := range underDotted(line) {
+				add(s.from, s.to)
+			}
 		}
 		groups(told, some)
 		if m := told.FindStringSubmatchIndex(line); m != nil && m[2] < 0 && open == complete {
@@ -418,6 +416,39 @@ func assigned(line string) (spans []span, open remainder) {
 		pos = max(end, to)
 	}
 	return spans, complete
+}
+
+// underDotted finds the values of names such as secrets.API. Such a name can
+// also be a file or a test, as in token.go:12 or TokenTests.Parse: FAILED, so
+// a value is in quotes or looks random, and nothing else follows it.
+func underDotted(line string) (spans []span) {
+	end := 0
+	for _, m := range dotted.FindAllStringIndex(line, -1) {
+		from := m[1]
+		if m[0] < end || from == len(line) {
+			continue // inside the value before it
+		}
+		end = len(line)
+		quoted := line[from] == '"' || line[from] == '\''
+		if quoted {
+			i := strings.IndexByte(line[from+1:], line[from])
+			if i < 0 {
+				end = 0
+				continue
+			}
+			end = from + 1 + i + 1
+		} else if i := strings.IndexAny(line[from:], " \t,;(){}[]\"'"); i >= 0 {
+			end = from + i
+		}
+		value, after := line[from:end], line[end:]
+		if next := strings.TrimLeft(after, " \t"); next != "" && next[0] != '#' && strings.IndexByte(",;)}]", after[0]) < 0 {
+			continue
+		}
+		if quoted && !harmless.MatchString(value) || random(value) && !amount.MatchString(value) {
+			spans = append(spans, span{from, end})
+		}
+	}
+	return spans
 }
 
 func isAlnum(b byte) bool {

@@ -541,19 +541,20 @@ func (c Client) Report(ctx context.Context, id string) (Outcome, error) {
 	logs, err := c.Host.Logs(ctx, out.Key, out.RunID)
 	if err == nil || errors.Is(err, ErrLogStart) || errors.Is(err, ErrLogEnd) {
 		exit := *x
-		ending(&exit.Stdout, logs.Stdout)
-		ending(&exit.Stderr, logs.Stderr)
+		ending(&exit.Stdout, logs.Stdout, out.NoTail)
+		ending(&exit.Stderr, logs.Stderr, out.NoTail)
 		out.Exit = &exit
 	}
 	return out, nil
 }
 
-// ending puts as much of a log into s as the reply to a run has.
-func ending(s *contract.Stream, log contract.Stream) {
+// ending puts as much of a log into s as the reply to a run has. From an older
+// Host, Truncated says that the end is missing, so it stays as it is.
+func ending(s *contract.Stream, log contract.Stream, old bool) {
 	if log.Incomplete && !s.Incomplete {
 		return // an earlier version stored only the start of it
 	}
-	if from := len(log.Bytes) - v1.MaxExcerpt; from > 0 {
+	if from := len(log.Bytes) - v1.MaxExcerpt; from > 0 && !old {
 		log.Bytes, log.Truncated = log.Bytes[from:], true
 	}
 	*s = log

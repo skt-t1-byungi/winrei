@@ -54,6 +54,8 @@ func TestHide(t *testing.T) {
 		{"TokenTests.Parse: FAILED", ""},
 		{"TokenTests.Parse: 12ms", ""},
 		{"dist/token.min.js: 4KB", ""},
+		{"TokenTests.Parse: Passed(12ms)", ""},
+		{"token.go: 'x", ""},
 		{"tokens.ts: 'x' is declared but never used", ""},
 		{"echo login | more", ""},
 
@@ -64,6 +66,8 @@ func TestHide(t *testing.T) {
 		{"DB_PASSWORD='a\nb'\nnext", "DB_PASSWORD=[hidden]\nnext"},
 		{"secrets.API: abc123", "secrets.API: [hidden]"},
 		{"secrets.API: abc123 # note", "secrets.API: [hidden] # note"},
+		{"secrets.API: 12345678901234567890abc", "secrets.API: [hidden]"},
+		{"{secrets.API: abc123, b: 1}", "{secrets.API: [hidden], b: 1}"},
 		{"  Secrets.Db: 'a b',", "  Secrets.Db: [hidden],"},
 		{`{"secrets.API": "abc", "b": 1}`, `{"secrets.API": [hidden], "b": 1}`},
 		{"echo -n abc | docker login -u bob --password-stdin", "echo -n [hidden] | docker login -u bob --password-stdin"},
@@ -189,7 +193,7 @@ func TestHideIsLinear(t *testing.T) {
 		hide(printable([]byte(text)))
 		return time.Since(start)
 	}
-	for _, unit := range []string{"password: \"a\n", "password for a:\n", "password for a ", "a", "\"", "token", "token ", "token=", "token:\n", "password: \"", "://a:", "=:", " --token ", begin + "\n", end + "\n", "secret:\n  a\n", "- ", "aB3", "\\\"", "bearer ", "<token>", "<password a=", "| password ", "setx token ", "signtool ", "docker login ", " /p ", "name: token\n", "TOKEN  ", "token a1b2c3 "} {
+	for _, unit := range []string{"password: \"a\n", "password for a:\n", "password for a ", "a", "\"", "token", "token ", "token=", "token:\n", "password: \"", "://a:", "=:", " --token ", begin + "\n", end + "\n", "secret:\n  a\n", "- ", "aB3", "\\\"", "bearer ", "<token>", "<password a=", "| password ", "setx token ", "signtool ", "docker login ", " /p ", "name: token\n", "TOKEN  ", "token a1b2c3 ", `"token.a":1,"token.b":"red",`, "token.a:", "token.a:'", "token.a: b1 "} {
 		text := strings.Repeat(unit, size/len(unit))
 		var one, four time.Duration
 		for range 5 { // another program can take the processor at any time
