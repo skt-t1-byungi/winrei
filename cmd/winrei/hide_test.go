@@ -98,6 +98,17 @@ func TestHide(t *testing.T) {
 	}
 }
 
+func TestHideNames(t *testing.T) {
+	for _, name := range []string{"password", "passwd", "PWD", "passphrase", "DB_PASS", "access_key", "PRIVATE_KEY", "private key", "apiKey", "x-api-key", "Authorization", "AWS_SECRET_ACCESS_KEY", "AccountKey", "SharedAccessKey", "credentials", "cookie", "GITHUB_TOKEN", "refreshToken", "패스워드", "암호", "인증키"} {
+		for _, form := range []string{"%=synthetic", "% = synthetic", "%: synthetic", "%:\n  synthetic", "%=\nsynthetic", `"%": "synthetic"`, `"%":"synthetic"`, `"%" : 'synthetic'`, "export %=synthetic", "-e %=synthetic", "로그 %=synthetic 끝"} {
+			text := strings.ReplaceAll(form, "%", name)
+			if got, n := hide(text); strings.Contains(got, "synthetic") || !strings.Contains(got, name) || n != 1 {
+				t.Errorf("%q: %q, %d hidden", text, got, n)
+			}
+		}
+	}
+}
+
 func TestHideCounts(t *testing.T) {
 	for text, want := range map[string]int{
 		"nothing": 0, "token=a": 1, "token=a\npassword=b": 2, "token=" + strings.Repeat("aB3x", 10): 1,

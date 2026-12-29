@@ -105,7 +105,7 @@ func TestStreamRoundTrip(t *testing.T) {
 	h := &probeHost{fake: r.f, binary: bin, want: m, cut: true}
 	r.cli.Host = h
 	_, failure := r.call(1, "run", "--", "probe.exe")
-	if !strings.Contains(failure, "incomplete or corrupt stage") || len(h.starts) != 0 {
+	if !strings.Contains(failure, "corrupt stage. Nothing ran.") || len(h.starts) != 0 {
 		t.Fatalf("unexpected partial transfer outcome: %s", failure)
 	}
 	h.cut = false
