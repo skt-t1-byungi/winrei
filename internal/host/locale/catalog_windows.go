@@ -19,6 +19,7 @@ type Text struct {
 	AddMac, Details, Close, Alias, Save, BadName, OwnName, Registered, Key, RenameFailure              string
 	SignIn, Off, Running, Stopped                                                                      string
 	Tag, Name, Language, System                                                                        string
+	UpdateTitle, MachineInstall, MachineUpdate, AdminReview, ReviewSetup                               string
 	ThisPC, SetupTitle, SetupDetail, SettingsTitle, Preview, PausedTitle, PausedDetail                 string
 	Changes, Scope, User, Login, Startup                                                               string
 	Completed, Installed, Settings, Done, TrayHint                                                     string
@@ -73,7 +74,11 @@ var english = Text{
 	RouteFailure: "Can’t accept Mac connections right now. Trying again.", ManualAddress: "If your Mac doesn’t find this PC, enter", PairFailure: "Couldn’t open a code. Try again.",
 	AddMac: "Connect a new Mac", Details: "Details", Close: "Close", Alias: "Name on this PC", Save: "Save", BadName: "Use 1 to 64 visible characters on one line.", OwnName: "Name sent by the Mac", Registered: "Registration name", Key: "Key fingerprint", RenameFailure: "Couldn’t save the name. Try again.",
 	Tag: "en", Name: "English", Language: "Display language", System: "System",
-	ThisPC: "This PC", SetupTitle: "Install WinRei Host", SetupDetail: "This preview is unsigned. Windows may warn or block installation.",
+	UpdateTitle: "Update WinRei Host", ReviewSetup: "Review changes",
+	MachineInstall: "Connect your Mac to this PC. Setup adds a Windows service, startup at sign-in and two firewall rules on the chosen network. Access starts paused.",
+	MachineUpdate:  "Finish running commands first. Updating restarts the service and checks automatic startup. Approved Macs, pause state and workspaces stay in place.",
+	AdminReview:    "Windows will ask for administrator approval. Review the details before confirming any changes.",
+	ThisPC:         "This PC", SetupTitle: "Install WinRei Host", SetupDetail: "This preview is unsigned. Windows may warn or block installation.",
 	SettingsTitle: "Host settings", Preview: "Mac connections are unavailable in this preview.",
 	PausedTitle: "Access paused", PausedDetail: "New commands, transfers and captures are paused.\nRunning jobs continue.",
 	Changes: "Installation changes", Scope: "Install for", User: "Current user only", Login: "At sign-in", Startup: "Start in the system tray",
@@ -115,7 +120,11 @@ var korean = Text{
 	RouteFailure: "지금은 Mac 연결을 받을 수 없습니다. 다시 시도하는 중입니다.", ManualAddress: "Mac에서 이 PC를 찾지 못하면 입력하세요:", PairFailure: "코드를 열지 못했습니다. 다시 시도하세요.",
 	AddMac: "새 Mac 연결", Details: "상세", Close: "닫기", Alias: "이 PC에서 표시할 이름", Save: "저장", BadName: "보이는 글자로 1~64자, 한 줄로 입력하세요.", OwnName: "Mac이 보낸 이름", Registered: "등록 이름", Key: "키 지문", RenameFailure: "이름을 저장하지 못했습니다. 다시 시도하세요.",
 	Tag: "ko", Name: "한국어", Language: "표시 언어", System: "시스템",
-	ThisPC: "이 PC", SetupTitle: "WinRei Host 설치", SetupDetail: "서명되지 않아 Windows에서 설치를 차단할 수 있습니다.",
+	UpdateTitle: "WinRei Host 업데이트", ReviewSetup: "변경 내용 검토",
+	MachineInstall: "Mac을 이 PC에 연결할 수 있도록 Windows 서비스, 로그인 시 자동 시작, 선택한 네트워크의 방화벽 규칙 두 개를 추가합니다. 설치 직후에는 접근이 일시 중지됩니다.",
+	MachineUpdate:  "실행 중인 명령을 먼저 마치세요. 서비스를 다시 시작하고 자동 시작 설정을 확인합니다. 승인한 Mac과 일시 중지 상태, 작업 폴더는 유지됩니다.",
+	AdminReview:    "Windows에서 관리자 승인을 요청합니다. 그다음에 변경 내용을 확인하고 적용 여부를 결정하세요.",
+	ThisPC:         "이 PC", SetupTitle: "WinRei Host 설치", SetupDetail: "서명되지 않아 Windows에서 설치를 차단할 수 있습니다.",
 	SettingsTitle: "호스트 설정", Preview: "이 버전은 Mac 연결을 지원하지 않습니다.",
 	PausedTitle: "일시 중지됨", PausedDetail: "새 명령과 파일 전송, 화면 캡처가 멈췄습니다.\n실행 중인 작업은 계속됩니다.",
 	Changes: "설치 시 변경 사항", Scope: "설치 범위", User: "현재 사용자만", Login: "로그인 시", Startup: "알림 영역에서 자동 시작",

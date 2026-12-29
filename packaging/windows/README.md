@@ -2,11 +2,18 @@
 
 [Continue here](handoff.md#current-state) · [Evidence](verification.md) · [English and Korean quick start](guide.txt) · [View QA](../../internal/host/hostui/README.md) · [First physical connection](../../docs/first-pair.md)
 
-One EXE holds two separate installations. Opened normally it installs a
-per-user tray and settings preview, which leaves firewall rules and services
-untouched. The [machine setup](#machine-setup-for-the-first-trial) installs
-the service that a Mac connects to. Neither changes OpenSSH, personal
-credentials or RDP policy.
+Double-click the external `WinRei-Setup.exe` as a normal user to review
+[machine setup](#machine-setup-for-the-first-trial). The installer offers
+installation for a new PC or an update when it finds both the service and
+the installation folder. If only one is present, check the installation
+before continuing. If a [per-user preview](#per-user-setup) is installed,
+quit it and remove it with its original installer first.
+
+Choose **Review changes** to request administrator approval. Confirm the
+account and network for installation or the old and new digests for an update
+before applying changes. Opening the review window alone starts no tray and
+makes no registration changes. Setup leaves OpenSSH, personal credentials
+and RDP policy untouched.
 
 Pairing a new Mac is on for [private use only](../../docs/wire-v1.md#review-status).
 A person must review it before any public release. The code from the Host
@@ -46,7 +53,8 @@ The checksum detects changes but cannot authenticate a publisher.
 
 ## Per-user setup
 
-Launch the EXE to review changes and choose the system language, English
+The settings-only preview cannot connect to a Mac. To use it separately,
+run `.\WinRei-Setup.exe --preview` and choose the system language, English
 or Korean. Install registers the current user's sign-in entry. Select Done
 to leave the app in the tray or open settings. Expand PC environment details
 to check the local tools and refresh their status. Missing tools require no

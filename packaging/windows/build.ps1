@@ -33,6 +33,7 @@ try {
         if (!$line) { continue }
         $label, $dir = $line.Split('|')
         $licenses[$label] = "$dir/LICENSE"
+        if (Test-Path -LiteralPath "$dir/NOTICE" -PathType Leaf) { $licenses["$label NOTICE"] = "$dir/NOTICE" }
         if ($label -like 'github.com/go-text/typesetting *') { $licenses['HarfBuzz'] = "$dir/harfbuzz/LICENSE" }
         if ($label -like 'github.com/egoist/mygo *') { $licenses['MyGo shader'] = "$dir/internal/shader/LICENSE" }
     }
