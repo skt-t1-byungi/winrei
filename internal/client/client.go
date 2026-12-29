@@ -60,6 +60,9 @@ type Client struct {
 	Registry     Registry
 	Host         Host
 	Root, Target string
+	// Trash moves a folder to the Trash of this Mac and returns its new path.
+	// Without it, Settle replaces nothing that would be lost.
+	Trash func(dir string) (string, error)
 	// Progress, if set, hears each step of Run before it starts.
 	Progress func(devices.Device, Step)
 }
@@ -354,7 +357,7 @@ func (c Client) Run(ctx context.Context, opt Options) (out Outcome, _ error) {
 		consumed := false
 		w.OnResolved = func() error {
 			consumed = true
-			return markResolved(k, approved, w.UseMac)
+			return markResolved(k, approved, macVersions(w.UseMac), "")
 		}
 		w.CheckAccess = func() error {
 			if err := check(); err != nil {

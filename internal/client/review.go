@@ -1,7 +1,11 @@
 package client
 
 import (
+	"cmp"
 	"context"
+	"errors"
+	"fmt"
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -13,21 +17,46 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
 )
 
-type Comparison = workspace.Comparison
+type (
+	Comparison = workspace.Comparison
+	// Refused and NotRestored are errors of Settle.
+	Refused     = workspace.Refused
+	NotRestored = workspace.NotRestored
+)
 
-var ErrConflictChanged = workspace.ErrConflictChanged
+var (
+	ErrConflictChanged = workspace.ErrConflictChanged
+	// ErrReviewIncomplete is also an ErrConflictChanged. Comparing the same
+	// conflicts again cannot help, only running the command again.
+	ErrReviewIncomplete = workspace.ErrIncomplete
+	ErrNotApplied       = workspace.ErrNotApplied
+	ErrUnconfirmed      = workspace.ErrUnconfirmed
+	ErrTrash            = errors.New("could not move the replaced files to the Trash of this Mac, so nothing was replaced")
+	ErrNoAdopt          = errors.New("WinRei on this PC cannot settle a file that it did not receive from this Mac; update it there")
+)
+
+// pending returns the receipt of an unsettled conflict and all of its files.
+func (c Client) pending(requestID string) (w workspace.Options, k contract.Key, r activity.Entry, err error) {
+	if w, k, err = c.scope(); err != nil {
+		return w, k, r, err
+	}
+	r, err = find(k, requestID)
+	if err != nil || r.RequestID != requestID || !filepath.IsAbs(r.ProjectRoot) {
+		return w, k, r, ErrScope
+	}
+	if r.State != "conflict" {
+		return w, k, r, ErrConflictChanged
+	}
+	return w, k, r, nil
+}
 
 func (c Client) selection(ctx context.Context, requestID string, indices []int, copyOnly bool) (workspace.Options, []workspace.Conflict, error) {
-	w, k, err := c.scope()
+	w, k, r, err := c.pending(requestID)
 	if err != nil {
 		return w, nil, err
 	}
-	r, err := find(k, requestID)
-	if err != nil || r.RequestID != requestID || !filepath.IsAbs(r.ProjectRoot) || len(indices) == 0 {
+	if len(indices) == 0 {
 		return w, nil, ErrScope
-	}
-	if r.State != "conflict" {
-		return w, nil, ErrConflictChanged
 	}
 	var selected []workspace.Conflict
 	for _, i := range indices {
@@ -82,9 +111,69 @@ const (
 )
 
 // Settle applies one decision per conflict of the receipt, in its order, all
-// at once or not at all. It never reruns the command.
+// at once or not at all. Every version that disappears goes to the Trash of
+// this Mac first, and the receipt says where. It never reruns the command.
 func (c Client) Settle(ctx context.Context, requestID string, sides []Side) error {
-	return ErrUnavailable // filled in by the core branch
+	w, k, r, err := c.pending(requestID)
+	if err != nil {
+		return err
+	}
+	if len(sides) != len(r.Conflicts) {
+		return ErrScope
+	}
+	tx := &remote{settling: true}
+	var choices []workspace.Choice
+	for i, f := range r.Conflicts {
+		if sides[i] != KeepMac && sides[i] != KeepPC || f.WorkspaceID != k.WorkspaceID {
+			return ErrScope
+		}
+		// An earlier version could settle one file at a time.
+		if !slices.Contains(r.Resolved, f.Path) {
+			choices = append(choices, workspace.Choice{Conflict: f, UsePC: sides[i] == KeepPC})
+			tx.adopt = tx.adopt || f.Owned == nil
+		}
+	}
+	if len(choices) == 0 {
+		return ErrConflictChanged
+	}
+	if base, ok := c.Host.(*remote); ok {
+		tx.open = base.open
+		c.Host = tx
+	}
+	if err := c.checkScope(ctx, k); err != nil {
+		return err
+	}
+	if err := c.prepare(ctx, &w, k); err != nil {
+		return err
+	}
+	err = workspace.Settle(ctx, w, c.Host, choices, func(dir string) error {
+		if c.Trash == nil {
+			return ErrTrash
+		}
+		place, err := c.Trash(dir)
+		if err == nil {
+			// Also a crash after this must leave a hint where the files are.
+			r.Trash = abbreviate(place)
+			err = activity.Update(r)
+		}
+		if err != nil {
+			return fmt.Errorf("%w: %w", ErrTrash, err)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	return markResolved(k, map[string]bool{requestID: true}, choices, r.Trash)
+}
+
+func abbreviate(name string) string {
+	if home, err := os.UserHomeDir(); err == nil {
+		if rest, ok := strings.CutPrefix(name, home+"/"); ok {
+			return "~/" + rest
+		}
+	}
+	return name
 }
 
 func (c Client) ApplyMac(ctx context.Context, requestID string, indices []int) error {
@@ -99,21 +188,28 @@ func (c Client) ApplyMac(ctx context.Context, requestID string, indices []int) e
 	}
 	k := contract.Key{DeviceID: w.DeviceID, WorkspaceID: selected[0].WorkspaceID}
 	return workspace.ApplyMac(ctx, w, c.Host, selected, func() error {
-		return markResolved(k, map[string]bool{requestID: true}, selected)
+		return markResolved(k, map[string]bool{requestID: true}, macVersions(selected), "")
 	})
+}
+
+func macVersions(files []workspace.Conflict) (choices []workspace.Choice) {
+	for _, f := range files {
+		choices = append(choices, workspace.Choice{Conflict: f})
+	}
+	return choices
 }
 
 // Consume each exact version in all pending receipts for this checkout.
 // Another unsuccessful run can have recorded the same conflict. Marking
 // only the most recent receipt would make an old decision reusable.
-func markResolved(k contract.Key, required map[string]bool, selected []workspace.Conflict) error {
+func markResolved(k contract.Key, required map[string]bool, choices []workspace.Choice, trash string) error {
 	entries, err := activity.Recent()
 	if err != nil {
 		return ErrReceipt
 	}
-	approved := make(map[string]workspace.Conflict, len(selected))
-	for _, f := range selected {
-		approved[f.Path] = f
+	approved := make(map[string]workspace.Choice, len(choices))
+	for _, c := range choices {
+		approved[c.Path] = c
 	}
 	for _, entry := range entries {
 		if entry.State != "conflict" || entry.DeviceID != k.DeviceID || entry.WorkspaceID != k.WorkspaceID {
@@ -125,8 +221,11 @@ func markResolved(k contract.Key, required map[string]bool, selected []workspace
 		}
 		before := len(entry.Resolved)
 		for _, f := range files {
-			if choice, ok := approved[f.Path]; ok && reflect.DeepEqual(f, choice) && !slices.Contains(entry.Resolved, f.Path) {
+			if choice, ok := approved[f.Path]; ok && reflect.DeepEqual(f, choice.Conflict) && !slices.Contains(entry.Resolved, f.Path) {
 				entry.Resolved = append(entry.Resolved, f.Path)
+				if choice.UsePC {
+					entry.UsedPC = append(entry.UsedPC, f.Path)
+				}
 			}
 		}
 		if len(entry.Resolved) == before {
@@ -135,6 +234,7 @@ func markResolved(k contract.Key, required map[string]bool, selected []workspace
 		if len(entry.Resolved) == len(files) {
 			entry.State = "resolved"
 		}
+		entry.Trash = cmp.Or(trash, entry.Trash)
 		if activity.Update(entry) != nil {
 			return ErrReceipt
 		}

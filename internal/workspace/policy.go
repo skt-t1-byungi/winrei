@@ -59,6 +59,10 @@ const (
 	authentication = "authentication material"
 )
 
+// tempPrefix starts the name of a file that only exists while WinRei replaces
+// another one, or after it was interrupted.
+const tempPrefix = ".winrei-"
+
 func privateDir(base string) bool {
 	switch base {
 	case ".git", ".hg", ".svn", ".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker":
@@ -83,6 +87,9 @@ func (c config) exclude(name string, dir bool, permitted bool) string {
 			return "platform dependencies or generated output"
 		}
 		return ""
+	}
+	if strings.HasPrefix(base, tempPrefix) {
+		return "temporary file"
 	}
 	switch base {
 	case ".ds_store", "thumbs.db":

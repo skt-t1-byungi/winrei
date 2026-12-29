@@ -14,6 +14,7 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/contract"
 	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
 	"github.com/skt-t1-byungi/winrei/internal/devices"
+	"github.com/skt-t1-byungi/winrei/internal/localfs"
 	"github.com/skt-t1-byungi/winrei/internal/transport/sshwire"
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
 )
@@ -21,7 +22,7 @@ import (
 // New binds the CLI and GUI to the same route and checkout checks. No network
 // access occurs until the client requests an authenticated operation.
 func New(store *devices.Store, root, target string) Client {
-	c := Client{Registry: store, Root: root, Target: target}
+	c := Client{Registry: store, Root: root, Target: target, Trash: localfs.Trash}
 	c.Host = &remote{open: func(ctx context.Context, k contract.Key, caps []string) (channel, error) {
 		d, err := store.Resolve(target, root)
 		if err != nil {
@@ -54,13 +55,15 @@ type channel interface {
 	Close() error
 }
 
-// Only a per-Run copy may hold a launch reservation. Evidence and lookup
+// Only a copy for one Run or Settle may hold a lease. Evidence and lookup
 // always open a fresh, independently scoped connection.
 type remote struct {
-	open   func(context.Context, contract.Key, []string) (channel, error)
-	launch *Launch
-	lease  *wireLease
-	noTail atomic.Bool // the Host is older and keeps the start of long output
+	open     func(context.Context, contract.Key, []string) (channel, error)
+	launch   *Launch
+	settling bool
+	adopt    bool // also settle files that WinRei never sent
+	lease    *wireLease
+	noTail   atomic.Bool // the Host is older and keeps the start of long output
 }
 
 // openTail also asks the Host to keep the end of long output. An older one
@@ -96,6 +99,20 @@ func (h *remote) Acquire(ctx context.Context, device, id string) (workspace.Leas
 	k := contract.Key{DeviceID: device, WorkspaceID: id}
 	caps := []string{"workspace"}
 	cmd := h.launch
+	if h.settling {
+		if h.adopt {
+			caps = append(caps, "adopt")
+		}
+		l, err := h.acquire(ctx, k, caps)
+		if h.adopt && errors.Is(err, sshwire.Fault("unsupported")) {
+			return nil, ErrNoAdopt
+		}
+		if err != nil {
+			return nil, err
+		}
+		h.lease = l
+		return l, nil
+	}
 	if cmd == nil {
 		return h.acquire(ctx, k, caps)
 	}
@@ -395,8 +412,6 @@ func (h *remote) Capture(ctx context.Context, k contract.Key, id, window string)
 	}
 	return Image{Key: k, RunID: id, WindowID: window, PNG: data.Bytes()}, nil
 }
-
-var ErrReviewIncomplete = errors.New("review all changed managed files before applying to this PC")
 
 // The v1 Host commits a complete inventory. Never imply approval for an
 // unchecked remote edit or upload a stale version to make a partial plan fit.

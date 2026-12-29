@@ -83,8 +83,6 @@ func (s *scriptedChannel) Download(_ context.Context, slot v1.Slot, w io.Writer)
 	return err
 }
 
-const token = "AAAAAAAAAAAAAAAAAAAAAA"
-
 func (s *scriptedChannel) Call(_ context.Context, op string, req, res any) error {
 	s.t.Helper()
 	s.seq++
