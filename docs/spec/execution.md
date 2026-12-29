@@ -10,7 +10,8 @@ The same core runs a project command for a human or an agent. A build is an ordi
 
 Expose a small stack-independent CLI. **run** synchronizes before launching. **exec** uses the existing target state without source transfer. **inspect** reports relevant OS, architecture, session and tool facts on demand. **pull** retrieves selected artifacts. Ordinary work must not require opening the Mac GUI or making separate calls for connectivity, synchronization and logs.
 
-Preserve argument boundaries, working directory, streams and the remote exit code. Distinguish transport, transfer and launch failures from a program that returned a nonzero code. Do not guess a shell, reinterpret project settings as commands or insert build steps.
+Preserve argument boundaries, working directory, streams and the remote exit code. While a person waits at a terminal, show the current step, the PC and the elapsed time on one line. Agents, pipes and `--json` get none of it. Distinguish transport, transfer and launch failures from a program that returned a nonzero code. Do not guess a shell, reinterpret project settings as commands or insert build steps.
+Say whether a launch failed because the program is a batch file, does not exist or was refused by Windows. For a batch file, give the command that works, but never run it.
 
 ## RUN-02
 
@@ -19,6 +20,8 @@ Preserve argument boundaries, working directory, streams and the remote exit cod
 Support a wait-for-completion command and a managed long-lived process with
 a stable run identity. Report target, workspace, state and result references.
 Starting a process does not establish readiness, test success or UI validity.
+If the user interrupts the wait, say that the command may still be running and
+how to check or end it.
 Status, logs, cancellation and evidence apply to the selected instance only.
 Support the same lifecycle on each paired PC.
 
@@ -57,13 +60,20 @@ The agent decides when to stop, build and launch.
 
 **Return compact evidence** · Alpha
 
-Default to status, key errors, elapsed time and a retrievable log reference.
-Retain useful stdout when it is the requested result. Support bounded excerpts,
-raw output and machine-readable JSON. Mark truncation explicitly. No framework
-error parser or additional model call. Provide scoped full logs and selected
-screenshots or artifacts on demand. Avoid returning every build output to macOS.
+Default to the PC, the result and the elapsed time. Retain useful stdout when it
+is the requested result. Long output keeps its end, because the reason for a
+failure is usually last, and says how much is missing. Only then name the command
+for the full log. No framework error parser or additional model call. Provide
+scoped logs and selected screenshots or artifacts on demand. Avoid returning
+every build output to macOS.
+
+Answer people in short text and scripts in JSON with `--json`. The JSON keeps
+its fields. Start every line of WinRei with `winrei:` so that it can't be
+mistaken for output of the program. Show an ID only in a command to run next,
+shortened. Accept that short form, and do nothing if it fits two jobs.
 
 Use local, bounded log retention with cleanup and a no-retention option for
 sensitive work. Protect raw logs as sensitive data. Keep secrets out of the
-model-facing summary. A missing log or skipped capture stays distinguishable
+model-facing summary. Hide only the value of a secret, so that the line around it
+stays useful, and hide when in doubt. A missing log or skipped capture stays distinguishable
 from a successful empty result. See [CLI examples](../cli.md).

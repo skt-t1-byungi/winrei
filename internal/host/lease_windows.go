@@ -44,6 +44,7 @@ type Lease struct {
 	tree         *tree.Tree
 	replace      *v1.Replacement
 	incumbent    *Job
+	adopt, tail  bool // negotiated by the control channel
 
 	proposal           v1.Inspect
 	view               *tree.View
@@ -300,7 +301,7 @@ func (l *Lease) Commit(ctx context.Context, q v1.Commit, uploads map[string]io.R
 	if err != nil {
 		return empty, errors.Join(ErrTransfer, err)
 	}
-	approved, err := tr.Match(l.view, q.UseMac)
+	approved, err := tr.Match(l.view, q.UseMac, l.adopt)
 	if err != nil {
 		return empty, errors.Join(ErrConflict, err, tr.Close())
 	}
@@ -430,7 +431,7 @@ func (l *Lease) Start(ctx context.Context, q v1.Start) (*Job, contract.Result, e
 		if _, err := os.Lstat(receipt(l.base, req.Key)); !errors.Is(err, os.ErrNotExist) {
 			return ErrLookup
 		}
-		opts := Options{GUI: q.Mode == "gui", NoRetain: q.NoRetain}
+		opts := Options{GUI: q.Mode == "gui", NoRetain: q.NoRetain, Tail: l.tail}
 		j, res, err = l.h.launch(ctx, l.who, req, opts, dir, l.lock, release)
 		return err
 	})

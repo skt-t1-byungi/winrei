@@ -78,6 +78,29 @@ func TestRDP(t *testing.T) {
 	}
 }
 
+func TestRemoteDesktopStatus(t *testing.T) {
+	for _, tc := range []struct {
+		edition        string
+		known, enabled bool
+		want           string
+	}{
+		{"Professional", true, true, "ready"},
+		{"Professional", true, false, "disabled"},
+		{"Professional", false, false, "unknown"},
+		{"Core", true, true, "unsupported"}, // the setting exists, but nothing listens
+		{"CoreSingleLanguage", false, false, "unsupported"},
+		{"", true, true, "ready"},
+		{"", false, false, "unknown"},
+	} {
+		if got := rdpStatus(tc.edition, tc.known, tc.enabled); got != tc.want {
+			t.Error(tc, got)
+		}
+	}
+	if edition() == "" || !slices.Contains([]string{"ready", "disabled", "unsupported", "unknown"}, RemoteDesktop()) {
+		t.Fatal("cannot read this PC")
+	}
+}
+
 func TestFilteredAdministrator(t *testing.T) {
 	interactive, err := windows.CreateWellKnownSid(windows.WinInteractiveSid)
 	if err != nil {

@@ -44,7 +44,7 @@ testing a different tree.
 **Handle sensitive inputs** · Alpha
 
 Default to withholding local environment files, private keys and secret
-material. Let users supply configuration on Windows, permit a specific required
+material. If the command then fails, name the withheld files with its result. Let users supply configuration on Windows, permit a specific required
 input once or remember a narrowly scoped project/device exception. Never prompt
 with secret values or send them through model context. Keep authentication
 material outside source transfer. Explicit permission cannot silently expand
@@ -73,10 +73,23 @@ the remote copy belongs to WinRei and has no conflicting edits. Preserve
 Windows-only files, SDK installations, dependencies and build caches. Never
 blindly mirror-delete a shared tree.
 
-When Windows edits a managed source, stop before overwriting. Offer a diff,
-bring back the selected changes or use the Mac version by explicit choice.
-Protect newer Mac edits on retrieval. No implicit two-way merge. A missing
-managed workspace may be recreated after checking identity and scope.
+When Windows edits a managed source, stop before overwriting. Send and run
+nothing. Name every file and where it changed. The user then keeps the Mac or
+the PC version of each file, in the app or with **winrei resolve**. No implicit
+two-way merge, and no default choice.
+
+- Nothing changes until every file has a choice. Apply all of them at once. If
+  either side changed since the conflict was reported, stop and report it again.
+- Put every version that would disappear, from either side, into one folder in
+  the Trash of this Mac first. If that fails, replace nothing. Say where it is.
+- A file that is missing on one side is created again or deleted on the other.
+  Files that are not text or larger than 256 KiB get the same two choices, with
+  their sizes instead of a comparison.
+- A file that WinRei did not send stays protected from every automatic change.
+  Only an explicit choice for exactly that reviewed file may replace one.
+- After the choice the next run accepts the file. Never rerun the command.
+
+A missing managed workspace may be recreated after checking identity and scope.
 
 ## WS-06
 

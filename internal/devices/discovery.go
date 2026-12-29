@@ -1,8 +1,10 @@
 package devices
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"net"
 	"net/netip"
 	"os/exec"
 	"runtime"
@@ -12,10 +14,13 @@ import (
 )
 
 var (
-	ErrRDP          = errors.New("Remote Desktop not verified; check RDP support and settings on Windows")
-	ErrLocalNetwork = errors.New("allow Local Network access in System Settings > Privacy & Security, or enter the PC address")
-	errBrowse       = errors.New("Bonjour unavailable; enter the PC address manually")
-	ErrDesktop      = errors.New("open Windows App manually and add the PC by address; install Windows App if missing")
+	ErrRDP            = errors.New("Remote Desktop is not verified; check this PC again")
+	ErrRDPOff         = errors.New("Remote Desktop is turned off on the PC; turn it on in its Windows settings")
+	ErrRDPUnsupported = errors.New("this Windows edition does not support Remote Desktop")
+	ErrRDPNoAnswer    = errors.New("Remote Desktop is turned on but does not answer from this Mac; check the firewall on the PC and the network")
+	ErrLocalNetwork   = errors.New("allow Local Network access in System Settings > Privacy & Security, or enter the PC address")
+	errBrowse         = errors.New("Bonjour unavailable; enter the PC address manually")
+	ErrDesktop        = errors.New("Windows App did not open; install it from the App Store if it is missing")
 )
 
 // Candidate is untrusted, temporary display information. It cannot create
@@ -28,7 +33,8 @@ type Candidate struct {
 }
 
 // announced prefers the TXT address. Windows answers address queries only for
-// its own computer name, which WinRei does not disclose. Both are only hints.
+// its own computer name, which WinRei does not announce on a public network.
+// Both are only hints.
 func announced(host, ip4 string) string {
 	if ip, err := netip.ParseAddr(ip4); err == nil && ip.Is4() && ip.IsGlobalUnicast() {
 		return ip.String()
@@ -63,15 +69,38 @@ func Browse(ctx context.Context) ([]Candidate, error) {
 	return out, nil
 }
 
-// OpenDesktop hands off only the address. A successful launch provides no
-// evidence of RDP connectivity or interactive sign-in.
+// answersRDP reports whether something listens where Remote Desktop would. It
+// sends nothing, so it proves neither the service nor a possible sign-in.
+func answersRDP(ctx context.Context, address string) bool {
+	conn, err := (&net.Dialer{Timeout: 2 * time.Second}).DialContext(ctx, "tcp", net.JoinHostPort(address, "3389"))
+	if err != nil {
+		return false
+	}
+	conn.Close()
+	return true
+}
+
+// OpenDesktop hands off only the address, once Remote Desktop answers there.
+// Signing in stays in Windows App.
 func OpenDesktop(ctx context.Context, d Device) error {
+	return openDesktop(ctx, d, answersRDP, func(uri string) error {
+		if runtime.GOOS != "darwin" {
+			return errors.ErrUnsupported
+		}
+		return exec.CommandContext(ctx, "/usr/bin/open", "-a", "Windows App", uri).Run()
+	})
+}
+
+func openDesktop(ctx context.Context, d Device, answers func(context.Context, string) bool, open func(string) error) error {
 	uri, err := desktopURI(d)
 	if err != nil {
 		return err
 	}
-	if runtime.GOOS != "darwin" || exec.CommandContext(ctx, "/usr/bin/open", "-a", "Windows App", uri).Run() != nil {
-		return ErrDesktop
+	if !answers(ctx, d.Address) {
+		return cmp.Or(ctx.Err(), ErrRDPNoAnswer)
+	}
+	if open(uri) != nil {
+		return cmp.Or(ctx.Err(), ErrDesktop)
 	}
 	return nil
 }
@@ -81,7 +110,13 @@ func desktopURI(d Device) (string, error) {
 	if d.State == "identity-changed" {
 		return "", ErrIdentity
 	}
-	if d.RDP != "ready" {
+	switch d.RDP {
+	case "ready", "unavailable": // it may answer by now
+	case "disabled":
+		return "", ErrRDPOff
+	case "unsupported":
+		return "", ErrRDPUnsupported
+	default:
 		return "", ErrRDP
 	}
 	if !validAddress(d.Address) {

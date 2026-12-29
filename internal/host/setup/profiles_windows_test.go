@@ -4,6 +4,7 @@ import (
 	"net/netip"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/skt-t1-byungi/winrei/internal/platform/windows/discovery"
@@ -99,6 +100,28 @@ func TestApprovedNetwork(t *testing.T) {
 	}
 	if near(netip.MustParsePrefix("203.0.113.5/24"), netip.MustParseAddr("203.0.113.6")) {
 		t.Fatal("public address")
+	}
+}
+
+func TestPublicName(t *testing.T) {
+	const device = "ABCDEFGHIJ"
+	for _, tc := range []struct {
+		category       uint32
+		computer, want string
+	}{
+		{nlmPrivate, "DESKTOP-TEST01", "DESKTOP-TEST01"},
+		{nlmPrivate, "a-computer-name-beyond-netbios", "a-computer-name-beyond-netbios"},
+		{nlmPrivate, "", "Windows PC ABCD"},
+		{nlmPrivate, "거실PC", "Windows PC ABCD"},
+		{nlmPrivate, "pc.example", "Windows PC ABCD"},
+		{nlmPrivate, strings.Repeat("a", 64), "Windows PC ABCD"},
+		{nlmPublic, "DESKTOP-TEST01", "Windows PC ABCD"},
+		{2, "DESKTOP-TEST01", "Windows PC ABCD"}, // a domain
+	} {
+		got := Network{Category: tc.category}.PublicName(tc.computer, device)
+		if got != tc.want || !publicName.MatchString(got) {
+			t.Error(tc, got)
+		}
 	}
 }
 

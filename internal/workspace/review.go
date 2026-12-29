@@ -6,9 +6,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
-	"slices"
 	"unicode/utf8"
 )
 
@@ -18,6 +16,8 @@ var ErrConflictChanged = errors.New("conflict changed; compare the latest versio
 type Comparison struct {
 	Mac, Windows     string
 	Binary, TooLarge bool
+	// The sizes stand in for the text of a file that is binary or too large.
+	MacSize, WindowsSize int64
 }
 
 const reviewLimit = 256 << 10
@@ -44,7 +44,7 @@ func unchanged(m Manifest, inv Inventory, selected []Conflict) error {
 		return err
 	}
 	for _, c := range selected {
-		if !c.matches(Conflict{m.WorkspaceID, c.Path, optional(inv.Owned, c.Path), optional(files, c.Path), optional(inv.Current, c.Path)}) {
+		if !c.matches(Conflict{WorkspaceID: m.WorkspaceID, Path: c.Path, Owned: optional(inv.Owned, c.Path), Mac: optional(files, c.Path), Windows: optional(inv.Current, c.Path)}) {
 			return ErrConflictChanged
 		}
 	}
@@ -63,8 +63,18 @@ func Review(ctx context.Context, opts Options, peer Peer, c Conflict) (Compariso
 		if err = unchanged(m, inv, []Conflict{c}); err != nil {
 			return err
 		}
+		noText := func() {
+			result.Mac, result.Windows = "", ""
+			if c.Mac != nil {
+				result.MacSize = c.Mac.Size
+			}
+			if c.Windows != nil {
+				result.WindowsSize = c.Windows.Size
+			}
+		}
 		if (c.Mac != nil && c.Mac.Size > reviewLimit) || (c.Windows != nil && c.Windows.Size > reviewLimit) {
 			result.TooLarge = true
+			noText()
 			return nil
 		}
 		if c.Windows != nil {
@@ -92,7 +102,7 @@ func Review(ctx context.Context, opts Options, peer Peer, c Conflict) (Compariso
 			result.Mac = local.text(&result)
 		}
 		if result.Binary {
-			result.Mac, result.Windows = "", ""
+			noText()
 		}
 		if err = opts.checkAccess(); err != nil {
 			return err
@@ -103,86 +113,4 @@ func Review(ctx context.Context, opts Options, peer Peer, c Conflict) (Compariso
 		return Comparison{}, err
 	}
 	return result, nil
-}
-
-// ApplyMac commits only selected managed sources. The inventory preserves
-// ownership of every untouched file, including unresolved remote edits. No
-// file retirement, unrelated source sync or command launch is performed.
-func ApplyMac(ctx context.Context, opts Options, peer Peer, selected []Conflict, record func() error) error {
-	if len(selected) == 0 || record == nil {
-		return ErrConflictChanged
-	}
-	return withLease(ctx, opts, peer, func(root *os.Root, lease Lease, m Manifest) error {
-		// Inspect the existing ledger, without adding any foreign paths.
-		inv, err := lease.Inspect(ctx, nil)
-		if err != nil {
-			return err
-		}
-		if err = unchanged(m, inv, selected); err != nil {
-			return err
-		}
-		changes := ChangeSet{Before: inv}
-		owned, current := maps.Clone(inv.Owned), maps.Clone(inv.Current)
-		seen := map[string]bool{}
-		for _, c := range selected {
-			if c.Owned == nil || c.Mac == nil || seen[c.Path] || same(c.Windows, c.Owned) {
-				return ErrConflictChanged
-			}
-			seen[c.Path] = true
-			changes.UseMac = append(changes.UseMac, c.Path)
-			owned[c.Path] = *c.Mac
-			if !same(c.Mac, c.Windows) {
-				changes.Send = append(changes.Send, *c.Mac)
-			}
-		}
-		for _, name := range slices.Sorted(maps.Keys(owned)) {
-			changes.Files = append(changes.Files, owned[name])
-		}
-		// A v1 upload must use the snapshot of the exact intended proposal.
-		// Some peers can commit a selected subset while preserving unrelated
-		// edits. Ask the peer to check this before sending a single byte.
-		if reviewer, ok := lease.(interface {
-			PrepareReview(context.Context, ChangeSet) error
-		}); ok {
-			if err := reviewer.PrepareReview(ctx, changes); err != nil {
-				return err
-			}
-		}
-		for _, f := range changes.Send {
-			if err = stage(ctx, root, lease, f, opts.CheckAccess); err != nil {
-				return err
-			}
-			if current == nil {
-				current = make(map[string]File)
-			}
-			current[f.Path] = f
-		}
-		fresh, err := Preview(ctx, opts)
-		if err != nil {
-			return err
-		}
-		if err = unchanged(fresh, inv, selected); err != nil {
-			return err
-		}
-		if err = opts.checkAccess(); err != nil {
-			return err
-		}
-		if err = ctx.Err(); err != nil {
-			return err
-		}
-		if err = lease.Commit(ctx, changes); err != nil {
-			return err
-		}
-		if err := record(); err != nil {
-			return err
-		}
-		after, err := lease.Inspect(ctx, nil)
-		if err != nil {
-			return err
-		}
-		if !maps.Equal(after.Owned, owned) || !maps.Equal(after.Current, current) {
-			return ErrConflictChanged
-		}
-		return nil
-	})
 }

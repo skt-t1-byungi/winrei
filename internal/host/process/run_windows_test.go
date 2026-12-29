@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"testing/iotest"
 	"time"
 )
 
@@ -113,12 +115,36 @@ func TestRunLargeOutput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !result.State.Success() || result.Stdout.Truncated || !result.Stderr.Truncated {
-		t.Fatalf("state %v, truncation stdout=%t stderr=%t", result.State, result.Stdout.Truncated, result.Stderr.Truncated)
+	if !result.State.Success() || len(result.Stdout.End) != 0 || len(result.Stderr.End) != excerptLimit {
+		t.Fatalf("state %v, end stdout=%d stderr=%d", result.State, len(result.Stdout.End), len(result.Stderr.End))
 	}
 	if !bytes.Equal(result.Stdout.Bytes, make([]byte, excerptLimit)) ||
 		!bytes.Equal(result.Stderr.Bytes, bytes.Repeat([]byte{0xfe}, excerptLimit)) {
 		t.Fatal("incorrect raw output")
+	}
+}
+
+func TestCaptureKeepsBothEnds(t *testing.T) {
+	const limit = 100
+	whole := make([]byte, 1000)
+	for i := range whole {
+		whole[i] = byte(i % 251)
+	}
+	for n := range len(whole) + 1 {
+		for _, wrap := range []func(io.Reader) io.Reader{iotest.OneByteReader, iotest.HalfReader, func(r io.Reader) io.Reader { return r }} {
+			out := <-capture(wrap(bytes.NewReader(whole[:n])), limit)
+			cut := min(n, limit)
+			if out.Err != nil || !bytes.Equal(out.Bytes, whole[:cut]) || !bytes.Equal(out.End, whole[max(cut, n-limit):n]) {
+				t.Fatal(n, len(out.Bytes), len(out.End), out.Err)
+			}
+		}
+	}
+	k := keeper{limit: limit}
+	for range 10 * limit {
+		k.Write(whole[:7])
+		if len(k.start) > limit || len(k.end) > 2*limit {
+			t.Fatal("unbounded", len(k.start), len(k.end))
+		}
 	}
 }
 
@@ -130,26 +156,54 @@ func TestRunInheritedPipe(t *testing.T) {
 }
 
 func TestRunNoLaunch(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "script.cmd"), []byte("@echo unexpected"), 0600); err != nil {
+	dir, tools := t.TempDir(), t.TempDir()
+	for _, path := range []string{filepath.Join(dir, "script.cmd"), filepath.Join(tools, "winrei-tool.cmd"), filepath.Join(tools, "winrei-old.BAT")} {
+		if err := os.WriteFile(path, []byte("@echo off\r\necho unexpected > \"%~dp0ran\"\r\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "text.exe"), []byte("not a program"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	for _, tc := range []struct{ name, dir, program string }{
-		{"relative directory", ".", probePath(t)},
-		{"missing directory", filepath.Join(dir, "missing"), probePath(t)},
-		{"missing executable", dir, ".\\missing.exe"},
-		{"batch script", dir, ".\\script.cmd"},
-		{"batch script alias", dir, ".\\script.cmd."},
-		{"empty executable", dir, ""},
-		{"drive relative", dir, "C:probe.exe"},
-		{"root relative", dir, "\\probe.exe"},
+	t.Setenv("PATH", tools+";"+os.Getenv("PATH"))
+	t.Setenv("PATHEXT", ".COM;.EXE;.BAT;.CMD")
+	for _, tc := range []struct {
+		name, dir, program string
+		want               error // nil for any other refusal
+	}{
+		{"relative directory", ".", probePath(t), nil},
+		{"missing directory", filepath.Join(dir, "missing"), probePath(t), nil},
+		{"missing executable", dir, ".\\missing.exe", ErrNotFound},
+		{"missing without extension", dir, ".\\missing", ErrNotFound},
+		{"missing on PATH", dir, "winrei-missing", ErrNotFound},
+		{"missing batch script", dir, "winrei-missing.cmd", ErrNotFound},
+		{"batch script", dir, ".\\script.cmd", ErrBatch},
+		{"batch script alias", dir, ".\\script.cmd.", ErrBatch},
+		{"batch script by extension list", dir, ".\\script", ErrBatch},
+		{"batch script on PATH", dir, "winrei-tool", ErrBatch},
+		{"named batch script on PATH", dir, "winrei-tool.cmd", ErrBatch},
+		{"older batch script on PATH", dir, "winrei-old", ErrBatch},
+		{"not a program", dir, ".\\text.exe", nil},
+		{"empty executable", dir, "", nil},
+		{"drive relative", dir, "C:probe.exe", nil},
+		{"root relative", dir, "\\probe.exe", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			result, err := run(tc.dir, tc.program)
 			if result != nil || err == nil {
 				t.Fatalf("expected no launch, result %+v, error %v", result, err)
 			}
+			for _, reason := range []error{ErrBatch, ErrNotFound} {
+				if errors.Is(err, reason) != (reason == tc.want) {
+					t.Fatal("wrong reason", err)
+				}
+			}
 		})
+	}
+	for _, d := range []string{dir, tools} {
+		if _, err := os.Stat(filepath.Join(d, "ran")); !errors.Is(err, os.ErrNotExist) {
+			t.Fatal("batch script ran", err)
+		}
 	}
 }
 

@@ -29,6 +29,11 @@ type Image struct {
 	PNG             []byte
 }
 
+// Choose reports the open windows when an action names none of them.
+type Choose struct{ Windows []Window }
+
+func (Choose) Error() string { return "select one current window from this run" }
+
 func programHash(dir, program string) string {
 	return fmt.Sprintf("%x", sha256.Sum256(fmt.Appendf(nil, "%q %q", dir, program)))
 }
@@ -63,20 +68,50 @@ func (c Client) replacement(ctx context.Context, k contract.Key, dir, program st
 	return live, nil
 }
 
+// Closed is an ErrClosed with the last result of the run. A canceled one may
+// have no exit.
+type Closed struct{ contract.Result }
+
+func (Closed) Error() string { return ErrClosed.Error() }
+func (Closed) Unwrap() error { return ErrClosed }
+
+func (c Client) open(ctx context.Context, id string) (contract.Result, error) {
+	job, err := c.Status(ctx, id)
+	if err != nil {
+		return job, err
+	}
+	switch job.State {
+	case contract.Running:
+		return job, nil
+	case contract.Exited, contract.Cancelled:
+		return job, Closed{job}
+	}
+	return job, fmt.Errorf("this run is %s and has no windows to show", job.State)
+}
+
+// explain finds out whether a window request failed because the app has
+// closed since. Every other failure keeps its own reason.
+func (c Client) explain(ctx context.Context, id string, err error) error {
+	if err == nil {
+		return nil
+	}
+	if _, now := c.open(ctx, id); errors.Is(now, ErrClosed) {
+		return now
+	}
+	return err
+}
+
 func (c Client) windows(ctx context.Context, id string) (contract.Result, []Window, error) {
-	job, e := c.Status(ctx, id)
+	job, e := c.open(ctx, id)
 	if e != nil {
 		return job, nil, e
-	}
-	if job.State != contract.Running {
-		return job, nil, ErrDesktop
 	}
 	if _, e = c.ready(ctx, job.Key, true); e != nil {
 		return job, nil, e
 	}
 	windows, e := c.Host.Windows(ctx, job.Key, job.RunID)
 	if e != nil {
-		return job, nil, e
+		return job, nil, c.explain(ctx, id, e)
 	}
 	seen := map[string]bool{}
 	for _, w := range windows {
@@ -110,12 +145,12 @@ func (c Client) WindowAction(ctx context.Context, id, window, dest string, rect 
 			if rect.Width < 1 || rect.Height < 1 {
 				return errors.New("invalid window size")
 			}
-			return c.Host.Place(ctx, job.Key, job.RunID, window, *rect)
+			return c.explain(ctx, id, c.Host.Place(ctx, job.Key, job.RunID, window, *rect))
 		}
 		return saveNew(dest, func(dst io.Writer) error {
 			img, e := c.Host.Capture(ctx, job.Key, job.RunID, window)
 			if e != nil {
-				return e
+				return c.explain(ctx, id, e)
 			}
 			if img.Key != job.Key || img.RunID != job.RunID || img.WindowID != window {
 				return ErrScope
@@ -131,7 +166,7 @@ func (c Client) WindowAction(ctx context.Context, id, window, dest string, rect 
 			return e
 		})
 	}
-	return errors.New("select one current window from this run")
+	return Choose{windows}
 }
 
 func (c Client) Pull(ctx context.Context, path, dest string) error {

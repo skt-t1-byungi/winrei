@@ -261,7 +261,7 @@ func TestRemovalRetryMissingItem(t *testing.T) {
 	if err := s.Revoke(t.Context(), d.ID); err != nil || h.revokes != 1 {
 		t.Fatal("failed to finish acknowledged cleanup", err)
 	}
-	if _, err := s.Resolve(d.ID, ""); err != ErrNotFound {
+	if _, err := s.Resolve(d.ID, ""); err != ErrNoDevices {
 		t.Fatal("still pending")
 	}
 }

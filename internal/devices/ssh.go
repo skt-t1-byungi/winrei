@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"net"
+	"slices"
 	"time"
 
 	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
@@ -121,7 +122,7 @@ func (s *Store) connectSSH(ctx context.Context, p pairing, capabilities []string
 	}
 	// Retain the exact credential and selected route for a possible
 	// submission lookup. A changed local generation cancels the redial.
-	dial := func(address string) (session, error) {
+	dial := func(ctx context.Context, address string) (session, error) {
 		pin := cfg
 		pin.Address = net.JoinHostPort(address, "49732")
 		open := func(ctx context.Context) (channel, error) {
@@ -151,13 +152,13 @@ func (s *Store) connectSSH(ctx context.Context, p pairing, capabilities []string
 
 // Retry setup only. Never replay a probe, approval or revocation. A new
 // Bonjour hint still has to authenticate with the original pin and ID.
-func (s *Store) reconnect(ctx context.Context, p pairing, capabilities []string, dial func(string) (session, error), discover func(context.Context) ([]Candidate, error)) (session, error) {
+func (s *Store) reconnect(ctx context.Context, p pairing, capabilities []string, dial func(context.Context, string) (session, error), discover func(context.Context) ([]Candidate, error)) (session, error) {
 	// An explicit revoke marks the pairing pending before connecting.
 	// Rediscover for that one operation, never for passive authorization.
 	if len(capabilities) == 0 && !p.pending() {
-		return dial(p.Address)
+		return dial(ctx, p.Address)
 	}
-	conn, err := dial(p.Address)
+	conn, err := dial(ctx, p.Address)
 	for retry, delay := range []time.Duration{250 * time.Millisecond, time.Second} {
 		if !errors.Is(err, ErrOffline) {
 			break
@@ -167,20 +168,16 @@ func (s *Store) reconnect(ctx context.Context, p pairing, capabilities []string,
 			return nil, ctx.Err()
 		case <-time.After(delay):
 		}
-		address := p.Address
 		if retry == 1 {
 			found, _ := discover(ctx)
-			var hint string
-			for _, c := range found {
-				if c.Name == p.Alias && c.Arch == p.Arch && c.OS == p.OS && validAddress(c.Address) {
-					if hint != "" {
-						return nil, ErrIdentity
-					}
-					hint = c.Address
+			named, others := p.sightings(found)
+			for _, addresses := range [][]string{named, others} {
+				if err := s.checkBinding(p); err != nil {
+					return nil, err
 				}
-			}
-			if hint != "" {
-				address = hint
+				if address, conn, err := ask(ctx, addresses, dial); address != "" {
+					return conn, err
+				}
 			}
 		}
 		if err := ctx.Err(); err != nil {
@@ -189,9 +186,60 @@ func (s *Store) reconnect(ctx context.Context, p pairing, capabilities []string,
 		if err := s.checkBinding(p); err != nil {
 			return nil, err
 		}
-		conn, err = dial(address)
+		conn, err = dial(ctx, p.Address)
 	}
 	return conn, err
+}
+
+// sightings are the other addresses where p could be now. A name only tells
+// whom to ask first, because other PCs may have the same one. A Host announces
+// its computer name on a private network, else one made from its ID. Before an
+// update or a rename in Windows it was the stored one.
+func (p pairing) sightings(found []Candidate) (named, others []string) {
+	names := []string{p.Alias, p.PCName, "Windows PC " + p.ID[:min(4, len(p.ID))]}
+	for _, c := range found {
+		switch {
+		case c.Arch != p.Arch || !validAddress(c.Address) || routeKey(c.Address) == routeKey(p.Address):
+		case slices.Contains(names, c.Name):
+			named = append(named, c.Address)
+		default:
+			others = append(others, c.Address)
+		}
+	}
+	return named, others
+}
+
+// ask tries all addresses at once, so that a silent PC hides nobody. The pin is
+// checked before this Mac identifies itself. A refusal also proves the pin, so
+// it has an address too. Nobody else counts, and the address is empty then.
+func ask(ctx context.Context, addresses []string, dial func(context.Context, string) (session, error)) (string, session, error) {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	type answer struct {
+		address string
+		conn    session
+		err     error
+	}
+	answers, done := make(chan answer), make(chan struct{})
+	defer close(done)
+	for _, address := range addresses {
+		go func() {
+			conn, err := dial(ctx, address)
+			select {
+			case answers <- answer{address, conn, err}:
+			case <-done:
+				if err == nil {
+					conn.close()
+				}
+			}
+		}()
+	}
+	for range addresses {
+		if a := <-answers; a.err == nil || errors.Is(a.err, errRefused) {
+			return a.address, a.conn, a.err
+		}
+	}
+	return "", nil, ErrIdentity
 }
 
 // reach authenticates p with its pin and stored key at one address.
@@ -213,10 +261,7 @@ func (s *Store) reach(ctx context.Context, p pairing, address string) (session, 
 	return &sshSession{channel: c, pair: p}, nil
 }
 
-// elsewhere looks for p after another PC answered at its stored address. PCs
-// announce equal names, so ask every other one of the same kind, all at once
-// so that a silent one hides nobody. The pin is checked before this Mac
-// identifies itself. A refusal also proves the pin, so it has an address too.
+// elsewhere looks for p after another PC answered at its stored address.
 func (s *Store) elsewhere(ctx context.Context, p pairing) (address string, conn session, err error) {
 	if s.nearby == nil {
 		return "", nil, ErrIdentity
@@ -226,38 +271,11 @@ func (s *Store) elsewhere(ctx context.Context, p pairing) (address string, conn 
 			return "", nil, err // nobody could recognize this Mac
 		}
 	}
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
 	found, _ := s.nearby(ctx)
-	type answer struct {
-		address string
-		conn    session
-		err     error
-	}
-	answers, done, asked := make(chan answer), make(chan struct{}), 0
-	defer close(done)
-	for _, c := range found {
-		if c.Arch != p.Arch || routeKey(c.Address) == routeKey(p.Address) {
-			continue
-		}
-		asked++
-		go func() {
-			conn, err := s.reach(ctx, p, c.Address)
-			select {
-			case answers <- answer{c.Address, conn, err}:
-			case <-done:
-				if err == nil {
-					conn.close()
-				}
-			}
-		}()
-	}
-	for range asked {
-		if a := <-answers; a.err == nil || errors.Is(a.err, errRefused) {
-			return a.address, a.conn, a.err
-		}
-	}
-	return "", nil, ErrIdentity
+	named, others := p.sightings(found)
+	return ask(ctx, append(named, others...), func(ctx context.Context, address string) (session, error) {
+		return s.reach(ctx, p, address)
+	})
 }
 
 func (s *sshSession) status(ctx context.Context) (status, error) {

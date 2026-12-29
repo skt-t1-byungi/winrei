@@ -20,13 +20,20 @@ Windows App handoff and settings. Closing it leaves the CLI usable.
 **Install on Windows** · Alpha
 
 Deliver a self-contained EXE installer. Check OpenSSH, SFTP, PowerShell, Git
-availability, architecture and RDP independently. Show needed changes and seek
-a consolidated approval where possible. Only enable required services and
-scoped network access. Respect existing configuration and privilege boundaries.
-Offer repeatable command-line setup. Do not install every project's SDK.
+availability, architecture and RDP independently. Opening the EXE asks for the
+approval of Windows, shows the progress and opens WinRei Host. That approval is
+the only question. A dialog follows only for a failure, an update while a command
+is running or a Host that did not open. It says in the user's language what to do
+and gives a short error number. The Host warns about an administrator account and
+a public network [with each code](connection.md#con-02), where access is granted.
+
+Only enable required services and scoped network access. Respect existing
+configuration and privilege boundaries. Offer repeatable command-line setup. It
+shows every change and asks before it makes one. Do not install every project's SDK.
 
 Start required background components and enable desktop support on interactive
-login. Settings can close. Record owned changes for selective removal or repair
+login, with the tray icon only. The window opens when a person starts WinRei Host
+or when a new Mac waits to be seen. Settings can close. Record owned changes for selective removal or repair
 including managed credentials, services, tasks, firewall rules and workspace
 cleanup. Protect pre-existing tools, user edits and personal SSH configuration.
 
@@ -53,7 +60,8 @@ instruction files. The repository's own AGENTS.md serves contributors.
 
 **Language and packaging** · Alpha
 
-Ship English and Korean GUI text with OS-aware selection. Use English CLI
+Ship English and Korean GUI text. Both apps follow the language of the operating
+system and have no setting of their own. Use English CLI
 defaults, stable language-independent error identifiers, English technical
 docs and a Korean README. Deliver required WinRei runtimes with the installers.
 Clearly identify OS and project prerequisites that require additional downloads.

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,17 +19,23 @@ import (
 
 const (
 	excerptLimit = 64 << 10 // bytes per stream
+	LogLimit     = 4 << 20  // the same for a retained log
 	drainTimeout = 2 * time.Second
 )
 
-// Output is a raw prefix, potentially sensitive and not necessarily UTF-8.
-// Err means capture failed, even if the process returned an exit code.
+// Reasons for no launch. Windows refused the program for any other error.
+var (
+	ErrBatch    = errors.New("batch scripts require an explicit interpreter")
+	ErrNotFound = errors.New("program not found")
+)
+
+// Output is raw, potentially sensitive and not necessarily UTF-8. Bytes hold
+// the start of the stream and End its last bytes after that, each up to the
+// same limit. Output in between is lost. Err means capture failed, even if the
+// process returned an exit code.
 type Output struct {
-	Bytes        []byte
-	Truncated    bool
-	Err          error
-	Log          []byte // Optional longer prefix. Always consult LogTruncated and Err.
-	LogTruncated bool
+	Bytes, End []byte
+	Err        error
 }
 
 // Result is local to the Host. Only a non-nil State proves an exit code.
@@ -136,8 +143,12 @@ func Start(dir, program string, retain bool, release func(), args ...string) (*C
 		cmd.Wait()
 		return nil, err
 	}
+	limit := excerptLimit
+	if retain {
+		limit = LogLimit
+	}
 	return &Child{family: group, cmd: cmd, program: program, image: image, cwd: cwd,
-		start: start, out: out, errOut: errOut, stdout: capture(out, retain), stderr: capture(errOut, retain)}, nil
+		start: start, out: out, errOut: errOut, stdout: capture(out, limit), stderr: capture(errOut, limit)}, nil
 }
 
 // Wait returns the direct exit. Wait and capture errors accompany the available
@@ -174,6 +185,9 @@ func executable(dir, name string) (string, error) {
 		name = filepath.Join(dir, name)
 	}
 	path, err := exec.LookPath(name)
+	if errors.Is(err, exec.ErrNotFound) || errors.Is(err, fs.ErrNotExist) {
+		return "", ErrNotFound
+	}
 	if err != nil {
 		return "", err
 	}
@@ -183,32 +197,36 @@ func executable(dir, name string) (string, error) {
 	// Windows can ignore trailing dots and spaces when opening a file.
 	switch strings.ToLower(filepath.Ext(strings.TrimRight(path, ". "))) {
 	case ".bat", ".cmd":
-		return "", errors.New("batch scripts require an explicit interpreter")
+		return "", ErrBatch
 	}
 	return path, nil
 }
 
-func capture(pipe *os.File, retain bool) <-chan Output {
+func capture(pipe io.Reader, limit int) <-chan Output {
 	done := make(chan Output, 1)
 	go func() {
-		limit := excerptLimit
-		if retain {
-			limit = 4 << 20
-		}
-		data, err := io.ReadAll(io.LimitReader(pipe, int64(limit+1)))
-		truncated := len(data) > limit
-		if truncated {
-			data = data[:limit]
-			// Continue consuming so even a very noisy child can exit.
-			if err == nil {
-				_, err = io.Copy(io.Discard, pipe)
-			}
-		}
-		o := Output{Bytes: data[:min(len(data), excerptLimit)], Truncated: len(data) > excerptLimit || truncated, Err: err}
-		if retain {
-			o.Log, o.LogTruncated = data, truncated
-		}
-		done <- o
+		k := keeper{limit: limit}
+		// Consume everything so even a very noisy child can exit.
+		_, err := io.Copy(&k, pipe)
+		done <- Output{Bytes: k.start, End: k.end[max(0, len(k.end)-limit):], Err: err}
 	}()
 	return done
+}
+
+// keeper holds the first limit bytes and at least the last limit bytes after
+// them. It drops older bytes only once per limit, so that a noisy child does
+// not wait for a copy on every write.
+type keeper struct {
+	limit      int
+	start, end []byte
+}
+
+func (k *keeper) Write(p []byte) (int, error) {
+	n := min(len(p), k.limit-len(k.start))
+	k.start = append(k.start, p[:n]...)
+	k.end = append(k.end, p[n:]...)
+	if old := len(k.end) - k.limit; old >= k.limit {
+		k.end = append(k.end[:0], k.end[old:]...)
+	}
+	return len(p), nil
 }

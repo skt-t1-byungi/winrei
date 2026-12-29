@@ -276,23 +276,19 @@ func TestPairedRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	exchange, err := ledger.Exchange("Test PC")
-	if err != nil {
-		t.Fatal(err)
-	}
 	opened := make(chan Route, 1)
-	r := &Runtime{policy: ledger.Policy, enroll: exchange, consent: consent, panel: panels, retry: 20 * time.Millisecond}
+	r := &Runtime{policy: ledger.Policy, pairing: ledger.Exchange, consent: consent, panel: panels, retry: 20 * time.Millisecond}
 	panels.route = r.route
 	r.server = sshhost.Server{HostKey: ledger.HostKey, Account: account, Authorize: ledger.Policy.SSHPrincipal}
 	r.next = func(ctx context.Context) (*service.Launched, error) { <-ctx.Done(); return nil, ctx.Err() }
-	r.pick.Open = func(context.Context) (route Route, err error) {
+	r.pick.Open = func(_ context.Context, device string) (route Route, err error) {
 		if route.Enrollment, err = net.Listen("tcp4", "127.0.0.1:0"); err != nil {
 			return Route{}, err
 		}
 		if route.SSH, err = net.Listen("tcp4", "127.0.0.1:0"); err != nil {
 			return Route{}, err
 		}
-		route.Address = "synthetic"
+		route.Address, route.Name = "synthetic", "Test PC "+device[:4]
 		opened <- route
 		return route, nil
 	}
@@ -358,6 +354,9 @@ func TestPairedRoundTrip(t *testing.T) {
 		return &pairMac{t: t, cfg: sshwire.Config{Address: route.SSH.Addr().String(), User: pc.User, HostKey: pc.HostKey, Signer: key, DeviceID: pc.DeviceID}}, pc, n
 	}
 	m, pc, notice := pair()
+	if pc.Name != route.Name || pc.Name != "Test PC "+pc.DeviceID[:4] {
+		t.Fatal("paired under another name than the announced one", pc.Name)
+	}
 
 	// Files and commands.
 	m.dial()

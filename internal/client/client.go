@@ -49,7 +49,8 @@ type Host interface {
 	Lookup(context.Context, contract.Key) (contract.Result, error)
 	// Cancel with force also ends the processes that ignore a graceful close.
 	Cancel(_ context.Context, _ contract.Key, run string, force bool) (contract.Result, error)
-	Logs(context.Context, contract.Key, string, io.Writer) error
+	// Logs returns what the PC kept, also with ErrLogStart or ErrLogEnd.
+	Logs(context.Context, contract.Key, string) (v1.Logs, error)
 	Pull(context.Context, contract.Key, string, io.Writer) (string, error)
 	Windows(context.Context, contract.Key, string) ([]Window, error)
 	Place(context.Context, contract.Key, string, string, Rect) error
@@ -60,11 +61,24 @@ type Client struct {
 	Registry     Registry
 	Host         Host
 	Root, Target string
+	// Trash moves a folder to the Trash of this Mac and returns its new path.
+	// Without it, Settle replaces nothing that would be lost.
+	Trash func(dir string) (string, error)
+	// Progress, if set, hears each step of Run before it starts.
+	Progress func(devices.Device, Step)
 }
+
+// Step is what Run waits for.
+type Step string
+
+const (
+	StepConnect Step = "connecting"
+	StepSend    Step = "sending files"
+	StepRun     Step = "running"
+)
 
 type Options struct {
 	Program, Dir                             string
-	Resolve                                  []string
 	Args, Allow, Exclude                     []string
 	Exec, GUI, Replace, Background, NoRetain bool
 }
@@ -73,6 +87,11 @@ type Outcome struct {
 	contract.Result
 	Sent, Deleted       int
 	Arch, RequestedArch string
+	PC                  string   // the name that this Mac shows for it
+	Withheld            []string // sensitive files that were not sent
+	// NoTail means that an older Host kept the start of long output, so a
+	// truncated stream lacks its end.
+	NoTail bool
 }
 
 var (
@@ -80,10 +99,15 @@ var (
 	ErrScope       = errors.New("select a unique receipt from this device and workspace")
 	ErrUnknown     = errors.New("outcome unknown; use status with the original request ID, do not resubmit")
 	ErrDesktop     = errors.New("desktop not ready; unlock or reconnect and retry only the visual check")
-	ErrReceipt     = errors.New("could not persist job receipt")
-	ErrNoForce     = errors.New("WinRei on this PC cannot force a stop; update it there")
-	ErrNotStopped  = errors.New("forced stop not confirmed; some of its processes may remain, also when status shows an exit")
-	ErrReplace     = errors.New("replacement requires a unique live managed GUI instance in this workspace")
+	ErrClosed      = errors.New("the app has closed; its windows are gone")
+	// Logs writes everything that the PC kept before it returns one of these.
+	ErrLogStart   = errors.New("the PC kept only the end of this log")
+	ErrLogEnd     = errors.New("the end of this log may be missing")
+	ErrOldHost    = fmt.Errorf("an earlier version of WinRei on the PC keeps only the start: %w", ErrLogEnd)
+	ErrReceipt    = errors.New("could not persist job receipt")
+	ErrNoForce    = errors.New("WinRei on this PC cannot force a stop; update it there")
+	ErrNotStopped = errors.New("forced stop not confirmed; some of its processes may remain, also when status shows an exit")
+	ErrReplace    = errors.New("replacement requires a unique live managed GUI instance in this workspace")
 )
 
 func (c Client) scope() (workspace.Options, contract.Key, error) {
@@ -249,7 +273,7 @@ func (c Client) prepare(ctx context.Context, w *workspace.Options, k contract.Ke
 	if err != nil {
 		return err
 	}
-	w.Grants = stored
+	w.Grants = append(w.Grants, stored...)
 	w.CheckAccess = func() error {
 		if err := c.checkScope(ctx, k); err != nil {
 			return err
@@ -259,10 +283,9 @@ func (c Client) prepare(ctx context.Context, w *workspace.Options, k contract.Ke
 	return nil
 }
 
-func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
-	var out Outcome
+func (c Client) Run(ctx context.Context, opt Options) (out Outcome, _ error) {
 	if opt.Program == "" || opt.Dir == "" || opt.Replace && (!opt.GUI || opt.Exec) ||
-		opt.Exec && (len(opt.Resolve) > 0 || len(opt.Allow)+len(opt.Exclude) > 0) {
+		opt.Exec && len(opt.Allow)+len(opt.Exclude) > 0 {
 		return out, errors.New("invalid launch options")
 	}
 	dir := strings.ReplaceAll(opt.Dir, "\\", "/")
@@ -274,13 +297,28 @@ func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 	if invalid(opt.Program) || slices.ContainsFunc(opt.Args, invalid) {
 		return out, errors.New("invalid command or argument")
 	}
-	w, k, e := c.scope()
+	d, e := c.Registry.Resolve(c.Target, c.Root)
+	if e != nil {
+		return out, e
+	}
+	out.PC = d.Alias
+	w, k, e := c.deviceScope(d)
+	if e != nil {
+		return out, e
+	}
+	root, e := filepath.Abs(w.Root)
 	if e != nil {
 		return out, e
 	}
 	k.RequestID = rand.Text()
 	out.Key = k
-	d, e := c.ready(ctx, k, opt.GUI)
+	step := func(d devices.Device, s Step) {
+		if c.Progress != nil {
+			c.Progress(d, s)
+		}
+	}
+	step(d, StepConnect)
+	d, e = c.ready(ctx, k, opt.GUI)
 	if e != nil {
 		return out, e
 	}
@@ -295,6 +333,7 @@ func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 			}
 		}()
 	}
+	defer func() { out.NoTail = transaction != nil && transaction.noTail.Load() }()
 	w.Exclude = opt.Exclude
 	if !opt.Exec {
 		if err := c.prepare(ctx, &w, k); err != nil {
@@ -303,38 +342,6 @@ func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 	}
 	for _, path := range opt.Allow {
 		w.Grants = append(w.Grants, workspace.Grant{WorkspaceID: k.WorkspaceID, Path: path})
-	}
-	approved := map[string]bool{}
-	for _, id := range opt.Resolve {
-		f, e := conflictAt(k, id)
-		if e != nil || f.Owned == nil || slices.ContainsFunc(w.UseMac, func(previous workspace.Conflict) bool { return previous.Path == f.Path }) {
-			return out, ErrScope
-		}
-		w.UseMac = append(w.UseMac, *f)
-		original, _, _ := strings.Cut(id, ":")
-		approved[original] = true
-	}
-	if len(approved) > 0 {
-		check := w.CheckAccess
-		consumed := false
-		w.OnResolved = func() error {
-			consumed = true
-			return markResolved(k, approved, w.UseMac)
-		}
-		w.CheckAccess = func() error {
-			if err := check(); err != nil {
-				return err
-			}
-			if consumed {
-				return nil
-			}
-			for _, choice := range opt.Resolve {
-				if _, err := conflictAt(k, choice); err != nil {
-					return ErrConflictChanged
-				}
-			}
-			return nil
-		}
 	}
 	cmd := Launch{Key: k, Dir: opt.Dir, Program: opt.Program, Args: opt.Args, GUI: opt.GUI, Background: opt.Background || opt.GUI, NoRetain: opt.NoRetain}
 	if opt.Replace {
@@ -346,12 +353,16 @@ func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 	if transaction != nil {
 		transaction.launch = &cmd
 		w.Replacing = opt.Replace
-		w.CheckInput = func(m workspace.Manifest) error {
-			if m.Architecture != "" && m.Architecture != d.Arch {
-				return fmt.Errorf("requested %s requires a matching PC (selected %s)", m.Architecture, d.Arch)
-			}
-			return transaction.preflight(m.InputID, m.Architecture)
+	}
+	w.CheckInput = func(m workspace.Manifest) error {
+		out.Withheld = m.Withheld()
+		if transaction == nil {
+			return nil
 		}
+		if m.Architecture != "" && m.Architecture != d.Arch {
+			return fmt.Errorf("requested %s requires a matching PC (selected %s)", m.Architecture, d.Arch)
+		}
+		return transaction.preflight(m.InputID, m.Architecture)
 	}
 	submitted := false
 	launch := func(v workspace.Verified) error {
@@ -377,7 +388,7 @@ func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		entry := activity.Entry{DeviceID: k.DeviceID, WorkspaceID: k.WorkspaceID, RequestID: k.RequestID, InputID: v.InputID, State: "submitting", GUI: opt.GUI, Background: opt.Background}
+		entry := activity.Entry{DeviceID: k.DeviceID, WorkspaceID: k.WorkspaceID, RequestID: k.RequestID, InputID: v.InputID, State: "submitting", GUI: opt.GUI, Background: opt.Background, ProjectRoot: root, Withheld: out.Withheld}
 		if opt.GUI {
 			entry.ProgramHash = programHash(opt.Dir, opt.Program)
 		}
@@ -385,6 +396,7 @@ func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 			return ErrReceipt
 		}
 		submitted = true
+		step(d, StepRun)
 		reply, err := c.Host.Start(ctx, cmd)
 		// The first call may have had side effects even on a transport error.
 		// Only a scoped lookup is safe. Preserve any observed run ID.
@@ -422,17 +434,19 @@ func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 		}
 		e = launch(workspace.Verified{InputID: id, WorkspaceID: k.WorkspaceID})
 	} else {
+		step(d, StepSend)
 		e = workspace.Sync(ctx, w, c.Host, launch)
 	}
 	if e != nil && !submitted {
 		var conflicts workspace.Conflicts
 		if errors.As(e, &conflicts) && len(conflicts) > 0 {
-			root, err := filepath.Abs(w.Root)
-			if err != nil {
-				return out, ErrReceipt
-			}
 			conflict := &conflicts[0]
 			entry := activity.Entry{DeviceID: k.DeviceID, WorkspaceID: k.WorkspaceID, RequestID: k.RequestID, State: "conflict", Path: conflict.Path, Conflict: conflict, ProjectRoot: root, Conflicts: conflicts}
+			for _, f := range conflicts {
+				if slices.Contains(opt.Allow, f.Path) {
+					entry.Once = append(entry.Once, f.Path)
+				}
+			}
 			if activity.Save(entry) != nil {
 				return out, ErrReceipt
 			}
@@ -512,10 +526,63 @@ func record(entry activity.Entry, r contract.Result, cause error) (contract.Resu
 }
 
 func (c Client) Status(ctx context.Context, id string) (contract.Result, error) {
-	_, k, e := c.scope()
-	if e != nil {
-		return contract.Result{}, e
+	o, err := c.report(ctx, id)
+	return o.Result, err
+}
+
+// Report is Status with the output of an ended command.
+func (c Client) Report(ctx context.Context, id string) (Outcome, error) {
+	out, err := c.report(ctx, id)
+	x := out.Exit
+	if err != nil || x == nil || x.LogRef == "" || len(x.Stdout.Bytes)+len(x.Stderr.Bytes) > 0 || !x.Stdout.Truncated && !x.Stderr.Truncated {
+		return out, err
 	}
+	// The PC keeps output only in the log. Without it the outcome still counts.
+	logs, err := c.Host.Logs(ctx, out.Key, out.RunID)
+	if err == nil || errors.Is(err, ErrLogStart) || errors.Is(err, ErrLogEnd) {
+		exit := *x
+		ending(&exit.Stdout, logs.Stdout, out.NoTail)
+		ending(&exit.Stderr, logs.Stderr, out.NoTail)
+		out.Exit = &exit
+	}
+	return out, nil
+}
+
+// ending puts as much of a log into s as the reply to a run has. From an older
+// Host, Truncated says that the end is missing, so it stays as it is.
+func ending(s *contract.Stream, log contract.Stream, old bool) {
+	if log.Incomplete && !s.Incomplete {
+		return // an earlier version stored only the start of it
+	}
+	if from := len(log.Bytes) - v1.MaxExcerpt; from > 0 && !old {
+		log.Bytes, log.Truncated = log.Bytes[from:], true
+	}
+	*s = log
+}
+
+func (c Client) report(ctx context.Context, id string) (out Outcome, err error) {
+	d, err := c.Registry.Resolve(c.Target, c.Root)
+	if err != nil {
+		return out, err
+	}
+	out.PC, out.Arch = d.Alias, d.Arch
+	_, k, err := c.deviceScope(d)
+	if err != nil {
+		return out, err
+	}
+	if base, ok := c.Host.(*remote); ok {
+		host := &remote{open: base.open}
+		c.Host = host
+		defer func() { out.NoTail = host.noTail.Load() }()
+	}
+	if r, e := find(k, id); e == nil {
+		out.Withheld = r.Withheld
+	}
+	out.Result, err = c.status(ctx, k, id)
+	return out, err
+}
+
+func (c Client) status(ctx context.Context, k contract.Key, id string) (contract.Result, error) {
 	r, e := find(k, id)
 	if e != nil || r.InputID == "" {
 		return contract.Result{}, ErrScope
@@ -579,5 +646,11 @@ func (c Client) Logs(ctx context.Context, id string, w io.Writer) error {
 	if _, e = c.ready(ctx, k, false); e != nil {
 		return e
 	}
-	return c.Host.Logs(ctx, keyFor(r), r.RunID, w)
+	logs, e := c.Host.Logs(ctx, keyFor(r), r.RunID)
+	for _, s := range []contract.Stream{logs.Stdout, logs.Stderr} {
+		if _, err := w.Write(s.Bytes); err != nil {
+			return err
+		}
+	}
+	return e
 }

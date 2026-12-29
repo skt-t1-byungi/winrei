@@ -282,7 +282,9 @@ func TestStepCode(t *testing.T) {
 	if At(StepLedger, nil) != nil {
 		t.Fatal("success marked as failure")
 	}
-	if int(stepEnd) != len(stepNames) {
-		t.Fatal("unnamed step")
+	for s := Step(1); s < setupEnd; s++ {
+		if unused := s >= stepEnd && s < StepElevate; int(setupEnd) != len(stepNames) || (stepNames[s] == "") != unused {
+			t.Fatal("unnamed step", s)
+		}
 	}
 }

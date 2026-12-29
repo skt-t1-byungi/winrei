@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -13,6 +14,7 @@ import (
 	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
 	"github.com/skt-t1-byungi/winrei/internal/host/access"
 	"github.com/skt-t1-byungi/winrei/internal/host/objects"
+	"github.com/skt-t1-byungi/winrei/internal/host/prereq"
 	"github.com/skt-t1-byungi/winrei/internal/platform/windows/desktop"
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
 )
@@ -30,6 +32,10 @@ type control struct {
 	lease    *Lease
 	snapshot string
 	changed  map[string]workspace.File
+}
+
+func (c *control) has(capability string) bool {
+	return slices.Contains(c.hello.Capabilities, capability)
 }
 
 func (c *control) authorize() error {
@@ -201,7 +207,7 @@ func (c *control) answer(ctx context.Context, f v1.Frame) v1.Frame {
 	// Even an invalid control operation ends the preceding read slot.
 	pending := c.store.Next()
 	if c.hello.CheckRequest(f, f.Seq) != nil {
-		full := v1.Hello{DeviceID: c.hello.DeviceID, Capabilities: []string{"workspace", "foreground", "live", "desktop", "replace", "pull", "logs", "force", "label"}}
+		full := v1.Hello{DeviceID: c.hello.DeviceID, Capabilities: []string{"workspace", "foreground", "live", "desktop", "replace", "pull", "logs", "force", "label", "tail", "adopt", "name"}}
 		if full.CheckRequest(f, f.Seq) == nil {
 			return fail("unsupported")
 		}
@@ -222,7 +228,8 @@ func (c *control) answer(ctx context.Context, f v1.Frame) v1.Frame {
 		return fail(fault(pending))
 	}
 	if f.Op == "status" {
-		s := v1.Status{Access: "allowed", Desktop: "unavailable", RDP: "unknown"}
+		// Pausing WinRei does not affect Remote Desktop.
+		s := v1.Status{Access: "allowed", Desktop: "unavailable", RDP: prereq.RemoteDesktop()}
 		if paused {
 			s.Access = "paused"
 			s.Desktop = "unknown"
@@ -273,12 +280,19 @@ func (c *control) dispatch(ctx context.Context, f v1.Frame) (any, error) {
 		if err != nil {
 			return nil, err
 		}
+		l.adopt, l.tail = c.has("adopt"), c.has("tail")
 		c.lease = l
 		return &v1.Lease{LeaseID: l.ID}, nil
 	case *v1.Lookup:
 		return c.lookup(q.Key, q.InputID, q.RunID)
 	case *v1.Label:
 		return &v1.Empty{}, c.gate.host.grants().SetLabel(c.who, q.Name)
+	case *v1.Empty: // name, the only operation without arguments that gets here
+		name, err := os.Hostname()
+		if err == nil && !v1.ValidName(name) {
+			err = errors.New("computer name cannot be shown")
+		}
+		return &v1.Label{Name: name}, err
 	case *v1.Log, *v1.Selection, *v1.Placement, *v1.Target:
 		return c.evidence(f)
 	}

@@ -3,6 +3,7 @@
 package devices
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -10,9 +11,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
+	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
 	"github.com/skt-t1-byungi/winrei/internal/localfs"
 	"github.com/skt-t1-byungi/winrei/internal/transport/sshwire"
 )
@@ -20,21 +23,26 @@ import (
 var (
 	ErrNoDevices = errors.New("no paired PC; pair a Windows Host in WinRei")
 	ErrNotFound  = errors.New("selected PC is missing; check the mapping or explicitly choose another paired PC")
-	ErrAmbiguous = errors.New("multiple paired PCs; choose a device by ID")
+	ErrAmbiguous = errors.New("several paired PCs have this name; choose one by ID")
+	ErrNoDefault = errors.New("several PCs are connected and none is the default")
 	ErrPending   = errors.New("unpaired on this Mac; the PC has not confirmed the removal yet")
+	ErrName      = errors.New("use a name of up to 64 visible characters on one line")
 	errSettings  = errors.New("invalid local WinRei settings; check the settings directory and permissions")
 )
 
 type Device struct {
 	Enrollment string `json:"-"` // local lifetime of the pairing, omitted from CLI output
 	ID         string `json:"id"`
-	Alias      string `json:"alias"`
+	Alias      string `json:"alias"`            // shown everywhere: the name chosen here, else the PC's own
+	PCName     string `json:"pcName,omitempty"` // what the PC calls itself, if known
 	Address    string `json:"address"`
 	OS         string `json:"os"`
 	Arch       string `json:"arch"`
 	State      string `json:"state"`
 	Desktop    string `json:"desktop"`
-	RDP        string `json:"rdp"`
+	RDP        string `json:"rdp"` // ready only after this Mac reached it
+	// Checked is when State was last observed. Zero in older settings.
+	Checked time.Time `json:"checked,omitzero"`
 }
 
 // Store keeps private keys and pairing codes out of settings. Credential is
@@ -47,17 +55,28 @@ type Store struct {
 	removeCredential func(string, []byte) error
 	keychainID       func(string) (string, error)
 	exchange         exchangeFunc
-	introduce        func(context.Context, sshwire.Config)
+	names            func(ctx context.Context, cfg sshwire.Config, introduce bool) string
 	nearby           func(context.Context) ([]Candidate, error)
+	answers          func(ctx context.Context, address string) bool // Remote Desktop
 }
 
+// A pairing keeps the name announced at pairing in Alias, as older versions
+// do. It helps to find the PC again, so the user's own name stays apart.
 type pairing struct {
 	Scope string
+	Name  string `json:",omitempty"` // chosen by the user on this Mac
 	Device
 	HostKey       string
 	Credential    string
 	KeychainID    string `json:",omitempty"`
 	RemoteRevoked bool   `json:",omitempty"`
+}
+
+// shown is the PC under the name that people see.
+func (p pairing) shown() Device {
+	d := p.Device
+	d.Alias = cmp.Or(p.Name, p.PCName, p.Alias)
+	return d
 }
 
 type settings struct {
@@ -96,8 +115,9 @@ func Open(dir string) (*Store, error) {
 		s.removeCredential = deleteKeychainCredential
 		s.keychainID = keychainIdentity
 		s.exchange = exchangePC
-		s.introduce = sendName
+		s.names = exchangeNames
 		s.nearby = Browse
+		s.answers = answersRDP
 	}
 	return s, nil
 }
@@ -140,7 +160,7 @@ func label(v string) bool {
 }
 
 func (p pairing) valid() bool {
-	return (!p.RemoteRevoked || p.pending()) && label(p.ID) && label(p.Alias) && validAddress(p.Address) && label(p.OS) && label(p.Arch) && label(p.HostKey) && label(p.Credential)
+	return (!p.RemoteRevoked || p.pending()) && label(p.ID) && label(p.shown().Alias) && label(p.Alias) && validAddress(p.Address) && label(p.OS) && label(p.Arch) && label(p.HostKey) && label(p.Credential)
 }
 
 // Serialize writers across CLI and menu bar processes. No Host call holds
@@ -200,18 +220,33 @@ func (s *Store) List() ([]Device, error) {
 	if err != nil {
 		return nil, err
 	}
-	list := make([]Device, 0, len(cfg.Paired))
-	for _, p := range cfg.Paired {
-		if !p.pending() {
-			list = append(list, p.Device)
-		}
-	}
-	return list, nil
+	return cfg.list(), nil
 }
 
+func (c *settings) list() []Device {
+	list := make([]Device, 0, len(c.Paired))
+	for _, p := range c.Paired {
+		if !p.pending() {
+			list = append(list, p.shown())
+		}
+	}
+	return list
+}
+
+// Default is empty if none was chosen or the chosen PC was unpaired.
 func (s *Store) Default() (string, error) {
 	cfg, err := s.read()
-	return cfg.Default, err
+	if err != nil || cfg.active(cfg.Default) == nil {
+		return "", err
+	}
+	return cfg.Default, nil
+}
+
+func (c *settings) active(id string) *pairing {
+	if p, err := c.find(id); err == nil && !p.pending() {
+		return p
+	}
+	return nil
 }
 
 func (c *settings) find(id string) (*pairing, error) {
@@ -221,23 +256,6 @@ func (c *settings) find(id string) (*pairing, error) {
 		}
 	}
 	return nil, ErrNotFound
-}
-
-func (c *settings) choose(id string, alias bool) (Device, error) {
-	var found Device
-	for _, p := range c.Paired {
-		if p.pending() || p.ID != id && (!alias || p.Alias != id) {
-			continue
-		}
-		if found.ID != "" {
-			return Device{}, ErrAmbiguous
-		}
-		found = p.Device
-	}
-	if found.ID == "" {
-		return Device{}, ErrNotFound
-	}
-	return found, nil
 }
 
 func projectRoot(path string) (string, error) {
@@ -259,15 +277,32 @@ func projectRoot(path string) (string, error) {
 	return root, nil
 }
 
-// Resolve deliberately retains stale mappings and offline targets. Explicit
-// selection accepts a stable ID or a unique alias. Stored choices use IDs only.
+// Resolve picks the PC for one command and never a different one instead.
+// Explicit selection accepts a stable ID or a unique name. Stored choices use
+// IDs only, and offline targets and mappings to an unpaired PC stay in force.
 func (s *Store) Resolve(explicit, project string) (Device, error) {
 	cfg, err := s.read()
 	if err != nil {
 		return Device{}, err
 	}
+	list := cfg.list()
+	if len(list) == 0 {
+		return Device{}, ErrNoDevices
+	}
 	if explicit != "" {
-		return cfg.choose(explicit, true)
+		var found []Device
+		for _, d := range list {
+			if d.ID == explicit || strings.EqualFold(d.Alias, explicit) {
+				found = append(found, d)
+			}
+		}
+		switch len(found) {
+		case 0:
+			return Device{}, Choice{ErrNotFound, list}
+		case 1:
+			return found[0], nil
+		}
+		return Device{}, Choice{ErrAmbiguous, found}
 	}
 	if project != "" {
 		root, err := projectRoot(project)
@@ -275,35 +310,26 @@ func (s *Store) Resolve(explicit, project string) (Device, error) {
 			return Device{}, err
 		}
 		if id, ok := cfg.Projects[root]; ok {
-			return cfg.choose(id, false)
+			if p := cfg.active(id); p != nil {
+				return p.shown(), nil
+			}
+			return Device{}, Choice{ErrNotFound, list}
 		}
 	}
-	if cfg.Default != "" {
-		return cfg.choose(cfg.Default, false)
+	if p := cfg.active(cfg.Default); p != nil {
+		return p.shown(), nil
 	}
-	var sole Device
-	for _, p := range cfg.Paired {
-		if p.pending() {
-			continue
-		}
-		if sole.ID != "" {
-			return Device{}, ErrAmbiguous
-		}
-		sole = p.Device
+	if len(list) > 1 {
+		return Device{}, Choice{ErrNoDefault, list}
 	}
-	if sole.ID == "" {
-		return Device{}, ErrNoDevices
-	}
-	return sole, nil
+	return list[0], nil
 }
 
 // SetDefault and Map require an approved ID. An empty ID clears that choice.
 func (s *Store) SetDefault(id string) error {
 	return s.update(func(c *settings) error {
-		if id != "" {
-			if _, err := c.choose(id, false); err != nil {
-				return err
-			}
+		if id != "" && c.active(id) == nil {
+			return ErrNotFound
 		}
 		c.Default = id
 		return nil
@@ -320,8 +346,8 @@ func (s *Store) Map(project, id string) error {
 			delete(c.Projects, root)
 			return nil
 		}
-		if _, err := c.choose(id, false); err != nil {
-			return err
+		if c.active(id) == nil {
+			return ErrNotFound
 		}
 		if c.Projects == nil {
 			c.Projects = make(map[string]string)
@@ -330,3 +356,34 @@ func (s *Store) Map(project, id string) error {
 		return nil
 	})
 }
+
+// Rename sets the name that this Mac shows for a PC. An empty name goes back
+// to what the PC calls itself. Neither changes how the PC is found again.
+func (s *Store) Rename(id, name string) error {
+	name = strings.TrimSpace(name)
+	if name != "" && !v1.ValidName(name) {
+		return ErrName
+	}
+	return s.update(func(c *settings) error {
+		p := c.active(id)
+		if p == nil {
+			return ErrNotFound
+		}
+		if name == cmp.Or(p.PCName, p.Alias) {
+			name = "" // so that a later rename on the PC still arrives
+		}
+		p.Name = name
+		return nil
+	})
+}
+
+// Choice says why a command has no PC and lists the ones to choose from.
+// Reason is ErrAmbiguous for two PCs with the requested name, ErrNoDefault or
+// ErrNotFound, also for a project whose own PC was disconnected.
+type Choice struct {
+	Reason error
+	PCs    []Device
+}
+
+func (c Choice) Error() string { return c.Reason.Error() }
+func (c Choice) Unwrap() error { return c.Reason }

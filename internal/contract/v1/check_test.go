@@ -73,7 +73,7 @@ func TestNegotiation(t *testing.T) {
 			t.Fatal(other)
 		}
 	}
-	for _, caps := range [][]string{{"desktop"}, {"live"}, {"foreground", "foreground"}, {"xyz"}, {"replace"}, {"foreground", "force"}} {
+	for _, caps := range [][]string{{"desktop"}, {"live"}, {"foreground", "foreground"}, {"xyz"}, {"replace"}, {"foreground", "force"}, {"tail"}, {"adopt"}} {
 		bad := v1.Hello{DeviceID: h.DeviceID, Capabilities: caps}
 		if bad.Accept(bad) == nil {
 			t.Fatal(caps)
@@ -153,7 +153,7 @@ func TestResults(t *testing.T) {
 }
 
 func TestOptionalOperations(t *testing.T) {
-	h := v1.Hello{DeviceID: "lab-pc", Capabilities: []string{"workspace", "foreground", "live", "desktop", "replace", "logs", "pull", "force", "label"}}
+	h := v1.Hello{DeviceID: "lab-pc", Capabilities: []string{"workspace", "foreground", "live", "desktop", "replace", "logs", "pull", "force", "label", "tail", "adopt", "name"}}
 	req := phase1.Transcript()[18].Body.(*v1.Start).Request
 	target := v1.Target{Key: req.Key, RunID: "run"}
 	sel := v1.Selection{Target: target, WindowID: "choice"}
@@ -173,6 +173,7 @@ func TestOptionalOperations(t *testing.T) {
 		{"cancel", &target, obs},
 		{"stop", &target, obs},
 		{"label", &v1.Label{Name: "작업용 Mac"}, &v1.Empty{}},
+		{"name", &v1.Empty{}, &v1.Label{Name: "작업용 PC"}},
 		{"logs", &v1.Log{Target: target, LogRef: "ref"}, &v1.Logs{}},
 		{"pull", &v1.Pull{LeaseID: "lease", Path: "out/file"}, &slot},
 		{"windows", &target, &v1.List{Target: target, Windows: []v1.Window{{ID: "choice", Bounds: v1.Rect{Width: 640, Height: 360}}}}},
@@ -304,6 +305,19 @@ func TestAddedOperationsNeedTheirCapability(t *testing.T) {
 	blank := v1.Frame{Version: 1, Seq: 2, Op: "label", Body: &v1.Label{Name: "\u3164"}}
 	if h.Accept(h) != nil || h.CheckRequest(name, 2) != nil || h.CheckRequest(blank, 2) == nil || h.CheckRequest(stop, 2) == nil {
 		t.Fatal("label")
+	}
+	pc := v1.Frame{Version: 1, Seq: 2, Op: "name", Body: &v1.Empty{}}
+	if h.CheckRequest(pc, 2) == nil {
+		t.Fatal("name without its capability")
+	}
+	reply := v1.Frame{Version: 1, Seq: 2, Op: "name", Reply: true, Body: &v1.Label{Name: "\u202ePC"}}
+	if pc.Match(reply) {
+		t.Fatal("unsafe PC name")
+	}
+	for _, caps := range [][]string{{"foreground", "tail"}, {"logs", "tail"}, {"workspace", "adopt"}} {
+		if h := (v1.Hello{DeviceID: "pc", Capabilities: caps}); h.Accept(h) != nil {
+			t.Fatal(caps)
+		}
 	}
 }
 

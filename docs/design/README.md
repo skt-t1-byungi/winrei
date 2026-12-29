@@ -1,7 +1,7 @@
 # win:rei · Plugsuit White
 
-Design proposal for the Mac app and Windows Host. The screens use synthetic data.
-The [product specifications](../README.md) govern behavior.
+Look of the Mac app and Windows Host. The screens below come from the apps, with
+synthetic data. The [product specifications](../README.md) govern behavior.
 
 ![Three pale blue-gray panes and a red ring, app icons and seven 16 px menu and tray states](screens/identity.png)
 
@@ -57,21 +57,20 @@ ready while the desktop stays locked ([CON-02](../spec/connection.md#con-02),
 
 [Set up both apps](../spec/distribution.md). Keep existing tools and keys.
 [Pair the chosen PC](../spec/connection.md) and show the account's authority
-next to the code. The code and timer are illustrative. **The two pictures with
-a code are outdated:** the comparison phrase and the approval are gone since
-[D-008](../changes.md#subsequent-decisions).
+next to the code.
 
-![Mac terminal and agent setup with an existing skill folder](screens/setup.png)
-![Windows installation changes and optional RDP](screens/install.png)
-![Mac discovery and manual address entry](screens/pick.png)
-![Windows code display and separate Mac approval dialog](screens/pair.png)
-![Mac code entry and matching phrase](screens/code.png)
+![Mac terminal and agent setup, with one skill installed](screens/setup.png)
+![Windows setup in progress](screens/install.png)
+![Mac list of the PCs that were found](screens/pick.png)
+![Windows code with what a Mac may do](screens/pair.png)
+![Mac code entry](screens/code.png)
 
 </details>
 
 ## Menu bar and tray
 
-![Mac device menu, Windows Host available and Windows Host paused](screens/menu.png)
+![Mac menu with other PCs and recent jobs](screens/menu.png)
+![Windows tray menu while the Host is available](screens/tray.png)
 
 The [16 px glyphs](assets/logo/) keep the lower-left ring in the system
 foreground color. The lower-right pane carries the state symbol. Only a
@@ -81,11 +80,11 @@ concurrent states in the menu. Keep the device visible when
 
 | Label | Meaning and next action |
 |---|---|
-| 사용 가능 / 준비됨 | The Host is available / the Mac has verified development access. |
+| 사용 가능 / 준비됨 | The Host accepts connections / the Mac has verified development access. |
 | 실행 중 | Show the selected run and its log. A launch alone proves no GUI result. |
 | PC 잠김 | Unlock the PC and recheck the desktop. |
 | 로컬 네트워크 권한 필요 | Show attention and offer to open System Settings. |
-| 다른 기기가 응답함 | Stop before sending anything. Offer to reconnect if the PC was installed again. |
+| 다른 PC가 응답함 | Stop before sending anything. Offer to reconnect if the PC was installed again. |
 | 일시 중지됨 | Resume on the PC. Existing jobs continue. |
 | 오프라인 / 응답 없음 | Keep the target. Recheck connectivity and authorization. |
 
@@ -95,29 +94,33 @@ concurrent states in the menu. Keep the device visible when
 [Keep sensitive file exceptions local to the project and PC](../spec/workspace.md#ws-03).
 [Stop before overwriting](../spec/workspace.md#ws-05) and let the user compare versions.
 
-![Device settings with a scoped exception and separate desktop readiness](screens/settings.png)
-![Conflict review with both versions and no resolution selected](screens/conflict.png)
+![Device settings with separate desktop readiness](screens/settings.png)
+![Conflict review with both versions and one choice per file](screens/conflict.png)
 
 </details>
 
 ## CLI
 
-Keep [receipts](../spec/execution.md#run-05) compact. Include the target, elapsed
-time and log reference. Label truncated output. An uncertain result stays
-unknown and the command is never retried automatically. [Syntax is illustrative](../cli.md).
+Keep [receipts](../spec/execution.md#run-05) compact. Name the PC, the result and
+the elapsed time. Say how much output is missing and only then name the log. An
+uncertain result stays unknown and the command is never retried automatically.
 
 ```text
-✓ lab-pc x64 · exit 0 · 41.2s · winrei logs r-7f3a2
-✕ lab-pc x64 · exit 1 · 18.4s · winrei logs r-81c0e
-  Test failed in settings_test.go (truncated, last 1 of 214 lines)
+winrei: lab-pc (x64) · succeeded · 41 s
+
+winrei: … 213 earlier lines not shown
+winrei: lab-pc (x64) · failed (exit 1) · 18 s
+  All output: winrei logs R7F3QA
 ```
 
 ## Editing
 
-Open [screens.html](screens.html) locally. The boards live in
-[boards.js](boards.js), shared with the playground, and use
-[shared CSS](screens.css). Capture each changed `section` at 1× as `screens/<id>.png`
-with Noto Serif KR and Noto Sans KR installed.
+The scenes in [qa.go](../../internal/macui/qa.go) and the `--preview` windows of the
+Host draw the pictures above. Replace a picture when its screen changes.
+
+[screens.html](screens.html) shows the first proposal, before the apps existed.
+The boards live in [boards.js](boards.js), shared with the playground, and use
+[shared CSS](screens.css). They no longer match the apps.
 
 [playground.html](playground.html) pairs each board with a user story, its
 requirement IDs and spec-derived variant states. Review criteria, edit copy or

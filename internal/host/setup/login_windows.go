@@ -51,7 +51,7 @@ func recordedLogin(image string) (string, error) {
 func (l loginEntry) check(image, account string) error {
 	key, err := registry.OpenKey(l.root, l.path, registry.QUERY_VALUE)
 	if err != nil {
-		return err
+		return at(service.StepStartup, err)
 	}
 	defer key.Close()
 	_, err = checkLogin(key, image, account)
@@ -61,17 +61,18 @@ func (l loginEntry) check(image, account string) error {
 func checkLogin(key registry.Key, image, account string) (bool, error) {
 	recorded, err := recordedLogin(image)
 	if err != nil {
-		return false, err
+		return false, at(service.StepRecords, err)
 	}
 	command := loginCommand(image, account)
 	exists, err := registration(key, loginValue, command)
 	if err != nil || (exists || recorded != "") && recorded != command {
-		return false, errors.Join(ErrLoginConflict, service.ErrPreserved, err)
+		return false, service.At(service.StepStartup, errors.Join(ErrLoginConflict, service.ErrPreserved, err))
 	}
 	return recorded != "", nil
 }
 
-func (in installer) enableLogin(image service.Installation, account string) error {
+func (in installer) enableLogin(image service.Installation, account string) (err error) {
+	defer func() { err = at(service.StepStartup, err) }()
 	key, err := registry.OpenKey(in.login.root, in.login.path, registry.QUERY_VALUE|registry.SET_VALUE)
 	if err != nil {
 		return err
@@ -103,7 +104,8 @@ func (in installer) enableLogin(image service.Installation, account string) erro
 	return in.control(image).Automatic()
 }
 
-func (l loginEntry) remove(image string) error {
+func (l loginEntry) remove(image string) (err error) {
+	defer func() { err = at(service.StepStartup, err) }()
 	command, err := recordedLogin(image)
 	if err != nil || command == "" {
 		return err

@@ -1,8 +1,12 @@
 package macui
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"fmt"
+	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -24,41 +28,24 @@ func (a *app) state(v string) string {
 	case "offline":
 		return t("오프라인", "Offline")
 	case "identity-changed":
-		return t("다른 기기가 응답함", "Identity changed")
+		return t("다른 PC가 응답함", "Different PC")
 	case "denied":
-		return t("접근 거부", "Access denied")
+		return t("연결 해제됨", "Disconnected")
 	case "disabled":
-		return t("꺼짐", "Disabled")
+		return t("꺼짐", "Off")
 	case "unsupported":
-		return t("지원 안 됨", "Unsupported")
+		return t("지원 안 됨", "Not supported")
 	case "unavailable":
 		return t("사용 불가", "Unavailable")
 	case "disconnected":
 		return t("연결 끊김", "Disconnected")
-	case "running":
-		return t("실행 중", "Running")
-	case "exited":
-		return t("종료됨", "Exited")
-	case "resolved":
-		return t("충돌 해결됨", "Resolved")
-	case "conflict":
-		return t("파일 충돌", "File conflict")
-	case "submitting":
-		return t("접수 확인 중", "Submitting")
-	case "interrupted":
-		return t("중단됨", "Interrupted")
-	case "transport-failed":
-		return t("연결 실패", "Connection failed")
-	case "transfer-failed":
-		return t("전송 실패", "Transfer failed")
-	case "launch-failed":
-		return t("실행 실패", "Launch failed")
-	case "canceled", "cancelled":
-		return t("취소됨", "Canceled")
-	case "failed":
-		return t("실패", "Failed")
 	}
-	return t("미확인", "Unknown")
+	return t("미확인", "Not checked")
+}
+
+// held tells the states that have their own explanation on the PC's page.
+func held(state string) bool {
+	return slices.Contains([]string{"paused", "offline", "identity-changed", "denied"}, state)
 }
 
 func surface(state string) string {
@@ -72,51 +59,111 @@ func surface(state string) string {
 	}
 }
 
-func (a *app) deviceRail(d snapshot, current devices.Device) {
+// name is what this Mac calls a PC. An ID would tell nobody which one it was.
+func (a *app) name(d snapshot, id string) string {
+	return cmp.Or(d.find(id).Alias, a.t("연결 해제한 PC", "Disconnected PC"))
+}
+
+// elsewhere leaves the page for another one. A search may go on in vain, but
+// nothing else can be left while it runs.
+func (a *app) elsewhere(p page) {
+	if a.screen.Peek() == pick {
+		a.cancelWork()
+	}
+	a.navigate(p)
+}
+
+func (a *app) locked() bool { return a.working() && a.screen.Get() != pick }
+
+// places stays at the top of the rail, so that both parts of the window are
+// one click away and the window always tells where it is.
+func (a *app) places() {
 	t := a.t
-	ui.Text(t("기기", "Devices")).Style(design.Small, s.Margin(0, 8, 8))
-	ui.ScrollView().Style(listScroll).Children(func() {
-		for _, pc := range d.pcs {
-			name := pc.Arch
-			if pc.ID == d.defaultID {
-				name += " · " + t("기본", "Default")
+	ui.Row().Role(ui.RoleTabList).Label("WinRei").FocusGroup(ui.Horizontal).Style(s.Width(s.Fill), s.Height(32), s.Padding(2), s.Gap(2), s.MarginBottom(14), s.Background(selected), s.Radius(5), s.NoShrink(true)).Children(func() {
+		for _, p := range []page{settings, jobs} {
+			label := t("기기", "Devices")
+			if p == jobs {
+				label = t("작업 기록", "Activity")
 			}
-			ax := pc.Alias + " · " + name + " · " + a.state(pc.State)
-			if pc.State != "ready" {
-				name = a.state(pc.State)
-			}
-			el := ui.ButtonBase().Label(ax).Style(selectable).Disabled(a.working)
-			if current.ID == pc.ID {
-				el.Style(chosen)
-			}
-			el.OnClick(func() { a.selected.Set(pc.ID); a.note.Set("") }).Children(func() { detail("display", pc.Alias, name); badge(pc.State, "") })
+			on := func() bool { return (a.screen.Get() == jobs) == (p == jobs) }
+			ui.ButtonBase().Role(ui.RoleTab).AccessSelected(on).Label(label).Disabled(a.locked).OnClick(func() { a.elsewhere(p) }).
+				Style(design.Grow, s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Radius(4), s.BorderWidth(1), s.BorderColor(selected), s.When(on, s.Background(design.Paper)), s.Focused(s.BorderColor(design.Ink))).
+				Children(func() {
+					ui.Text(label).Style(s.FontSize(12), s.TextColor(design.Muted), s.When(on, s.TextColor(design.Ink), s.FontWeight(s.Semibold)))
+				})
 		}
 	})
+}
+
+func (a *app) deviceRail() {
+	t := a.t
+	list := a.known()
+	ui.ScrollView().FocusGroup(ui.Vertical).Style(listScroll).Children(func() {
+		ui.Dynamic(func() {
+			d := list.Get()
+			for _, pc := range d.pcs {
+				sub := ""
+				if len(d.pcs) > 1 && pc.ID == d.defaultID {
+					sub = t("기본 PC", "Default PC")
+				}
+				if pc.State != "ready" {
+					sub = a.state(pc.State)
+				}
+				on := func() bool { return a.selected.Get() == pc.ID && a.screen.Get() == settings }
+				ui.ButtonBase().Label(pc.Alias+" · "+a.state(pc.State)).Description(sub).AccessSelected(on).Style(selectable, s.When(on, chosen)).Disabled(a.locked).
+					OnClick(func() { a.selected.Set(pc.ID); a.elsewhere(settings) }).Children(func() {
+					ui.Row().Style(s.Width(14), s.Justify(s.Center)).Children(func() { badge(pc.State, "") })
+					ui.Column().Style(design.Grow, s.Gap(5)).Children(func() {
+						ui.Text(pc.Alias).Style(s.FontSize(13), s.SingleLine(true), s.Ellipsis("…"))
+						if sub != "" {
+							mutedText(sub)
+						}
+					})
+				})
+			}
+		})
+	})
 	design.Hairline()
-	if a.canPair() {
-		link("plus", t("PC 추가", "Add PC"), "", func() { a.navigate(pick) })
+	entry := func(icon, label string, p page, here func() bool) {
+		link(icon, label, "", func() { a.elsewhere(p) }).AccessSelected(here).Style(s.When(here, chosen)).Disabled(a.locked)
 	}
-	link("terminal", t("도구 설치", "Install tools"), "", func() { a.navigate(tools) })
-	link("log", t("작업 기록", "Activity"), "", func() { a.job.Set(""); a.navigate(jobs) })
+	if a.canPair() {
+		entry("plus", t("PC 연결", "Connect a PC"), pick, func() bool { p := a.screen.Get(); return p == pick || p == code })
+	}
+	entry("terminal", t("도구 설치", "Install tools"), tools, func() bool { return a.screen.Get() == tools })
+}
+
+// known follows the PCs and the default one, and nothing else.
+func (a *app) known() *ui.Memo[snapshot] {
+	return ui.NewMemoFunc(func() snapshot {
+		d := a.data.Get()
+		return snapshot{pcs: unchecked(d.pcs), defaultID: d.defaultID}
+	}, func(x, y snapshot) bool { return reflect.DeepEqual(x, y) })
+}
+
+// unchecked leaves out when the PCs were checked, which changes all the time.
+func unchecked(pcs []devices.Device) []devices.Device {
+	pcs = slices.Clone(pcs)
+	for i := range pcs {
+		pcs[i].Checked = time.Time{}
+	}
+	return pcs
 }
 
 func (a *app) checks(pc devices.Device, development bool) {
 	t := a.t
 	type cell struct{ icon, title, state, help string }
-	desktop := cell{"display", t("데스크톱", "Desktop"), pc.Desktop, ""}
-	if pc.Desktop == "locked" {
-		desktop.help = t("PC 잠금을 푸세요.", "Unlock the PC.")
+	capture := cell{"window", t("화면 캡처", "Capture"), pc.Desktop, ""}
+	if pc.Desktop == "locked" && !development {
+		capture.help = t("PC 잠금을 풀면 됩니다.", "Unlock the PC.")
 	}
-	cells := []cell{{"terminal", t("개발", "Development"), pc.State, t("명령과 파일 전송", "Commands and files")}, desktop, {"window", t("원격 데스크톱", "Remote Desktop"), pc.RDP, "Windows App"}}
+	cells := []cell{{"terminal", t("명령과 파일 전송", "Commands and files"), pc.State, ""}, capture}
 	if development {
-		cells = []cell{{"terminal", t("명령 실행", "Command"), pc.State, ""}, {"transfer", t("파일 전송", "File transfer"), pc.State, ""}, desktop}
-		if pc.State == "ready" {
-			cells[1].help = t("파일 일치", "Contents matched")
-		}
+		cells = []cell{{"terminal", t("명령 실행", "Commands"), pc.State, ""}, {"transfer", t("파일 전송", "Files"), pc.State, ""}, capture}
 	}
 	ui.Row().Style(s.Width(s.Fill), s.BorderWidth(1, 0), s.BorderColor(design.Line), s.Align(s.Stretch)).Children(func() {
 		for i, c := range cells {
-			b := ui.Column().Style(design.Grow, s.Gap(7), s.Padding(14, 12), s.MinHeight(96))
+			b := ui.Column().Style(design.Grow, s.Gap(7), s.Padding(14, 12))
 			if i > 0 {
 				b.Style(s.BorderWidth(0, 0, 0, 1), s.BorderColor(design.Line))
 			}
@@ -125,47 +172,91 @@ func (a *app) checks(pc devices.Device, development bool) {
 			}
 			b.Children(func() {
 				ui.Row().Style(design.Row, s.Gap(6)).Children(func() { design.Icon(c.icon, 14); mutedText(c.title) })
-				badge(c.state, a.state(c.state))
-				if c.help != "" {
-					mutedText(c.help)
-				}
+				ui.Row().Style(design.Row).Children(func() {
+					badge(c.state, a.state(c.state))
+					if c.help != "" {
+						ui.Text(c.help).Style(design.Small, design.Grow, s.TextAlign(s.End))
+					}
+				})
 			})
 		}
 	})
 }
 
-func (a *app) common(pc devices.Device, d snapshot) {
+// trouble replaces the checks while the PC can't be used: what is wrong, and
+// the one step that helps.
+func (a *app) trouble(pc devices.Device) {
 	t := a.t
-	item("display", t("기본 PC로 사용", "Use as default PC"), t("PC를 따로 지정하지 않은 프로젝트에 사용합니다.", "For projects without a mapped PC."), func() {
-		on := pc.ID == d.defaultID
-		text := t("기본으로 설정", "Set default")
-		if on {
-			text = t("기본값 해제", "Clear default")
-		}
-		button(text, false, func() {
-			id := pc.ID
-			if on {
-				id = ""
-			}
-			a.run(t("저장 중…", "Saving…"), func(context.Context) (func(), error) { return nil, a.store.SetDefault(id) })
-		}).Disabled(func() bool { return a.working() || (!on && pc.State != "ready") })
-	})
-	canOpen := pc.RDP == "ready" && pc.State != "identity-changed"
-	help := t("PC 화면을 보려면 원격 데스크톱 설정을 확인하세요.", "To view the PC, check its Remote Desktop settings.")
-	if pc.RDP == "unsupported" {
-		help = t("이 PC는 원격 데스크톱을 지원하지 않습니다.", "Remote Desktop is unsupported on this PC.")
+	title, help := t("연결을 확인하지 못했습니다", "Couldn’t check the connection"), t("다시 확인해 보세요.", "Try again.")
+	again := false
+	switch pc.State {
+	case "paused":
+		title, help = t("PC가 일시 중지돼 있습니다", "The PC is paused"), t("PC의 WinRei Host에서 ‘접근 재개’를 누르세요.", "Choose Resume access in WinRei Host on the PC.")
+	case "offline":
+		title, help = t("PC가 응답하지 않습니다", "The PC isn’t responding"), t("PC의 전원과 네트워크를 확인하세요.", "Check the PC’s power and network.")
+	case "identity-changed":
+		again = true
+		title, help = t("다른 PC가 응답했습니다", "A different PC responded"), t("PC를 다시 설치했다면 새 코드로 연결하세요. 프로젝트 설정은 그대로 이어집니다.", "If you reinstalled the PC, connect it with a new code. Its projects stay set up.")
+	case "denied":
+		again = true
+		title, help = t("PC에서 이 Mac의 연결을 해제했습니다", "The PC disconnected this Mac"), t("계속 쓰려면 새 코드로 연결하세요. 프로젝트 설정은 그대로 이어집니다.", "To keep using it, connect with a new code. Its projects stay set up.")
 	}
-	if canOpen {
-		help = t("이 Mac에서 PC 화면을 엽니다.", "View the PC from this Mac.")
+	again = again && a.canPair()
+	ui.Row().Style(design.Row, s.Background(design.Panel), s.Padding(14), s.Gap(14)).Children(func() {
+		badge(pc.State, "")
+		ui.Column().Role(ui.RoleStatus).Style(design.Grow, s.Gap(5)).Children(func() {
+			ui.Text(title).Style(s.FontWeight(s.Semibold))
+			ui.Text(func() string {
+				if pc.State == "unknown" {
+					return cmp.Or(a.note.Get(), help) // the reason belongs here, not at the bottom
+				}
+				return help
+			}).Style(design.Small)
+		})
+		if again {
+			button(t("다시 연결…", "Reconnect…"), true, func() { a.address.Set(pc.Address); a.navigate(pick) }).Disabled(a.working)
+		} else {
+			button(t("다시 확인", "Check again"), true, func() { a.check(pc.ID) }).Disabled(a.working)
+		}
+	})
+}
+
+// The first PC becomes the default by itself and stays it. So the question
+// only comes up on another PC.
+func (a *app) whereCommandsRun(pc devices.Device, d snapshot) {
+	t := a.t
+	if len(d.pcs) < 2 || pc.ID == d.defaultID {
+		return
+	}
+	now := t("아직 기본 PC가 없습니다.", "There is no default PC yet.")
+	if to := d.target(); to.ID != "" {
+		now = fmt.Sprintf(t("지금은 ‘%s’에서 실행합니다.", "They run on “%s” now."), to.Alias)
+	}
+	item("display", t("명령을 실행할 기본 PC", "Default PC for commands"), now, func() {
+		button(t("이 PC로 변경", "Use this PC"), false, func() { a.makeDefault(pc.ID, nil) }).Disabled(a.working)
+	})
+}
+
+func (a *app) windowsApp(pc devices.Device) {
+	t := a.t
+	help, label := t("‘다시 확인’을 누르면 확인합니다.", "Choose Check again to find out."), a.state(pc.RDP)
+	switch pc.RDP {
+	case "ready":
+		help = t("닫으면 PC가 잠겨, 화면 캡처 전에 잠금을 풀어야 합니다.", "Closing it leaves the PC locked. Unlock the PC before a capture.")
+	case "disabled":
+		help = t("PC의 설정 > 시스템 > 원격 데스크톱에서 켜세요.", "On the PC, turn it on in Settings > System > Remote Desktop.")
+	case "unsupported":
+		help = t("Windows Home에서는 쓸 수 없습니다.", "Windows Home doesn’t support it.")
+	case "unavailable":
+		help = t("켜져 있지만 응답이 없습니다. PC의 방화벽과 네트워크를 확인하세요.", "It’s on but doesn’t answer. Check the PC’s firewall and network.")
+		label = t("응답 없음", "No answer")
 	}
 	item("window", "Windows App", help, func() {
-		if canOpen {
-			button(t("열기", "Open"), false, func() {
-				a.run(t("Windows App 여는 중…", "Opening Windows App…"), func(ctx context.Context) (func(), error) { return nil, a.desktop(ctx, pc) })
-			}).Disabled(a.working)
-		} else {
-			badge(pc.RDP, a.state(pc.RDP))
+		if pc.RDP == "ready" {
+			button(t("열기", "Open"), false, func() { a.handOff(pc, nil) }).Label("Windows App · " + t("열기", "Open")).Disabled(a.working)
+			return
 		}
+		badge(pc.RDP, label)
 	})
 }
 
@@ -175,81 +266,176 @@ func (a *app) ready(pc devices.Device, d snapshot) {
 	if pc.State != "ready" {
 		title = t("아직 준비되지 않음", "Not ready yet")
 	}
-	a.step(3, title, pc.Alias+" · "+pc.OS+" · "+pc.Arch)
+	a.step(3, title, pc.Alias)
 	inset(func() {
-		section(1, t("확인 결과", "Access checks"))
+		ui.Box().Style(s.Height(20))
 		a.checks(pc, true)
-		ui.Row().Style(design.Row, s.MarginTop(10)).Children(func() {
-			if pc.State == "ready" && pc.Desktop == "locked" {
-				ui.Text(t("PC가 잠겨 있어도 명령 실행과 파일 전송이 가능합니다.", "Commands and transfers work while the PC is locked.")).Style(design.Small, design.Grow)
-			} else {
-				ui.Spacer()
-			}
-			button(t("다시 확인", "Check again"), false, func() { a.check(pc.ID) }).Disabled(a.working)
-		})
-		section(2, t("설정", "Settings"))
-		a.common(pc, d)
+		if pc.State != "ready" {
+			return
+		}
+		if pc.Desktop == "locked" {
+			ui.Text(t("PC가 잠겨 있어도 명령 실행과 파일 전송은 됩니다. 화면 캡처는 잠금을 푼 뒤에 할 수 있습니다.", "Commands and file transfers work while the PC is locked. Unlock it to capture a window.")).Style(design.Small, s.MarginTop(10))
+		}
+		ui.Box().Style(s.Height(20))
+		a.whereCommandsRun(pc, d)
+		a.windowsApp(pc)
 	})
 }
 
-func (a *app) settings(pc devices.Device, d snapshot) {
-	t := a.t
-	if pc.ID == "" {
-		if !a.canPair() && len(d.pcs) == 0 {
-			plate(t("기기 설정", "Devices"), t("연결된 PC 없음", "No paired PCs"), t("이 버전에서는 새 PC를 연결할 수 없습니다.", "Pairing new PCs is unavailable in this version."), "", "")
+// settings follows the PC, except that its title waits while a name is typed
+// there. It returns the footer.
+func (a *app) settings(id string) func() {
+	t, known := a.t, a.known()
+	type title struct {
+		pc     devices.Device
+		label  string
+		typing bool
+	}
+	current := ui.NewMemoFunc(func() title {
+		d := known.Get()
+		v := title{d.find(id), t("연결한 PC", "Connected PC"), a.naming.Get() == id}
+		if len(d.pcs) > 1 && d.defaultID == id {
+			v.label = t("기본 PC", "Default PC")
+		}
+		return v
+	}, func(shown, now title) bool { return now.typing && now.pc.ID != "" || shown == now })
+	ui.DynamicOn(current.Get, func(v title) {
+		if v.pc.ID == "" {
+			plate(t("기기", "Devices"), t("PC 선택", "Choose a PC"), t("왼쪽 목록에서 PC를 선택하세요.", "Select a PC in the list on the left."), "", "")
 			return
 		}
-		plate(t("기기 설정", "Devices"), t("PC 선택", "Choose a PC"), t("왼쪽 목록에서 PC를 선택하세요.", "Select a PC in the sidebar."), "", "")
-		if a.canPair() {
-			inset(func() { link("plus", t("PC 추가…", "Add PC…"), "", func() { a.navigate(pick) }) })
-		}
-		return
-	}
-	label := t("페어링된 PC", "Paired PC")
-	if d.defaultID == pc.ID {
-		label = t("기본 PC", "Default PC")
-	}
-	plate(label, pc.Alias, pc.OS+" · "+pc.Address+" · "+pc.ID, strings.ToUpper(pc.Arch), surface(pc.State))
-	inset(func() {
-		ui.Box().Style(s.Height(16))
-		a.checks(pc, false)
-		// A PC that was installed again, or that removed this Mac.
-		if pc.State == "identity-changed" || pc.State == "denied" {
-			item("refresh", t("다시 연결", "Reconnect"), t("PC를 다시 설치했거나 PC에서 이 Mac을 지웠다면 새 코드로 다시 연결하세요. 주소가 같으면 기본 PC와 프로젝트 연결을 이어받습니다.", "If you reinstalled the PC or removed this Mac there, pair again with a new code. At the same address, the default and project links carry over."), func() {
-				button(t("다시 연결…", "Reconnect…"), false, func() { a.address.Set(pc.Address); a.navigate(pick) }).Disabled(func() bool { return a.working() || !a.canPair() })
-			})
-		}
-		section(1, t("일반", "General"))
-		a.common(pc, d)
-		section(2, t("보안", "Security"))
-		confirming := ui.NewSignal(false)
-		item("key", t("이 Mac의 접근 권한", "Access from this Mac"), t("다른 Mac의 연결과 개인 SSH 설정은 유지됩니다.", "Other Macs and personal SSH are unaffected."), func() {
-			ui.Show(confirming, func() {
-				button(t("해제", "Unpair"), true, func() {
-					// A PC that answers confirms well within this time. The
-					// store finishes the removal later for one that does not.
-					a.runFor(3*time.Second, t("해제하는 중…", "Unpairing…"), func(ctx context.Context) (func(), error) {
-						err := a.store.Revoke(ctx, pc.ID)
-						note := t("페어링 해제됨", "Unpaired")
-						if errors.Is(err, devices.ErrPending) || errors.Is(err, devices.ErrLocalRemoval) {
-							note, err = a.message(err), nil
-						}
-						if err != nil {
-							return nil, err
-						}
-						return func() { a.selected.Set(""); a.note.Set(note) }, nil
-					}, nil)
-				}).Disabled(a.working)
-			})
-			// Keep the original button's identity, focus and hit area. Repeating
-			// Space or double-clicking now cancels instead of revoking access.
-			name := func() string {
-				if confirming.Get() {
-					return t("취소", "Cancel")
+		a.identity(v.pc, v.label)
+	})
+	ui.Show(func() bool { return known.Get().find(id).ID != "" }, func() {
+		inset(func() {
+			ui.Box().Style(s.Height(16))
+			ui.Dynamic(func() {
+				d := known.Get()
+				pc := d.find(id)
+				if pc.State == "ready" {
+					a.checks(pc, false)
+				} else {
+					a.trouble(pc)
 				}
-				return t("페어링 해제…", "Unpair…")
-			}
-			ui.ButtonBase().Label(name).OnClick(func() { confirming.Set(!confirming.Peek()) }).Disabled(a.working).Style(secondary, s.Width(116)).Children(func() { ui.Text(name).Style(s.FontSize(13)) })
+				ui.Box().Style(s.Height(6))
+				if pc.State != "denied" && pc.State != "identity-changed" { // those have to be connected again first
+					a.whereCommandsRun(pc, d)
+				}
+				if pc.State == "ready" {
+					a.windowsApp(pc)
+				}
+			})
+			a.disconnect(id) // a question here stays while the PC changes
 		})
 	})
+	return func() {
+		ui.Dynamic(func() { d := known.Get(); a.footer(settings, d.find(id), d) })
+	}
+}
+
+// identity is the plate of a PC. The name is changed where it stands, and the
+// one that the PC goes by stays visible under another one.
+func (a *app) identity(pc devices.Device, label string) {
+	t := a.t
+	inset(func() {
+		titlePanel(surface(pc.State), s.Of(s.Padding(16, 0, 24), s.Gap(6), s.When(small, s.Padding(12, 0, 14), s.Gap(4))), func() {
+			ui.Row().Style(design.Row).Children(func() {
+				ui.Text(label).Style(design.Small, design.Grow)
+				ui.Text(strings.ToUpper(pc.Arch)).Style(design.Tag, s.Background(design.Paper), s.PaddingX(3))
+			})
+			ui.DynamicOn(func() bool { return a.naming.Get() == pc.ID }, func(editing bool) {
+				if editing {
+					a.nameField(pc)
+					return
+				}
+				ui.Row().Style(design.Row, s.MinHeight(39)).Children(func() {
+					if surface(pc.State) == "stop" {
+						design.Icon("stop", 28)
+					}
+					ui.Text(pc.Alias).Role(ui.RoleHeading).Level(1).Style(design.Grow, design.Title)
+					rename := button(t("이름 변경", "Rename"), false, func() { a.newName.Set(pc.Alias); a.naming.Set(pc.ID) }).Disabled(a.working)
+					if a.renamed {
+						rename.AutoFocus() // where the keyboard was before
+						ui.Current().After(0, func() { a.renamed = false })
+					}
+				})
+				sub := pc.OS + " · " + pc.Address
+				if pc.PCName != "" && pc.PCName != pc.Alias {
+					sub = fmt.Sprintf(t("PC에서 쓰는 이름 %s · ", "Named %s on the PC · "), pc.PCName) + sub
+				}
+				mutedText(sub)
+			})
+		})
+	})
+	design.Hairline()
+}
+
+func (a *app) nameField(pc devices.Device) {
+	t := a.t
+	done := func() { a.renamed = true; a.naming.Set("") }
+	save := func() { a.rename(pc, a.newName.Peek(), done) }
+	ui.Row().OnShortcut(0, ui.KeyEscape, done).Style(design.Row, s.MinHeight(39)).Children(func() {
+		ui.TextInput(a.newName).MaxLength(64).Placeholder(pc.PCName).OnSubmit(save).SetTextSelection(0, 64).
+			Label(t("PC 이름", "PC name")).Style(design.Grow, s.Height(34), s.FontSize(15), s.Background(design.Paper)).AutoFocus()
+		button(t("취소", "Cancel"), false, done).Disabled(a.working)
+		button(t("저장", "Save"), true, save).Disabled(a.working)
+	})
+	mutedText(t("이 Mac에서 보이는 이름만 바뀝니다. 비우면 PC의 이름을 씁니다.", "Changes the name on this Mac only. Leave it empty to use the PC’s own."))
+}
+
+// disconnect asks in its own row, which keeps its height. The button that
+// was clicked becomes Cancel, so a double click can't disconnect.
+func (a *app) disconnect(id string) {
+	t := a.t
+	asking := ui.NewSignal(false)
+	text := func(title string, weight s.Weight, sub string) {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(5), fade()).Children(func() {
+			ui.Text(title).Style(s.FontSize(13), s.FontWeight(weight))
+			if sub != "" {
+				mutedText(sub)
+			}
+		})
+	}
+	own := a.macName.Peek()
+	if own != "" {
+		own = fmt.Sprintf(t("PC에 표시되는 이름: %s", "Shown on the PC as %s"), own)
+	}
+	ui.Row().OnShortcut(0, ui.KeyEscape, func() { asking.Set(false) }).Style(design.Row, design.Bottom, s.Height(64), s.NoShrink(true)).Children(func() {
+		design.Icon("key", 16)
+		ui.Column().Role(ui.RoleStatus).Style(design.Grow).Children(func() {
+			ui.Show(asking, func() {
+				text(t("이 PC와 연결을 해제할까요?", "Disconnect this Mac from the PC?"), s.Semibold, t("이 Mac에서 명령, 파일 전송, 화면 캡처를 할 수 없게 됩니다. 다시 쓰려면 새 코드가 필요합니다.", "No more commands, file transfers or captures. Returning needs a new code."))
+			})
+			ui.Show(func() bool { return !asking.Get() }, func() {
+				text(t("이 Mac의 연결", "This Mac’s connection"), 400, own)
+			})
+		})
+		ui.Show(asking, func() {
+			button(t("연결 해제", "Disconnect"), true, func() { a.revoke(id) }).Style(fade()).Disabled(a.working)
+		})
+		name := func() string {
+			if asking.Get() {
+				return t("취소", "Cancel")
+			}
+			return t("연결 해제…", "Disconnect…")
+		}
+		ui.ButtonBase().Label(name).OnClick(func() { asking.Set(!asking.Peek()) }).Disabled(a.working).Style(secondary, s.Width(112), s.Justify(s.Center)).Children(func() { ui.Text(name).Style(s.FontSize(13)) })
+	})
+}
+
+func (a *app) revoke(id string) {
+	a.runFor(3*time.Second, a.t("연결 해제하는 중…", "Disconnecting…"), func(ctx context.Context) (func(), error) {
+		err := a.store.Revoke(ctx, id)
+		note := a.t("연결을 해제했습니다.", "Disconnected.")
+		if errors.Is(err, devices.ErrPending) || errors.Is(err, devices.ErrLocalRemoval) {
+			note, err = a.message(err), nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		return func() {
+			a.selected.Set("")
+			a.note.Set(note)
+		}, nil
+	}, nil)
 }

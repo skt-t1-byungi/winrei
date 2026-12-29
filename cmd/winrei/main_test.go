@@ -21,6 +21,7 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/activity"
 	"github.com/skt-t1-byungi/winrei/internal/client"
 	"github.com/skt-t1-byungi/winrei/internal/contract"
+	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
 	"github.com/skt-t1-byungi/winrei/internal/devices"
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
 	"github.com/skt-t1-byungi/winrei/internal/workspace/workspacetest"
@@ -35,6 +36,10 @@ type fake struct {
 	starts                                                      []client.Launch
 	disconnected, lost, wrong, cancelled, forced, placed, stale bool
 	lookups                                                     int
+	reply                                                       func(*contract.Result) // changes what Start returns
+	windows                                                     []client.Window
+	log                                                         func() (v1.Logs, error)
+	cancel                                                      func(*contract.Result) // one cancel without force
 }
 
 func (f *fake) Resolve(target, project string) (devices.Device, error) {
@@ -67,6 +72,9 @@ func (f *fake) Start(_ context.Context, l client.Launch) (contract.Result, error
 	if f.wrong {
 		res.DeviceID = "other"
 	}
+	if f.reply != nil {
+		f.reply(&res)
+	}
 	f.cases[l.RequestID] = res
 	if f.lost {
 		return contract.Result{}, io.EOF
@@ -80,14 +88,20 @@ func (f *fake) Lookup(_ context.Context, k contract.Key) (contract.Result, error
 	}
 	return f.cases[k.RequestID], nil
 }
-func (f *fake) Logs(_ context.Context, _ contract.Key, id string, w io.Writer) error {
-	_, e := io.WriteString(w, id+"\npassword"+"=synthetic\n")
-	return e
+func (f *fake) Logs(_ context.Context, _ contract.Key, id string) (v1.Logs, error) {
+	if f.log != nil {
+		return f.log()
+	}
+	return v1.Logs{Stdout: contract.Stream{Bytes: []byte(id + "\npassword" + "=synthetic\n")}}, nil
 }
 func (f *fake) Cancel(_ context.Context, k contract.Key, id string, force bool) (contract.Result, error) {
 	f.forced = force
 	if r := f.cases[k.RequestID]; force {
 		r.State, r.Exit = contract.Exited, &contract.Exit{Code: 1}
+		f.cases[k.RequestID] = r
+	}
+	if r := f.cases[k.RequestID]; f.cancel != nil && !force {
+		f.cancel(&r)
 		f.cases[k.RequestID] = r
 	}
 	f.cancelled = f.cases[k.RequestID].RunID == id
@@ -102,6 +116,9 @@ func (f *fake) Pull(_ context.Context, _ contract.Key, path string, w io.Writer)
 	return fmt.Sprintf("%x", sha256.Sum256(b)), nil
 }
 func (f *fake) Windows(context.Context, contract.Key, string) ([]client.Window, error) {
+	if f.windows != nil {
+		return f.windows, nil
+	}
 	return []client.Window{{ID: "target"}, {ID: "dialog"}}, nil
 }
 func (f *fake) Capture(_ context.Context, k contract.Key, id, window string) (client.Image, error) {
@@ -248,7 +265,7 @@ func TestConflictReview(t *testing.T) {
 	dest := filepath.Join(t.TempDir(), "recovered")
 	r.call(0, "recover", "--out", dest, id)
 	r.f.device.State = "paused"
-	if _, stderr := r.call(1, "recover", "--out", dest, id); stderr != "winrei [operation] choose a new output file\n" {
+	if _, stderr := r.call(1, "recover", "--out", dest, id); !strings.Contains(stderr, "already exists on this Mac. Nothing was changed.") {
 		t.Fatal(stderr)
 	}
 	r.f.device.State = "ready"
@@ -264,10 +281,8 @@ func TestConflictReview(t *testing.T) {
 	if _, err := os.Stat(stale); !os.IsNotExist(err) {
 		t.Fatal("published stale comparison")
 	}
-	r.call(1, "run", "--resolve", id, "--", "probe")
-	entries, _ = activity.Recent()
-	r.call(7, "run", "--resolve", entries[0].RequestID, "--", "probe")
-	if len(r.f.starts) != 2 {
+	r.call(1, "run", "--", "probe")
+	if len(r.f.starts) != 1 {
 		t.Fatal("ran during conflict")
 	}
 	workspacetest.Check(t, filepath.Dir(dest), "recovered", "Windows change")
@@ -286,22 +301,6 @@ func TestStopsBeforeSubmission(t *testing.T) {
 	}
 }
 
-func TestMultipleConflicts(t *testing.T) {
-	r := newRig(t)
-	r.source("two.txt", "original")
-	r.call(7, "run", "--", "app")
-	for _, name := range []string{"source.txt", "two.txt"} {
-		r.remote(name, "changed")
-	}
-	r.call(1, "run", "--", "app")
-	a, _ := activity.Recent()
-	r.call(1, "run", "--resolve", a[0].RequestID, "--", "app")
-	b, _ := activity.Recent()
-	r.call(7, "run", "--resolve", a[0].RequestID, "--resolve", b[0].RequestID, "--", "app")
-	if len(r.f.starts) != 2 {
-		t.Fatal("duplicate launch")
-	}
-}
 func TestReplaceRequiresSameDirectory(t *testing.T) {
 	r := newRig(t)
 	r.call(0, "run", "--gui", "--dir", "first", "--", "app")
@@ -310,25 +309,12 @@ func TestReplaceRequiresSameDirectory(t *testing.T) {
 		t.Fatal("replaced different program")
 	}
 }
-func TestRedactKeys(t *testing.T) {
-	for _, k := range []string{"access_key", "PRIVATE_KEY", "Authorization", "AWS_SECRET_ACCESS_KEY"} {
-		if strings.Contains(clean([]byte(k+"=synthetic")), "synthetic") {
-			t.Fatal("unfiltered key")
-		}
-	}
-}
-
-func TestArchitectureHintAndMultiline(t *testing.T) {
+func TestArchitectureHint(t *testing.T) {
 	r := newRig(t)
 	r.source("winrei.yaml", "architecture: arm64\n")
 	out, _ := r.call(7, "run", "--json", "--", "app")
 	if !strings.Contains(out, `"arch":"x64"`) || !strings.Contains(out, `"requestedArch":"arm64"`) || r.f.starts[0].RequestedArch != "arm64" {
 		t.Fatal(out)
-	}
-	for _, name := range []string{"password", "private_key", "token"} {
-		if strings.Contains(clean([]byte(name+":\n  synthetic")), "synthetic") {
-			t.Fatal("unfiltered multiline value")
-		}
 	}
 }
 
@@ -392,7 +378,7 @@ func TestRevocationWhileWaitingForTransfer(t *testing.T) {
 			r.call(1, "forget", "--target", "lab", ".ENV")
 			policy, _ := r.call(0, "preview")
 			target, _ := r.call(0, "preview", "--target", "lab")
-			if !strings.Contains(policy, "Base policy only") || !strings.Contains(target, "2 selected") {
+			if !strings.Contains(policy, "2 files to send, 0 left out") || target != policy {
 				t.Fatal(policy, target)
 			}
 			r.cli.Host = onAcquire{r.f, func() {
@@ -619,56 +605,6 @@ func TestInterruptedLookupPreservesIdentityOnly(t *testing.T) {
 	}
 }
 
-func TestReviewMultipleConflictsByExactChoice(t *testing.T) {
-	r := newRig(t)
-	r.source("two.txt", "second")
-	r.call(7, "run", "--", "probe")
-	for _, name := range []string{"source.txt", "two.txt"} {
-		r.remote(name, "PC "+name)
-	}
-	r.call(1, "run", "--", "probe")
-	entries, err := activity.Recent()
-	if err != nil || len(entries) != 2 {
-		t.Fatal(err)
-	}
-	id := entries[0].RequestID
-	out, _ := r.call(0, "conflict", "--list", "--json", id)
-	var list []client.ConflictChoice
-	if json.Unmarshal([]byte(out), &list) != nil || len(list) != 2 || list[1].ID != id+":2" || list[1].Path != "two.txt" {
-		t.Fatal(out)
-	}
-	dest := filepath.Join(t.TempDir(), "saved")
-	r.call(0, "recover", "--out", dest, id+":2")
-	workspacetest.Check(t, filepath.Dir(dest), "saved", "PC two.txt")
-	for _, suffix := range []string{":0", ":02", ":3", ":-1", ":1:2"} {
-		r.call(1, "conflict", id+suffix)
-	}
-	r.call(1, "run", "--resolve", id, "--resolve", id+":1", "--", "probe")
-	r.call(1, "run", "--resolve", id, "--", "probe")
-	other, err := activity.Recent()
-	if err != nil || other[0].RequestID == id {
-		t.Fatal("expected a second receipt", err)
-	}
-	for _, name := range []string{"source.txt", "two.txt"} {
-		workspacetest.Check(t, r.copy(), name, "PC "+name) // no partial approval
-	}
-	r.call(7, "run", "--resolve", id+":1", "--resolve", id+":2", "--", "probe")
-	duplicate, _ := r.call(0, "conflict", "--json", "--list", other[0].RequestID)
-	if strings.TrimSpace(duplicate) != "[]" {
-		t.Fatal("identical conflict left open", duplicate)
-	}
-	pending, _ := r.call(0, "conflict", "--json", "--list", id)
-	if strings.TrimSpace(pending) != "[]" {
-		t.Fatal("resolved entries still pending", pending)
-	}
-	r.remote("two.txt", "PC two.txt")
-	r.call(1, "run", "--resolve", id+":2", "--", "probe") // consumed by the last run
-	workspacetest.Check(t, r.copy(), "two.txt", "PC two.txt")
-	if len(r.f.starts) != 2 {
-		t.Fatal("wrong launch count")
-	}
-}
-
 func TestCancelPairInput(t *testing.T) {
 	in, writer := io.Pipe()
 	defer in.Close()
@@ -790,24 +726,35 @@ func TestInspectShowsResultBeforeSlowRemoval(t *testing.T) {
 
 func TestDescribeStoredPC(t *testing.T) {
 	var out bytes.Buffer
-	if describe(&out, "Mac K7QX", nil); out.String() != "The PC will show this Mac as Mac K7QX.\n" {
+	if describe("Mac K7QX", nil).print(&out); out.String() != "winrei: The PC will show this Mac as Mac K7QX.\n" {
 		t.Fatal(out.String())
 	}
 	old := &devices.Former{Device: devices.Device{ID: "wr-1", Alias: "Windows PC"}, Default: true, Projects: []string{"/src/demo"}}
 	for noKey, last := range map[bool]string{false: "Then both stay", true: "any PC that answers"} {
 		out.Reset()
 		old.NoKey = noKey
-		describe(&out, "Mac K7QX", old)
-		for _, want := range []string{`"Windows PC" (wr-1)`, "takes its place", "default PC", "/src/demo", last} {
-			if !strings.Contains(out.String(), want) {
+		describe("Mac K7QX", old).print(&out)
+		for _, want := range []string{"\n  Windows PC is stored", "takes its place", "default PC", "/src/demo", last} {
+			if !strings.Contains(out.String(), want) || strings.Contains(out.String(), "wr-1") {
 				t.Fatalf("%q is missing: %s", want, out.String())
 			}
 		}
 	}
 }
 
+func TestDistinctNames(t *testing.T) {
+	old := &devices.Former{Device: devices.Device{ID: "wr-1", Alias: "PC"}}
+	list := []devices.Device{old.Device, {ID: "wr-2", Alias: "LAPTOP"}}
+	if distinct(nil, list) != nil || distinct(old, list) != old {
+		t.Fatal("changed a clear name")
+	}
+	if got := distinct(old, append(list, devices.Device{ID: "wr-3", Alias: "PC"})); got.Alias != "PC (wr-1)" || got.ID != "wr-1" || old.Alias != "PC" {
+		t.Fatal(got, old)
+	}
+}
+
 func TestReportPairing(t *testing.T) {
-	old := &devices.Former{Device: devices.Device{ID: "wr-1", Alias: "Windows PC"}}
+	old := &devices.Former{Device: devices.Device{ID: "wr-1", Alias: "OLD-PC"}}
 	same, fresh := old.Device, devices.Device{ID: "wr-2", Alias: "Windows PC"}
 	for _, tc := range []struct {
 		pc   devices.Paired
@@ -815,19 +762,17 @@ func TestReportPairing(t *testing.T) {
 		err  error
 		want string
 	}{
-		{old: old, err: devices.ErrCode},
-		{pc: devices.Paired{Device: fresh}},
-		{pc: devices.Paired{Device: same}, old: old},
-		{pc: devices.Paired{Device: fresh, Replaced: true}, old: old, want: "It took the place of \"Windows PC\" (wr-1).\n"},
-		{pc: devices.Paired{Device: fresh}, old: old, want: "The stored \"Windows PC\" (wr-1) stays as well.\n"},
-		{pc: devices.Paired{Device: same, Twice: true}, old: old, want: "If the PC lists this Mac twice, remove the older entry there.\n"},
-		{pc: devices.Paired{Device: same, Kept: true}, old: old, want: "Kept the existing pairing with this PC.\n"},
-		{pc: devices.Paired{Device: same, Kept: true}, old: old, err: context.Canceled},
-		{pc: devices.Paired{Device: fresh}, err: context.Canceled, want: "\"Windows PC\" (wr-2) is connected, but its check did not finish. To undo it, use winrei revoke.\n"},
+		{pc: devices.Paired{Device: fresh}, want: "Windows PC is connected."},
+		{pc: devices.Paired{Device: same}, old: old, want: "OLD-PC is connected."},
+		{pc: devices.Paired{Device: fresh, Replaced: true}, old: old, want: "Windows PC is connected. It took the place of OLD-PC."},
+		{pc: devices.Paired{Device: fresh}, old: old, want: "Windows PC is connected. OLD-PC, which was stored at this address, stays as well."},
+		{pc: devices.Paired{Device: same, Twice: true}, old: old, want: "OLD-PC is connected. If the PC lists this Mac twice, remove the older entry there."},
+		{pc: devices.Paired{Device: same, Kept: true}, old: old, want: "OLD-PC was already connected. Nothing changed."},
+		{pc: devices.Paired{Device: same, Kept: true}, old: old, err: context.Canceled, want: "OLD-PC was already connected. Nothing changed."},
+		{pc: devices.Paired{Device: fresh}, err: context.Canceled, want: "Windows PC is connected, but its check did not finish. Undo it: winrei revoke 'Windows PC'"},
 	} {
-		var out bytes.Buffer
-		if report(&out, tc.pc, tc.old, tc.err); out.String() != tc.want {
-			t.Errorf("%q, want %q", out.String(), tc.want)
+		if got := report(tc.pc, tc.old, tc.err).message(); got != tc.want {
+			t.Errorf("%q, want %q", got, tc.want)
 		}
 	}
 }
@@ -843,7 +788,7 @@ func TestPairReadsPipe(t *testing.T) {
 	w.WriteString("12345\n")
 	w.Close()
 	var out, stderr bytes.Buffer
-	if execute(t.Context(), []string{"pair", "--code-stdin", "pc.local"}, in, &out, &stderr, nil) == 0 || !strings.Contains(stderr.String(), devices.ErrCode.Error()) || strings.Contains(stderr.String(), "12345") {
+	if execute(t.Context(), []string{"pair", "--code-stdin", "pc.local"}, in, &out, &stderr, nil) == 0 || !strings.Contains(stderr.String(), "six digits") || strings.Contains(stderr.String(), "12345") {
 		t.Fatal(stderr.String())
 	}
 }

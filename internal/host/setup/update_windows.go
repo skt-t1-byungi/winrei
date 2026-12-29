@@ -38,15 +38,15 @@ var aside = [2]string{".failed", ".failed2"}
 func lockUpdate(root string) (*os.File, error) {
 	f, err := machineFile(filepath.Join(root, selectionFile), "", false)
 	if err != nil {
-		return nil, err
+		return nil, at(service.StepRecords, err)
 	}
 	const flags = windows.LOCKFILE_EXCLUSIVE_LOCK | windows.LOCKFILE_FAIL_IMMEDIATELY
 	if err = windows.LockFileEx(windows.Handle(f.Fd()), flags, 0, 1, 0, &windows.Overlapped{Offset: 1 << 20}); err != nil {
 		f.Close()
 		if errors.Is(err, windows.ERROR_LOCK_VIOLATION) {
-			return nil, ErrUpdating
+			return nil, at(service.StepUpdating, ErrUpdating)
 		}
-		return nil, err
+		return nil, at(service.StepRecords, err)
 	}
 	return f, nil
 }
@@ -55,14 +55,14 @@ func lockUpdate(root string) (*os.File, error) {
 // and workspaces. Approval covers both digests and automatic startup.
 func Update(ctx context.Context, approve func(old, next service.Installation) bool) error {
 	if !windows.GetCurrentProcessToken().IsElevated() {
-		return access.ErrDenied
+		return at(service.StepElevate, access.ErrDenied)
 	}
 	root, err := machineRoot()
 	if err != nil {
-		return err
+		return at(service.StepPlan, err)
 	}
 	if _, err = os.Lstat(filepath.Dir(root)); errors.Is(err, os.ErrNotExist) {
-		return ErrAbsent
+		return at(service.StepAbsent, ErrAbsent)
 	}
 	lock, err := lockUpdate(root)
 	if err != nil {
@@ -71,16 +71,16 @@ func Update(ctx context.Context, approve func(old, next service.Installation) bo
 	defer lock.Close()
 	m, err := loadMachine(root)
 	if err != nil {
-		return err
+		return at(service.StepRecords, err)
 	}
 	exe, err := os.Executable()
 	if err != nil {
-		return err
+		return at(service.StepPlan, err)
 	}
 	old := service.Installation{Path: filepath.Join(filepath.Dir(root), "WinReiHost.exe"), Digest: m.Digest}
 	next := old
 	if next.Digest, err = digest(exe); err != nil {
-		return err
+		return at(service.StepPlan, err)
 	}
 	if approve == nil || !approve(old, next) {
 		return ErrDeclined
@@ -114,12 +114,12 @@ func (in installer) update(ctx context.Context, old, next service.Installation, 
 	machine, receipt := machinePaths(old.Path)
 	sid, err := in.identity()
 	if err != nil {
-		return err
+		return at(service.StepService, err)
 	}
 	control := in.control(old)
 	present, err := digest(old.Path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+		return at(service.StepFiles, err)
 	}
 	intact := err == nil && present == old.Digest
 	if intact && old.Digest == next.Digest {
@@ -130,11 +130,11 @@ func (in installer) update(ctx context.Context, old, next service.Installation, 
 	if intact {
 		leftovers = append(leftovers, old.Path+previous)
 	} else if kept, err := digest(old.Path + previous); err != nil || kept != old.Digest {
-		return errors.Join(ErrChanged, err)
+		return at(service.StepRecords, errors.Join(ErrChanged, err))
 	}
 	for _, name := range leftovers {
 		if err = discard(ctx, name); err != nil {
-			return err
+			return at(service.StepFiles, err)
 		}
 	}
 	unprepare := func() error {
@@ -147,9 +147,9 @@ func (in installer) update(ctx context.Context, old, next service.Installation, 
 		err = writeRecord(machine, stageReceipt+incoming, next.Digest[:], recordACL(in.owner, sid))
 	}
 	if err != nil {
-		return errors.Join(err, unprepare())
+		return errors.Join(at(service.StepFiles, err), unprepare())
 	}
-	if err = control.Stop(ctx); err != nil {
+	if err = at(service.StepService, control.Stop(ctx)); err != nil {
 		if running, e := control.Running(); e == nil && running && intact {
 			return errors.Join(err, ErrKept, unprepare())
 		}
@@ -165,8 +165,8 @@ func (in installer) update(ctx context.Context, old, next service.Installation, 
 		if err == nil {
 			err = replace(ctx, receipt+incoming, receipt)
 		}
-		if err == nil {
-			err = control.Start(ctx)
+		if err = at(service.StepFiles, err); err == nil {
+			err = at(service.StepService, control.Start(ctx))
 		}
 	}
 	if err != nil {
@@ -181,10 +181,10 @@ func (in installer) update(ctx context.Context, old, next service.Installation, 
 func (in installer) resume(ctx context.Context, control controls, now service.Installation, sid *windows.SID) error {
 	running, err := control.Running()
 	if err != nil {
-		return err
+		return at(service.StepService, err)
 	}
 	if !running {
-		if err = control.Start(ctx); err != nil {
+		if err = at(service.StepService, control.Start(ctx)); err != nil {
 			kept, e := digest(now.Path + previous)
 			if e != nil || kept == now.Digest {
 				return errors.Join(err, ErrIdle)

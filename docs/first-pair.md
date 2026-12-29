@@ -31,6 +31,10 @@ Verify deferred tray startup after the next approved update in
 [#19](https://github.com/skt-t1-byungi/winrei/issues/19).
 Preserve the working signed pairing and the separate, older pending removal.
 
+The decisions [D-009 to D-015](changes.md#subsequent-decisions) are on `main` but
+not on the pair. Update both devices together, because an older Mac app may not
+find an updated Host after its address changes.
+
 - Installation, updates, elevation, pairing codes and revocation belong to the
   owner, each time. See the [Windows setup guide](../packaging/windows/README.md).
 - Retain original binaries for any ad hoc credentials still in use.
@@ -72,7 +76,17 @@ its pins needs a new review.
    With owner approval, unpair an offline test PC. When it returns, use
    `inspect` from the same build and check removal on Windows (AT-05, AT-06).
    An unconfirmed removal remains pending.
-5. **Public alpha readiness** ([#24](https://github.com/skt-t1-byungi/winrei/issues/24)).
+5. **Decisions from the screen review.** After the update, check setup, sign-in,
+   unlock and the tray ([#38](https://github.com/skt-t1-byungi/winrei/issues/38),
+   [#40](https://github.com/skt-t1-byungi/winrei/issues/40),
+   [#42](https://github.com/skt-t1-byungi/winrei/issues/42),
+   [#43](https://github.com/skt-t1-byungi/winrei/issues/43)), the Trash
+   ([#45](https://github.com/skt-t1-byungi/winrei/issues/45)), the PC name
+   ([#46](https://github.com/skt-t1-byungi/winrei/issues/46)), Windows App
+   ([#47](https://github.com/skt-t1-byungi/winrei/issues/47)), a locked PC
+   ([#57](https://github.com/skt-t1-byungi/winrei/issues/57)) and VoiceOver
+   ([#62](https://github.com/skt-t1-byungi/winrei/issues/62)).
+6. **Public alpha readiness** ([#24](https://github.com/skt-t1-byungi/winrei/issues/24)).
    Verify installation on clean profiles and complete the remaining release checks.
 
 ## Remaining checks
