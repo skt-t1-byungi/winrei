@@ -1,0 +1,150 @@
+# Install and remove WinRei
+
+[README](../README.md) · [Troubleshooting](troubleshooting.md) · [Commands](cli.md) · [Security](../SECURITY.md)
+
+**There is no download yet.** [Build both files from source](../CONTRIBUTING.md#build)
+from the same commit, then follow the steps below. They stay the same once
+there is a release.
+
+## What you need
+
+- An Apple Silicon Mac with macOS 14 or later.
+- A Windows 11 x64 PC, with the tools that your project needs to build and run.
+  Windows Home has not been tested yet.
+- Both on the same network. Use one where you trust the other people, because
+  whoever sees the connection code there can use it.
+
+## 1. Set up the PC
+
+Sign in to Windows with the account that should run your commands, and join the
+network that you share with the Mac. Setup uses exactly this account and this
+network. To change either later, remove WinRei Host and install it again.
+
+1. Double-click `WinRei-Setup.exe` in File Explorer. Don't use
+   "Run as administrator".
+2. Choose **Review changes** and approve the question from Windows.
+3. Read the list and confirm. WinRei Host opens when setup is done.
+
+Setup adds only this:
+
+| What | Why |
+|---|---|
+| `C:\Program Files\WinRei` | The program |
+| The service `WinReiHost` | Starts with Windows and accepts your Macs |
+| A startup entry | Opens the tray icon when you sign in |
+| Two firewall rules, TCP 49731 and 49732 | Let your Mac in, from this network only |
+
+OpenSSH, your SSH keys and the Remote Desktop settings stay as they are. To
+read the full list without changing anything, open PowerShell in the folder
+with the setup file:
+
+```powershell
+.\WinRei-Setup.exe --machine-plan | Out-String
+```
+
+**The setup file is not signed.** Windows may warn about it or block it. Compare
+it with `SHA256SUMS`, which the build writes next to it:
+
+```powershell
+Get-FileHash .\WinRei-Setup.exe -Algorithm SHA256
+```
+
+A match means that the file arrived unchanged. It doesn't prove who made it. If
+your organization blocks unsigned programs, follow its rules.
+
+## 2. Set up the Mac
+
+1. Open `WinRei.dmg`, drag WinRei to Applications and open it from there.
+2. Under **Install tools**, choose the `winrei` command and the agents that you
+   use. Then select **Install selected**.
+3. Allow access to the local network when macOS asks. WinRei uses it to find
+   your PC.
+
+| Choice | Installed at |
+|---|---|
+| `winrei` command | `~/.local/bin/winrei` |
+| Skill for Claude Code | `~/.claude/skills/winrei/` |
+| Skill for Codex | `~/.agents/skills/winrei/` |
+
+WinRei doesn't edit your shell profile or the instruction files of your
+projects. If the terminal can't find `winrei`, see
+[Troubleshooting](troubleshooting.md#the-terminal-cant-find-winrei).
+
+## 3. Connect them
+
+1. **On the PC**, open WinRei Host from its tray icon. A new installation is
+   paused, so choose **Resume access** first. Then choose **Connect a new Mac**.
+   A six-digit code appears for two minutes. Leave the window open, because
+   hiding it cancels the code.
+2. **On the Mac**, choose the PC under **Nearby PCs** or enter its address, and
+   continue. Type the code and choose **Connect**.
+3. **On the PC**, check the name of the Mac that connected. Choose **OK** if it
+   is yours. Choose **Disconnect** if you don't know it.
+
+The code is the only confirmation. Whoever enters it first gets access, so keep
+it out of chats and shared screens. The PC shows next to the code
+[what a connected Mac can do](../SECURITY.md#what-a-connected-mac-can-do).
+
+## 4. Try it
+
+Go to a project on the Mac. See which files would be sent, without sending
+anything:
+
+```sh
+winrei preview
+```
+
+Then run a command that your project already has, for example:
+
+```sh
+winrei run -- dotnet test
+```
+
+Or ask your agent:
+
+> Build this app on my Windows PC and show me its first window.
+
+The first run sends the whole project. Later runs send only what changed.
+Everything else that `winrei` can do is in the [command guide](cli.md).
+
+## Update
+
+Update both sides to the same version.
+
+- **PC.** Let running commands finish. Open the new `WinRei-Setup.exe` and
+  confirm the update. Connected Macs, the pause state and your workspaces stay.
+  If the new version doesn't start, setup puts the previous one back.
+- **Mac.** Replace WinRei in Applications and open it. **Install tools** then
+  offers the new command and skill.
+
+If you build WinRei yourself without a Developer ID certificate, each new build
+has to connect again. See [Mac signing](../packaging/macos/README.md).
+
+## Remove
+
+Start on the Mac while the PC is on, so that both sides forget each other.
+
+1. **On the Mac**, open **Devices**, select the PC and choose **Unpair…**, then
+   **Unpair**.
+2. Remove the command and both skills:
+
+   ```sh
+   winrei unlink --cli --codex --claude
+   ```
+
+3. Quit WinRei and move it to the Trash. Settings and the list of past jobs are
+   in `~/Library/Application Support/WinRei`. You can delete that folder too.
+4. **On the PC**, quit WinRei Host from its tray icon. Then open PowerShell in
+   the folder with the setup file:
+
+   ```powershell
+   .\WinRei-Setup.exe --machine-remove
+   ```
+
+This ends the access of every Mac and removes the program, the service, the
+startup entry and the firewall rules. The copies of your projects stay in
+`%LOCALAPPDATA%\WinReiWorker`. Check them for results that you still need before
+you delete that folder.
+
+Don't delete `C:\Program Files\WinRei` by hand. Setup keeps its records there
+and needs them to remove the rest.

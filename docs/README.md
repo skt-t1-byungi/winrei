@@ -9,6 +9,10 @@ the [v1 control contract](wire-v1.md) and [common test exchange](../testdata/pha
 [First physical connection](first-pair.md) records the current state, the
 evidence from the real pair and the next work.
 
+New to WinRei? Start with [installing it](install.md), the
+[command guide](cli.md) and [troubleshooting](troubleshooting.md). This page is
+for people who change WinRei.
+
 ## Which document answers my question?
 
 | Question | Authority |
