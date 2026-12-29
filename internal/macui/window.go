@@ -99,8 +99,10 @@ func (a *app) view() view {
 	case settings: // follows its PC in parts
 		v.selected = a.selected.Get()
 		return v
-	case tools:
+	case tools: // only whether there is a PC, or its state would undo the choices
 		v.data.setup = d.setup
+		v.data.pcs = make([]devices.Device, min(len(d.pcs), 1))
+		return v
 	case jobs:
 		v.data.jobs = d.jobs
 	default:

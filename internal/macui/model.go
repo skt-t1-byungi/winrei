@@ -331,7 +331,7 @@ func (a *app) runFor(limit time.Duration, label string, work func(context.Contex
 		data, loadErr := a.load()
 		c.Post(func() {
 			if a.generation != current {
-				if s := a.screen.Peek(); late != nil && (s == pick || s == code || s == settings) {
+				if s := a.screen.Peek(); late != nil && s != ready && s != conflict {
 					if note := late(err); note != "" {
 						a.note.Set(note)
 					}

@@ -306,27 +306,26 @@ func (a *app) settings(id string) func() {
 		}
 		a.identity(v.pc, v.label)
 	})
-	ui.Dynamic(func() {
-		d := known.Get()
-		pc := d.find(id)
-		if pc.ID == "" {
-			return
-		}
+	ui.Show(func() bool { return known.Get().find(id).ID != "" }, func() {
 		inset(func() {
 			ui.Box().Style(s.Height(16))
-			if pc.State == "ready" {
-				a.checks(pc, false)
-			} else {
-				a.trouble(pc)
-			}
-			ui.Box().Style(s.Height(6))
-			if pc.State != "denied" && pc.State != "identity-changed" { // those have to be connected again first
-				a.whereCommandsRun(pc, d)
-			}
-			if pc.State == "ready" {
-				a.windowsApp(pc)
-			}
-			a.disconnect(pc)
+			ui.Dynamic(func() {
+				d := known.Get()
+				pc := d.find(id)
+				if pc.State == "ready" {
+					a.checks(pc, false)
+				} else {
+					a.trouble(pc)
+				}
+				ui.Box().Style(s.Height(6))
+				if pc.State != "denied" && pc.State != "identity-changed" { // those have to be connected again first
+					a.whereCommandsRun(pc, d)
+				}
+				if pc.State == "ready" {
+					a.windowsApp(pc)
+				}
+			})
+			a.disconnect(id) // a question here stays while the PC changes
 		})
 	})
 	return func() {
@@ -386,7 +385,7 @@ func (a *app) nameField(pc devices.Device) {
 
 // disconnect asks in its own row, which keeps its height. The button that
 // was clicked becomes Cancel, so a double click can't disconnect.
-func (a *app) disconnect(pc devices.Device) {
+func (a *app) disconnect(id string) {
 	t := a.t
 	asking := ui.NewSignal(false)
 	text := func(title string, weight s.Weight, sub string) {
@@ -405,14 +404,14 @@ func (a *app) disconnect(pc devices.Device) {
 		design.Icon("key", 16)
 		ui.Column().Role(ui.RoleStatus).Style(design.Grow).Children(func() {
 			ui.Show(asking, func() {
-				text(t("이 PC와 연결을 해제할까요?", "Disconnect this Mac from the PC?"), s.Semibold, t("이 Mac에서 명령, 파일 전송, 화면 캡처를 할 수 없게 됩니다. 다시 쓰려면 새 코드가 필요합니다.", "Ends commands, file transfer and captures. Returning needs a new code."))
+				text(t("이 PC와 연결을 해제할까요?", "Disconnect this Mac from the PC?"), s.Semibold, t("이 Mac에서 명령, 파일 전송, 화면 캡처를 할 수 없게 됩니다. 다시 쓰려면 새 코드가 필요합니다.", "No more commands, file transfers or captures. Returning needs a new code."))
 			})
 			ui.Show(func() bool { return !asking.Get() }, func() {
 				text(t("이 Mac의 연결", "This Mac’s connection"), 400, own)
 			})
 		})
 		ui.Show(asking, func() {
-			button(t("연결 해제", "Disconnect"), true, func() { a.revoke(pc) }).Style(fade()).Disabled(a.working)
+			button(t("연결 해제", "Disconnect"), true, func() { a.revoke(id) }).Style(fade()).Disabled(a.working)
 		})
 		name := func() string {
 			if asking.Get() {
@@ -424,9 +423,9 @@ func (a *app) disconnect(pc devices.Device) {
 	})
 }
 
-func (a *app) revoke(pc devices.Device) {
+func (a *app) revoke(id string) {
 	a.runFor(3*time.Second, a.t("연결 해제하는 중…", "Disconnecting…"), func(ctx context.Context) (func(), error) {
-		err := a.store.Revoke(ctx, pc.ID)
+		err := a.store.Revoke(ctx, id)
 		note := a.t("연결을 해제했습니다.", "Disconnected.")
 		if errors.Is(err, devices.ErrPending) || errors.Is(err, devices.ErrLocalRemoval) {
 			note, err = a.message(err), nil

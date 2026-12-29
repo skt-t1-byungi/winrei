@@ -653,6 +653,48 @@ func TestNameSurvivesRefresh(t *testing.T) {
 	}
 }
 
+// A PC that goes offline must not undo a choice or take a question away.
+func TestChoicesSurviveRefresh(t *testing.T) {
+	d := snapshot{defaultID: "pc", pcs: []devices.Device{{ID: "pc", Alias: "desk", State: "ready"}, {ID: "two", Alias: "laptop", State: "ready"}},
+		setup: setup.Status{CodexState: setup.Missing, CodexDetected: true}}
+	a := newApp(false, d)
+	tt := render(t, a.window)
+	change := func(state string) {
+		d.pcs = slices.Clone(d.pcs)
+		for i := range d.pcs {
+			d.pcs[i].State = state
+		}
+		a.data.Set(d)
+		tt.Frame()
+	}
+	click(t, tt, "Disconnect…")
+	change("offline")
+	if !tt.HasText("Disconnect this Mac from the PC?") || !tt.Focused("Cancel") {
+		t.Fatal("the question is gone", tt.Texts())
+	}
+	click(t, tt, "laptop")
+	click(t, tt, "desk")
+	if tt.HasText("Disconnect this Mac from the PC?") {
+		t.Fatal("still asks after another PC")
+	}
+	click(t, tt, "Install tools")
+	codex := func() bool {
+		b, ok := tt.AccessNamed("Codex Install")
+		if !ok {
+			t.Fatal(tt.Texts())
+		}
+		return b.Checked
+	}
+	if !codex() {
+		t.Fatal("not offered")
+	}
+	click(t, tt, "Codex Install")
+	change("ready")
+	if codex() {
+		t.Fatal("ticked again by itself")
+	}
+}
+
 // The CLI can disconnect the last PC while the app is open.
 func TestLastPCGone(t *testing.T) {
 	for _, from := range []page{settings, ready, jobs, pick} {
@@ -1116,31 +1158,37 @@ func TestPairingOutcome(t *testing.T) {
 
 // The PC can be stored already while the app still reloads its list.
 func TestCancelDuringReload(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		a := codeEntered()
-		a.browse = func(context.Context) ([]devices.Candidate, error) { return nil, nil }
-		release, first := make(chan struct{}), true
-		a.load = func() (snapshot, error) {
-			if first {
-				first = false
-				<-release
+	for _, elsewhere := range []page{pick, jobs, tools} {
+		synctest.Test(t, func(t *testing.T) {
+			a := codeEntered()
+			a.browse = func(context.Context) ([]devices.Candidate, error) { return nil, nil }
+			release, first := make(chan struct{}), true
+			a.load = func() (snapshot, error) {
+				if first {
+					first = false
+					<-release
+				}
+				return snapshot{}, nil
 			}
-			return snapshot{}, nil
-		}
-		a.store = testStore{pair: func(context.Context, string, string, *devices.Former) (devices.Paired, error) {
-			return devices.Paired{Device: devices.Device{ID: "new", Alias: "desk"}}, nil
-		}}
-		tt := render(t, a.window)
-		click(t, tt, "Connect")
-		synctest.Wait()
-		click(t, tt, "Cancel")
-		settle(tt)
-		close(release)
-		settle(tt)
-		if a.screen.Peek() != pick || !tt.HasText("“desk” was connected before you canceled") {
-			t.Fatal(a.screen.Peek(), tt.Texts())
-		}
-	})
+			a.store = testStore{pair: func(context.Context, string, string, *devices.Former) (devices.Paired, error) {
+				return devices.Paired{Device: devices.Device{ID: "new", Alias: "desk"}}, nil
+			}}
+			tt := render(t, a.window)
+			click(t, tt, "Connect")
+			synctest.Wait()
+			click(t, tt, "Cancel")
+			settle(tt)
+			if elsewhere != pick {
+				a.navigate(elsewhere)
+			}
+			settle(tt)
+			close(release)
+			settle(tt)
+			if a.screen.Peek() != elsewhere || !tt.HasText("“desk” was connected before you canceled") {
+				t.Fatal(a.screen.Peek(), tt.Texts())
+			}
+		})
+	}
 }
 
 // A pick made while the first address is checked must not mix two PCs.

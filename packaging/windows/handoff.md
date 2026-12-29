@@ -72,7 +72,7 @@ Start every change from `origin/main`. Follow
 12. Check revocation from a real Mac with the list visible. The window now
     polls each second while it shows Macs. A blocked read can still delay it.
 13. Check the stable tray name with UI Automation after pausing and resuming.
-    The current state is in the icon, its tooltip and the right-click menu.
+    The current state is in the icon and the right-click menu, not in the tooltip.
 
 The [known gaps](README.md#known-gaps) of the setup and the shared
 [remaining checks](../../docs/first-pair.md#remaining-checks) continue this list.
