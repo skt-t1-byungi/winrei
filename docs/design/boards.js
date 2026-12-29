@@ -100,14 +100,9 @@ identity: (s = 'd') => {
     <div><img src="../../internal/design/assets/wordmark-inapp.png" width="64" alt="win:rei">제목 표시줄</div>
   </article>
   ${s !== 'd' ? `<article class="states"><div>비교용 후보입니다. 메뉴 막대와 트레이 아이콘은 D안으로 그렸습니다.</div></article>` : `
-  <article class="states">
-    <div><img src="assets/logo/glyph-16-normal.svg" alt="">평소</div>
-    <div><img src="assets/logo/glyph-16-running.svg" alt="">실행 중</div>
-    <div><img src="assets/logo/glyph-16-attention.svg" alt="">확인 필요</div>
-    <div><img src="assets/logo/glyph-16-needs-you.svg" alt="">멈춤</div>
-    <div><img src="assets/logo/glyph-16-paused.svg" alt="">일시 중지됨</div>
-    <div><img src="assets/logo/glyph-16-offline.svg" alt="">오프라인</div>
-  </article>`}
+  ${['', ' dark'].map(bar => `<article class="states${bar}">${[
+    ['normal', '평소'], ['running', '실행 중'], ['attention', '확인 필요'], ['needs-you', '멈춤'], ['paused', '일시 중지됨'], ['offline', '오프라인'],
+  ].map(([id, label]) => `<div><img src="../../internal/design/assets/glyph-16-${id}.svg" alt="">${label}</div>`).join('')}</article>`).join('')}`}
 </section>`;
 },
 

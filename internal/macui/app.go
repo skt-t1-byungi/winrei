@@ -166,7 +166,7 @@ func (a *app) launch() error {
 			}
 		})
 		mygo.App.OnSecondInstance(func([]string, string) { w.Show(); w.Focus() })
-		tray, err := mygo.NewTray(mygo.TrayOptions{ID: "winrei", Icon: design.Glyph("normal"), IconIsTemplate: true, ToolTip: "WinRei"})
+		tray, err := mygo.NewTray(mygo.TrayOptions{ID: "winrei", Icon: design.Glyph("normal", 32, false), ToolTip: "WinRei"})
 		if err != nil {
 			a.note.Set(a.t("메뉴 막대를 사용할 수 없습니다.", "Menu bar unavailable."))
 			a.hide = a.quit
@@ -189,13 +189,10 @@ func (a *app) launch() error {
 			a.dropCopies()
 			tray.Destroy()
 		})
-		previous := ""
+		show := design.Glyphs(tray)
 		update := func() {
 			glyph, label := a.glyph(a.data.Peek())
-			if glyph != previous {
-				_ = tray.SetIconSize(design.Glyph(glyph), glyph != "needs-you", 16, 16)
-				previous = glyph
-			}
+			show(glyph)
 			tray.SetToolTip("WinRei · " + label)
 		}
 		update()

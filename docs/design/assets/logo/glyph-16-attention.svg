@@ -1,5 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" role="img" fill="currentColor">
-  <title>주의</title>
-  <rect x="1" y="1" width="6" height="6" rx=".6"/><rect x="9" y="1" width="6" height="6" rx=".6"/><circle cx="4" cy="12" r="2.3" fill="none" stroke="currentColor" stroke-width="1.4"/>
-  <path d="M11.25 9H12.75V12.8H11.25ZM11.25 13.6H12.75V15H11.25Z"/>
-</svg>
