@@ -8,10 +8,13 @@ A device address is a route. Pairing binds a Mac to an approved Windows identity
 
 **Discover the intended PC** · Alpha
 
-The Mac shows nearby Windows Hosts by name, OS and architecture. Prefer
+The Mac shows nearby Windows Hosts by name, OS and architecture. On a network
+that Windows labels private, a PC announces its computer name. Elsewhere it
+announces [a neutral one](../wire-v1.md#pc-name), such as `Windows PC 7K2M`. Prefer
 Bonjour/mDNS during enrollment. Provide a manual hostname, IP or existing VPN
 address when discovery fails. Offer a permissions fix if local networking is
-blocked. Direct address entry still requires an installed Host and pairing.
+blocked. A paused Host is not announced, so an empty list says that this may be
+the reason. Direct address entry still requires an installed Host and pairing.
 
 Reuse compatible OpenSSH infrastructure and routing settings. Do not offer a
 Host-free mode, edit unrelated SSH entries or expose remote ports publicly.
@@ -20,9 +23,16 @@ Host-free mode, edit unrelated SSH entries or expose remote ports publicly.
 
 **Pair and prove readiness** · Alpha
 
-The user starts pairing on Windows, chooses the PC on Mac and enters the
-single-use six-digit code displayed on Windows. Then both are connected.
-No manual keys, port numbers or firewall editing on the normal path.
+The user chooses **Connect a Mac** on Windows, picks the PC on Mac and enters
+the single-use six-digit connection code displayed on Windows. Then both are
+connected. No manual keys, port numbers or firewall editing on the normal path.
+The apps say connect and disconnect. "Pairing" stays a word for these documents
+and for commands of the CLI.
+
+A Host without any registered Mac offers that button even while it is paused.
+The click resumes access and opens the code in one step. If access can't be
+resumed, no code opens and the page says why. With a registered Mac,
+[resuming](#con-05) stays a step of its own, because it lets that Mac in too.
 
 **Entering the code is the only confirmation.** Ask for no comparison and no
 second approval on either device. Say what matters before the code is used:
@@ -97,17 +107,29 @@ Pairing again is the way to repair any connection. No cleanup comes first:
 - A failed attempt drops no stored PC. Only a verified new address may stay.
 
 The PC lists each Mac by its [own name](../wire-v1.md#mac-name) next to the
-generated one, with the full key fingerprint in the details.
+generated one. The Mac shows that generated name in its settings, so that the
+right entry can be found. Neither app shows a key fingerprint. Nobody compares it.
 
 ## CON-04
 
 **Choose and remember targets** · Alpha
 
-Track stable ID, alias, OS, architecture and capability state. Permit many PCs
+Track stable ID, name, OS, architecture and capability state. Permit many PCs
 per Mac and independent Macs per PC. Resolve an explicit selection first, then
 an approved local project mapping, then the user's default, then the sole
 eligible paired device. Ask if still ambiguous. A missing or offline selected
 target cannot silently redirect code to another PC.
+
+Show each PC by the name that the user chose on the Mac, else by its computer
+name, which the PC tells an approved Mac. A selection accepts a name or an ID.
+If two PCs have the name, list them and do nothing. A name never decides which
+PC is reached. The stored identity does.
+
+The first PC is the default without a question. Another one changes nothing.
+With several, the app says where commands run and offers to change it. After the
+default is disconnected and several remain, none takes its place. The next
+command that needs a default stops, runs nothing and lists the PCs. A project
+with its own PC never moves to another one.
 
 After a reboot or address change, rediscover and authenticate the same device.
 Stop on identity change. Repository data may express a target architecture.
@@ -120,8 +142,13 @@ It cannot choose an unapproved machine, destination path or credential.
 An explicit pause persists across Host restart and Windows reboot. Block new
 WinRei commands, transfers, captures and remote input, including requests over
 a reused connection. Stop ongoing input immediately. Already running apps and
-builds continue. Keep pairings. Resume only on user action. Personal SSH and
+builds continue. Keep pairings. Resume only on user action. **Connect a Mac** on
+a Host [without any registered Mac](#con-02) is such an action. Personal SSH and
 separate RDP sessions remain available.
+
+Locking the PC ends an open code and the window's channel to the service. After
+the unlock the tray icon comes back for the selected account, unless the user
+quit the program. The window opens only if a new Mac waits to be seen.
 
 Closing settings, an unexpected Host failure and explicit pause are distinct.
 Existing basic SSH capabilities survive UI closure or Host trouble when safe.

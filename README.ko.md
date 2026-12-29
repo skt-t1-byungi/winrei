@@ -15,18 +15,18 @@ Claude Code, Codex, 터미널 사용자가 같은 CLI를 사용합니다.
 두 기기에서 같은 버전의 WinRei를 사용하고, 프로젝트에 필요한 개발 도구는 PC에 설치하세요.
 
 1. **Windows** 파일 탐색기에서 [WinRei-Setup.exe](packaging/windows/README.md)를
-   더블클릭하세요. 설치 또는 업데이트 화면에서 **변경 내용 검토**를 누르고
-   서비스와 로그인 시작 항목, 방화벽 변경 내용을 확인한 뒤 승인하세요.
+   더블클릭하고 Windows가 묻는 창에서 승인하세요. 서비스와 로그인 시작 항목,
+   이 네트워크에만 적용되는 방화벽 규칙 2개를 추가한 뒤 WinRei Host가 열립니다.
+   바뀌는 내용을 먼저 보려면 [명령줄](packaging/windows/README.md)로 설치하세요.
    **서명되지 않은 EXE**이므로 Windows에서 차단하면 기기의 보안 정책을 따르세요.
 2. **Mac**에서 [WinRei.dmg](docs/development.md#mac-preview)를 열고 WinRei를
    응용 프로그램 폴더에 복사해 실행하세요. CLI와 사용할 에이전트를 선택해 설치하세요.
    재빌드 후에도 연결을 유지하려면 [Developer ID로 서명한 앱과 CLI](packaging/macos/README.md)를 사용하세요.
    비공개 DMG 자체는 서명과 공증을 거치지 않았습니다.
-3. **페어링**하려면 Windows에서 접근이 일시 중지된 경우 먼저 **접근 재개**를 누르세요.
-   그런 다음 Mac 앱에서 PC를 선택하세요.
-   Windows에서 **새 Mac 연결**을 누르고 창을 열어 둔 채 2분 안에 Mac 앱에 코드를 입력하세요.
+3. **연결**하려면 Windows에서 **Mac 연결**을 누르고 창을 열어 두세요.
+   Mac 앱에서 PC를 고르고 2분 안에 연결 코드를 입력하세요.
    코드만으로 접근 권한이 생깁니다. 채팅에 코드를 남기지 말고 Windows에 표시된 Mac 이름을 확인하세요.
-4. **연결 확인**은 PC 한 대를 연결한 뒤 Mac 터미널에서 `winrei inspect`를 실행하세요.
+4. **연결 확인**은 Mac 터미널에서 `winrei inspect`를 실행하세요.
    Windows에서 명령을 실행하고 임시 파일을 주고받을 수 있는지 점검합니다.
 
 ## 한 번 연결한 뒤의 개발 흐름

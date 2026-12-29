@@ -342,8 +342,11 @@ Never use a truncated response as evidence of failure before submission.
   process as unknown. Mac asks for live, so it can still cancel a foreground
   run after its connection was lost. That run itself still ends as unknown.
   Start needs workspace and foreground. Live requires foreground, desktop and
-  force require live, replace requires desktop and workspace. Label stands
-  alone. Pull needs workspace and pull. Logs needs logs. Unknown or duplicate features fail.
+  force require live, replace requires desktop and workspace. Label and name
+  stand alone. Pull and adopt need workspace. Logs needs logs. Tail needs
+  foreground or logs. Unknown or duplicate features fail. A Host from before
+  tail, adopt or name answers unsupported. Mac then connects once more without
+  tail or name. Without adopt it changes nothing and asks to update that PC.
 - Derive the principal from the authenticated key and grant generation.
   Authorize every request, object open, read, write, commit and launch,
   including on reused channels. Pause persists, invalidates pending transfers
@@ -367,7 +370,9 @@ Never use a truncated response as evidence of failure before submission.
   acquire, every 100 ms for at most 2 seconds, then reports busy.
 - Status Access is allowed, paused, denied or unknown. Desktop and RDP are
   independent (ready, locked, disconnected, unavailable, unsupported, disabled,
-  unknown). Use unknown without evidence. Development readiness requires a
+  unknown). Use unknown without evidence. For RDP the Host knows only the
+  setting: ready means turned on, unsupported an edition without it. Mac
+  shows ready only after TCP 3389 answered it. Development readiness requires a
   real successful command and a disposable file write, exact readback and
   cleanup under the same grant. Reserve a fresh random probe workspace.
   Retire its file with an empty manifest, verify deletion and close. A failed
@@ -386,6 +391,22 @@ it is a hint. Keep the generated name visible next to it, keep equal names
 distinguishable and never use it to decide or authorize anything. A name typed
 by the owner on the PC wins and is not overwritten. Store it with that grant,
 delete it with that grant and never log it. Label is refused while paused.
+
+### PC name
+
+CON-01/04 · [D-009](changes.md#subsequent-decisions). The Host announces the
+computer name only on a network that Windows labels Private, and only in ASCII
+letters, digits, spaces and hyphens. Otherwise it announces `Windows PC ` and the
+first four characters of its DeviceID. It decides whenever it opens the approved
+network, so a rename in Windows or another label takes effect without setup.
+An approved Mac asks for the computer name with `name` after a pairing and on
+each explicit check. A failure changes nothing.
+
+The rules of ValidName and of the [Mac name](#mac-name) apply in this direction
+too: a hint for display, never logged, refused while paused. A name typed by the
+user on the Mac wins. To find a PC after an address change, Mac compares the
+announced name, never the other two, and [the pinned key](#route-and-enrollment)
+decides. If no announced name fits, Mac may ask every PC of that architecture.
 
 ## Workspace transaction
 
@@ -436,7 +457,10 @@ before indexing workspace or request. Never accept a caller-supplied principal.
   snapshot. Delete only retired owned paths. Preserve unrelated Windows files
   even if contents match. UseMac lists unique exact conflicts approved against
   that snapshot's owned, desired and current versions, including absence.
-  Reject stale approvals and never adopt an unowned path. Reinspect after
+  Reject stale approvals. An unowned path needs `adopt` and stays refused
+  without it, so that an older Mac can't take one. The PC version of a conflict
+  is not a separate request: Mac first writes it locally and then approves the
+  path with equal bytes, which only records ownership. Reinspect after
   recovery. Pull issues a read slot for a selected safe artifact under lease.
 
 ## Jobs and evidence
@@ -475,7 +499,10 @@ desktop and the approved interactive session. Wire modes are lowercase
    again. Otherwise reply unknown. Never repeat a stop automatically.
 4. Preserve unsigned 32-bit exit, 64 KiB per raw stream excerpt and separate
    incomplete/truncated flags. Optional logs are bounded to 4 MiB per stream
-   and the last eight owned pairs per workspace. NoRetain omits logs and
+   and the last eight owned pairs per workspace. With `tail` both keep their end
+   and truncated means that the start is missing. Without it they keep their
+   start, as before. Launch-failed carries one Reason: `batch-file`,
+   `program-not-found` or `not-started`. An older Host sends a sentence. NoRetain omits logs and
    LogRef. Receipts retain no raw output. Missing logs return not-found.
 5. Before GUI replacement, reserve only the verified incumbent in the same
    workspace. Supply the intended program and directory on acquire.

@@ -20,6 +20,20 @@
 
 **후속 결정 [D-008](changes.md#subsequent-decisions)** — PC에 뜬 여섯 자리 코드를 Mac에 입력하면 [바로 연결합니다](spec/connection.md#con-02). 글자 비교(D-004)와 PC의 승인은 없앱니다. 허용되는 권한과 바뀔 PC는 코드를 쓰기 전에 보여 주고, 연결된 Mac은 PC에서 바로 끊을 수 있습니다. 같은 네트워크에서 2분 안에 코드를 본 사람이 끼어들 수 있다는 위험은 받아들였습니다. 코드를 모르고 찍어서 맞힐 확률은 코드 하나에 100만분의 5입니다. 통신 형식은 그대로입니다.
 
+**후속 결정 [D-009](changes.md#subsequent-decisions)** — PC 이름은 개인 네트워크에서는 Windows 컴퓨터 이름, 공용 네트워크에서는 `Windows PC 7K2M`처럼 [구분되는 이름](wire-v1.md#pc-name)으로 알립니다. 연결한 Mac에는 컴퓨터 이름을 알려 주고, Mac에서 다른 이름으로 바꿀 수 있습니다.
+
+**후속 결정 [D-010](changes.md#subsequent-decisions)** — 등록된 Mac이 없으면 일시 중지 상태에서도 [‘Mac 연결’](spec/connection.md#con-02) 하나로 접근을 재개하고 코드를 엽니다. 앱에서는 페어링 대신 연결 코드, 연결, 연결 해제라고 씁니다. 키 지문은 화면에서 없앱니다.
+
+**후속 결정 [D-011](changes.md#subsequent-decisions)** — 충돌한 파일마다 [Mac 버전이나 PC 버전](spec/workspace.md#ws-05)을 골라 한 번에 적용합니다. 바뀌는 파일의 이전 버전은 먼저 Mac의 휴지통에 넣고, 넣지 못하면 아무것도 바꾸지 않습니다. WinRei가 보내지 않은 파일은 그 파일을 직접 골랐을 때만 바꿉니다.
+
+**후속 결정 [D-012](changes.md#subsequent-decisions)** — Windows 설치는 [Windows 승인 한 번](spec/distribution.md#pkg-02)으로 끝나고, 창은 문제가 있을 때만 뜹니다. 관리자 계정과 공용 네트워크 주의는 코드 화면에서 알립니다. Host는 Windows 언어를 따르고, 로그인하거나 잠금을 풀면 트레이 아이콘만 돌아옵니다.
+
+**후속 결정 [D-013](changes.md#subsequent-decisions)** — 원격 데스크톱은 PC에서 켜져 있고 이 Mac에서 응답할 때만 [사용 가능](spec/desktop.md#ui-03)으로 봅니다. WinRei가 대신 켜지 않습니다.
+
+**후속 결정 [D-014](changes.md#subsequent-decisions)** — CLI는 사람에게 [짧은 글](spec/execution.md#run-05)로, `--json`을 붙이면 JSON으로 답합니다. 긴 출력은 끝부분을 남기고, 비밀은 값만 가립니다. 결과에 PC 이름과 다음에 할 일을 적습니다.
+
+**후속 결정 [D-015](changes.md#subsequent-decisions)** — [첫 PC가 기본 PC](spec/connection.md#con-04)가 됩니다. 기본 PC의 연결을 해제해도 다른 PC로 저절로 바뀌지 않고, 다음 명령이 멈춰서 고르게 합니다.
+
 ## 1. 제품의 목적과 원칙
 
 | 번호 | 결정 | 관련 사양 |

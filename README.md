@@ -21,19 +21,21 @@ Silicon Mac on macOS 14 or later and a Windows 11 x64 PC. Install the tools
 your project needs on the PC.
 
 1. **Windows.** Double-click [WinRei-Setup.exe](packaging/windows/README.md)
-   in File Explorer. Choose **Review changes** for installation or update.
-   Check the service, sign-in and firewall changes before confirming. The EXE
-   is **unsigned**. If Windows blocks it, follow your device policy.
+   in File Explorer and approve the question of Windows. Setup adds a service,
+   a sign-in entry and two firewall rules for this network, then opens WinRei
+   Host. To see every change first, use the
+   [command line](packaging/windows/README.md). The EXE is **unsigned**. If
+   Windows blocks it, follow your device policy.
 2. **Mac.** Open [WinRei.dmg](docs/development.md#mac-preview), copy WinRei
    to Applications and open it. Select the CLI and desired agent integrations.
    Use [Developer ID builds](packaging/macos/README.md) to keep access across
    rebuilds. The private DMG is unsigned and unnotarized.
-3. **Pair.** Resume access on Windows if paused. Select the PC in the Mac app.
-   On Windows choose **Connect a new Mac** and keep that window visible.
-   Enter the code in the Mac app within two minutes. The code grants access
-   immediately. Keep it out of chat and check the Mac name on Windows.
-4. **Check.** With one PC paired, run `winrei inspect` on the Mac to verify
-   command execution and a temporary file round trip.
+3. **Connect.** On Windows choose **Connect a Mac** and keep that window visible.
+   Select the PC in the Mac app and enter the connection code within two minutes.
+   The code grants access immediately. Keep it out of chat and check the Mac
+   name on Windows.
+4. **Check.** Run `winrei inspect` on the Mac to verify command execution and a
+   temporary file round trip.
 
 ## One development loop
 
