@@ -1,0 +1,460 @@
+package main
+
+import (
+	"bytes"
+	"regexp"
+	"slices"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
+const hidden = "[hidden]"
+
+// A program's output is untrusted. Escape sequences and other invisible
+// characters could disguise it, or split a secret so that no rule matches.
+var (
+	escapes  = regexp.MustCompile(`\x1b\][^\x07\x1b\n]*(?:\x07|\x1b\\)|(?:\x1b\[|\x{9b})[0-?]*[ -/]*[@-~]|\x1b(?:[()*+][0-9A-Z]|[78=>])`)
+	newlines = strings.NewReplacer("\r\r\n", "\n", "\r\n", "\n", "\r", "\n")
+)
+
+func printable(b []byte) string {
+	text := newlines.Replace(escapes.ReplaceAllString(strings.ToValidUTF8(string(b), "�"), ""))
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) && r != '\t' && r != '\n' || unicode.Is(unicode.Cf, r) {
+			return -1
+		}
+		return r
+	}, text)
+}
+
+// What may stand between a name and its value, as in "password": or ['TOKEN'] =.
+const closers = "[\"'`\\\\)\\]}]{0,4}[ \\t]*(?:(?:is|was|value)[ \\t]*)?"
+
+const secretNames = `(?:pass(?:word|wd|phrase|code)|pwd|secret|token|credential|cookie|authorization|` +
+	`(?:api|access|private|secret|account|encryption|signing|shared|license)[-_ .]?key|비밀번호|패스워드|암호|토큰|인증키)`
+
+var (
+	// After a colon, name.go:12 is a position. Only = accepts dots in the name.
+	assignment = regexp.MustCompile(`(?i)(?:` + secretNames + `[\w-]*|[_-]pass|_auth|[?&]sig)` + closers + `:=?|` +
+		`(?i)(?:` + secretNames + `[\w.-]*|[_-]pass|_auth|[?&]sig)` + closers + `(?:=>|={1,3})`)
+	option = regexp.MustCompile(`(?i)(?:^|[\s"'\[(,])--?[\w-]*` + secretNames + `[\w-]*(?:["']?[ \t]+|["'],[ \t]*)`)
+	// Where an unquoted value gives way to the next name.
+	nextName  = regexp.MustCompile(`[;&,][ \t]*["']?[\w.-]+["']?[ \t]*[:=]`)
+	scheme    = regexp.MustCompile(`(?i)^(?:bearer|basic|digest|negotiate|ntlm|token|apikey)[ \t]+`)
+	harmless  = regexp.MustCompile(`(?i)^["']?(?:|null|nil|none|true|false|undefined|\*+|\[hidden\])["']?[,;)}\]]*$`)
+	lineStart = regexp.MustCompile("(?i)^[\\s>|+$*\"'`-]*(?:(?:export|set|setx|declare -x)[ \\t]+)?[\"']?$")
+	opener    = regexp.MustCompile(`^(?:[|>][-+0-9]*|[{\[(]+)$`)
+	position  = regexp.MustCompile(`\.\w+[:(]\d`)
+
+	element     = regexp.MustCompile(`(?i)<[\w:.-]*` + secretNames + `[\w.-]*>([^<]+)</`)
+	bearer      = regexp.MustCompile(`(?i)\b(?:bearer[ \t]+([^\s"',;\[]+)|basic[ \t]+([a-z0-9+/]{4,}={1,2}))`)
+	login       = regexp.MustCompile(`(?:^|\s)(?:-u|--user)[ =]?["']?[^\s:"'/]+:([^\s"']+)`)
+	urlPassword = regexp.MustCompile("://[^\\s/:@\"'`<>]*:([^\\s\"'`<>]*)@")
+	urlUser     = regexp.MustCompile("(?i)https?://([^\\s/:@\"'`<>\\[]+)@")
+	urlPort     = regexp.MustCompile(`^\d{1,5}/`)
+	known       = regexp.MustCompile(`\b(?:eyJ[\w-]+\.[\w.-]+|gh[a-z]_\w{16,}|github_pat_\w+|gl[a-z]+-[\w-]{20,}|sk-[\w-]{16,}|xox[a-z]-[\w-]+|(?:AKIA|ASIA)[A-Z0-9]{16})`)
+	longRun     = regexp.MustCompile(`[[:alnum:]_/+=-]{36,}`)
+)
+
+// hide replaces the values of likely secrets and counts them. It leaves the
+// rest of a line and the lines around it. When in doubt, it hides the value.
+func hide(text string) (string, int) {
+	text, n := hideKeys(text)
+	lines := strings.Split(text, "\n")
+	out := lines[:0]
+	for i := 0; i < len(lines); i++ {
+		line, count, open := hideValues(lines[i])
+		out, n = append(out, line), n+count
+		if open == complete {
+			continue
+		}
+		// The value starts on the next line with text.
+		from := i + 1
+		for from < len(lines) && strings.TrimSpace(lines[from]) == "" {
+			from++
+		}
+		if from == len(lines) || open == next && position.MatchString(lines[from]) {
+			continue
+		}
+		// What is nested below a name on its own belongs to the value.
+		to := from
+		for j := from; open == nested && j < len(lines); j++ {
+			item := strings.HasPrefix(lines[j][indent(lines[j]):], "- ") && !strings.HasPrefix(line[indent(line):], "- ")
+			if strings.TrimSpace(lines[j]) == "" {
+				continue
+			}
+			if indent(lines[j]) < indent(line) || indent(lines[j]) == indent(line) && !item {
+				break
+			}
+			to = j
+		}
+		value := lines[from]
+		if to != from || strings.TrimSpace(value) != hidden {
+			n++
+		}
+		out = append(out, lines[i+1:from]...)
+		out = append(out, value[:indent(value)]+hidden)
+		i = to
+	}
+	return strings.Join(out, "\n"), n
+}
+
+func indent(line string) int { return len(line) - len(strings.TrimLeft(line, " \t")) }
+
+// hideKeys turns each private key or certificate block into one marker. A
+// block without an end stops with its last line of key data.
+func hideKeys(text string) (string, int) {
+	const begin, end, dashes = "-----BEGIN ", "-----END ", "-----"
+	var out strings.Builder
+	n := 0
+	first := strings.Index(text, begin)
+	if stop := strings.Index(text, end); stop >= 0 && (first < 0 || stop < first) {
+		// The start of this block was cut off.
+		sol := strings.LastIndexByte(text[:stop], '\n') + 1
+		for atLeast := 1; sol > 0; atLeast = 40 { // only the last line is short
+			from := strings.LastIndexByte(text[:sol-1], '\n') + 1
+			if !keyData(text[from:sol-1], atLeast) {
+				break
+			}
+			sol = from
+		}
+		out.WriteString(text[:sol] + hidden)
+		text, n = text[stop+lineLen(text[stop:]):], 1
+	}
+	for {
+		at := strings.Index(text, begin)
+		if at < 0 {
+			return out.String() + text, n
+		}
+		out.WriteString(text[:at] + hidden)
+		text, n = text[at+len(begin):], n+1
+		block := text
+		if i := strings.Index(text, begin); i >= 0 {
+			block = text[:i]
+		}
+		if stop := strings.Index(block, end); stop >= 0 {
+			text = text[stop+len(end):]
+			rest := lineLen(text)
+			if i := strings.Index(text[:rest], dashes); i >= 0 {
+				rest = i + len(dashes)
+			}
+			text = text[rest:]
+			continue
+		}
+		size := lineLen(text)
+		for atLeast := 40; size < len(text); {
+			line := text[size+1:][:lineLen(text[size+1:])]
+			if !keyData(line, atLeast) {
+				break
+			}
+			size += 1 + len(line)
+			if len(strings.TrimSpace(line)) < 40 {
+				break
+			}
+			atLeast = 1 // the last line is short
+		}
+		text = text[size:]
+	}
+}
+
+func lineLen(text string) int {
+	if i := strings.IndexByte(text, '\n'); i >= 0 {
+		return i
+	}
+	return len(text)
+}
+
+func keyData(line string, atLeast int) bool {
+	line = strings.Trim(line, " \t>|*\"',\\")
+	return len(line) >= atLeast && len(line) <= 128 && strings.IndexFunc(line, func(r rune) bool {
+		return r >= utf8.RuneSelf || !isAlnum(byte(r)) && r != '+' && r != '/' && r != '='
+	}) < 0
+}
+
+// remainder tells whether the last value of a line starts below it.
+type remainder int
+
+const (
+	complete remainder = iota
+	nested             // the line only has a name, as in YAML, or opens a block
+	next               // text that ends like an assignment
+)
+
+type span struct{ from, to int }
+
+func hideValues(line string) (string, int, remainder) {
+	var spans []span
+	open := complete
+	if strings.ContainsAny(line, ":=") {
+		spans, open = assigned(line)
+	}
+	add := func(from, to int) {
+		if from >= 0 && from < to && line[from:to] != hidden {
+			spans = append(spans, span{from, to})
+		}
+	}
+	if strings.Contains(line, "-") {
+		for pos := 0; pos < len(line); {
+			m := option.FindStringIndex(line[pos:])
+			if m == nil {
+				break
+			}
+			from := pos + m[1]
+			to := valueEnd(line, from, 0, false)
+			add(from, to)
+			pos = max(from, to)
+		}
+		for _, m := range login.FindAllStringSubmatchIndex(line, -1) {
+			add(m[2], m[3])
+		}
+	}
+	if strings.Contains(line, "</") {
+		for _, m := range element.FindAllStringSubmatchIndex(line, -1) {
+			add(m[2], m[3])
+		}
+	}
+	if strings.Contains(line, "://") {
+		for _, m := range urlPassword.FindAllStringSubmatchIndex(line, -1) {
+			password := line[m[2]:m[3]]
+			// The address ends at the first slash unless only a later @ exists.
+			if host, _, slash := strings.Cut(password, "/"); slash {
+				if at := strings.LastIndexByte(host, '@'); at >= 0 {
+					password = password[:at]
+				} else if urlPort.MatchString(password) {
+					continue
+				}
+			}
+			add(m[2], m[2]+len(password))
+		}
+		for _, m := range urlUser.FindAllStringSubmatchIndex(line, -1) {
+			add(m[2], m[3])
+		}
+	}
+	for _, m := range bearer.FindAllStringSubmatchIndex(line, -1) {
+		add(m[2], m[3])
+		add(m[4], m[5])
+	}
+	for _, m := range known.FindAllStringIndex(line, -1) {
+		add(m[0], m[1])
+	}
+	for _, m := range longRun.FindAllStringIndex(line, -1) {
+		if !plain(line[m[0]:m[1]]) {
+			add(m[0], m[1])
+		}
+	}
+	if len(spans) == 0 {
+		return line, 0, open
+	}
+	slices.SortFunc(spans, func(a, b span) int { return a.from - b.from })
+	var out strings.Builder
+	n, end := 0, 0
+	for _, s := range spans {
+		if s.from >= end {
+			out.WriteString(line[end:s.from] + hidden)
+			n++
+		}
+		end = max(end, s.to)
+	}
+	return out.String() + line[end:], n, open
+}
+
+// assigned finds the values that a line gives to secret names. The search
+// continues after each value, so a line costs linear time.
+func assigned(line string) (spans []span, open remainder) {
+	text := strings.TrimRight(line, " \t")
+	for pos := 0; pos < len(text); {
+		m := assignment.FindStringIndex(text[pos:])
+		if m == nil {
+			break
+		}
+		from, to := pos+m[0], pos+m[1]
+		match := strings.ToLower(text[from:to])
+		colon := strings.HasSuffix(match, ":")
+		if colon && strings.HasPrefix(text[to:], ":") {
+			pos = to + 1 // a scope such as Token::None
+			continue
+		}
+		start := from
+		for start > pos && (isAlnum(text[start-1]) || strings.IndexByte("._-", text[start-1]) >= 0) {
+			start--
+		}
+		if strings.HasPrefix(strings.ToLower(text[start:to]), "publickeytoken") {
+			pos = to // public by design, in every .NET assembly name
+			continue
+		}
+		alone := start <= 256 && lineStart.MatchString(text[:start])
+		value := to + indent(text[to:])
+		rest := text[value:]
+		if block := opener.MatchString(rest); block || rest == "" || len(rest)%2 == 1 && strings.Trim(rest, "\"'`") == "" {
+			if alone || block {
+				return spans, nested
+			}
+			return spans, next
+		}
+		quoted := strings.ContainsAny(match, "\"'`")
+		var quote byte // around name and value
+		if start > 0 && !quoted && strings.IndexByte("\"'`", text[start-1]) >= 0 {
+			quote = text[start-1]
+		}
+		var end int
+		switch {
+		case strings.Contains(match, "authorization") || strings.Contains(match, "cookie"):
+			value += len(scheme.FindString(rest))
+			// Both can hold names of their own.
+			if end = len(text); quote != 0 || isQuote(text[value]) {
+				end = valueEnd(text, value, quote, true)
+			}
+		case quoted && colon && !isQuote(rest[0]) && !isOpen(rest[0]): // JSON
+			end = value + len(rest)
+			if i := strings.IndexAny(rest, ",}]"); i >= 0 {
+				end = value + i
+			}
+		default:
+			end = valueEnd(text, value, quote, !quoted && (colon || alone))
+		}
+		if !harmless.MatchString(text[value:end]) {
+			spans = append(spans, span{value, end})
+		}
+		pos = max(end, to)
+	}
+	return spans, complete
+}
+
+func isAlnum(b byte) bool {
+	return b >= '0' && b <= '9' || b >= 'A' && b <= 'Z' || b >= 'a' && b <= 'z' || b >= utf8.RuneSelf
+}
+func isQuote(b byte) bool { return b == '"' || b == '\'' || b == '`' || b == '\\' }
+func isOpen(b byte) bool  { return b == '{' || b == '[' || b == '(' }
+
+// valueEnd returns where the value that starts at from ends. The quote is one
+// that encloses name and value. Spaces belong to a wide value.
+func valueEnd(line string, from int, quote byte, wide bool) int {
+	rest := line[from:]
+	if quote != 0 {
+		if i := strings.IndexByte(rest, quote); i >= 0 {
+			return from + i
+		}
+		return len(line)
+	}
+	if rest == "" || isOpen(rest[0]) {
+		return len(line)
+	}
+	slashes := len(rest) - len(strings.TrimLeft(rest, `\`))
+	if slashes < len(rest) && strings.IndexByte("\"'`", rest[slashes]) >= 0 {
+		mark, end := rest[:slashes+1], slashes+1
+		for {
+			i := strings.Index(rest[end:], mark)
+			if i < 0 {
+				return len(line)
+			}
+			end += i + len(mark)
+			// \" stays inside "…". Inside \"…\" it needs more backslashes.
+			before := 0
+			for j := end - len(mark) - 1; j > slashes && rest[j] == '\\'; j-- {
+				before++
+			}
+			if before%2 == 0 {
+				break
+			}
+		}
+		// A shell joins what follows without a space, as in "a"b.
+		for end < len(rest) && (isAlnum(rest[end]) || isQuote(rest[end])) {
+			end++
+		}
+		return from + end
+	}
+	end := len(rest)
+	if !wide {
+		if i := strings.IndexAny(rest, " \t"); i >= 0 {
+			end = i
+		}
+	}
+	if i := nextName.FindStringIndex(rest[:end]); i != nil {
+		end = i[0]
+	}
+	return from + end
+}
+
+// plain tells a path or an identifier that consists of words from a run that
+// may be random. Digits only count at the end of a word, as in net10 or v2.
+func plain(run string) bool {
+	letters, upper, digits, same, digit := 0, 0, 0, 0, false
+	var last byte // the previous letter of the same word
+	for i := range len(run) {
+		switch b := run[i]; {
+		case b >= '0' && b <= '9':
+			digits, last, digit = digits+1, 0, true
+		case isAlnum(b):
+			if digits > 0 {
+				return false
+			}
+			if letters++; b <= 'Z' {
+				upper++
+			}
+			if same++; last == 0 || (b <= 'Z') != (last <= 'Z') {
+				same = 1
+			}
+			last = b
+		default:
+			digits, last = 0, 0
+		}
+		if digits > 4 || same > 20 {
+			return false
+		}
+	}
+	if letters == 0 {
+		return !digit // a ruler such as ===== or -----
+	}
+	padding := len(run) - len(strings.TrimRight(run, "="))
+	if strings.Contains(run, "+") || padding == 1 || padding == 2 || letters*2 < len(run) {
+		return false
+	}
+	return upper*4 <= letters || upper == letters && !digit
+}
+
+// The PC cuts long output anywhere. What is left of a secret there has no name
+// and looks harmless, so drop the rest of that line, or of that word if the
+// output is one long line.
+const separators = " \t\"'`,;&"
+
+func withoutCutStart(b []byte) []byte {
+	i := bytes.IndexByte(b, '\n')
+	if i < 0 {
+		i = bytes.IndexAny(b, separators)
+	}
+	if i < 0 {
+		return nil
+	}
+	return b[i+1:]
+}
+
+func withoutCutEnd(b []byte) []byte {
+	i := bytes.LastIndexByte(b, '\n')
+	if i < 0 {
+		i = bytes.LastIndexAny(b, separators)
+	}
+	return b[:i+1]
+}
+
+const excerptLimit = 2048
+
+// excerpt keeps the end of a text, where a build or test names its failure.
+// It starts with a whole line if the last one fits, and counts what is gone.
+func excerpt(text string) (tail string, lines int, inside bool) {
+	if len(text) <= excerptLimit {
+		return text, 0, false
+	}
+	cut := len(text) - excerptLimit
+	if text[cut-1] != '\n' {
+		if i := strings.IndexByte(text[cut:len(text)-1], '\n'); i >= 0 {
+			cut += i + 1
+		} else {
+			inside = true
+			for !utf8.RuneStart(text[cut]) {
+				cut++
+			}
+		}
+	}
+	return text[cut:], strings.Count(text[:cut], "\n"), inside
+}

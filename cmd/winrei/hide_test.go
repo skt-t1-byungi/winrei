@@ -1,0 +1,157 @@
+package main
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+// Assembled here so that no scanner takes these samples for real secrets.
+const (
+	begin = "-----BEGIN " + "RSA PRIVATE KEY-----"
+	end   = "-----END " + "RSA PRIVATE KEY-----"
+	key64 = "MIIEowIBAAKCAQEAsyntheticsyntheticsyntheticsyntheticsyntheticAB12"
+)
+
+func TestHide(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		// What a build says about its own code stays readable.
+		{"FAIL src/lexer/token_test.go:12: want 3 got 4", ""},
+		{"cannot find module ./src/components/settings/advanced/panels/index", ""},
+		{"Invalid token:\n  main.go:4 unexpected ;\nFAIL\nexit status 1", ""},
+		{"error CS0103: The name 'cancellationToken' does not exist in the current context", ""},
+		{"--- FAIL: TestReconnectAfterTheHostWasRestartedDuringTransfer (0.02s)", ""},
+		{"C:\\work\\app\\tokens\\password_reset.cs(12,5): warning CS0168", ""},
+		{"use of undeclared identifier Token::None", ""},
+		{"System.Runtime, Version=8.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a", ""},
+		{"password: ***", ""},
+		{"SyntaxError: Unexpected token: }", ""},
+		{"token == null", ""},
+		{"http://localhost:5173/@vite/client", ""},
+		{"https://host.example:8443/a@b", ""},
+		{"================================================", ""},
+		{"빌드 실패: 토큰을 찾을 수 없습니다", ""},
+		{"    Passed! - Failed: 0, Passed: 12, Skipped: 0, Total: 12", ""},
+
+		{"API_TOKEN=abc123 next", "API_TOKEN=[hidden]"}, // a line of its own may be a value with spaces
+		{"run API_TOKEN=abc123 next", "run API_TOKEN=[hidden] next"},
+		{`{"password": "a b", "port": 1}`, `{"password": [hidden], "port": 1}`},
+		{`{"password":12345,"port":1}`, `{"password":[hidden],"port":1}`},
+		{`{"password": "a\" b", "port": 1}`, `{"password": [hidden], "port": 1}`},
+		{`"{\"token\": \"a b\", \"port\": 1}"`, `"{\"token\": [hidden], \"port\": 1}"`},
+		{"{'token': 'a b', 'port': 1}", "{'token': [hidden], 'port': 1}"},
+		{"password = 'a b' # note", "password = [hidden] # note"},
+		{"password: a b c", "password: [hidden]"},
+		{"the password is: a", "the password is: [hidden]"},
+		{"export DB_PASSWORD='a b'", "export DB_PASSWORD=[hidden]"},
+		{"$env:CLIENT_SECRET = \"a b\"", "$env:CLIENT_SECRET = [hidden]"},
+		{"docker run -e DB_PASSWORD=a1 image", "docker run -e DB_PASSWORD=[hidden] image"},
+		{`docker run -e "DB_PASSWORD=a b" image`, `docker run -e "DB_PASSWORD=[hidden]" image`},
+		{"tool --password a1 --verbose", "tool --password [hidden] --verbose"},
+		{"tool --db-password=a1 --verbose", "tool --db-password=[hidden] --verbose"},
+		{"tool -Password 'a b' -Verbose", "tool -Password [hidden] -Verbose"},
+		{"curl -u build:synthetic https://host.example", "curl -u build:[hidden] https://host.example"},
+		{"Server=db;User Id=app;Password=a1;Encrypt=true", "Server=db;User Id=app;Password=[hidden];Encrypt=true"},
+		{"<password>a1</password>", "<password>[hidden]</password>"},
+		{"aws_secret_access_key = a1", "aws_secret_access_key = [hidden]"},
+		{"//registry.example/:_authToken=a1", "//registry.example/:_authToken=[hidden]"},
+		{"_auth=a1", "_auth=[hidden]"},
+		{"x-api-key: a1", "x-api-key: [hidden]"},
+		{"비밀번호: 가나다 라", "비밀번호: [hidden]"},
+		{"새 토큰=a1 입니다", "새 토큰=[hidden] 입니다"},
+		{"오류 password=비밀 발생", "오류 password=[hidden] 발생"},
+		{"Authorization: Bearer abc.def", "Authorization: Bearer [hidden]"},
+		{"Authorization: Digest username=a, response=b", "Authorization: Digest [hidden]"},
+		{`curl -H "Authorization: Basic YTpi" https://host.example`, `curl -H "Authorization: Basic [hidden]" https://host.example`},
+		{"Set-Cookie: sid=a1; Path=/; HttpOnly", "Set-Cookie: [hidden]"},
+		{"sent bearer abc.def ok", "sent bearer [hidden] ok"},
+		{"get https://build:synthetic@host.example/v3", "get https://build:[hidden]@host.example/v3"},
+		{"get https://build:a/b@host.example/v3", "get https://build:[hidden]@host.example/v3"},
+		{"get https://synthetic@host.example/v3", "get https://[hidden]@host.example/v3"},
+		{"id " + strings.Repeat("aB3x", 10), "id [hidden]"},
+		{"key eyJhbGciOi.eyJzdWIi.c2ln end", "key [hidden] end"},
+
+		// The value starts below its name.
+		{"token:\n  abc\nport: 1", "token:\n  [hidden]\nport: 1"},
+		{"token:\n\n  abc\nport: 1", "token:\n\n  [hidden]\nport: 1"},
+		{"db:\n  password: |\n    a\n    b\n  port: 1", "db:\n  password: |\n    [hidden]\n  port: 1"},
+		{"secrets:\n  - a\n  - b\nport: 1", "secrets:\n  [hidden]\nport: 1"},
+		{"Enter the password:\r\nabc\r\nport: 1", "Enter the password:\n[hidden]\nport: 1"},
+
+		{"a\n" + begin + "\n" + key64 + "\n" + key64 + "\n" + end + "\nb", "a\n[hidden]\nb"},
+		{"a " + begin + `\n` + key64 + `\n` + end + " b", "a [hidden] b"},
+		{begin + "\n" + key64 + "\nQUJD\nbuild failed", "[hidden]\nbuild failed"},
+		{"a\n" + key64 + "\nQUJD\n" + end + "\nb", "a\n[hidden]\nb"},
+
+		// Characters that split a secret or a name do not protect it.
+		{"pass\x1b[31mword=a\x1b[0mbc", "password=[hidden]"},
+		{"to\u200bken=abc", "token=[hidden]"},
+		{"token=\x1b]8;;x\x07abc", "token=[hidden]"},
+	} {
+		want := tc.want
+		if want == "" {
+			want = tc.in
+		}
+		if got, _ := hide(printable([]byte(tc.in))); got != want {
+			t.Errorf("%q\n got %q\nwant %q", tc.in, got, want)
+		}
+	}
+}
+
+func TestHideNames(t *testing.T) {
+	for _, name := range []string{"password", "passwd", "PWD", "passphrase", "DB_PASS", "access_key", "PRIVATE_KEY", "private key", "apiKey", "x-api-key", "Authorization", "AWS_SECRET_ACCESS_KEY", "AccountKey", "SharedAccessKey", "credentials", "cookie", "GITHUB_TOKEN", "refreshToken", "패스워드", "암호", "인증키"} {
+		for _, form := range []string{"%=synthetic", "% = synthetic", "%: synthetic", "%:\n  synthetic", "%=\nsynthetic", `"%": "synthetic"`, `"%":"synthetic"`, `"%" : 'synthetic'`, "export %=synthetic", "-e %=synthetic", "로그 %=synthetic 끝"} {
+			text := strings.ReplaceAll(form, "%", name)
+			if got, n := hide(text); strings.Contains(got, "synthetic") || !strings.Contains(got, name) || n != 1 {
+				t.Errorf("%q: %q, %d hidden", text, got, n)
+			}
+		}
+	}
+}
+
+func TestHideCounts(t *testing.T) {
+	for text, want := range map[string]int{
+		"nothing": 0, "token=a": 1, "token=a\npassword=b": 2, "token=" + strings.Repeat("aB3x", 10): 1,
+		"token:\n  a": 1, begin + "\n" + key64 + "\n" + end: 1, "secret:\n  password: a\n  token: b": 1,
+	} {
+		if got, n := hide(text); n != want {
+			t.Errorf("%q: %d, want %d (%q)", text, n, want, got)
+		}
+	}
+}
+
+func TestHideIsLinear(t *testing.T) {
+	const size = 1 << 18
+	for _, unit := range []string{"a", "\"", "token", "token ", "token=", "token:\n", "password: \"", "://a:", "=:", " --token ", begin + "\n", end + "\n", "secret:\n  a\n", "- ", "aB3", "\\\"", "bearer ", "<token>"} {
+		text := strings.Repeat(unit, size/len(unit))
+		start := time.Now()
+		hide(printable([]byte(text)))
+		if d := time.Since(start); d > 5*time.Second {
+			t.Errorf("%q took %s", unit, d)
+		} else if testing.Verbose() {
+			t.Logf("%q %s", unit, d)
+		}
+	}
+}
+
+// No assigned value may survive, whatever surrounds it.
+func FuzzHide(f *testing.F) {
+	for _, s := range []string{"", "a\n", "\x1b[31m", "\r", `{"a":"`, "- ", "한글 ", "'", "\\", "://x:", "-----BEGIN ", ": ", "`", "[", "--"} {
+		f.Add(s, s)
+	}
+	f.Fuzz(func(t *testing.T, before, after string) {
+		const value = "zq7synthetic"
+		if strings.Contains(before+after, "zq7") || strings.ContainsAny(before, "\x1b\u009b") {
+			t.Skip() // an open escape sequence swallows the start of the name
+		}
+		for _, form := range []string{"token=" + value, "password: " + value, `"secret": "` + value + `"`, "\n" + begin + "\n" + value + key64 + "\n" + end} {
+			got, n := hide(printable([]byte(before + form + after)))
+			if strings.Contains(got, value) {
+				t.Fatalf("%q shows %q", before+form+after, got)
+			}
+			if !strings.Contains(got, hidden) || n == 0 {
+				t.Fatalf("%q lost its marker: %q", before+form+after, got)
+			}
+		}
+	})
+}
