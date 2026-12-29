@@ -27,13 +27,16 @@ window ID after unlock.
 After reboot the service and worker started, and the same Mac passed
 `inspect`. The panel failed with step 13 during a
 [locked sign-in](../packaging/windows/handoff.md#current-state).
-Verify deferred tray startup after the next approved update in
+Verify deferred tray startup at the next restart in
 [#19](https://github.com/skt-t1-byungi/winrei/issues/19).
 Preserve the working signed pairing and the separate, older pending removal.
 
-The decisions [D-009 to D-015](changes.md#subsequent-decisions) are on `main` but
-not on the pair. Update both devices together, because an older Mac app may not
-find an updated Host after its address changes.
+Later that day both devices moved to [`99eceba`](https://github.com/skt-t1-byungi/winrei/commit/99eceba)
+with the decisions [D-009 to D-015](changes.md#subsequent-decisions). The
+owner updated the Host first, then the Mac app, CLI and skills followed.
+The pairing survived. See the [checks](#checks-after-the-screen-review).
+Update both devices together, because an older Mac app may not find an
+updated Host after its address changes.
 
 - Installation, updates, elevation, pairing codes and revocation belong to the
   owner, each time. See the [Windows setup guide](../packaging/windows/README.md).
@@ -76,15 +79,10 @@ its pins needs a new review.
    With owner approval, unpair an offline test PC. When it returns, use
    `inspect` from the same build and check removal on Windows (AT-05, AT-06).
    An unconfirmed removal remains pending.
-5. **Decisions from the screen review.** After the update, check setup, sign-in,
-   unlock and the tray ([#38](https://github.com/skt-t1-byungi/winrei/issues/38),
-   [#40](https://github.com/skt-t1-byungi/winrei/issues/40),
-   [#42](https://github.com/skt-t1-byungi/winrei/issues/42),
-   [#43](https://github.com/skt-t1-byungi/winrei/issues/43)), the Trash
-   ([#45](https://github.com/skt-t1-byungi/winrei/issues/45)), the PC name
-   ([#46](https://github.com/skt-t1-byungi/winrei/issues/46)), Windows App
-   ([#47](https://github.com/skt-t1-byungi/winrei/issues/47)), a locked PC
-   ([#57](https://github.com/skt-t1-byungi/winrei/issues/57)) and VoiceOver
+5. **Decisions from the screen review.** Check the rest of the setup
+   ([#38](https://github.com/skt-t1-byungi/winrei/issues/38)), sign-in
+   ([#43](https://github.com/skt-t1-byungi/winrei/issues/43)), Windows App
+   ([#47](https://github.com/skt-t1-byungi/winrei/issues/47)) and VoiceOver
    ([#62](https://github.com/skt-t1-byungi/winrei/issues/62)).
 6. **Public alpha readiness** ([#24](https://github.com/skt-t1-byungi/winrei/issues/24)).
    Verify installation on clean profiles and complete the remaining release checks.
@@ -248,3 +246,17 @@ Caches were not flushed. Measurements include CLI startup.
 Inspect and edit times bound the shorter status and input checks from
 above. All ten unchanged repeats sent zero source files. Setup time and
 recovery from network loss remain unmeasured.
+
+## Checks after the screen review
+
+On 2026-12-29 both sides ran builds of `99eceba` on the same pair. Files and
+windows were synthetic.
+
+| Check | Observed result |
+|---|---|
+| Update of the Host from `f30f5a5` ([#38](https://github.com/skt-t1-byungi/winrei/issues/38), partial) | The installed file has the hash of the build. Service, startup entry and both firewall rules are in place, no setup process is left, and the Mac connected without a new code. |
+| PC name ([#46](https://github.com/skt-t1-byungi/winrei/issues/46)) | On a Public network, discovery shows a neutral name. The paired Mac shows the real one. |
+| File changed on both sides ([#45](https://github.com/skt-t1-byungi/winrei/issues/45)) | Nothing was sent or run. After `resolve`, once for each side, the replaced version was in the Trash and the next command ran. |
+| Locked PC ([#57](https://github.com/skt-t1-byungi/winrei/issues/57)) | `run --gui` started nothing and said why. With an app open, `windows` and `screenshot` said that it still runs. After the unlock only the capture was repeated. |
+| Tray ([#40](https://github.com/skt-t1-byungi/winrei/issues/40), [#42](https://github.com/skt-t1-byungi/winrei/issues/42)) | The icon came back without the window after two locks. A click opens and hides the window. Seen by the owner. |
+| Remote Desktop ([#47](https://github.com/skt-t1-byungi/winrei/issues/47), partial) | `inspect` says ready. Windows App was not installed on the Mac. |

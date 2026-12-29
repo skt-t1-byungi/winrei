@@ -6,9 +6,9 @@
 
 | On the first PC | Observed on 2026-12-29 |
 |---|---|
-| Installed Host | `f30f5a5` from private main, updated from `e8f62f6` |
-| SHA-256 of the setup EXE and installed image | `904B6C414A9225105EE886B530852CA85C1EA0651BF20543D9C3B5453CD6AC61` |
-| Service | Automatic start. The service and worker ran after reboot. The panel was absent when checked. |
+| Installed Host | `99eceba` from private main, updated from `f30f5a5` |
+| SHA-256 of the setup EXE and installed image | `D6706ABF0855B57413132B1FE86B184E544757EE85201DA225A3052FCF941950` |
+| Service | Automatic start. Not restarted since this update. |
 | Ports | TCP 49731 for the connection code, TCP 49732 for SSH |
 | Paired | One signed Mac after online removal and new code-only pairing (D-008). |
 
@@ -23,7 +23,7 @@ Winlogon event types matched a separate observed lock and unlock on this PC.
 The panel checked for an available desktop while the session was locked.
 Code 0 here means the failed check supplied no Windows error number.
 
-After the next approved update and restart, leave the session locked past
+At the next restart, leave the session locked past
 the start of the worker. Verify that the panel appears after the first
 unlock without opening the Host by hand. Check the
 [paired Mac](../../docs/first-pair.md#code-only-pairing-and-window-capture)
@@ -39,7 +39,7 @@ before it changes anything, run this instead.
 .\WinRei-Setup.exe --machine-update
 ```
 
-The next update is also the first with the
+The update to `99eceba` was the first with the
 [new setup](verification.md#check-on-a-real-installation). A failure shows an
 [error number](README.md#failures-and-error-numbers).
 
@@ -59,9 +59,10 @@ Start every change from `origin/main`. Follow
    use are tested, but only with a replaced answer about the owner.
 7. Verify first sign-in while paused, including access after resume and
    expired grant cleanup. The Host removes unused expired grants on read.
-8. The tray icon now comes back after an unlock. Follow the
-   [checks](verification.md#check-on-a-real-installation) on the next approved
-   update. Whether a notice reaches you on another virtual desktop is not checked.
+8. The rest of the [checks](verification.md#check-on-a-real-installation) on
+   the installed Host. The update, a click on the icon, its menu and two plain
+   locks passed.
+   Whether a notice reaches you on another virtual desktop is not checked.
 9. An older Host reads the ledger of a newer one, but drops dates and notices
    with its next change. Look at the list before going back to an older version.
 10. Too many registered Macs would not fit into one message to the window, by
