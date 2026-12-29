@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"io"
+	"math"
 	"slices"
 	"strings"
 	"unicode"
@@ -84,7 +85,7 @@ func (h Hello) Accept(peer Hello) error {
 			return ErrFrame
 		}
 		switch c {
-		case "workspace", "foreground", "logs", "label", "name":
+		case "workspace", "foreground", "logs", "label", "name", "console":
 		case "tail":
 			if !h.has("foreground") && !h.has("logs") {
 				return ErrFrame
@@ -300,6 +301,8 @@ func (f Frame) Match(response Frame) bool {
 		return r.LeaseID != ""
 	case *Label:
 		return ValidName(r.Name)
+	case *Console:
+		return r.CodePage > 0 && r.CodePage <= math.MaxUint16
 	case *Inventory:
 		return f.Body.(*Inspect).accepts(r)
 	case *Slot:

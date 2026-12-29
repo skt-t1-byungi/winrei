@@ -38,7 +38,7 @@ type scriptedPC struct {
 	paused, lose, missing          bool
 	replacement                    *v1.Replacement
 	uploads                        [][]byte
-	old                            bool // an earlier version without tail, adopt and name
+	old                            bool // an earlier version without tail, adopt, name and console
 	logs                           v1.Logs
 	windows                        func() error // before each window operation
 	list                           []v1.Window
@@ -53,7 +53,7 @@ type scriptedChannel struct {
 }
 
 func (pc *scriptedPC) open(_ context.Context, k contract.Key, caps []string) (channel, error) {
-	if pc.old && slices.ContainsFunc(caps, func(c string) bool { return c == "tail" || c == "adopt" || c == "name" }) {
+	if pc.old && slices.ContainsFunc(caps, func(c string) bool { return c == "tail" || c == "adopt" || c == "name" || c == "console" }) {
 		return nil, sshwire.Fault("unsupported")
 	}
 	pc.opens++
@@ -167,6 +167,11 @@ func (s *scriptedChannel) Call(_ context.Context, op string, req, res any) error
 		logs := s.logs
 		logs.Stderr.Bytes = []byte("실패")
 		*res.(*v1.Logs) = logs
+	case "console":
+		if s.paused {
+			return sshwire.Fault("paused")
+		}
+		res.(*v1.Console).CodePage = 949
 	case "pull":
 		*res.(*v1.Slot) = v1.Slot{Token: token, Size: 4, SHA256: fmt.Sprintf("%x", sha256.Sum256([]byte("data")))}
 	case "windows":

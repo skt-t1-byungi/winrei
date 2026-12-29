@@ -4,11 +4,14 @@ package client
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/skt-t1-byungi/winrei/internal/activity"
 	"github.com/skt-t1-byungi/winrei/internal/contract"
@@ -256,4 +259,29 @@ func TestSameChangeOnBothSides(t *testing.T) {
 	if err := sync(); err == nil {
 		t.Fatal("took a file that WinRei never sent")
 	}
+}
+
+func TestCodePage(t *testing.T) {
+	c, pc := scripted(t)
+	if got := c.CodePage(t.Context()); got != 949 {
+		t.Fatal(got)
+	}
+	pc.paused = true
+	if got := c.CodePage(t.Context()); got != 0 {
+		t.Fatal("paused", got)
+	}
+	pc.paused, pc.old = false, true
+	if got := c.CodePage(t.Context()); got != 0 {
+		t.Fatal("older Host", got)
+	}
+	synctest.Test(t, func(t *testing.T) { // the output waits for the answer
+		c.Host = &remote{open: func(ctx context.Context, _ contract.Key, _ []string) (channel, error) {
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}}
+		start := time.Now()
+		if got := c.CodePage(t.Context()); got != 0 || time.Since(start) > 5*time.Second {
+			t.Fatal("silent PC", got, time.Since(start))
+		}
+	})
 }

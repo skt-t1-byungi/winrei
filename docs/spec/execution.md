@@ -69,8 +69,10 @@ every build output to macOS.
 
 Answer people in short text and scripts in JSON with `--json`. The JSON keeps
 its fields. Start every line of WinRei with `winrei:` so that it can't be
-mistaken for output of the program. Show an ID only in a command to run next,
-shortened. Accept that short form, and do nothing if it fits two jobs.
+mistaken for output of the program. Convert Korean text from built-in Windows
+commands only to show it, and keep the original bytes. Show an ID only in a
+command to run next, shortened. Accept that short form, and do nothing if it
+fits two jobs.
 
 Use local, bounded log retention with cleanup and a no-retention option for
 sensitive work. Protect raw logs as sensitive data. Keep secrets out of the

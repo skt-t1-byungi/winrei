@@ -343,11 +343,15 @@ Never use a truncated response as evidence of failure before submission.
   process as unknown. Mac asks for live, so it can still cancel a foreground
   run after its connection was lost. That run itself still ends as unknown.
   Start needs workspace and foreground. Live requires foreground, desktop and
-  force require live, replace requires desktop and workspace. Label and name
-  stand alone. Pull and adopt need workspace. Logs needs logs. Tail needs
+  force require live, replace requires desktop and workspace. Label, name and
+  console stand alone. Pull and adopt need workspace. Logs needs logs. Tail needs
   foreground or logs. Unknown or duplicate features fail. A Host from before
   tail, adopt or name answers unsupported. Mac then connects once more without
   tail or name. Without adopt it changes nothing and asks to update that PC.
+- Console returns the OEM code page of the PC, from 1 to 65535. Mac asks for it
+  on a connection of its own, and only if output is not UTF-8. Streams stay raw
+  on the wire and in the log. An older Host answers unsupported, and Mac then
+  shows the output without converting it.
 - Derive the principal from the authenticated key and grant generation.
   Authorize every request, object open, read, write, commit and launch,
   including on reused channels. Pause persists, invalidates pending transfers

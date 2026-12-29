@@ -32,6 +32,7 @@ type console struct {
 	target    string         // the PC as named by the user
 	ran       bool           // the PC comes from the record of a command
 	pc        devices.Device // empty until it is known
+	page      func() uint32  // asks the PC for the code page of its console
 }
 
 // A notice is what WinRei itself says. Its first line starts with winrei: and
@@ -409,7 +410,7 @@ func verdict(code uint32) string {
 }
 
 // tail shows the end of what the PC sent, and says what is missing before it.
-func tail(s contract.Stream, keptStart bool) (text, missing string, secrets int) {
+func tail(s contract.Stream, keptStart bool, page func() uint32) (text, missing string, secrets int) {
 	b := s.Bytes
 	if len(b) == 0 {
 		return "", "", 0 // the PC keeps the output of an ended command in its log
@@ -420,7 +421,7 @@ func tail(s contract.Stream, keptStart bool) (text, missing string, secrets int)
 	} else if s.Truncated {
 		b = withoutCutEnd(b)
 	}
-	text, _ = hide(printable(b))
+	text, _ = hide(printable(readable(b, page)))
 	text, lines, inside := excerpt(text)
 	secrets = strings.Count(text, hidden)
 	switch {
@@ -483,7 +484,7 @@ func (c *console) receipt(ctx context.Context, o client.Outcome, e error, opt cl
 					return 1
 				}
 			} else {
-				text, note, found := tail(s.stream, o.NoTail)
+				text, note, found := tail(s.stream, o.NoTail, c.page)
 				status[s.name], missing, secrets = text, missing || note != "", secrets+found
 				if !c.json {
 					if note != "" {

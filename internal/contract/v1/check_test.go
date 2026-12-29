@@ -153,7 +153,7 @@ func TestResults(t *testing.T) {
 }
 
 func TestOptionalOperations(t *testing.T) {
-	h := v1.Hello{DeviceID: "lab-pc", Capabilities: []string{"workspace", "foreground", "live", "desktop", "replace", "logs", "pull", "force", "label", "tail", "adopt", "name"}}
+	h := v1.Hello{DeviceID: "lab-pc", Capabilities: []string{"workspace", "foreground", "live", "desktop", "replace", "logs", "pull", "force", "label", "tail", "adopt", "name", "console"}}
 	req := phase1.Transcript()[18].Body.(*v1.Start).Request
 	target := v1.Target{Key: req.Key, RunID: "run"}
 	sel := v1.Selection{Target: target, WindowID: "choice"}
@@ -174,6 +174,7 @@ func TestOptionalOperations(t *testing.T) {
 		{"stop", &target, obs},
 		{"label", &v1.Label{Name: "작업용 Mac"}, &v1.Empty{}},
 		{"name", &v1.Empty{}, &v1.Label{Name: "작업용 PC"}},
+		{"console", &v1.Empty{}, &v1.Console{CodePage: 949}},
 		{"logs", &v1.Log{Target: target, LogRef: "ref"}, &v1.Logs{}},
 		{"pull", &v1.Pull{LeaseID: "lease", Path: "out/file"}, &slot},
 		{"windows", &target, &v1.List{Target: target, Windows: []v1.Window{{ID: "choice", Bounds: v1.Rect{Width: 640, Height: 360}}}}},
@@ -313,6 +314,15 @@ func TestAddedOperationsNeedTheirCapability(t *testing.T) {
 	reply := v1.Frame{Version: 1, Seq: 2, Op: "name", Reply: true, Body: &v1.Label{Name: "\u202ePC"}}
 	if pc.Match(reply) {
 		t.Fatal("unsafe PC name")
+	}
+	page := v1.Frame{Version: 1, Seq: 2, Op: "console", Body: &v1.Empty{}}
+	if h.CheckRequest(page, 2) == nil {
+		t.Fatal("code page without its capability")
+	}
+	for _, number := range []uint32{0, 1 << 16} {
+		if page.Match(v1.Frame{Version: 1, Seq: 2, Op: "console", Reply: true, Body: &v1.Console{CodePage: number}}) {
+			t.Fatal("impossible code page", number)
+		}
 	}
 	for _, caps := range [][]string{{"foreground", "tail"}, {"logs", "tail"}, {"workspace", "adopt"}} {
 		if h := (v1.Hello{DeviceID: "pc", Capabilities: caps}); h.Accept(h) != nil {

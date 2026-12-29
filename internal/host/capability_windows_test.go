@@ -190,6 +190,27 @@ func TestV1ComputerName(t *testing.T) {
 	p.receive(p.send("name", &v1.Empty{}), "paused")
 }
 
+// The answer must be the encoding that built-in commands use in a run.
+func TestV1CodePage(t *testing.T) {
+	l := newLoopback(t, "exit-7")
+	earlier := l.connect("name")
+	earlier.receive(earlier.send("console", &v1.Empty{}), "unsupported")
+	p := l.connect("console")
+	got := p.call("console", &v1.Empty{}).(*v1.Console).CodePage
+	c, err := process.Start(t.TempDir(), "cmd.exe", false, nil, "/c", "chcp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := c.Wait()
+	if want := fmt.Sprint(got); err != nil || !bytes.HasSuffix(bytes.TrimRight(r.Stdout.Bytes, ".\r\n"), []byte(" "+want)) {
+		t.Fatalf("%d, but the console says %q %v", got, r.Stdout.Bytes, err)
+	}
+	if l.ledger.Pause(true) != nil {
+		t.Fatal("pause")
+	}
+	p.receive(p.send("console", &v1.Empty{}), "paused")
+}
+
 func TestV1RemoteDesktopSetting(t *testing.T) {
 	l := newLoopback(t, "exit-7")
 	p := l.connect()

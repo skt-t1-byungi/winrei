@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/skt-t1-byungi/winrei/internal/activity"
@@ -51,6 +52,7 @@ type Host interface {
 	Cancel(_ context.Context, _ contract.Key, run string, force bool) (contract.Result, error)
 	// Logs returns what the PC kept, also with ErrLogStart or ErrLogEnd.
 	Logs(context.Context, contract.Key, string) (v1.Logs, error)
+	CodePage(context.Context, contract.Key) (uint32, error)
 	Pull(context.Context, contract.Key, string, io.Writer) (string, error)
 	Windows(context.Context, contract.Key, string) ([]Window, error)
 	Place(context.Context, contract.Key, string, string, Rect) error
@@ -632,6 +634,22 @@ func (c Client) Cancel(ctx context.Context, id string, force bool) (contract.Res
 		after, e = c.lookup(ctx, entry)
 	}
 	return record(entry, after, e)
+}
+
+// CodePage returns the code page of the console on the PC, or 0 if the PC does
+// not say, as an older Host. Only output that is not UTF-8 needs it.
+func (c Client) CodePage(ctx context.Context) uint32 {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second) // the output waits
+	defer cancel()
+	_, k, err := c.scope()
+	if err != nil {
+		return 0
+	}
+	number, err := c.Host.CodePage(ctx, k)
+	if err != nil {
+		return 0
+	}
+	return number
 }
 
 func (c Client) Logs(ctx context.Context, id string, w io.Writer) error {

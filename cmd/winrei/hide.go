@@ -7,6 +7,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"golang.org/x/text/encoding/korean"
 )
 
 const hidden = "[hidden]"
@@ -16,7 +18,43 @@ const hidden = "[hidden]"
 var (
 	escapes  = regexp.MustCompile(`\x1b\][^\x07\x1b\n]*(?:\x07|\x1b\\)|(?:\x1b\[|\x{9b})[0-?]*[ -/]*[@-~]|\x1b(?:[()*+][0-9A-Z]|[78=>])`)
 	newlines = strings.NewReplacer("\r\r\n", "\n", "\r\n", "\n", "\r", "\n")
+
+	line        = regexp.MustCompile(`[^\r\n]+`)
+	beyondASCII = regexp.MustCompile(`[^\x00-\x7f]+`) // also bytes that are not UTF-8
 )
+
+// readable converts what built-in Windows commands wrote in the code page of
+// the console. Other programs write UTF-8 to the same stream and even the same
+// line, so judge each run of characters beyond ASCII alone. ASCII never changes,
+// or a stray byte could swallow the first letter of a name such as password.
+// Rare syllables whose second byte is a letter stay unreadable.
+func readable(b []byte, page func() uint32) []byte {
+	if utf8.Valid(b) || page() != 949 { // Korean
+		return b
+	}
+	return line.ReplaceAllFunc(b, func(line []byte) []byte {
+		if utf8.Valid(line) {
+			return line
+		}
+		return beyondASCII.ReplaceAllFunc(line, func(run []byte) []byte {
+			// Korean takes three bytes in UTF-8. Two are also a syllable of the
+			// code page, which is more likely in such a line.
+			if utf8.Valid(run) && len(run) > 2*utf8.RuneCount(run) {
+				return run
+			}
+			n := 0 // Korean in UTF-8 directly before other bytes
+			for _, size := utf8.DecodeRune(run); size > 2; _, size = utf8.DecodeRune(run[n:]) {
+				n += size
+			}
+			end := n + (len(run)-n)&^1 // a last single byte starts such a rare syllable
+			text, err := korean.EUCKR.NewDecoder().Bytes(run[n:end])
+			if err != nil || bytes.ContainsRune(text, utf8.RuneError) {
+				return run
+			}
+			return slices.Concat(run[:n], text, run[end:])
+		})
+	})
+}
 
 func printable(b []byte) string {
 	text := newlines.Replace(escapes.ReplaceAllString(strings.ToValidUTF8(string(b), "�"), ""))
