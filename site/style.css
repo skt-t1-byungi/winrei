@@ -17,25 +17,26 @@
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
   --mono: ui-monospace, "SF Mono", SFMono-Regular, "Cascadia Mono", Consolas, "Apple SD Gothic Neo", "Malgun Gothic", monospace;
   --edge: clamp(20px, 4.4vw, 64px);
-  --side: max(var(--edge), calc((100vw - 1360px) / 2 + var(--edge)));
+  /* The page stops growing here. Wider screens only get wider margins. */
+  --side: max(var(--edge), calc((100vw - 1480px) / 2 + var(--edge)));
   --rail: clamp(118px, 13vw, 184px);
   --ease: cubic-bezier(.2, .7, .2, 1);
   --hex: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='42' height='72' viewBox='0 0 14 24'%3E%3Cpath d='M7 0L14 4V12L7 16L0 12V4ZM7 16V24' fill='none' stroke='%237F9AB3' stroke-opacity='.5' stroke-width='.34'/%3E%3C/svg%3E");
 }
 
 *, ::before, ::after { box-sizing: border-box }
-html { -webkit-text-size-adjust: 100% }
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: 84px }
 body { margin: 0; background: #fff; color: var(--text); font: 400 18px/1.6 var(--sans); -webkit-font-smoothing: antialiased; overflow-x: hidden }
 :lang(ko) { word-break: keep-all; overflow-wrap: anywhere }
 h1, h2, h3, p, ol, ul, figure { margin: 0; padding: 0 }
 ol, ul { list-style: none }
 img, svg { display: block; max-width: 100% }
 img { height: auto }
-a { color: var(--ink); text-decoration-color: var(--faint); text-underline-offset: .22em; text-decoration-thickness: 1px }
-a:hover { text-decoration-color: currentColor }
+a { transition: text-decoration-color .2s; color: var(--ink); text-decoration-color: var(--faint); text-underline-offset: .22em; text-decoration-thickness: 1px }
 code { font-family: var(--mono) }
 [hidden] { display: none !important }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px }
+:any-link:hover { text-decoration-color: var(--red) }
 .wrap { padding-inline: var(--side) }
 .skip { position: absolute; left: var(--edge); top: -60px; z-index: 9; padding: 10px 16px; background: var(--ink); color: #fff }
 .skip:focus { top: 12px }
@@ -46,12 +47,18 @@ h2 { font-size: clamp(33px, 4.1vw, 58px); line-height: 1.12; text-wrap: balance 
 h2:lang(ko) { line-height: 1.24 }
 h2 + p { max-width: 36em; margin-top: 14px; text-wrap: pretty }
 
-/* Bar */
-.bar { display: flex; align-items: center; justify-content: space-between; height: 76px }
+/* Bar: stays on top, and its seam shows how far the page has been read */
+.bar { position: sticky; top: 0; z-index: 5; background: #fff }
+.bar > div { display: flex; align-items: center; justify-content: space-between; height: 72px }
 .logo { display: flex; align-items: center; gap: 13px }
-.bar nav { display: flex; gap: 32px; font-size: 16px }
-.bar nav a { color: var(--ink); text-decoration: none; padding-block: 8px }
-.bar nav a:hover { text-decoration: underline }
+.bar nav { display: flex; align-items: center; gap: clamp(20px, 2.4vw, 34px); font-size: 16px }
+.bar nav a { color: var(--ink); text-decoration: none; padding-block: 8px; background: linear-gradient(90deg, var(--ink) calc(100% - 7px), var(--red) 0) 0 100% / 0 2px no-repeat; transition: background-size .35s var(--ease) }
+.bar nav a:hover { background-size: 100% 2px }
+.bar nav .jump { padding: 8px 20px 8px 16px; color: #fff; background-color: var(--ink); clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%) }
+.bar nav .jump { background-image: linear-gradient(90deg, #fff calc(100% - 7px), var(--red) 0); background-position: 0 calc(100% - 4px) }
+.bar::after { content: ""; position: absolute; left: 0; bottom: -1px; width: 100%; height: 3px; background: linear-gradient(90deg, var(--ink) calc(100% - 16px), var(--red) 0); clip-path: polygon(0 0, 100% 0, calc(100% - 3px) 100%, 0 100%); animation: read linear both; animation-timeline: scroll(root) }
+@supports not (animation-timeline: scroll()) { .bar::after { width: auto; right: 0; height: 1px; background: var(--line); animation: none } }
+@keyframes read { from { width: 0 } }
 
 /* What a part is about: the word, and its characters set down the side with a ruler. */
 .glyph { position: relative; align-self: start; justify-self: start; display: flex; flex-direction: column; align-items: center; gap: 14px; padding-right: 20px; font-size: clamp(48px, 5.4vw, 78px) }
@@ -65,34 +72,56 @@ h2 + p { max-width: 36em; margin-top: 14px; text-wrap: pretty }
 .part::before { right: var(--side); height: 1px; background: var(--ink) }
 .part::after { top: -3px; width: 92px; height: 7px; background: linear-gradient(90deg, var(--ink) 76px, var(--red) 76px); clip-path: polygon(0 0, 100% 0, calc(100% - 7px) 100%, 0 100%) }
 
-.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 54px; padding: 0 28px 0 24px; background: var(--ink); color: #fff; font-size: 17px; font-weight: 500; text-decoration: none; white-space: nowrap; clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%); transition: background-color .16s }
-.btn:hover { background: #343c45 }
-.btn:active { background: #000 }
+/* As with the windows: ink for the Mac, white for the PC */
+.btn { --cut: 14px; position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 16px; min-height: 56px; padding: 0 26px 0 24px; background: linear-gradient(90deg, #fff calc(100% - 18px), var(--red) 0) 0 calc(100% - 7px) / 0 2px no-repeat var(--ink); color: #fff; font-size: 17px; font-weight: 500; text-decoration: none; white-space: nowrap; clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%); transition: background-size .4s var(--ease), clip-path .3s var(--ease) }
+.btn.alt { border: 1.5px solid var(--ink); background: linear-gradient(45deg, #0000 calc(50% - 1.5px), var(--ink) 0) 100% 0 / var(--cut) var(--cut) no-repeat border-box, linear-gradient(90deg, var(--ink) calc(100% - 18px), var(--red) 0) 0 100% / 0 3px no-repeat, #fff; color: var(--ink) }
+.btn:hover { --cut: 24px; background-size: 100% 2px }
+.btn.alt:hover { background-size: var(--cut) var(--cut), 100% 3px }
+.btn:active { background-color: #000 }
+.btn.alt:active { background-color: var(--panel) }
 .btn:focus-visible { outline: 0; box-shadow: inset 0 0 0 2px var(--ink), inset 0 0 0 4px #fff }
-/* Held, like a locked desktop in the app: hatched, not gone. */
-.btn.held { background: repeating-linear-gradient(-45deg, #cfdae3 0 1px, transparent 1px 7px) #e9eff4; color: #48545f; cursor: default }
+.btn.alt:focus-visible { box-shadow: inset 0 0 0 3px var(--ink) }
+.down { position: relative; width: 14px; height: 17px; border-bottom: 2px solid; overflow: hidden }
+.down::before { content: ""; position: absolute; inset: 0 1px 3px; background: linear-gradient(currentColor 0 0) 50% 0 / 2px 100% no-repeat; clip-path: none }
+.down::after { content: ""; position: absolute; left: 3px; bottom: 5px; width: 8px; height: 8px; border: solid; border-width: 0 2px 2px 0; rotate: 45deg }
+.more { display: inline-flex; align-items: center; gap: 12px; margin-top: 20px; padding-block: 6px; font-size: 17px; font-weight: 600; color: var(--ink); text-decoration: none }
+.more span { background: linear-gradient(currentColor 0 0) 0 100% / 0 1.5px no-repeat; transition: background-size .35s var(--ease) }
+.more i { flex: none; width: 26px; height: 9px; background: linear-gradient(currentColor 0 0) 0 50% / calc(100% - 9px) 2px no-repeat, linear-gradient(var(--red) 0 0) 100% 0 / 11px 100% no-repeat; clip-path: polygon(0 0, calc(100% - 11px) 0, 100% 50%, calc(100% - 11px) 100%, 0 100%); transition: width .35s var(--ease) }
+.more:hover span { background-size: 100% 1.5px }
+.more:hover i { width: 46px }
+.mores { display: flex; flex-wrap: wrap; gap: 0 36px; padding-top: 8px }
+/* The honeycomb lights up around the pointer. */
+.hexed { position: relative; isolation: isolate }
+.hexed::after { content: ""; position: absolute; z-index: -1; inset: 0; background: var(--hex); mask: radial-gradient(260px at var(--x, 50%) var(--y, 50%), #000, transparent); opacity: 0; transition: opacity .4s; pointer-events: none }
+.hexed.near::after { opacity: 1 }
 .note { margin-top: 14px; font-size: 15px; line-height: 1.6; color: var(--muted) }
 
 /* Hero */
-.lead { display: grid; grid-template-columns: minmax(0, 1fr) clamp(21em, 37.3vw, 26.5em); align-items: end; gap: clamp(28px, 4vw, 64px); padding-block: clamp(20px, 2.4vw, 40px) clamp(32px, 3.4vw, 52px) }
+.lead { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) clamp(21em, 37.3vw, 28.2em); align-items: end; gap: clamp(28px, 4vw, 64px); padding-block: clamp(20px, 2.4vw, 40px) clamp(32px, 3.4vw, 52px) }
 h1 { font-size: clamp(42px, 5.35vw, 82px); line-height: 1.06; white-space: nowrap }
 h1:lang(ko) { font-size: clamp(38px, 5.95vw, 86px); line-height: 1.2; letter-spacing: -.03em }
 h1 span { display: block }
 .lead p:not(.note) { text-wrap: pretty }
 .buttons { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px }
+.lead .more { margin-top: 14px }
 
 /* The two machines, drawn as on a design sheet, with live text on both screens. --box is the place of a screen in the drawing. */
-.scene { position: relative; background: var(--panel); isolation: isolate; overflow: clip }
+.scene { background: var(--panel); overflow: clip }
 .scene::before { content: ""; position: absolute; z-index: -1; inset: 0; background: var(--hex) right top; mask: radial-gradient(52% 110% at 100% 0, #000 20%, transparent) }
-.scene figcaption { position: absolute; right: var(--side); bottom: 0; font-size: 13px; line-height: 38px; color: var(--muted) }
-.stage { margin-left: calc(var(--side) - 3.1vw); padding-block: clamp(20px, 2.4vw, 40px) 26px }
+.hold { position: absolute; right: var(--side); bottom: 4px; width: 32px; height: 32px; padding: 0; border: 0; background: linear-gradient(var(--ink) 0 0) 11px 50% / 3px 12px no-repeat, linear-gradient(var(--ink) 0 0) 18px 50% / 3px 12px no-repeat; cursor: pointer; opacity: .55 }
+.hold:hover, .hold:focus-visible { opacity: 1 }
+.hold[aria-pressed=true] { background: linear-gradient(var(--ink) 0 0) 50% / 12px 12px no-repeat; clip-path: polygon(33% 30%, 72% 50%, 33% 70%) }
+.stage { --w: min(1412px, (100vw - var(--side)) * 1.1); width: var(--w); margin-left: calc(var(--side) - .03 * var(--w)); padding-block: clamp(20px, 2.4vw, 40px) 26px }
 .stage img { width: 100% }
 .art { position: relative }
 /* The floor line runs on to the edge of the page. */
-.art::before { content: ""; position: absolute; right: 99.8%; bottom: 3.35%; width: 50vw; height: 1.5px; background: var(--ink) }
+.art::before, .art::after { content: ""; position: absolute; right: 99.8%; bottom: 3.35%; width: 100vw; height: 1.5px; background: var(--ink) }
+.art::after { right: auto; left: 99.8% }
+.pulse { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; fill: none; stroke: #a9bccb; stroke-width: 70; stroke-dasharray: 12 200; stroke-dashoffset: 13; mix-blend-mode: color-dodge }
+.pulse.tall { display: none; stroke-width: 58 }
 .screen { position: absolute; inset: var(--box); container-type: inline-size }
-.mac { --box: 23.8% 59.79% 9.3% 3.48% }
-.pc { --box: 6.1% 10.24% 37.75% 49.60% }
+.mac { --box: 23.8% 63.1% 9.3% 3.19% }
+.pc { --box: 6.1% 17.64% 37.75% 45.51% }
 .name { position: absolute; bottom: 100%; left: -.1em; padding-bottom: 2.7cqi; font-size: clamp(19px, 4.5cqi, 28px); line-height: 1.3; white-space: nowrap }
 
 .agent { display: flex; flex-direction: column; height: 100%; padding-bottom: 1.5em; overflow: hidden; background: var(--ink); color: #fff; font-size: 3.45cqi; line-height: 1.5 }
@@ -108,7 +137,7 @@ h1 span { display: block }
 .shot { flex: none; font-size: .47em }
 .say { padding: 0 1.4em; text-wrap: balance }
 
-.link { position: absolute; inset: 6.4% 51.51% auto 41.12%; display: flex; flex-direction: column; align-items: center; gap: clamp(8px, 1.1vw, 18px); text-align: center; font-size: clamp(13px, 1.12vw, 17px); line-height: 1.3; color: var(--ink) }
+.link { position: absolute; inset: 6.4% 55.51% auto 37.73%; display: flex; flex-direction: column; align-items: center; gap: clamp(8px, 1.1vw, 18px); text-align: center; font-size: clamp(13px, 1.12vw, 17px); line-height: 1.3; color: var(--ink) }
 .link span { writing-mode: vertical-rl; font-size: clamp(34px, 4.4vw, 74px); line-height: 1; letter-spacing: .04em }
 .link p { position: relative; width: 100%; padding-bottom: 15px }
 .link .from { padding: 15px 0 0 }
@@ -117,7 +146,8 @@ h1 span { display: block }
 .link .from::after { bottom: auto; top: 0; scale: -1 1 }
 
 .desktop { display: grid; place-items: center; height: 100% }
-.desktop .app { font-size: 2.12cqi }
+.desktop .frame { font-size: 2.12cqi }
+.desktop .lock { inset: -.9em; opacity: 0 }
 
 /* Windows on the Mac are ink and windows on the PC are white, in every scene. One corner is cut, as on the buttons. */
 .on-mac, .on-pc { --cut: 20px; clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, 0 100%) }
@@ -130,7 +160,14 @@ h1 span { display: block }
 .app { --cut: 1.3em; position: relative; width: 27em; line-height: 1.4; white-space: nowrap }
 .app .top { height: 2.7em; padding-left: 1.2em; font-size: 1em }
 .app .time { padding: .22em 0 .1em; font-size: 5.6em; line-height: 1; text-align: center; font-variant-numeric: tabular-nums }
-.bars { height: 6.2em; margin: 0 1.6em; background: url(img/bars.svg) center / 100% 100% no-repeat }
+.bars { position: relative; height: 6.2em; margin: 0 1.6em; background: linear-gradient(var(--red) 0 0) 71.4% 0 / max(1px, .12em) 100% no-repeat }
+/* The sound runs through under the red line, and is dark once it has passed. */
+.bars::before, .bars::after { content: ""; position: absolute; inset: 0 28.6% 0 0; background: var(--ink); mask: url(img/bars.svg) 0 50% / 23.8em 88% repeat-x; animation: sound 11s linear infinite paused }
+.bars::after { inset: 0 0 0 71.4%; background: #bacad8; mask-position: -16.99em 50%; animation-name: sound-on }
+@keyframes sound { to { mask-position: -23.8em 50% } }
+@keyframes sound-on { to { mask-position: -40.79em 50% } }
+.live .bars::before, .live .bars::after { animation-play-state: running }
+.live .shot .bars::before, .live .shot .bars::after { animation-play-state: paused }
 .rec { margin: 1.5em auto 1.55em; width: 3.2em; height: 3.2em; border: .16em solid var(--ink); border-radius: 50%; background: radial-gradient(circle, var(--red) 0 .98em, #0000 1.04em) }
 .ctl { display: flex; margin-left: auto; padding-right: 1.1em }
 .ctl i { position: relative; width: 2.5em; height: 2.6em }
@@ -161,7 +198,8 @@ h1 span { display: block }
 .auto li::before { left: 3px; top: 1.28em; border-color: var(--ink) }
 
 /* Check: the same window, wrong and then right, in the dark of a control room */
-.check { position: relative; background: var(--ink); color: #c5d0da; isolation: isolate }
+.check { background: var(--ink); color: #c5d0da }
+.check .more { color: #fff }
 .check::before { content: ""; position: absolute; z-index: -1; inset: 0; background: var(--hex) right bottom; mask: radial-gradient(70% 95% at 100% 100%, #000 10%, transparent) }
 .check h2, .check .glyph span { color: #fff }
 .check .glyph b { background: #fff; color: var(--ink) }
@@ -172,12 +210,13 @@ h1 span { display: block }
 .view { display: grid; grid-template-columns: 17.4cqi minmax(0, 1fr); align-items: start }
 .view > span { writing-mode: vertical-rl; justify-self: start; margin-top: -.06em; font-size: 14.2cqw; line-height: 1; letter-spacing: 0; color: #fff }
 .view.bad > span { color: #e5525b }
-.frame { position: relative; width: 27em; font-size: 2.92cqi }
-.frame .lock { inset: auto auto .75em 50%; width: 4.8em; height: 4.8em; margin-left: -2.4em; --c: var(--ink) }
-.bad .app { height: 19.6em; margin-bottom: 3.06em }
+.frame { position: relative; width: 27em; height: 22.7em }
+.view .frame { font-size: 2.92cqi }
+.view .lock { inset: auto auto .75em 50%; width: 4.8em; height: 4.8em; margin-left: -2.4em; --c: var(--ink) }
+.bad .app { height: 19.6em }
 .bad .lock { --c: var(--red) }
 .fix figcaption { position: relative; margin: 20px 0 0 17.4cqi; padding-top: 12px; border-top: 1px solid #59656f; font-size: 17px; line-height: 1.5; font-weight: 500; color: #fff }
-.fix .arrow { --ink: #fff; margin-top: 9vw }
+.fix .arrow { --ink: #fff; margin-top: min(9vw, 134px) }
 
 /* Sync: two lines that become one */
 .sync { background: var(--panel); overflow: hidden }
@@ -192,7 +231,7 @@ h1 span { display: block }
 .files.on-mac b { color: #ff8b92 }
 .flow svg { width: 100%; height: clamp(90px, 9vw, 128px); overflow: visible }
 .flow path { fill: none; stroke: var(--ink); stroke-width: 2.5; vector-effect: non-scaling-stroke }
-.flow .pc { stroke: #5f8db4 }
+.flow .far { stroke: #5f8db4 }
 
 /* Keep: the real screen of the Mac app, running off the page */
 .keep { grid-template-columns: var(--rail) minmax(0, 5fr) minmax(0, 7fr); padding-bottom: 0; overflow-x: clip }
@@ -200,13 +239,23 @@ h1 span { display: block }
 .keep p { text-wrap: balance }
 .keep h2 { font-size: clamp(33px, 3.5vw, 50px) }
 .crop { height: clamp(330px, 34vw, 480px); margin-right: calc(-1 * var(--side)); clip-path: inset(-40px 0 0 -80px) }
-.crop img { width: max(104%, 620px); max-width: none; border-radius: 12px; box-shadow: 0 0 0 1.5px var(--ink) }
+.crop img { width: clamp(620px, 104%, 1000px); max-width: none; border-radius: 12px; box-shadow: 0 0 0 1.5px var(--ink) }
 
 /* Trust */
 .trust { background: var(--panel) }
 .trust > .part { padding-bottom: clamp(20px, 2.4vw, 36px) }
-/* One cable, locked in the middle, from edge to edge */
-.cable { width: 100%; height: clamp(170px, 21vw, 340px); object-fit: cover }
+/* One cable from edge to edge. Its two halves come together and lock. 1 --u is one pixel of the drawings, which are 2172 by 724. */
+.joint { --u: calc(clamp(210px, 25vw, 372px) / 724); position: relative; height: calc(724 * var(--u)); margin-block: -10px 14px; overflow-x: clip }
+.joint i { position: absolute; inset: 0; background: 50% 0 / auto 100% no-repeat }
+.joint .shut { background-image: url(img/joint.webp) }
+.joint .half { opacity: 0 }
+.joint .left { background-image: url(img/joint-left.webp) }
+.joint .right { background-image: url(img/joint-right.webp) }
+.joint i:not(.flash)::before, .joint i:not(.flash)::after { content: ""; position: absolute; inset: 0 calc(50% + 1085 * var(--u)) 0 -300px; background: url(img/cable-left.webp) 100% 0 / auto 100% repeat-x }
+.joint i:not(.flash)::after { inset: 0 -300px 0 calc(50% + 1085 * var(--u)); background: url(img/cable-right.webp) 0 0 / auto 100% repeat-x }
+.joint .left:not(.flash)::after, .joint .right:not(.flash)::before { display: none }
+.joint .flash { inset: calc(110 * var(--u)) calc(50% - 5 * var(--u)); background: #fff; box-shadow: 0 0 calc(60 * var(--u)) calc(16 * var(--u)) #fff; opacity: 0 }
+
 .three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: clamp(24px, 3vw, 42px) }
 .three li { padding-right: clamp(18px, 2.4vw, 34px) }
 .three li + li { padding-left: clamp(18px, 2.4vw, 34px); border-left: 1px solid var(--rule) }
@@ -215,7 +264,7 @@ h1 span { display: block }
 .trust .note { margin-top: clamp(26px, 3vw, 40px); max-width: 52em }
 
 /* Get */
-.get { padding-bottom: 44px }
+.get { padding-bottom: 64px }
 .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: clamp(24px, 3vw, 42px); border-block: 1px solid var(--line) }
 .two > div { display: flex; flex-direction: column; align-items: flex-start; padding: clamp(24px, 2.6vw, 36px) 0 clamp(26px, 3vw, 40px) }
 .two > div + div { padding-left: clamp(24px, 3.6vw, 56px); border-left: 1px solid var(--line) }
@@ -224,11 +273,19 @@ h1 span { display: block }
 .two .btn { margin-top: auto }
 .get .note { max-width: 52em }
 
-footer { position: relative; display: flex; flex-direction: column; gap: 18px; min-height: clamp(200px, 19vw, 268px); justify-content: flex-end; padding-block: 0 44px }
-.zero { position: absolute; right: var(--side); bottom: 28px; font-size: clamp(150px, 17vw, 236px); line-height: 1; color: #e9eff4; z-index: -1; user-select: none }
-footer nav { display: flex; flex-wrap: wrap; gap: 6px 28px; font-size: 16px }
-footer small { max-width: 44em; font-size: 13px; line-height: 1.6; color: var(--muted) }
+footer { overflow: clip; padding-block: clamp(40px, 5vw, 76px) 44px; border-top: 1px solid var(--line) }
+.zero { position: absolute; right: var(--side); bottom: 28px; font-size: clamp(150px, 19vw, 280px); line-height: 1; color: #e4ebf1; z-index: -1; user-select: none }
+footer nav { display: flex; flex-wrap: wrap; gap: 32px clamp(40px, 6vw, 96px) }
+footer nav div { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; min-width: 130px }
+footer h2 { margin-bottom: 7px; font: 600 14px/1.5 var(--sans); letter-spacing: 0; color: var(--muted) }
+footer nav a { font-size: 16px; text-decoration-color: transparent }
+footer small { display: block; max-width: 46em; margin-top: 44px; font-size: 13px; line-height: 1.6; color: var(--muted) }
 
+@media (min-width: 1080px) and (max-width: 1439px) {
+  .lead { grid-template-columns: minmax(0, 1fr) max(37.3vw, 448px) }
+  .lead .btn { gap: 10px; padding: 0 16px; font-size: 16px }
+  .lead .buttons { gap: 8px }
+}
 @media (max-width: 1079px) {
   .lead { grid-template-columns: minmax(0, 1fr) }
   h1 { font-size: clamp(30px, 9.6vw, 88px) }
@@ -239,12 +296,15 @@ footer small { max-width: 44em; font-size: 13px; line-height: 1.6; color: var(--
   .crop { grid-column: 2 }
 }
 @media (max-width: 1023px) {
-  .stage { margin-inline: auto; max-width: 640px; padding-top: 44px }
+  .stage { width: auto; margin-inline: auto; max-width: 640px; padding-top: 44px }
   .mac { --box: 2.4% 14.95% 62.4% 7.75% }
   .pc { --box: 57.8% 5.7% 13.7% 5.7% }
   .agent { font-size: clamp(10.8px, 4.1cqi, 18px) }
-  .desktop .app { font-size: 2cqi }
-  .art::before { display: none }
+  .desktop .frame { font-size: 2cqi }
+  .art::before, .art::after { display: none }
+  .pulse { display: none }
+  .pulse.tall { display: block }
+  .tabs { font-size: max(.86em, 10.6px) }
   .shot { font-size: min(.36em, 1.5cqi) }
   .work { padding-right: 1em; gap: .6em }
   .name { font-size: clamp(14px, 4.9cqi, 26px) }
@@ -261,12 +321,13 @@ footer small { max-width: 44em; font-size: 13px; line-height: 1.6; color: var(--
   .three li, .three li + li { padding: 18px 0; border: 0; border-top: 1px solid var(--rule) }
 }
 @media (max-width: 719px) {
+  .bar .wide { display: none }
   .two { grid-template-columns: minmax(0, 1fr) }
   .two > div + div { padding-left: 0; border-left: 0; border-top: 1px solid var(--line) }
 }
 @media (max-width: 639px) {
   body { font-size: 17px }
-  .bar { height: 64px }
+  .bar > div { height: 62px }
   .bar nav { gap: 22px; font-size: 15px }
   .buttons .btn, .two .btn { flex: 1 1 100%; width: 100% }
   .part { grid-template-columns: minmax(0, 1fr); row-gap: 22px }
@@ -278,41 +339,111 @@ footer small { max-width: 44em; font-size: 13px; line-height: 1.6; color: var(--
   .glyph b { align-self: center }
   .glyph::after { top: auto; left: 0; bottom: 0; width: auto; height: 10px; border-right: 0; border-bottom: 1px solid var(--faint); background: repeating-linear-gradient(90deg, var(--faint) 0 1px, transparent 1px 40px) bottom / 100% 10px no-repeat, repeating-linear-gradient(90deg, var(--faint) 0 1px, transparent 1px 8px) bottom / 100% 5px no-repeat }
   .auto { grid-template-columns: minmax(0, 1fr) }
+  .zero { bottom: 150px }
   .crop { grid-column: 1 }
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth }
+
+  /* Titles are wiped in, line by line, and characters are written from the top. */
+  @keyframes wipe { from { clip-path: inset(-12% 100% -18% 0) } to { clip-path: inset(-12% -2% -18% 0) } }
+  @keyframes write { from { clip-path: inset(0 0 100%) } to { clip-path: inset(0) } }
+  @keyframes appear { from { opacity: 0 } }
+  h1 span { animation: wipe .9s .05s cubic-bezier(.6, 0, .1, 1) both }
+  h1 span + span { animation-delay: .22s }
+  .lead > div { animation: appear .7s .5s both }
+  .link span { animation: write .9s .6s cubic-bezier(.6, 0, .2, 1) both }
   .js .part::before { transition: transform 1s var(--ease) }
   .js .part::after { transition: transform .5s var(--ease) }
   .js .part:not(.seen)::before, .js .part:not(.seen)::after { transform: scaleX(0) }
+  .js .part:not(.seen) :is(h2, .glyph) { visibility: hidden }
+  .js .seen h2 { animation: wipe .9s .1s cubic-bezier(.6, 0, .1, 1) both }
+  .js .seen .glyph { animation: write 1s cubic-bezier(.6, 0, .2, 1) both }
 
-  /* The first scene is complete from the start. Only its two arrows are drawn. */
-  .js .link p::after { transition: clip-path .7s .3s var(--ease) }
-  .js .link .from::after { transition-delay: .9s }
-  .js .scene:not(.seen) .link p::after { clip-path: polygon(0 0, 0 0, 0 50%, 0 100%, 0 100%) }
+  .btn:hover .down::before, .btn:hover .down::after { animation: fall .5s var(--ease) }
+  @keyframes fall { from { translate: 0 -17px } }
 
-  .js .timer { transition: --left 1.3s .7s cubic-bezier(.2, .6, .35, 1) }
+  /* First scene. page.js runs its clock and sets what has happened so far. */
+  .run .work li { transition: color .2s }
+  .run .work li:not(.done) { color: #8799a7 }
+  .run .work li:not(.done)::before { border-color: #0000 }
+  .scene:not(.live) .caret, .scene:not(.live) .now::before { animation-play-state: paused }
+  .run .work li.now { color: #fff }
+  .run .work li.now::before { width: .56em; height: .56em; top: .68em; border: 0; background: var(--red); rotate: 0deg; animation: blink .5s steps(2, jump-none) infinite }
+  @keyframes blink { to { opacity: .15 } }
+  .rest { color: #0000 }
+  .caret { display: inline-block; width: .5em; height: 1.05em; margin-inline: .1em -.6em; vertical-align: -.16em; background: #fff; animation: blink .9s steps(2, jump-none) infinite }
+  .run:not([data-at~=asking]) .caret { display: none }
+  .run .say, .run .shot { opacity: 0 }
+  .run[data-at~=said] .say { opacity: 1; transition: opacity .3s }
+  .run[data-at~=got] .shot { opacity: 1; animation: write .45s steps(9) }
+  .run .desktop .app { transition: opacity .12s, scale .3s var(--ease) }
+  .run[data-at~=closed] .desktop .app { opacity: 0; scale: .96 }
+  .run[data-at~=old] .desktop .bars { background: linear-gradient(var(--rule) 0 0) 50% / 100% 1.5px no-repeat }
+  .run .desktop .bars::before { transition: clip-path .6s .2s linear; clip-path: inset(0) }
+  .run .desktop .bars::after { transition: clip-path .24s .8s linear; clip-path: inset(0) }
+  .run:is([data-at~=old], [data-at~=closed]) .desktop .bars::before, .run:is([data-at~=old], [data-at~=closed]) .desktop .bars::after { clip-path: inset(0 100% 0 0); transition: none }
+  .run[data-at~=look] .desktop .lock { animation: aim .45s var(--ease) both }
+  @keyframes aim { from { opacity: 0; scale: 1.18 } to { opacity: 1; scale: 1 } }
+  .run[data-at~=look] .desktop::after { content: ""; position: absolute; inset: 0; background: #fff; opacity: 0; animation: shutter .4s .5s }
+  @keyframes shutter { from { opacity: .95 } }
+  .run[data-at~=sending] .link p:first-of-type::after, .run[data-at~=back] .link p:last-of-type::after { animation: draw .9s cubic-bezier(.5, 0, .2, 1) }
+
+  .js .timer { transition: --left 1.3s .9s cubic-bezier(.2, .6, .35, 1) }
   .js .pairing:not(.seen) .timer { --left: 1 }
-  .js .boxes i { transition: color .12s, border-color .12s; transition-delay: calc(.8s + var(--i, 0) * .17s) }
+  .js .pairing:not(.seen) .digits { opacity: 0 }
+  .js .pairing .arrow { transition: clip-path .6s 1.1s cubic-bezier(.5, 0, .2, 1) }
+  .js .pairing:not(.seen) .arrow { clip-path: polygon(0 0, 0 0, 0 50%, 0 100%, 0 100%) }
+  .js .boxes i { transition: color .1s, border-color .1s; transition-delay: calc(1.6s + var(--i, 0) * .15s) }
   .js .pairing:not(.seen) .boxes i { color: transparent; border-color: #3b444d }
   .boxes i:nth-child(2) { --i: 1 } .boxes i:nth-child(3) { --i: 2 } .boxes i:nth-child(4) { --i: 3 } .boxes i:nth-child(5) { --i: 4 } .boxes i:nth-child(6) { --i: 5 }
-  .js .linked { transition: opacity .3s 2.2s }
+  .js .linked { transition: opacity .3s 2.7s }
   .js .pairing:not(.seen) .linked { opacity: 0 }
+  .auto li::before { transition: clip-path .35s calc(.25s + var(--i, 0) * .11s) }
+  .js .auto:not(.seen) li::before { clip-path: inset(-3px calc(100% + 4px) -3px -4px) }
+  .auto li::before { clip-path: inset(-3px) }
+  .auto li:nth-child(2) { --i: 1 } .auto li:nth-child(3) { --i: 2 } .auto li:nth-child(4) { --i: 3 } .auto li:nth-child(5) { --i: 4 } .auto li:nth-child(6) { --i: 5 }
 
-  .js .fix .lock { transition: opacity .2s .5s, scale .45s .5s var(--ease) }
-  .js .fix .arrow { transition: opacity .3s 1s }
-  .js .fix > :last-child { transition: opacity .4s 1.2s }
-  .js .fix > :last-child .lock { transition-delay: 1.7s }
-  .js .fix:not(.seen) .lock { opacity: 0; scale: 1.25 }
-  .js .fix:not(.seen) > :is(.arrow, :last-child) { opacity: 0 }
+  /* The sight searches the window and closes on the button. The window then grows until the button fits. */
+  .js .fix:not(.seen) :is(.view > span, .lock, .arrow, figcaption, figure + .arrow + figure) { opacity: 0 }
+  .fix.seen .bad .lock { animation: seek 1.3s .4s cubic-bezier(.7, 0, .1, 1) both }
+  @keyframes seek { 0% { opacity: 0; width: 29.4em; height: 25em; margin-left: -14.7em; bottom: -1.2em } 15% { opacity: 1 } 45% { width: 24.5em; height: 8em; margin-left: -12.25em; bottom: 6em } }
+  .fix.seen .bad > span { animation: flicker .5s 1.7s steps(1) both }
+  @keyframes flicker { 0%, 40%, 70% { opacity: 0 } 25%, 55%, 100% { opacity: 1 } }
+  .fix.seen .bad + figcaption { animation: appear .3s 1.8s both }
+  .fix.seen > .arrow { animation: draw .5s 2.2s cubic-bezier(.5, 0, .2, 1) both }
+  @keyframes draw { from { clip-path: polygon(0 0, 0 0, 0 50%, 0 100%, 0 100%) } }
+  .fix.seen > :last-child { animation: appear .25s 2.5s both }
+  .fix.seen > :last-child .app { animation: grow .8s 2.9s cubic-bezier(.6, 0, .1, 1) both }
+  @keyframes grow { from { height: 19.6em } to { height: 22.7em } }
+  .fix.seen > :last-child .lock { animation: aim .4s 3.6s var(--ease) both }
+  .fix.seen > :last-child .view > span { animation: write .5s 3.7s cubic-bezier(.6, 0, .2, 1) both }
+  .fix.seen > :last-child figcaption { animation: appear .3s 3.9s both }
 
   .js .flow svg { transition: clip-path 1.2s .2s cubic-bezier(.4, 0, .3, 1); clip-path: inset(-10% 0) }
   .js .flow:not(.seen) svg { clip-path: inset(-10% 100% -10% 0) }
-  .js .flow > :last-child b { transition: opacity .3s 1.3s }
-  .js .flow:not(.seen) > :last-child b { opacity: 0 }
+  .js .flow > :last-child .new { transition: opacity .3s 1.3s }
+  .js .flow > :last-child .new + .new { transition-delay: 1.55s }
+  .js .flow:not(.seen) > :last-child .new { opacity: 0 }
+
+  .crop img { transition: clip-path 1s .2s cubic-bezier(.6, 0, .1, 1); clip-path: inset(-2px) }
+  .js .keep:not(.seen) .crop img { clip-path: inset(-2px calc(100% + 3px) -2px -3px) }
+
+  .js .joint:not(.seen) .half { opacity: 1 }
+  .js .joint:not(.seen) .shut { opacity: 0 }
+  .js .joint .left { translate: calc(-213 * var(--u)) }
+  .js .joint .right { translate: calc(201 * var(--u)) }
+  .js .joint.seen .half { animation: dock 1.05s .35s cubic-bezier(.75, 0, .9, .6) forwards }
+  @keyframes dock { 0% { opacity: 1 } 99.9% { opacity: 1; translate: 0 } 100% { opacity: 0; translate: 0 } }
+  .js .joint.seen .shut { animation: lock-in .5s 1.4s cubic-bezier(.2, .8, .3, 1) backwards }
+  @keyframes lock-in { 0% { opacity: 0 } 1% { opacity: 1; scale: 1.022 .985 } 45% { scale: .996 1.004 } }
+  .js .joint.seen .flash { animation: spark .55s 1.4s var(--ease) }
+  @keyframes spark { from { opacity: 1 } to { opacity: 0; scale: 3 1.05 } }
 }
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { transition: none !important }
+  .bar::after { animation: none; width: 100%; height: 1px; background: var(--line) }
 }
 @media (forced-colors: active) {
   .btn, .app, .host, .enter, .files { border: 1px solid }
