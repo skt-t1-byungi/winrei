@@ -51,12 +51,19 @@ Then open <http://localhost:4173/>.
 - **What never stops:** the sound in the recorder, its clock and the two waves. The
   pause button in the first scene stops all three, so keep it for as long as
   anything loops. The picture on the Mac stands still, because it is a picture.
+- **Nothing is tied to the scroll position,** because that stutters. What comes into
+  view moves once, in its own time (`meet()` in `page.js`). Only the line under the
+  bar shows how far the reader is.
 - **The hexagon field** is the one of the apps (`Cells` in
-  `internal/design/design.go`), three times as large, and like there it fades from
-  the right edge. Keep its size and shape the same as in the apps. Light shows the
-  rest of it: a wide, soft one around the pointer, and one that spreads when a scene
-  is done. The field itself never moves, no cell lights up on its own, and the lines
-  give way to text.
+  `internal/design/design.go`), three times as large. Keep its size and shape the
+  same as in the apps. At rest it is faint, lies in another place in each part
+  (`--at` and `--fade`), starts in the middle of a cell and ends before the next
+  part. Two parts that touch must not both show it at their border.
+- **The light on the field** follows the pointer like a sticky drop: three bodies on
+  springs that stretch when the pointer hurries and snap together when it stops. It
+  stays in the part under the pointer, is uneven at its edge, cools at another pace
+  in each place and gives way to text. One more light spreads when a scene is done.
+  Keep the contrast low.
 - **Without scripts,** or when the reader prefers less motion, every part shows its
   finished state and nothing loops.
 - **Size:** the page stops growing at 1480 px, and wider screens get wider

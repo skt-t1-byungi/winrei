@@ -65,7 +65,7 @@ h2 + p { max-width: 36em; margin-top: 16px }
 .bar nav .jump { background-image: linear-gradient(90deg, #fff calc(100% - 7px), var(--red) 0); background-position: 0 calc(100% - 4px); transition: background-size .35s var(--ease), opacity .16s, visibility .16s }
 .bar::after { content: ""; position: absolute; left: 0; bottom: -1px; width: 100%; height: 3px; background: linear-gradient(90deg, var(--ink) calc(100% - 16px), var(--red) 0); clip-path: polygon(0 0, 100% 0, calc(100% - 3px) 100%, 0 100%); animation: read linear both; animation-timeline: scroll(root) }
 @supports not (animation-timeline: scroll()) { .bar::after { width: auto; right: 0; height: 1px; background: var(--line); animation: none } }
-@keyframes read { from { width: 0 } }
+@keyframes read { from { translate: -100% } }
 
 /* What a part is about: the word, and its characters set down the side with a ruler. */
 .glyph { position: relative; align-self: start; justify-self: start; display: flex; flex-direction: column; align-items: center; gap: 14px; padding-right: 20px; font-size: clamp(48px, 5.4vw, 78px) }
@@ -99,9 +99,10 @@ h2 + p { max-width: 36em; margin-top: 16px }
 .more:hover i { width: 46px }
 .mores { display: flex; flex-wrap: wrap; gap: 0 36px; padding-top: 8px }
 .hexed { position: relative; isolation: isolate }
-/* The hexagon field of the apps, three times as large, fades from the right edge as it does there. page.js lights the rest of it on a canvas. */
+/* The hexagon field of the apps, three times as large. It lies in another place in each part, starts in the middle of a cell and
+   ends before the next part, so that no field seems to go on in the next. page.js warms the rest of it on a canvas. */
 :is(.scene, .check, .sync, .trust)::before, .lattice { content: ""; position: absolute; z-index: -1; inset: 0; pointer-events: none }
-:is(.scene, .check, .sync, .trust)::before { background: var(--hex) 100% 0; mask: var(--fade) }
+:is(.scene, .check, .sync, .trust)::before { background: var(--hex) var(--at); mask: var(--fade); opacity: .62 }
 .lattice { width: 100%; height: 100% }
 .note { margin-top: 14px; font-size: 15px; line-height: 1.6; color: var(--muted) }
 
@@ -114,7 +115,7 @@ h1 span { display: block }
 
 /* The two machines, drawn as on a design sheet, with live text on both screens. --box is the place of a screen in the drawing. */
 .scene { background: var(--panel); overflow: clip }
-.scene { --fade: radial-gradient(52% 110% at 100% 0, #000 20%, #0000) }
+.scene { --at: 17px -29px; --fade: radial-gradient(30% 46% at 37% 34%, #000, #0000), radial-gradient(26% 40% at 80% 46%, #000, #0000) }
 :is(.again, .hold) { position: absolute; right: calc(var(--side) - 8px); bottom: 4px; width: 36px; height: 36px; padding: 0; border: 0; background: var(--ink); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36' fill='none' stroke='%23000' stroke-width='2'%3E%3Cpath d='M12.2 13.2a8 8 0 1 0 5.8-2.7'/%3E%3Cpath d='m19.5 6-4.6 4.6 4.6 4.6'/%3E%3C/svg%3E"); cursor: pointer; opacity: .6; transition: opacity .2s }
 .hold { right: calc(var(--side) + 26px); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpath d='M13 11h3v14h-3zM20 11h3v14h-3z'/%3E%3C/svg%3E") }
 .hold[aria-pressed=true] { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpath d='M13 10.5v15L25.5 18z'/%3E%3C/svg%3E") }
@@ -243,8 +244,10 @@ h1 span { display: block }
 /* Check: the same window, wrong and then right, in the dark of a control room */
 .check { background: var(--ink); color: #c5d0da }
 .check .more { color: #fff }
-.check { --fade: radial-gradient(70% 95% at 100% 100%, #000 10%, #0000) }
-:is(.sync, .trust) { --fade: radial-gradient(52% 110% at 100% 0, #000 10%, #0000) }
+.check { --at: -11px 13px; --fade: radial-gradient(34% 34% at 86% 35%, #000, #0000), radial-gradient(22% 20% at 66% 24%, #000a, #0000) }
+.check::before { opacity: .5 }
+.sync { --at: 8px 41px; --fade: radial-gradient(30% 32% at 46% 66%, #000, #0000), radial-gradient(20% 24% at 24% 74%, #000a, #0000) }
+.trust { --at: 29px -17px; --fade: radial-gradient(28% 30% at 90% 34%, #000, #0000), radial-gradient(24% 20% at 72% 46%, #000a, #0000) }
 .check h2, .check .glyph span { color: #fff }
 .check .glyph b { background: #fff; color: var(--ink) }
 .check .part::before { background: #6d7b88 }
@@ -507,28 +510,26 @@ footer small { display: block; max-width: 46em; margin-top: 44px; font-size: 13p
   .js .flow:not(.got0) .on-pc li:nth-child(1) b, .js .flow:not(.got1) .on-pc li:nth-child(2) b { opacity: 0 }
 
   /* Trust: the halves meet, and the hooks close. Then the light runs out to both ends. */
-  .js .joint { --far: min(26vw, 440px); --open: calc(var(--gap, 1) * var(--far)) }
-  .js .joint :is(.half, .arm) { will-change: translate }
+  .js .joint { --far: min(26vw, 440px); --open: var(--far) } .js .joint.shown { --open: 0px }
+  .js .joint :is(.half, .arm) { will-change: translate; transition: translate .8s var(--ease) }
   .js .joint .left, .js .joint .arm { translate: calc(-1 * var(--open)) }
   .js .joint .right { translate: var(--open) }
   .js .joint .low { translate: calc(-1 * var(--open)) calc(300.5 * var(--u)) }
-  .js .joint .arm { transition: rotate .36s .09s var(--ease) }
-  .js .joint .low { transition-delay: .15s }
+  .js .joint .arm { transition: translate .8s var(--ease), rotate .36s .09s var(--ease) }
+  .js .joint .low { transition-delay: 0s, .15s }
   .js .joint:not(.locked) .arm { rotate: -32deg } .js .joint:not(.locked) .low { rotate: 32deg }
   .js .locked .surge::before { animation: out-left .9s .3s linear }
   .js .locked .surge::after { animation: out-right .9s .3s linear }
   @keyframes out-left { from, to { opacity: 1 } to { translate: -62vw } }
   @keyframes out-right { from, to { opacity: 1 } to { translate: 62vw } }
 
-  /* These move with the page itself. */
-  @supports (animation-timeline: view()) {
-    .check { animation: widen linear both; animation-timeline: view(); animation-range: entry 0% entry 42% }
-    @keyframes widen { from { clip-path: polygon(4vw 0, calc(96vw - 72px) 0, 96vw 72px, 96vw 100%, 4vw 100%) } to { clip-path: polygon(0 0, 100vw 0, 100vw 0, 100vw 100%, 0 100%) } }
-    .crop img { animation: come linear both; animation-timeline: view(); animation-range: entry 0% cover 45% }
-    @keyframes come { from { translate: 22% } }
-    .zero { animation: up linear both; animation-timeline: view(); animation-range: entry 0% entry 100% }
-    @keyframes up { from { clip-path: inset(85% 0 0 0) } to { clip-path: inset(0) } }
-  }
+  /* These move once, when they come into view. */
+  .js .check { clip-path: polygon(4vw 0, calc(96vw - 72px) 0, 96vw 72px, 96vw 100%, 4vw 100%); transition: clip-path .9s var(--ease) }
+  .js .check.shown { clip-path: polygon(0 0, 100vw 0, 100vw 0, 100vw 100%, 0 100%) }
+  .js .crop img { translate: 16%; transition: translate 1.1s var(--ease) }
+  .js .crop.shown img { translate: 0 }
+  .js .zero { clip-path: inset(100% 0 0 0); transition: clip-path 1.1s var(--ease) }
+  .js .shown .zero { clip-path: inset(0) }
 }
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { transition: none !important }

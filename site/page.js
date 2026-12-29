@@ -66,14 +66,14 @@ if (!calm) {
   lattice($(".sync"));
   waves($(".flow"));
 
-  // Trust: the reader brings the two halves together, and they lock.
-  const floor = lattice($(".trust"));
-  follow($(".joint"), (done, joint) => {
-    joint.style.setProperty("--gap", 1 - done);
-    if (done < 0.97 || joint.classList.contains("locked")) return;
-    joint.classList.add("locked");
-    floor(joint, 330);
-  }, 0.86);
+  // Trust: the two halves close, and lock.
+  const floor = lattice($(".trust")), joint = $(".joint");
+  meet(joint, 0.7, () => setTimeout(() => { joint.classList.add("locked"); floor(joint, 330); }, 620));
+
+  // The dark part opens to its full width, the window of the Mac app comes in, and the last character rises.
+  meet($(".check"), 0.12);
+  meet($(".crop"), 0.35);
+  meet($("footer"), 0.4);
 }
 
 function still() {
@@ -93,25 +93,15 @@ function scene(el, subject, share, rest, begin) {
   watch.observe(subject);
 }
 
-// Ties a drawing to the scrolling: 0 as it comes up from the bottom edge, 1 once all of it is well in view. It never goes back.
-// From `snap` on it closes by itself.
-function follow(el, draw, snap = 1) {
-  let done = 0, last = 0, frame = 0;
-  const step = (now) => {
-    const { top, height } = el.getBoundingClientRect(), passed = now - last;
-    const to = done >= snap ? 1 : Math.min(1, Math.max(done, (innerHeight - top - height * 0.35) / (height * 0.65 + innerHeight * 0.03)));
-    done += (to - done) * (1 - Math.exp(-passed / 80));
-    if (1 - done < 0.004) done = 1;
-    last = now;
-    draw(done, el);
-    if (done === 1) watch.disconnect();
-    else frame = requestAnimationFrame(step);
-  };
-  const watch = new IntersectionObserver(([{ isIntersecting }]) => {
-    cancelAnimationFrame(frame);
-    if (isIntersecting) { last = performance.now(); frame = requestAnimationFrame(step); }
-  });
-  draw(0, el);
+// Nothing is tied to the scrolling, which would make it stutter: what comes into view moves once, in its own time.
+function meet(el, share, begin) {
+  const watch = new IntersectionObserver((entries) => {
+    const { intersectionRatio, intersectionRect } = entries.at(-1);
+    if (intersectionRatio < share && intersectionRect.height < innerHeight * 0.5) return;
+    watch.disconnect();
+    el.classList.add("shown");
+    begin?.();
+  }, { rootMargin: "-80px 0px -8% 0px", threshold: [share / 2, share, 0.5, 0.75] });
   watch.observe(el);
 }
 
@@ -186,7 +176,7 @@ function assemble(el, delay, time, side) {
 // Two waves out of step become one on the way from the Mac to the PC. Then the changed files go over on it.
 function waves(flow) {
   const [far, near, ...signals] = flow.querySelectorAll("path");
-  let sync = 0, phase = 0, met = 0, last = 0, frame = 0, seen = false;
+  let sync = 0, phase = 0, begun = 0, met = 0, last = 0, frame = 0, seen = false;
   const height = (x, pc) => {
     const t = Math.min(1, Math.max(0, (x + sync - 1) / 0.72)), s = t * t * (3 - 2 * t);
     return 80 - (44 + (1 - s) * (pc ? 12 : -4)) * (1 - 0.42 * s) * Math.sin(2 * Math.PI * (x * 5 - phase) + (pc ? (1 - s) * 2.5 : 0));
@@ -194,6 +184,11 @@ function waves(flow) {
   const step = (now) => {
     if (!still()) phase += (0.45 * Math.min(50, now - last)) / 1000;
     last = now;
+    if (begun && sync < 1) {
+      const p = Math.min(1, (now - begun) / 1200);
+      sync = 1 - (1 - p) ** 3;
+      if (p > 0.5) met ||= now;
+    }
     for (const [path, pc] of [[far, true], [near, false]]) {
       let d = "M";
       for (let n = 0; n <= 120; n++) d += `${n * 5} ${height(n / 120, pc).toFixed(1)} `;
@@ -210,108 +205,168 @@ function waves(flow) {
   const wake = () => { if (!frame && seen) { last = performance.now(); frame = requestAnimationFrame(step); } };
   new IntersectionObserver(([{ isIntersecting }]) => { seen = isIntersecting; wake(); }).observe(flow);
   addEventListener("still", wake);
-  follow(flow, (done) => { sync = done; if (done === 1) met ||= performance.now(); });
+  meet(flow, 0.6, () => { begun = performance.now(); wake(); });
 }
 
-// The hexagon field of the apps lies behind a part, mostly in the dark. Light shows it: around the pointer, and once from where something has arrived.
-const lamp = { x: 0, y: 0, toX: 0, toY: 0, on: false, power: 0, frame: 0, last: 0, over: new Set() };
-function light(now = performance.now()) {
-  const passed = Math.min(50, now - lamp.last), lag = 1 - Math.exp(-passed / 110);
-  lamp.last = now;
-  lamp.x += (lamp.toX - lamp.x) * lag; lamp.y += (lamp.toY - lamp.y) * lag;
-  lamp.power += (lamp.on - lamp.power) * (1 - Math.exp(-passed / 260));
-  let going = Math.abs(lamp.on - lamp.power) > 0.004 || Math.hypot(lamp.toX - lamp.x, lamp.toY - lamp.y) > 0.3;
-  for (const draw of lamp.over) going = draw(now) || going;
-  lamp.frame = going ? requestAnimationFrame(light) : 0;
+// The hexagon field of the apps lies behind some parts, mostly in the dark. The pointer lights it, and so does whatever has arrived.
+// The light is one drop of three bodies on springs: it stretches when the pointer hurries, and its tail snaps back and makes it swell.
+const hand = { x: 0, y: 0, on: false, frame: 0, last: 0, over: new Set() };
+const drop = [[210, 19, 215], [105, 12, 185], [58, 8.5, 150]].map(([pull, drag, size]) => ({ x: 0, y: 0, vx: 0, vy: 0, pull, drag, size }));
+// One step of a spring; the answer says whether it still moves.
+function spring(body, x, y, pull, drag, passed) {
+  for (let left = passed / 1000; left > 0; left -= 0.008) {
+    const dt = Math.min(0.008, left);
+    body.vx += ((x - body.x) * pull - body.vx * drag) * dt; body.vy += ((y - body.y) * pull - body.vy * drag) * dt;
+    body.x += body.vx * dt; body.y += body.vy * dt;
+  }
+  return Math.abs(x - body.x) + Math.abs(y - body.y) > 0.4 || Math.abs(body.vx) + Math.abs(body.vy) > 4;
+}
+function warm(now) {
+  const passed = Math.max(1, Math.min(40, now - hand.last));
+  hand.last = now;
+  let going = false, ahead = { x: hand.x, y: hand.y + scrollY };
+  // After a jump it starts again at the pointer.
+  if (Math.abs(drop[0].y - ahead.y) > 1400) gather();
+  for (const body of drop) { going = spring(body, ahead.x, ahead.y, body.pull, body.drag, passed) || going; ahead = body; }
+  for (const draw of hand.over) going = draw(now, passed) || going;
+  hand.frame = going ? requestAnimationFrame(warm) : 0;
+}
+function gather() {
+  for (const body of drop) Object.assign(body, { x: hand.x, y: hand.y + scrollY, vx: 0, vy: 0 });
 }
 function wake() {
-  if (lamp.frame) return;
-  lamp.last = performance.now();
-  lamp.frame = requestAnimationFrame(light);
+  if (hand.frame) return;
+  hand.last = performance.now();
+  hand.frame = requestAnimationFrame(warm);
 }
 if (!calm && matchMedia("(hover: hover)").matches) {
   addEventListener("pointermove", ({ clientX, clientY }) => {
-    lamp.toX = clientX; lamp.toY = clientY;
-    if (lamp.power < 0.02) { lamp.x = clientX; lamp.y = clientY; }
-    lamp.on = true;
+    hand.x = clientX; hand.y = clientY;
+    if (!hand.on) gather();
+    hand.on = true;
     wake();
   }, { passive: true });
-  document.documentElement.addEventListener("pointerleave", () => { lamp.on = false; wake(); });
-  addEventListener("scroll", () => lamp.on && wake(), { passive: true });
+  document.documentElement.addEventListener("pointerleave", () => { hand.on = false; wake(); });
+  // It lies on the page, so that it goes along when the page scrolls, and is then pulled back to the pointer.
+  addEventListener("scroll", () => hand.on && wake(), { passive: true });
 }
+
+// The same chance for the same place, every time; and chances that flow into each other like clouds
+const chance = (x, y) => { const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return n - Math.floor(n); };
+const soft = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+const cloud = (x, y) => {
+  const i = Math.floor(x), j = Math.floor(y), u = soft(x - i), v = soft(y - j);
+  return (chance(i, j) * (1 - u) + chance(i + 1, j) * u) * (1 - v) + (chance(i, j + 1) * (1 - u) + chance(i + 1, j + 1) * u) * v;
+};
+
+// A piece of the field, 17 by 9 of the cells of --hex in style.css. Its lines are not all equally strong, and a few cells hold a mark.
+function hexagons(color, dense) {
+  const piece = document.createElement("canvas"), pen = piece.getContext("2d"), across = 17, down = 9;
+  piece.width = across * 42 * dense; piece.height = down * 72 * dense;
+  pen.scale(3 * dense, 3 * dense);
+  pen.strokeStyle = pen.fillStyle = color;
+  const cell = (x, y, r) => { pen.beginPath(); for (const [a, b] of [[0, -8], [7, -4], [7, 4], [0, 8], [-7, 4], [-7, -4]]) pen.lineTo(x + a * r, y + b * r); pen.closePath(); };
+  for (let row = 0; row < down; row++) for (let col = 0; col < across; col++) for (const [x, y] of [[col * 14, row * 24], [(col - across) * 14, row * 24], [col * 14, (row - down) * 24], [(col - across) * 14, (row - down) * 24]]) {
+    pen.lineWidth = 0.36;
+    [[7, 0, 14, 4], [14, 4, 14, 12], [14, 12, 7, 16], [7, 16, 0, 12], [0, 4, 7, 0], [7, 16, 7, 24]].forEach(([x1, y1, x2, y2], n) => {
+      pen.globalAlpha = 0.5 + 0.5 * chance(col * 6 + n, row + 40);
+      pen.beginPath(); pen.moveTo(x + x1, y + y1); pen.lineTo(x + x2, y + y2); pen.stroke();
+    });
+    [[x + 7, y + 8], [x + 14, y + 20]].forEach(([cx, cy], n) => {
+      const mark = chance(col + n * 31, row + 7);
+      if (mark < 0.13) { pen.globalAlpha = 0.09 + mark; cell(cx, cy, 0.94); pen.fill(); }
+      else if (mark < 0.18) { pen.globalAlpha = 0.55; pen.lineWidth = 0.3; cell(cx, cy, 0.62); pen.stroke(); }
+      else if (mark < 0.22) { pen.globalAlpha = 0.8; pen.beginPath(); pen.arc(cx, cy, 0.55, 0, 7); pen.fill(); }
+    });
+  }
+  return piece;
+}
+
 function lattice(part) {
   const canvas = part.appendChild(document.createElement("canvas")), pen = canvas.getContext("2d"), dark = part.matches(".check"), arrivals = new Set();
-  const words = document.createElement("canvas"), ink = words.getContext("2d"), grain = 16;
-  let width = 0, height = 0, field, lit = null;
+  const map = document.createElement("canvas"), plot = map.getContext("2d"), grain = 24;
+  const swell = { x: 0, y: 0, vx: 0, vy: 0 };
+  let width = 0, height = 0, cols = 0, rows = 0, field, picture, heat, gain, bend, linger, lit = null;
   canvas.className = "lattice";
   canvas.setAttribute("aria-hidden", "true");
   const measure = () => {
-    const dense = Math.min(2, devicePixelRatio), { left, top } = part.getBoundingClientRect(), range = document.createRange();
+    const dense = Math.min(2, Math.ceil(devicePixelRatio)), { left, top } = part.getBoundingClientRect(), range = document.createRange();
     width = part.clientWidth; height = part.clientHeight;
     canvas.width = width * dense; canvas.height = height * dense;
     pen.setTransform(dense, 0, 0, dense, 0, 0);
-    // The same cell as --hex in style.css, counted from the right edge
-    const cell = document.createElement("canvas"), nib = cell.getContext("2d");
-    cell.width = Math.round(42 * dense); cell.height = Math.round(72 * dense);
-    nib.scale(cell.width / 14, cell.height / 24);
-    nib.lineWidth = 0.36; nib.strokeStyle = dark ? "#a9c0d3" : "#5d83a5";
-    nib.stroke(new Path2D("M7 0L14 4V12L7 16L0 12V4ZM7 16V24"));
-    field = pen.createPattern(cell, "repeat");
-    field.setTransform(new DOMMatrix().translate(width % 42, 0).scale(42 / cell.width, 72 / cell.height));
-    // Where the words are, in a tiny picture that becomes soft when it is drawn large
-    words.width = Math.ceil(width / grain); words.height = Math.ceil(height / grain);
-    for (const text of part.querySelectorAll("h2, h3, p, dt, dd, figcaption")) {
-      range.selectNodeContents(text);
-      const { x, y, width: w, height: h } = range.getBoundingClientRect();
-      ink.fillRect((x - left) / grain, (y - top) / grain, w / grain, h / grain);
+    const [atX, atY] = getComputedStyle(part, "::before").backgroundPosition.split(" ").map(parseFloat);
+    field = pen.createPattern(hexagons(dark ? "#a9c0d3" : "#5d83a5", dense), "repeat");
+    field.setTransform(new DOMMatrix().translate(atX, atY).scale(1 / dense));
+    const words = [...part.querySelectorAll("h2, h3, p, dt, dd, figcaption")].map((text) => { range.selectNodeContents(text); return range.getBoundingClientRect(); });
+    cols = map.width = Math.ceil(width / grain); rows = map.height = Math.ceil(height / grain);
+    picture = plot.createImageData(cols, rows);
+    [heat, gain, bend, linger] = Array.from({ length: 4 }, () => new Float32Array(cols * rows));
+    for (let k = 0; k < heat.length; k++) {
+      const x = ((k % cols) + 0.5) * grain, y = (Math.floor(k / cols) + 0.5) * grain;
+      // It stays away from the next part and from the words.
+      let free = 1;
+      for (const word of words) free = Math.min(free, 0.15 + 0.85 * soft((Math.hypot(Math.max(word.left - left - x, 0, x - word.right + left), Math.max(word.top - top - y, 0, y - word.bottom + top)) - 6) / 50));
+      gain[k] = free * soft((Math.min(y, height - y) - 14) / 130) * (0.42 + 0.58 * cloud(x / 95, y / 95));
+      bend[k] = 0.72 + 0.56 * cloud(x / 170 + 9, y / 170);
+      linger[k] = 110 + 900 * cloud(x / 120 + 3, y / 120 + 7) ** 3;
+      picture.data.set(dark ? [127, 154, 179, 0] : [255, 255, 255, 0], k * 4);
     }
     lit = null;
     wake();
   };
   new ResizeObserver(measure).observe(part);
   document.fonts.ready.then(measure);
-  const shine = ({ x, y, reach, power }, color, most) => {
-    const shade = pen.createRadialGradient(x, y, 0, x, y, reach);
-    for (let q = 0; q <= 1; q += 0.125) shade.addColorStop(q, `rgba(${color}, ${most * power * (1 - q * q) ** 2})`);
-    pen.fillStyle = shade;
-    pen.fillRect(...lit);
-  };
-  const draw = (now) => {
-    const { left, top } = part.getBoundingClientRect(), lights = [];
-    if (lamp.power > 0.004) lights.push({ x: lamp.x - left, y: lamp.y - top, reach: 420, power: lamp.power });
+  const draw = (now, passed) => {
+    if (!heat) return false;
+    const { left, top } = part.getBoundingClientRect(), fronts = [];
+    const here = hand.on && hand.x >= left && hand.x < left + width && hand.y >= top && hand.y < top + height;
+    // The light of a part swells up when the pointer comes in, and shrinks when it goes.
+    let going = spring(swell, here ? 1000 : 0, 0, 120, 13, passed) || arrivals.size > 0;
+    const size = Math.max(0, swell.x / 1000), bodies = drop.map((body) => ({ x: body.x - left, y: body.y - scrollY - top, force: (body.size * size) ** 2 }));
     for (const arrival of arrivals) {
-      const p = (now - arrival.start) / 2000;
+      const p = (now - arrival.start) / 1300;
       if (p >= 1) arrivals.delete(arrival);
-      else lights.push({ ...arrival, reach: 120 + arrival.reach * (1 - (1 - p) ** 3), power: Math.min(1, p * 8) * (1 - p) ** 1.4 });
+      else fronts.push({ ...arrival, front: arrival.reach * (1 - (1 - p) ** 2.4), power: 0.9 * (1 - p) });
     }
-    const near = lights.filter(({ x, y, reach }) => x > -reach && x < width + reach && y > -reach && y < height + reach);
-    // Only the box that the light reaches is drawn, which keeps large screens smooth.
+    let x0 = cols, x1 = -1, y0 = rows, y1 = -1;
+    for (let row = 0, k = 0; row < rows; row++) for (let col = 0; col < cols; col++, k++) {
+      const x = (col + 0.5) * grain, y = (row + 0.5) * grain;
+      let goal = 0, wait = 40;
+      if (size > 0.02) {
+        let force = 0;
+        for (const body of bodies) force += body.force / (((x - body.x) ** 2 + (y - body.y) ** 2) * bend[k] + 900);
+        goal = soft((force - 0.42) / 1.25);
+      }
+      for (const { x: ax, y: ay, front, power } of fronts) {
+        const behind = front - Math.sqrt((x - ax) ** 2 + (y - ay) ** 2) * bend[k];
+        if (behind > 0 && behind < 360 && power * (1 - behind / 360) > goal) { goal = power * (1 - behind / 360); wait = 110; }
+      }
+      goal *= gain[k];
+      const gap = goal - heat[k];
+      if (Math.abs(gap) > 0.004) { heat[k] += (gap * passed) / (passed + (gap > 0 ? wait : linger[k])); going = true; } else heat[k] = goal;
+      picture.data[k * 4 + 3] = heat[k] * 255;
+      if (heat[k] > 0.012) { x0 = Math.min(x0, col); x1 = Math.max(x1, col); y0 = Math.min(y0, row); y1 = Math.max(y1, row); }
+    }
+    // Only the box that is warm is drawn, which keeps large screens smooth.
     if (lit) pen.clearRect(...lit);
     lit = null;
-    if (!near.length) return arrivals.size > 0;
-    const edge = (side, limit) => Math.max(0, Math.min(limit, Math.round(side)));
-    const x0 = edge(Math.min(...near.map(({ x, reach }) => x - reach)), width), x1 = edge(Math.max(...near.map(({ x, reach }) => x + reach)), width);
-    const y0 = edge(Math.min(...near.map(({ y, reach }) => y - reach)), height), y1 = edge(Math.max(...near.map(({ y, reach }) => y + reach)), height);
-    lit = [x0, y0, x1 - x0, y1 - y0];
+    if (x1 < 0) return going;
+    lit = [(x0 - 1) * grain, (y0 - 1) * grain, (x1 - x0 + 3) * grain, (y1 - y0 + 3) * grain];
+    plot.putImageData(picture, 0, 0);
     pen.save();
-    pen.beginPath();
-    pen.rect(...lit);
-    pen.clip();
-    // The field takes the light, gives way to the words, and the glow goes under both.
-    for (const one of near) shine(one, "0, 0, 0", 0.9);
-    pen.globalCompositeOperation = "destination-out";
-    pen.globalAlpha = 0.85;
-    pen.drawImage(words, 0, 0, words.width * grain, words.height * grain);
-    pen.globalAlpha = 1;
+    pen.beginPath(); pen.rect(...lit); pen.clip();
+    pen.drawImage(map, 0, 0, cols * grain, rows * grain);
     pen.globalCompositeOperation = "source-in";
+    pen.globalAlpha = dark ? 0.72 : 0.92;
     pen.fillStyle = field;
     pen.fillRect(...lit);
     pen.globalCompositeOperation = "destination-over";
-    for (const one of near) shine(one, dark ? "127, 154, 179" : "255, 255, 255", dark ? 0.14 : 0.85);
+    pen.globalAlpha = dark ? 0.12 : 0.7;
+    pen.drawImage(map, 0, 0, cols * grain, rows * grain);
     pen.restore();
-    return arrivals.size > 0;
+    return going;
   };
-  new IntersectionObserver((entries) => { lamp.over[entries.at(-1).isIntersecting ? "add" : "delete"](draw); wake(); }).observe(part);
+  new IntersectionObserver((entries) => { hand.over[entries.at(-1).isIntersecting ? "add" : "delete"](draw); wake(); }).observe(part);
   return (target, delay) => setTimeout(() => {
     const at = box(target), { left, top } = part.getBoundingClientRect();
     arrivals.add({ x: at.x - left, y: at.y - top, reach: Math.min(1100, width * 0.8), start: performance.now() });
