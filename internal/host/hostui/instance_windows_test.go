@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"syscall"
 	"testing"
@@ -16,10 +17,10 @@ import (
 
 // The UI needs the main goroutine, which only TestMain has.
 func TestMain(m *testing.M) {
-	if len(os.Args) != 3 || os.Args[1] != "--instance-child" {
+	if len(os.Args) < 3 || os.Args[1] != "--instance-child" {
 		os.Exit(m.Run())
 	}
-	b := &fakeLink{&fake{Installed: true, Arch: "x64"}, make(chan struct{})}
+	b := &fakeLink{&fake{Installed: true, StartHidden: slices.Contains(os.Args, TrayOnly)}, make(chan struct{})}
 	go func() {
 		var order [1]byte
 		if n, _ := os.Stdin.Read(order[:]); n != 0 {
@@ -55,15 +56,16 @@ var listShown = syscall.NewCallback(func(h windows.HWND, _ uintptr) uintptr {
 })
 
 // Opening the program again shows the window that is already there. After
-// Quit, or after the service dropped it, it opens a new one.
+// Quit, or after the service dropped it, it opens a new one. What starts the
+// program without the user shows no window, neither the first nor a second time.
 func TestOpenAgain(t *testing.T) {
 	if os.Getenv("WINREI_TEST_WINDOW") != "1" {
 		t.Skip("set WINREI_TEST_WINDOW=1 to show a real window for a moment")
 	}
 	id := "WinRei test " + strconv.Itoa(os.Getpid())
-	start := func() (*exec.Cmd, io.WriteCloser) {
+	start := func(args ...string) (*exec.Cmd, io.WriteCloser) {
 		t.Helper()
-		cmd := exec.Command(os.Args[0], "--instance-child", id)
+		cmd := exec.Command(os.Args[0], append([]string{"--instance-child", id}, args...)...)
 		in, err := cmd.StdinPipe()
 		if err != nil {
 			t.Fatal(err)
@@ -92,11 +94,23 @@ func TestOpenAgain(t *testing.T) {
 	windows.NewLazySystemDLL("user32.dll").NewProc("PostMessageW").Call(uintptr(h), wmClose, 0, 0)
 	wait(first, false)
 
-	second, in := start()
-	defer in.Close()
-	if err := second.Wait(); err != nil {
-		t.Fatal("second start", err)
+	again := func(args ...string) {
+		t.Helper()
+		second, in := start(args...)
+		defer in.Close()
+		if err := second.Wait(); err != nil {
+			t.Fatal("second start", err)
+		}
 	}
+	hidden := func(cmd *exec.Cmd) {
+		t.Helper()
+		for until := time.Now().Add(time.Second); time.Now().Before(until); time.Sleep(20 * time.Millisecond) {
+			wait(cmd, false)
+		}
+	}
+	again(TrayOnly)
+	hidden(first)
+	again()
 	wait(first, true)
 
 	quit.Close()
@@ -110,8 +124,10 @@ func TestOpenAgain(t *testing.T) {
 	if third.Wait(); third.ProcessState.ExitCode() != lostExit {
 		t.Fatal("dead window kept", third.ProcessState)
 	}
-	fourth, quit := start()
+	fourth, quit := start(TrayOnly)
 	defer fourth.Process.Kill()
+	hidden(fourth)
+	again()
 	wait(fourth, true)
 	quit.Close()
 	if err := fourth.Wait(); err != nil {

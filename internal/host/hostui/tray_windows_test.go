@@ -1,51 +1,62 @@
 package hostui
 
 import (
+	"runtime"
 	"testing"
-	"testing/synctest"
+	"unsafe"
 
-	"github.com/egoist/mygo/ui"
-	"github.com/skt-t1-byungi/winrei/internal/host/access"
+	"golang.org/x/sys/windows"
 )
 
-func TestTrayPanel(t *testing.T) {
-	for _, lang := range []string{"en", "ko"} {
-		t.Run(lang, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				f := &pairTest{fake: &fake{Installed: true, Arch: "x64", Desktop: true, Macs: []Mac{{ID: "private-id", Name: "private-name"}}, Notices: []Notice{{Mac: Mac{Name: "private-notice"}, Live: true}}, Pair: &access.PairView{Ticket: "private-ticket", Code: "000000"}}}
-				a := newApp(f, lang)
-				m := a.data.Peek().words
-				shown, dismissed := false, 0
-				a.show = func() { shown = true }
-				a.updateTray = func() {}
-				tt := ui.NewTester(func() {
-					a.post = ui.Current().Post
-					a.trayPanel(func() { dismissed++ })
-				}, trayWidth, trayHeight)
-				defer tt.Close()
-				if !tt.HasText(m.PairMac) || !tt.HasText(m.Desktop) || tt.HasText("private") || tt.HasText("000000") {
-					t.Fatal(tt.Texts())
-				}
-				click(t, tt, m.Pause)
-				if !f.Paused || !tt.HasText(m.NewMac) || !tt.HasText(m.Held) || !tt.HasText(m.Continues) || !tt.HasText(m.RunningJobs) || !tt.HasText(m.ResumeHint) || dismissed != 1 {
-					t.Fatal(tt.Texts())
-				}
-				click(t, tt, m.Resume)
-				if f.Paused || dismissed != 2 || shown {
-					t.Fatal(tt.Texts())
-				}
-				click(t, tt, m.Settings)
-				if !shown || dismissed != 3 {
-					t.Fatal("settings missing")
-				}
-				tt.Key(0, ui.KeyEscape)
-				if dismissed != 4 {
-					t.Fatal("Escape failed")
-				}
-				if len(tt.Untracked())+len(tt.StaticEffects()) != 0 {
-					t.Fatalf("invalid tray bindings %v %v", tt.Untracked(), tt.StaticEffects())
-				}
-			})
-		})
+// The click on the icon has taken the focus, so only the order of the windows
+// tells whether this one is in front.
+func TestInFront(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	create, destroy, place := user.NewProc("CreateWindowExW"), user.NewProc("DestroyWindow"), user.NewProc("SetWindowPos")
+	const (
+		popup      = 0x80000000
+		minimized  = 0x20000000
+		visible    = 0x10000000
+		noActivate = 0x08000000
+		keep       = 0x13 // no size, no move, no activation
+	)
+	window := func(style, extended uintptr) windows.HWND {
+		t.Helper()
+		// Far outside every screen.
+		away := int32(-30000)
+		h, _, err := create.Call(extended|noActivate, uintptr(unsafe.Pointer(windows.StringToUTF16Ptr("STATIC"))), 0, popup|style, uintptr(away), uintptr(away), 10, 10, 0, 0, 0, 0)
+		if h == 0 {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { destroy.Call(h) })
+		return windows.HWND(h)
+	}
+	raise := func(h windows.HWND) {
+		for _, layer := range []uintptr{^uintptr(0), ^uintptr(1)} { // topmost, then no longer
+			place.Call(uintptr(h), layer, 0, 0, 0, 0, keep)
+		}
+	}
+	own := window(visible, 0)
+	other := window(visible, 0)
+	raise(other)
+	raise(own)
+	if !inFront(own) || inFront(other) {
+		t.Fatal("raised window is not in front")
+	}
+	raise(other)
+	if inFront(own) || !inFront(other) {
+		t.Fatal("covered window is in front")
+	}
+	raise(own)
+	for name, h := range map[string]windows.HWND{
+		"invisible": window(0, 0), "minimized": window(visible|minimized, 0), "taskbar": window(visible, topmost), "flyout": window(visible, tool),
+	} {
+		if name != "taskbar" {
+			raise(h)
+		}
+		if !inFront(own) {
+			t.Error(name, "counts as a window in front")
+		}
 	}
 }

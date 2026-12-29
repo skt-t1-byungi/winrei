@@ -61,6 +61,7 @@ func opener(n setup.Network) func(context.Context, string) (host.Route, error) {
 			Announce: func(ctx context.Context, allowed func() bool) error {
 				return discovery.AnnounceV1(ctx, route.Link, func(l discovery.Link) bool { return allowed() && route.Allowed(l) }, name, "winrei-host")
 			},
+			Public: route.Network().Public(),
 		}, nil
 	}
 }

@@ -2,21 +2,15 @@ package hostui
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/skt-t1-byungi/winrei/internal/design"
-	"github.com/skt-t1-byungi/winrei/internal/host/locale"
 )
 
-var (
-	secondary = s.Of(design.Outlined, s.MinHeight(36), s.MinWidth(96), s.PaddingX(16), s.Pressed(s.Background(design.Line)), s.Focused(s.BorderColor(design.Ink), s.BorderWidth(2)))
-	// quiet is for actions inside a row, so the row's name leads.
-	quiet = s.Of(s.MinHeight(36), s.PaddingX(10), s.Gap(6), s.Align(s.Center), s.BorderWidth(1), s.BorderColor(design.Paper), s.Radius(4), s.Hover(s.Background(design.Panel)), s.Pressed(s.Background(design.Line)), s.Focused(s.BorderColor(design.Ink), s.BorderWidth(2)))
-)
+var secondary = s.Of(design.Outlined, s.MinHeight(36), s.MinWidth(96), s.PaddingX(16), s.Pressed(s.Background(design.Line)), s.Focused(s.BorderColor(design.Ink), s.BorderWidth(2)))
 
 func (a *app) button(label string, primary bool, action func()) ui.Element {
 	return a.guardedButton(label, primary, nil, action)
@@ -53,13 +47,13 @@ func (a *app) view() {
 		design.Lockup(16, 54, 16)
 		ui.Text("Windows "+strings.TrimPrefix(a.title, "WinRei ")).Style(design.Small, s.MarginLeft(4))
 		ui.Show(slow, func() {
-			ui.Text(func() string { return a.data.Get().words.Working }).Style(design.Small)
+			ui.Text(a.words.Working).Style(design.Small)
 		})
 	})
 	guard := a.footerGuard()
-	// A new state or a detail panel, also one that a slow write closes.
+	// A new state or a name being edited, also one that a slow write closes.
 	first := true
-	ui.Watch(func() string { return a.data.Get().rows() + a.opened.Get() }, func(_, _ string) {
+	ui.Watch(func() string { return a.data.Get().rows() + a.opened.Get() + strings.Join(a.failures.Get(), "\n") }, func(_, _ string) {
 		if !first {
 			a.moved = time.Now()
 		}
@@ -68,13 +62,15 @@ func (a *app) view() {
 	ui.Dynamic(func() {
 		d := a.data.Get()
 		complete := d.Installed && a.complete.Get()
+		size := ui.Current().Size()
+		small := func() bool { return size.Get().Height < 480 }
 		body := ui.ScrollView().Style(s.Height(0), s.Grow(1), s.Width(s.Fill)).ObserveInput(a.observe)
 		body.Children(func() {
 			if d.pending() && !complete {
-				pairing(d, body)
+				a.pairing(d, body)
 				return
 			}
-			ui.Column().Style(s.Width(s.Fill), s.Padding(24, 32, 0), s.When(compactSetup(d), s.PaddingTop(12))).Children(func() { header(d, complete) })
+			ui.Column().Style(s.Width(s.Fill), s.Padding(24, 32, 0), s.When(small, s.PaddingTop(12))).Children(func() { header(d, complete, small) })
 			design.Hairline()
 			ui.Column().Style(s.Width(s.Fill), s.PaddingX(32)).Children(func() {
 				if d.failed {
@@ -86,6 +82,7 @@ func (a *app) view() {
 					})
 					return
 				}
+				a.problems(d, body)
 				switch {
 				case d.Repairable:
 					item("power", d.words.Login, func() { ui.Text(d.words.Startup) })
@@ -93,7 +90,7 @@ func (a *app) view() {
 					changes(d)
 				case complete:
 					if d.Paused {
-						item("mac", d.words.PausedTitle, nil)
+						item("mac", d.words.Paused, nil)
 						ui.Text(d.words.ResumeHint).Style(design.Small, s.MarginTop(12))
 					}
 					if a.hide != nil {
@@ -104,67 +101,173 @@ func (a *app) view() {
 					}
 				default:
 					a.notices(d)
-					readiness(d)
 					a.macs(d)
-					a.checks(d)
 				}
+				ui.Box().Style(s.Height(16))
 			})
 		})
 	})
-	ui.Show(func() bool { return !a.data.Get().failed }, func() { a.footer(guard) })
+	// The page with a code has no room for more than a line.
+	ui.Show(func() bool { d := a.data.Get(); return d.pending() && !a.complete.Get() && len(a.failures.Get()) > 0 }, func() {
+		ui.Row().Style(design.Row, s.Padding(4, 32, 6)).Children(func() {
+			design.Icon("stop", 16)
+			ui.Text(func() string { return strings.Join(a.failures.Get(), " ") }).Style(design.Grow, s.FontSize(12), s.FontWeight(s.Semibold))
+		})
+	})
+	ui.Show(func() bool {
+		d := a.data.Get()
+		return !d.failed && (!d.Installed || d.pending() || d.toggle() != "" || d.offers())
+	}, func() { a.footer(guard) })
 }
 
-func compactSetup(d screen) func() bool {
-	size := ui.Current().Size()
-	return func() bool { return size.Get().Height < 468 && !d.Installed && !d.failed && !d.Repairable }
-}
-
-func header(d screen, complete bool) {
-	_, title, detail := d.status()
-	if detail == "" && d.Pair != nil {
-		switch {
-		case d.Pair.Exhausted:
-			detail = d.words.TooMany
-		case d.Pair.Expired:
-			detail = d.words.Expired
-		case d.Pair.Failed:
-			detail = d.words.NotAdded
-		}
-	}
-	// A note about the page's main action, not about any row below.
-	if detail == "" && d.Installed && !d.Paused && len(d.Macs) > 0 && len(d.Notices) == 0 {
-		detail = d.words.PauseHint
-	}
-	if complete {
-		title, detail = d.words.Completed, d.words.Installed
-	}
+// header names this PC, as the list on a Mac does, and tells in one line
+// whether Macs can use it.
+func header(d screen, complete bool, small func() bool) {
+	m := d.words
 	design.Seam(design.Ink)
-	compact := compactSetup(d)
-	titlePanel := ui.Column().Style(s.Width(s.Fill), s.Padding(16, 0, 20), s.Gap(6), s.When(compact, s.Padding(8, 0, 12)))
-	if d.Paused || d.Installed {
-		titlePanel.Draw(cells(d.Paused))
+	panel := ui.Column().Style(s.Width(s.Fill), s.Padding(16, 0, 20), s.Gap(8), s.When(small, s.Padding(8, 0, 12), s.Gap(4)))
+	if d.Installed {
+		panel.Draw(cells(d.Paused))
 	}
-	titlePanel.Children(func() {
-		ui.Show(func() bool { return !compact() }, func() {
-			ui.Row().Style(design.Row).Children(func() {
-				ui.Text(d.words.ThisPC).Style(design.Small, design.Grow)
-				if d.Installed {
-					archTag(d.Arch)
+	panel.Children(func() {
+		_, state := d.status()
+		title, detail := state, ""
+		switch {
+		case complete:
+			title, detail = m.Completed, m.Installed
+		case d.failed:
+			detail = m.ReadHint
+		case d.Repairable:
+			detail = m.RepairDetail
+		case !d.Installed:
+			detail = m.SetupDetail
+		default:
+			ui.Text(m.ThisPC).Style(design.Small)
+			ui.Text(d.Name).Style(design.Title)
+			ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center)).Children(func() {
+				d.badge(state)
+				if detail := d.aside(); detail != "" {
+					ui.Text(detail).Style(design.Small, s.Background(design.Paper), s.PaddingRight(4), s.MinWidth(0))
 				}
 			})
-		})
-		ui.Row().Style(design.Row).Children(func() {
-			ui.Text(title).Style(design.Grow, design.Title)
-		})
-		if detail != "" {
-			ui.Column().Style(s.Width(s.Fill), s.Align(s.Start)).Children(func() { ui.Text(detail).Style(design.Small, s.Background(design.Paper), s.PaddingRight(4)) })
+			return
+		}
+		ui.Text(title).Style(design.Title)
+		ui.Text(detail).Style(design.Small)
+	})
+}
+
+// badge is the state with its mark: filled, striped or hollow.
+func (d screen) badge(state string) {
+	ui.Row().Style(s.Gap(7), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+		mark := ui.Box().Style(s.Size(8), s.NoShrink(true), s.BorderColor(design.Ink), s.BorderWidth(1))
+		text := ui.Text(state).Style(s.FontSize(12))
+		switch {
+		case d.unreachable():
+			mark.Style(s.BorderWidth(1.5))
+			text.Style(s.FontWeight(s.Semibold))
+		case d.Paused:
+			mark.Draw(design.Stripes(design.Ink, 3))
+		default:
+			mark.Style(s.Background(design.Ink))
 		}
 	})
 }
 
-// archTag stays legible on top of the cells.
-func archTag(arch string) {
-	ui.Text(strings.ToUpper(arch)).Style(design.Tag, s.Background(design.Paper), s.PaddingX(3))
+// aside says what the state means for the Macs. Trouble gets a panel of its
+// own instead.
+func (d screen) aside() string {
+	switch {
+	case !d.pairs:
+		return d.words.Preview
+	case d.unreachable():
+		return ""
+	case d.Paused && len(d.Macs) == 0:
+		return d.words.OpensHere
+	case d.Paused:
+		return d.words.PausedDetail
+	case len(d.Macs) > 0:
+		return d.words.CanUse
+	}
+	return ""
+}
+
+// problems come first on the page: what is wrong, and the step that helps.
+func (a *app) problems(d screen, body ui.Element) {
+	m := d.words
+	ui.Dynamic(func() {
+		failures := a.failures.Get()
+		for _, failure := range failures {
+			detail, retry := "", (func())(nil)
+			if failure == m.PauseFailure {
+				if len(d.Macs) > 0 {
+					detail = m.StillOpen
+				}
+				retry = func() { a.button(m.Retry, true, func() { a.pause(true) }) }
+			}
+			problem("stop", failure, detail, retry)
+		}
+		if len(failures) > 0 {
+			body.ScrollTo(0, 0)
+		}
+	})
+	if !d.Installed || a.complete.Peek() {
+		return
+	}
+	if title, detail := d.trouble(); d.unreachable() && title != "" {
+		icon := "refresh" // it mends itself
+		if d.Route == "port-conflict" {
+			icon = ""
+		}
+		problem(icon, title, detail, nil)
+	}
+	if ended := d.ended(); ended != "" && d.offers() {
+		problem("", ended, m.NewCode, nil)
+	}
+}
+
+// ended says why the last code closed without a Mac.
+func (d screen) ended() string {
+	switch {
+	case d.Pair == nil:
+		return ""
+	case d.Pair.Exhausted:
+		return d.words.TooMany
+	case d.Pair.Expired:
+		return d.words.Expired
+	case d.Pair.Failed:
+		return d.words.NotAdded
+	}
+	return ""
+}
+
+func problem(icon, title, detail string, action func()) {
+	ui.Row().Style(design.Row, s.Background(design.Panel), s.Padding(14), s.MarginTop(16), s.Gap(12)).Children(func() {
+		if icon != "" {
+			design.Icon(icon, 20)
+		} else {
+			attention(20)
+		}
+		ui.Column().Style(design.Grow, s.Gap(5)).Children(func() {
+			ui.Text(title).Style(s.FontWeight(s.Semibold))
+			if detail != "" {
+				ui.Text(detail).Style(s.FontSize(12))
+			}
+		})
+		if action != nil {
+			action()
+		}
+	})
+}
+
+// attention marks what the owner should read. It is no safety stop.
+func attention(size float32) {
+	ui.Box().Style(s.Size(size), s.NoShrink(true)).Draw(func(p *ui.Painter, r ui.Rect) {
+		p.Fill(r, design.Ink, r.W/2)
+		x := r.X + r.W/2 - 1
+		p.Fill(ui.Rect{X: x, Y: r.Y + r.H*.24, W: 2, H: r.H * .32}, design.Paper, 1)
+		p.Fill(ui.Rect{X: x, Y: r.Y + r.H*.68, W: 2, H: 2}, design.Paper, 1)
+	})
 }
 
 // cells fade out before they reach the label, keeping the title legible even
@@ -180,9 +283,6 @@ func cells(hold bool) func(*ui.Painter, ui.Rect) {
 	})
 }
 
-// Sections stand 28 DIP apart, as on the Mac. No gap inside one comes close.
-func section(number int, title string) ui.Element { return design.Section(number, title, 28) }
-
 func item(iconID, label string, content func()) {
 	ui.Row().Style(design.Row, design.Bottom, s.MinHeight(48), s.PaddingY(12)).Children(func() {
 		design.Icon(iconID, 16)
@@ -193,246 +293,20 @@ func item(iconID, label string, content func()) {
 	})
 }
 
-func badge(value string, yes, hold bool) {
-	ui.Row().Style(s.Gap(7), s.Align(s.Center)).Children(func() {
-		marker := ui.Box().Style(s.Size(8), s.NoShrink(true), s.BorderColor(design.Faint), s.BorderWidth(1))
-		color := design.Muted
-		if hold {
-			marker.Style(s.BorderColor(design.Ink)).Draw(design.Stripes(design.Ink, 3))
-			color = design.Ink
-		} else if yes {
-			marker.Style(s.Background(design.Ink), s.BorderColor(design.Ink))
-			color = design.Ink
-		}
-		ui.Text(value).Style(s.TextColor(color), s.FontSize(12))
-	})
-}
-
-func (a *app) checks(d screen) {
-	m := d.words
-	var details *ui.CollapsibleParts
-	var end ui.Element
-	ui.Row().Style(design.Row, design.Bottom, s.MarginTop(18)).Children(func() {
-		details = ui.CollapsibleBase(a.expanded)
-		details.Trigger.Label(m.Environment).Style(design.Grow, s.MinHeight(36), s.Gap(10), s.Align(s.Center), s.Radius(4), s.Hover(s.Background(design.Panel)), s.Focused(s.BorderWidth(1), s.BorderColor(design.Ink))).Children(func() {
-			design.SectionTitle(2, m.Environment)
-			arrow := ui.Box().Style(s.Size(16)).Draw(func(p *ui.Painter, r ui.Rect) {
-				var path ui.Path
-				if a.expanded.Peek() {
-					path.MoveTo(r.X+4, r.Y+6).LineTo(r.X+8, r.Y+10).LineTo(r.X+12, r.Y+6)
-				} else {
-					path.MoveTo(r.X+6, r.Y+4).LineTo(r.X+10, r.Y+8).LineTo(r.X+6, r.Y+12)
-				}
-				p.StrokePath(&path, 1.5, design.Muted)
-			})
-			ui.Watch(a.expanded.Get, func(_, _ bool) { arrow.Repaint() })
-		})
-		ui.Show(a.expanded, func() {
-			refresh := ui.ButtonBase().Label(m.Refresh).Disabled(a.busy)
-			refresh.OnKey(func(e ui.KeyEvent) bool {
-				// Reveal the last read-only row as Tab moves to the fixed footer.
-				if e.Key == ui.KeyTab && e.Mods == 0 {
-					end.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.End})
-				}
-				return false
-			})
-			refresh.OnClick(func() {
-				a.restoreRefresh = refresh.Focused()
-				a.refresh()
-			}).Style(
-				s.MinHeight(32), s.MinWidth(96), s.PaddingX(8), s.MarginRight(-8), s.Align(s.Center), s.Justify(s.End), s.Radius(4),
-				s.Hover(s.Background(design.Panel)), s.Pressed(s.Background(design.Line)), s.Focused(s.BorderColor(design.Ink), s.BorderWidth(1))).Children(func() {
-				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-					design.Icon("refresh", 16)
-					ui.Text(func() string {
-						if a.refreshed.Get() {
-							return m.Refreshed
-						}
-						return m.Refresh
-					}).Style(design.Small)
-				})
-			})
-			// A changed snapshot mounts a new button. Restore keyboard focus
-			// on the current instance after it becomes enabled.
-			ui.Effect(func() {
-				if !a.busy.Get() && a.restoreRefresh {
-					a.restoreRefresh = false
-					refresh.AutoFocus()
-				}
-			})
-		})
-	})
-	details.Panel(func(body ui.Element) {
-		body.Style(s.Width(s.Fill))
-		tools(d)
-		end = ui.Box().Style(s.Height(16))
-		body.ScrollIntoView(ui.ScrollIntoViewOptions{})
-	})
-}
-
-func tools(d screen) {
-	m := d.words
-	type tool struct {
-		pic, name string
-		found     bool
-	}
-	tools := []tool{
-		{"terminal", "PowerShell", d.PowerShell}, {"folder", "Git", d.Git},
-		{"key", m.SSH, d.SSH}, {"transfer", m.SFTP, d.SFTP},
-	}
-	report := func(t tool) {
-		value, good := m.Undetected, t.found
-		if t.found {
-			value = m.Detected
-		}
-		if t.pic == "key" {
-			switch d.SSHService {
-			case "running":
-				value, good = m.Running, true
-			case "stopped", "paused":
-				value, good = m.Stopped, false
-			}
-		}
-		badge(value, good, false)
-	}
-	size := ui.Current().Size()
-	narrow := ui.NewMemo(func() bool { return size.Get().Width < 580 })
-	ui.Dynamic(func() {
-		if narrow.Get() {
-			for _, t := range tools {
-				item(t.pic, t.name, func() { report(t) })
-			}
-			return
-		}
-		for pair := range slices.Chunk(tools, 2) {
-			ui.Row().Style(design.Row, design.Bottom, s.MinHeight(48), s.Gap(24), s.PaddingY(12)).Children(func() {
-				for j, t := range pair {
-					if j != 0 {
-						ui.Box().Style(s.Width(1), s.Height(20), s.Background(design.Line))
-					}
-					ui.Row().Style(design.Grow, s.Align(s.Center), s.Gap(10)).Children(func() {
-						design.Icon(t.pic, 16)
-						ui.Text(t.name).Style(design.Grow)
-						report(t)
-					})
-				}
-			})
-		}
-	})
-}
-
-func (d screen) desktopStatus() string {
-	if d.Desktop {
-		return d.words.Available
-	}
-	if d.DesktopState == "unavailable" {
-		return d.words.SignIn
-	}
-	return d.words.Unlock
-}
-
-func (d screen) rdpStatus() string {
-	switch {
-	case d.RDP:
-		return d.words.Verified
-	case d.RDPEnabled:
-		return d.words.Enabled
-	case d.RDPKnown:
-		return d.words.Off
-	default:
-		return d.words.Unverified
-	}
-}
-
-// Binary discovery cannot establish command access. Show each capability
-// separately, as in the Mac device pane, even while the Host is paused.
-func readiness(d screen) {
-	m := d.words
-	command := m.Unsupported
-	if d.Pair != nil {
-		command = m.Unverified
-	}
-	if d.Paused {
-		command = m.PausedTitle
-	}
-	checks := []struct {
-		pic, title, value string
-		ready, hold       bool
-	}{
-		{"terminal", m.Commands, command, false, d.Paused},
-		{"display", m.Desktop, d.desktopStatus(), d.Desktop, !d.Desktop},
-		{"window", m.RDP, d.rdpStatus(), d.RDP, false},
-	}
-	size := ui.Current().Size()
-	narrow := ui.NewMemo(func() bool { return size.Get().Width < 580 })
-	ui.Dynamic(func() {
-		if narrow.Get() {
-			for _, c := range checks {
-				item(c.pic, c.title, func() { badge(c.value, c.ready, c.hold) })
-			}
-			return
-		}
-		ui.Row().Style(s.Width(s.Fill), s.MarginTop(16), s.BorderWidth(1, 0), s.BorderColor(design.Line), s.Align(s.Stretch)).Children(func() {
-			for i, c := range checks {
-				cell := ui.Column().Style(design.Grow, s.Gap(7), s.Padding(14, 12))
-				if i > 0 {
-					cell.Style(s.BorderWidth(0, 0, 0, 1), s.BorderColor(design.Line))
-				}
-				if c.hold {
-					cell.Draw(design.Stripes(design.Line, 8))
-				}
-				cell.Children(func() {
-					ui.Row().Style(design.Row, s.Gap(6)).Children(func() {
-						design.Icon(c.pic, 14)
-						ui.Text(c.title).Style(design.Small, design.Grow)
-					})
-					badge(c.value, c.ready, c.hold)
-				})
-			}
-		})
-	})
-}
-
 func changes(d screen) {
 	m := d.words
-	section(1, m.Changes)
+	design.Section(1, m.Changes, 28)
 	item("folder", m.Scope, func() { ui.Text(m.User) })
 	item("power", m.Login, func() { ui.Text(m.Startup) })
 	ui.Text(m.Preview).Style(design.Small, s.MarginTop(16))
-	ui.Box().Style(s.Height(16))
-}
-
-func (a *app) language() {
-	// Keep the selector mounted while localized content changes, so keyboard
-	// focus and the current selection survive a language change.
-	var restore bool
-	ui.Watch(a.choice.Get, func(tag, _ string) {
-		d := a.data.Peek()
-		if tag != d.Language {
-			restore = true
-			a.apply(d.words.LanguageFailure, func() error { return a.backend.SetLanguage(tag) })
-		}
-	})
-	trigger := ui.SelectNamed(a.choice, append([]string{""}, locale.Tags()...), func(tag string) string {
-		if tag == "" {
-			return a.data.Get().words.System + " · " + locale.For(a.defaultLanguage).Name
-		}
-		return locale.For(tag).Name
-	}).Label(func() string { return a.data.Get().words.Language }).Disabled(a.busy).Style(
-		s.MinWidth(144), s.MinHeight(36), s.PaddingX(8), s.Gap(12), s.Radius(4), s.BorderWidth(1), s.BorderColor(design.Rail),
-		s.Background(design.Rail), s.Hover(s.Background(design.Line)), s.Focused(s.BorderWidth(1), s.BorderColor(design.Ink)))
-	ui.Watch(a.busy.Get, func(busy, _ bool) {
-		if !busy && restore {
-			restore = false
-			trigger.Focus()
-		}
-	})
 }
 
 // rows changes whenever a new state moves the buttons of the page or gives
-// them another meaning: a Mac came or went, connected or lost its access.
+// them another meaning: a Mac came or went, connected or lost its access, or a
+// problem appeared above them.
 func (d screen) rows() string {
 	var b strings.Builder
+	fmt.Fprintln(&b, d.Route, d.ended())
 	for _, n := range d.Notices {
 		fmt.Fprintln(&b, "notice", n.Mac.Enrollment, n.Live)
 	}
@@ -472,13 +346,14 @@ func (a *app) footerGuard() *ui.Signal[bool] {
 
 func (a *app) footer(guard *ui.Signal[bool]) {
 	button := func(label string, primary bool, action func()) { a.guardedButton(label, primary, guard.Get, action) }
-	ui.Show(func() bool { return a.failure.Get() != "" }, func() {
-		ui.Text(a.failure).Style(design.Small, s.Padding(8, 32))
-	})
-	size := ui.Current().Size()
-	ui.Row().Style(design.Row, s.Background(design.Rail), s.BorderWidth(1, 0, 0, 0), s.BorderColor(design.Line), s.Padding(16, 32), s.When(func() bool { return size.Get().Width < 540 }, s.PaddingX(16), s.Gap(8))).Children(func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() { design.Icon("language", 16); a.language() })
-		ui.Spacer()
+	ui.Row().Style(design.Row, s.Background(design.Rail), s.BorderWidth(1, 0, 0, 0), s.BorderColor(design.Line), s.Padding(16, 32)).Children(func() {
+		ui.Dynamic(func() {
+			hint := ""
+			if d := a.data.Get(); d.pending() && !a.complete.Get() {
+				hint = d.words.HideHint // beside the way out, in every window size
+			}
+			ui.Text(hint).Style(design.Small, design.Grow)
+		})
 		ui.Dynamic(func() {
 			d := a.data.Get()
 			m := d.words
@@ -487,11 +362,11 @@ func (a *app) footer(guard *ui.Signal[bool]) {
 			} else if d.Repairable {
 				button(m.Quit, false, a.quit)
 				button(m.Repair, true, func() {
-					a.perform(m.RepairFailed, a.backend.(repairBackend).Repair, func(after screen) {
+					a.perform(or(m.RepairFailed, a.backend.(repairBackend).Repair), func(after screen) {
 						if after.Installed {
 							a.openSettings()
 						} else {
-							a.failure.Set(m.RepairFailed)
+							a.failures.Set([]string{m.RepairFailed})
 						}
 					})
 				})
@@ -499,14 +374,18 @@ func (a *app) footer(guard *ui.Signal[bool]) {
 				button(m.Cancel, false, a.quit)
 				button(m.Install, true, a.install)
 			} else if a.complete.Get() {
-				button(m.Settings, a.hide == nil, a.openSettings)
+				button(m.Open, a.hide == nil, a.openSettings)
 				if a.hide != nil {
 					button(m.Done, true, a.hide)
 				}
 			} else {
-				button(d.toggle(), true, func() {
-					a.pause(!d.Paused)
-				})
+				// The strong button is the next step, and pausing is none.
+				if label := d.toggle(); label != "" {
+					button(label, d.Paused, func() { a.pause(!d.Paused) })
+				}
+				if d.offers() {
+					button(m.ConnectMac, len(d.Macs) == 0 || d.ended() != "", a.connect)
+				}
 			}
 		})
 	})

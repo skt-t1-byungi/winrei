@@ -36,10 +36,14 @@ type Route struct {
 	// Announce publishes the discovery hint until the context ends or allowed
 	// turns false. Optional.
 	Announce func(ctx context.Context, allowed func() bool) error
+	Public   bool // Windows calls this network public
 }
 
 // RouteView is what the local screen may show about the listeners.
-type RouteView struct{ State, Address string }
+type RouteView struct {
+	State, Address, Name string
+	Public               bool
+}
 
 const (
 	RouteListening = "listening"
@@ -176,7 +180,7 @@ func (r *Runtime) listen(ctx context.Context) (err error) {
 	if err != nil {
 		return err
 	}
-	r.view.Store(&RouteView{RouteListening, route.Address})
+	r.view.Store(&RouteView{RouteListening, route.Address, route.Name, route.Public})
 	var work sync.WaitGroup
 	defer func() { cancel(); work.Wait() }()
 	work.Go(func() {
