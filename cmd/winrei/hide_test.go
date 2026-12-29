@@ -120,16 +120,19 @@ func TestHideCounts(t *testing.T) {
 	}
 }
 
+// Compare two sizes, because the time alone depends on the machine and on the
+// race detector.
 func TestHideIsLinear(t *testing.T) {
-	const size = 1 << 18
-	for _, unit := range []string{"a", "\"", "token", "token ", "token=", "token:\n", "password: \"", "://a:", "=:", " --token ", begin + "\n", end + "\n", "secret:\n  a\n", "- ", "aB3", "\\\"", "bearer ", "<token>"} {
-		text := strings.Repeat(unit, size/len(unit))
+	const size = 1 << 14
+	took := func(text string) time.Duration {
 		start := time.Now()
 		hide(printable([]byte(text)))
-		if d := time.Since(start); d > 5*time.Second {
-			t.Errorf("%q took %s", unit, d)
-		} else if testing.Verbose() {
-			t.Logf("%q %s", unit, d)
+		return time.Since(start)
+	}
+	for _, unit := range []string{"a", "\"", "token", "token ", "token=", "token:\n", "password: \"", "://a:", "=:", " --token ", begin + "\n", end + "\n", "secret:\n  a\n", "- ", "aB3", "\\\"", "bearer ", "<token>"} {
+		text := strings.Repeat(unit, size/len(unit))
+		if one, four := took(text), took(strings.Repeat(text, 4)); four > 8*one+100*time.Millisecond {
+			t.Errorf("%q took %s, four times as much %s", unit, one, four)
 		}
 	}
 }
