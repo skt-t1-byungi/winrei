@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"slices"
 
 	"github.com/skt-t1-byungi/winrei/internal/host"
 	"github.com/skt-t1-byungi/winrei/internal/host/access"
@@ -15,6 +16,11 @@ import (
 // Internal launch modes require an inherited, live broker handle. They never
 // load the interactive preview configuration or fall back to preview grants.
 func runHelper(args []string) error {
+	// Only the launcher passes this one. The service neither sends nor sees it.
+	hidden := len(args) == 4 && args[0] == "--service-panel" && args[1] == hostui.TrayOnly
+	if hidden {
+		args = slices.Delete(slices.Clone(args), 1, 2)
+	}
 	if len(args) != 3 || (args[0] != "--worker" && args[0] != "--service-panel") {
 		return service.ErrHelper
 	}
@@ -35,7 +41,7 @@ func runHelper(args []string) error {
 	defer panel.Close()
 	computer, _ := os.Hostname()
 	err = hostui.Run(&serviceControls{panel, hostui.State{
-		Installed: true, Name: computer, Administrator: administrator(prereq.Inspect()),
+		Installed: true, StartHidden: hidden, Name: computer, Administrator: administrator(prereq.Inspect()),
 	}}, "WinRei Host service", "WinRei Host")
 	if errors.Is(err, hostui.ErrLost) {
 		return service.At(service.StepChannel, err)

@@ -266,57 +266,52 @@ const EarlyWindow = 5 * time.Second
 // LaunchHelpers pins one service for both launches. Windows may run the
 // sign-in entry on a locked desktop long before the first unlock. Start
 // the worker immediately. Only automatic sign-in supplies a desktop check.
-// Return the helpers still needing observation for early startup errors.
-func LaunchHelpers(ready func() error) ([]*Worker, error) {
+// args go to the panel. Without an error, a missing panel can start later.
+func LaunchHelpers(ready func() error, args ...string) (worker, panel *Worker, err error) {
 	broker, err := PinService()
 	if err != nil {
-		return nil, At(StepConnect, err)
+		return nil, nil, At(StepConnect, err)
 	}
 	defer broker.Close()
 	return launchHelpers(broker, ready, func(mode Mode) (*Worker, error) {
-		return launch(context.Background(), broker, mode)
+		if mode == WorkerMode {
+			return launch(context.Background(), broker, mode)
+		}
+		return launch(context.Background(), broker, mode, args...)
 	})
 }
 
-func launchHelpers(broker Peer, ready func() error, start func(Mode) (*Worker, error)) ([]*Worker, error) {
-	worker, err := start(WorkerMode)
-	if err != nil {
-		return nil, err
+func launchHelpers(broker Peer, ready func() error, start func(Mode) (*Worker, error)) (worker, panel *Worker, err error) {
+	if worker, err = start(WorkerMode); err != nil {
+		return nil, nil, err
 	}
-	watch := []*Worker{worker}
-	if ready != nil {
-		since := time.Now()
-		for {
-			// Wait outside the panel pipe and launch deadlines. A worker
-			// draining a command may outlive the service that started it.
-			available := ready() == nil
-			if !LivePeer(broker) {
-				return nil, nil
-			}
-			if !LivePeer(worker.Peer) {
-				return watch, nil
-			}
-			if time.Since(since) >= EarlyWindow {
-				watch = nil
-			}
-			if available {
-				break
-			}
-			time.Sleep(time.Second)
+	for ready != nil {
+		// Wait outside the panel pipe and launch deadlines. A worker
+		// draining a command may outlive the service that started it.
+		available := ready() == nil
+		if !LivePeer(broker) {
+			return nil, nil, nil
 		}
+		if !LivePeer(worker.Peer) {
+			return worker, nil, nil
+		}
+		if available {
+			break
+		}
+		time.Sleep(time.Second)
 	}
-	panel, err := start(PanelMode)
-	if err != nil {
-		return nil, err
+	if panel, err = start(PanelMode); err != nil {
+		return nil, nil, err
 	}
-	return append(watch, panel), nil
+	return worker, panel, nil
 }
 
 // launch starts the installed helper suspended in the approved account's
 // interactive session. It resumes the helper only after the
 // service has verified that exact process. Any earlier failure removes
-// just the new, still suspended process. Success does not mean ready.
-func launch(ctx context.Context, broker Peer, mode Mode) (*Worker, error) {
+// just the new, still suspended process. Success does not mean ready. The
+// service never sees args. They come from this program only.
+func launch(ctx context.Context, broker Peer, mode Mode, args ...string) (*Worker, error) {
 	user, err := windows.GetCurrentProcessToken().GetTokenUser()
 	if err != nil {
 		return nil, ErrHelper
@@ -340,7 +335,7 @@ func launch(ctx context.Context, broker Peer, mode Mode) (*Worker, error) {
 	}
 	defer conn.Close()
 	w, err := request(conn, mode, func(digest [sha256.Size]byte, bootstrap string, admit func(windows.Handle) error) (*Worker, error) {
-		return launchHelper(ctx, user.User.Sid, session, digest, bootstrap, broker, mode.flag(), func(process windows.Handle) error {
+		return launchHelper(ctx, user.User.Sid, session, digest, bootstrap, broker, append([]string{mode.flag()}, args...), func(process windows.Handle) error {
 			if err := exposeToService(process, user.User.Sid, session); err != nil {
 				return err
 			}

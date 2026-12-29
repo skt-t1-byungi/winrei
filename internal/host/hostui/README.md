@@ -10,6 +10,21 @@ Use `--preview` for the separate per-user settings preview.
 The language follows Windows. English is the fallback. To add one, register a
 complete `Text` in [the Host catalog](../locale/catalog_windows.go).
 
+## Start and return
+
+The window opens only when somebody asks for it. At sign-in, and after Windows
+has closed it, only the tray icon appears.
+
+A locked PC, a session change, a service restart and a UAC prompt end the
+channel of the window. The launcher, the installed program that a person or the
+sign-in entry started, then opens it again as soon as the desktop is back. See
+`service.Keep` for the reason why no other process may do it. The launcher ends
+with Quit, when another start takes over, and when the program was updated or
+removed.
+
+`--tray` between the mode and the pipe asks the helper to start hidden. It comes
+from the launcher only. The service neither sends nor sees it.
+
 ## State
 
 `status` gives the word and the tray icon, for the window, the menu and the
@@ -54,8 +69,8 @@ this window they mean:
   half a second after the page has moved, the window has come up or another press
   on the page. Such a click was meant for something else. Pause never waits for
   a list that has changed.
-- Next to Disconnect, say what it can't stop. With administrator rights that
-  includes a hostile Mac.
+- The question of a row says what Disconnect can't stop: programs that already
+  run or, with administrator rights, a hostile Mac. A notice says the latter too.
 
 ## Isolated view checks
 

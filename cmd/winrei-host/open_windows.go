@@ -6,8 +6,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/skt-t1-byungi/winrei/internal/host/hostui"
 	"github.com/skt-t1-byungi/winrei/internal/platform/windows/desktop"
 	"github.com/skt-t1-byungi/winrei/internal/platform/windows/service"
 	"golang.org/x/sys/windows"
@@ -48,16 +50,17 @@ func startAtLogin(again bool, login []string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
 	if err := service.WaitForStartup(ctx); err != nil {
-		box(pick(korean(), "WinReiHost did not start with Windows. Check the service before opening WinRei Host.",
-			"Windows 시작 시 WinReiHost 서비스가 실행되지 않았습니다. 서비스를 확인한 뒤 WinRei Host를 여세요."), windows.MB_ICONERROR)
+		showFailure(pick(korean(), "The WinRei service did not start with Windows. Restart this PC.",
+			"WinRei 서비스가 Windows와 함께 시작되지 않았습니다. PC를 다시 시작하세요."), err)
 		return err
 	}
 	return connectHost(again, login...)
 }
 
-// connectHost is what the installed program does when a person opens it.
-// Windows may wrap a double-clicked program in a job, where the service
-// refuses the window with the code. Leave that job at most once.
+// connectHost is what the installed program does when a person opens it or
+// signs in. Windows may wrap a double-clicked program in a job, where the
+// service refuses the window with the code. Leave that job at most once.
+// This process then stays until the user quits the window. See service.Keep.
 func connectHost(again bool, login ...string) error {
 	ko := korean()
 	fail := func(text string, err error) error {
@@ -78,26 +81,38 @@ func connectHost(again bool, login ...string) error {
 		return fail(pick(ko, "Another program started WinRei Host, so it can’t show the window that connects Macs. Double-click C:\\Program Files\\WinRei\\WinReiHost.exe in File Explorer.",
 			"다른 프로그램이 WinRei Host를 실행해 Mac을 연결하는 창을 열 수 없습니다. 파일 탐색기에서 C:\\Program Files\\WinRei\\WinReiHost.exe를 더블클릭하세요."), service.At(service.StepStart, err))
 	}
+	// Nobody asked for the window at sign-in, so only the icon appears.
 	var ready func() error
+	var shown []string
 	if len(login) != 0 {
-		ready = desktop.Ready
-	}
-	watch, err := service.LaunchHelpers(ready)
-	if err != nil {
-		return fail(pick(ko, "WinRei Host isn’t ready. Check that the WinReiHost service is running and that you are signed in with the account chosen during setup, without \"Run as administrator\".",
-			"WinRei Host를 열 수 없습니다. WinReiHost 서비스가 실행 중인지, 설치할 때 선택한 계정으로 로그인했는지 확인하세요. '관리자 권한으로 실행'은 사용하지 마세요."), err)
+		ready, shown = desktop.Ready, []string{hostui.TrayOnly}
 	}
 	// Helpers have no console. Stay long enough to show an early failure.
-	ctx, cancel := context.WithTimeout(context.Background(), service.EarlyWindow)
+	early, cancel := context.WithTimeout(context.Background(), service.EarlyWindow)
 	defer cancel()
-	ended := make(chan error, len(watch))
-	for _, w := range watch {
-		go func() { ended <- w.Early(ctx) }()
+	worker, panel, err := service.LaunchHelpers(ready, shown...)
+	if err != nil {
+		return fail(pick(ko, "WinRei Host couldn’t reach its service. Sign in with the account chosen during setup and open it without “Run as administrator”. If that doesn’t help, restart this PC.",
+			"WinRei 서비스에 연결하지 못했습니다. 설치할 때 고른 계정으로 로그인해 ‘관리자 권한으로 실행’하지 말고 여세요. 그래도 열리지 않으면 PC를 다시 시작하세요."), err)
 	}
-	for range watch {
-		if err := <-ended; err != nil {
-			return fail(pick(ko, "WinRei Host started but closed again.", "WinRei Host가 시작했다가 종료되었습니다."), err)
-		}
+	var once sync.Once
+	closed := func(err error) {
+		once.Do(func() {
+			fail(pick(ko, "WinRei Host opened and closed again. Open it once more. If that doesn’t help, restart this PC.",
+				"WinRei Host가 열렸다가 바로 닫혔습니다. 다시 여세요. 그래도 닫히면 PC를 다시 시작하세요."), err)
+		})
 	}
-	return nil
+	var watching sync.WaitGroup
+	defer watching.Wait()
+	if worker != nil {
+		watching.Go(func() {
+			if err := worker.Early(early); err != nil {
+				closed(err)
+			}
+		})
+	}
+	if err = service.Keep(desktop.Ready, worker, panel, shown, hostui.TrayOnly); err != nil {
+		closed(err)
+	}
+	return err
 }

@@ -1,7 +1,9 @@
 package main
 
 import (
+	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -9,6 +11,7 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/host/hostui"
 	"github.com/skt-t1-byungi/winrei/internal/host/prereq"
 	"github.com/skt-t1-byungi/winrei/internal/host/setup"
+	"github.com/skt-t1-byungi/winrei/internal/platform/windows/service"
 )
 
 func TestSetupState(t *testing.T) {
@@ -24,6 +27,24 @@ func TestUnknownAccountGetsStrongerWarning(t *testing.T) {
 	for identity, want := range map[string]bool{"standard": false, "administrator": true, "unknown": true, "": true} {
 		if administrator(prereq.Report{Identity: identity}) != want {
 			t.Error(identity)
+		}
+	}
+}
+
+// Only the panel can start without its window.
+func TestHiddenPanelStart(t *testing.T) {
+	for line, want := range map[string]service.Step{
+		"--service-panel pipe 0":            service.StepBroker,
+		"--service-panel --tray pipe 0":     service.StepBroker,
+		"--worker pipe 0":                   service.StepBroker,
+		"--worker --tray pipe 0":            0,
+		"--service-panel --other pipe 0":    0,
+		"--service-panel pipe 0 --tray":     0,
+		"--service-panel --tray --tray p 0": 0,
+	} {
+		e, _ := errors.AsType[*service.StepError](runHelper(strings.Fields(line)))
+		if e == nil && want != 0 || e != nil && e.Step != want {
+			t.Error(line, e)
 		}
 	}
 }
