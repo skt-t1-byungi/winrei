@@ -100,14 +100,8 @@ Mac there.
 you have in a terminal on that PC. To narrow them, sign in to a standard Windows
 account instead of an administrator account before you install WinRei.
 
-- Files and commands go over an encrypted connection between your Mac and your PC,
-  with no server in between. There is nothing to sign up for, and WinRei doesn't
-  track usage. Output and screenshots that your agent reads reach its AI service
-  the same way as the files it reads today.
-- Files that look like secrets, such as `.env`, are left out by default.
-  `winrei preview` shows you what would be sent.
-- Files that you changed on the PC are not overwritten. You choose which version
-  to keep, then run the command again.
+**Files that you changed on the PC are not overwritten.** You choose which version
+to keep, then run the command again.
 
 [Security](SECURITY.md) describes these rights in full, the limits that remain and
 how to report a problem.
