@@ -6,8 +6,8 @@
 
 | On the first PC | Observed on 2026-12-29 |
 |---|---|
-| Installed Host | `e8f62f6` from private main, updated from `aee471d` |
-| SHA-256 of the setup EXE and installed image | `C222EF6C2E53544DD8C693B7414C165BE2D5ED389B468E3C053EF285300D56AD` |
+| Installed Host | `f30f5a5` from private main, updated from `e8f62f6` |
+| SHA-256 of the setup EXE and installed image | `904B6C414A9225105EE886B530852CA85C1EA0651BF20543D9C3B5453CD6AC61` |
 | Service | Automatic start. The service and worker ran after reboot. The panel was absent when checked. |
 | Ports | TCP 49731 for pairing, TCP 49732 for SSH |
 | Paired | One signed Mac after online removal and new code-only pairing (D-008). |
@@ -16,8 +16,16 @@ Leave the installation, the pairing and the workspaces as they are. The owner
 approves every install, update and removal and starts every pairing. Never ask
 for a code or an address.
 
-The owner saw an error just after Windows sign-in. Verify the panel and the
-worker separately after the next approved update and restart. Check the
+On `f30f5a5` the owner saw `step 13 (sign-in), Windows code 0`. The session
+locked about 20 seconds after boot. The sign-in entry ran at 50 seconds and
+the worker started at 51 seconds. Unlock came at 117 seconds. The same
+Winlogon event types matched a separate observed lock and unlock on this PC.
+The panel checked for an available desktop while the session was locked.
+Code 0 here means the failed check supplied no Windows error number.
+
+After the next approved update and restart, leave the session locked past
+the start of the worker. Verify that the panel appears after the first
+unlock without opening the Host by hand. Check the
 [paired Mac](../../docs/first-pair.md#code-only-pairing-and-window-capture)
 with `winrei inspect`. If the error returns, record only the displayed step
 and numeric code.

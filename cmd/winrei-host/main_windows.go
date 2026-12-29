@@ -16,9 +16,9 @@ import (
 
 func main() {
 	args := os.Args[1:]
-	if len(args) > 0 && args[0] == "--sign-in" {
-		if fromInstalled() && selectedLogin(args, prereq.SignedIn) {
-			if err := startAtLogin(); err != nil {
+	if login, again := loginArgs(args); login != nil {
+		if fromInstalled() && selectedLogin(login, prereq.SignedIn) {
+			if err := startAtLogin(again, login); err != nil {
 				os.Exit(1)
 			}
 		}
@@ -90,6 +90,19 @@ func setupExit(err error) int {
 		return exitReopen
 	}
 	return 1
+}
+
+// Preserve the sign-in checks across the launcher's one restart outside
+// a job. Never strip this prefix for worker, setup or other commands.
+func loginArgs(args []string) (login []string, again bool) {
+	again = len(args) > 0 && args[0] == restarted
+	if again {
+		args = args[1:]
+	}
+	if len(args) == 0 || args[0] != "--sign-in" {
+		return nil, false
+	}
+	return args, again
 }
 
 // The machine Run entry is visible to all accounts. Other sessions

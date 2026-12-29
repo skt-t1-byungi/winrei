@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/netip"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -67,6 +68,31 @@ func TestSelectedLogin(t *testing.T) {
 	for _, args := range [][]string{nil, {"--sign-in"}, {"--sign-in", sid, "extra"}, {"--sign-in", "S-1-5-21-1-2-3-1002"}, {"--sign-in", "invalid"}, {"--other", sid}} {
 		if selectedLogin(args, selected) {
 			t.Fatal("wrong login", args)
+		}
+	}
+}
+
+func TestLoginArgumentsAfterRestart(t *testing.T) {
+	const sid = "S-1-5-21-1-2-3-1001"
+	selected := func(s *windows.SID) bool { return s.String() == sid }
+	login := []string{"--sign-in", sid}
+	for _, restart := range []bool{false, true} {
+		args := login
+		if restart {
+			args = append([]string{restarted}, args...)
+		}
+		got, again := loginArgs(args)
+		if !slices.Equal(got, login) || again != restart || !selectedLogin(got, selected) {
+			t.Fatal("lost selected login", args)
+		}
+	}
+	for _, args := range [][]string{
+		{restarted}, {restarted, "--worker"}, {restarted, "--machine-install"},
+		{restarted, restarted, "--sign-in", sid}, {restarted, "--sign-in"},
+		{restarted, "--sign-in", sid, "extra"}, {restarted, "--sign-in", "S-1-5-21-1-2-3-1002"},
+	} {
+		if got, _ := loginArgs(args); selectedLogin(got, selected) {
+			t.Fatal("admitted wrong login", args)
 		}
 	}
 }

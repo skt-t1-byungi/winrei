@@ -260,11 +260,63 @@ func peerSession(p Peer) uint32 {
 	return session
 }
 
-// Launch runs in the approved account's own sign-in. It pins the service,
-// starts the installed helper suspended and resumes it only after the
+// EarlyWindow is how long the launcher reports early helper failures.
+const EarlyWindow = 5 * time.Second
+
+// LaunchHelpers pins one service for both launches. Windows may run the
+// sign-in entry on a locked desktop long before the first unlock. Start
+// the worker immediately. Only automatic sign-in supplies a desktop check.
+// Return the helpers still needing observation for early startup errors.
+func LaunchHelpers(ready func() error) ([]*Worker, error) {
+	broker, err := PinService()
+	if err != nil {
+		return nil, At(StepConnect, err)
+	}
+	defer broker.Close()
+	return launchHelpers(broker, ready, func(mode Mode) (*Worker, error) {
+		return launch(context.Background(), broker, mode)
+	})
+}
+
+func launchHelpers(broker Peer, ready func() error, start func(Mode) (*Worker, error)) ([]*Worker, error) {
+	worker, err := start(WorkerMode)
+	if err != nil {
+		return nil, err
+	}
+	watch := []*Worker{worker}
+	if ready != nil {
+		since := time.Now()
+		for {
+			// Wait outside the panel pipe and launch deadlines. A worker
+			// draining a command may outlive the service that started it.
+			available := ready() == nil
+			if !LivePeer(broker) {
+				return nil, nil
+			}
+			if !LivePeer(worker.Peer) {
+				return watch, nil
+			}
+			if time.Since(since) >= EarlyWindow {
+				watch = nil
+			}
+			if available {
+				break
+			}
+			time.Sleep(time.Second)
+		}
+	}
+	panel, err := start(PanelMode)
+	if err != nil {
+		return nil, err
+	}
+	return append(watch, panel), nil
+}
+
+// launch starts the installed helper suspended in the approved account's
+// interactive session. It resumes the helper only after the
 // service has verified that exact process. Any earlier failure removes
 // just the new, still suspended process. Success does not mean ready.
-func Launch(ctx context.Context, mode Mode) (*Worker, error) {
+func launch(ctx context.Context, broker Peer, mode Mode) (*Worker, error) {
 	user, err := windows.GetCurrentProcessToken().GetTokenUser()
 	if err != nil {
 		return nil, ErrHelper
@@ -277,11 +329,6 @@ func Launch(ctx context.Context, mode Mode) (*Worker, error) {
 	if err != nil {
 		return nil, ErrHelper
 	}
-	broker, err := PinService()
-	if err != nil {
-		return nil, At(StepConnect, err)
-	}
-	defer broker.Close()
 	if err = exposeToService(windows.CurrentProcess(), user.User.Sid, session); err != nil {
 		return nil, At(StepConnect, err)
 	}
@@ -305,7 +352,7 @@ func Launch(ctx context.Context, mode Mode) (*Worker, error) {
 
 // Next recreates the single launch listener after each request. The panel
 // may arrive while the worker still owns the slot, or before the next pipe
-// exists. Wait only for those two open errors within Launch's deadline.
+// exists. Wait only for those two open errors within the launch deadline.
 // Every attempt checks the same pinned service. Never replay a request.
 func dialLaunch(ctx context.Context, name string, broker Peer, sid *windows.SID, session uint32) (io.ReadWriteCloser, error) {
 	for {
