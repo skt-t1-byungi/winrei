@@ -73,9 +73,13 @@ var (
 	closing = regexp.MustCompile(`^[,;)}\] \t]*$`)
 	// Prose, as in "token X is invalid". Words such as "is missing" stay.
 	mentioned = regexp.MustCompile(`(?i)` + secretNames + `[\w-]*[ \t]+(?:(?:is|was)[ \t]+)?["'` + "`" + `]?([\w+/=.~!@#$%^&*-]{6,})`)
-	pass      = regexp.MustCompile(`(?i)\bpass["']?[ \t]*[:=][ \t]*("[^"]+"|'[^']+')|:pass[ \t]*=[ \t]*(\S+)`)
+	// A dotted name before a colon can also be a file or a test, as in
+	// token.go:12 or TokenTests.Parse: FAILED.
+	dotted = regexp.MustCompile(`(?i)` + secretNames + `[\w-]*\.[\w.-]*["']?[ \t]*:[ \t]*(?:("[^"]+"|'[^']+')|([^\s"':/]\S*?))[,;]?[ \t]*$`)
+	pass   = regexp.MustCompile(`(?i)\bpass["']?[ \t]*[:=][ \t]*("[^"]+"|'[^']+')|:pass[ \t]*=[ \t]*(\S+)`)
 	// Commands whose password has no such name. -p is one in only a few.
 	flagged = regexp.MustCompile(`(?i:\b(?:docker|podman)(?:\.exe)?[ \t]+login\b|\bsigntool\b).*?[ \t][-/]p[ \t]+("[^"]+"|\S+)|(?i:\b(?:sqlcmd|bcp)\b).*?[ \t]-P[ \t]*("[^"]+"|\S+)|` +
+		`(?i:\becho)[ \t]+("[^"]+"|'[^']+'|[^\s|]+)[ \t]*\|[^|]*[ \t]login\b[^|]*--password-stdin|` +
 		`(?i:\bConvertTo-SecureString(?:[ \t]+-String)?)[ \t]+("[^"]+"|'[^']+')`)
 
 	// Kubernetes, Azure and others put name and value on lines of their own.
@@ -284,6 +288,9 @@ func hideValues(line string) (string, int, remainder) {
 		}
 		groups(mentioned, random)
 		groups(pass, some)
+		if strings.Contains(line, ":") {
+			groups(dotted, func(value string) bool { return isQuote(value[0]) && some(value) || random(value) })
+		}
 		groups(told, some)
 		if m := told.FindStringSubmatchIndex(line); m != nil && m[2] < 0 && open == complete {
 			open = announced

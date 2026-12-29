@@ -205,6 +205,7 @@ func TestChoicesSayWhatTheyDo(t *testing.T) {
 		"unsent":          {workspace.Conflict{Mac: file, Windows: file}, []string{"Replaces the file on the PC", "Replaces the file on the Mac"}},
 		"deleted on PC":   {workspace.Conflict{Owned: file, Mac: file}, []string{"Creates it on the PC again", "Deletes it on the Mac too"}},
 		"deleted on Mac":  {workspace.Conflict{Owned: file, Windows: file}, []string{"Deletes it on the PC too", "Creates it on the Mac again"}},
+		"left out":        {workspace.Conflict{Owned: file, Windows: file, LeftOut: true}, []string{"Deletes it on the PC only", "Not possible, the Mac no longer sends this file"}},
 		"changed on both": {workspace.Conflict{Owned: &workspace.File{}, Mac: file, Windows: file}, []string{"Replaces the file on the PC", "Replaces the file on the Mac"}},
 	} {
 		t.Run(name, func(t *testing.T) {

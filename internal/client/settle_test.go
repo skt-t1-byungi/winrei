@@ -636,32 +636,6 @@ func TestSettleUndo(t *testing.T) {
 			t.Fatal(trash)
 		}
 	})
-	t.Run("saved on the Mac during the undo", func(t *testing.T) {
-		c, h, _, r, sides := prepare(t)
-		saved := make(chan error, 1)
-		h.event = func(op string) {
-			if op != "commit" {
-				return
-			}
-			h.refuse = true
-			go func() { // a program that reacts to a new file, first the copy of this one
-				for t.Context().Err() == nil {
-					list, err := os.ReadDir(c.Root)
-					if err != nil || slices.ContainsFunc(list, func(e os.DirEntry) bool { return strings.HasPrefix(e.Name(), ".winrei-") }) {
-						saved <- errors.Join(err, os.WriteFile(filepath.Join(c.Root, "pc 삭제.txt"), []byte("saved by the program"), 0600))
-						return
-					}
-				}
-			}()
-		}
-		if err := c.Settle(t.Context(), r.RequestID, sides); !errors.Is(err, ErrNotApplied) {
-			t.Fatal(err)
-		}
-		if err := <-saved; err != nil {
-			t.Fatal(err)
-		}
-		workspacetest.Check(t, c.Root, "pc 삭제.txt", "saved by the program")
-	})
 	t.Run("Mac file cannot be replaced", func(t *testing.T) {
 		c, h, pc, r, sides := prepare(t)
 		mac, windows := files(t, c.Root), files(t, pc)

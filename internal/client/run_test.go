@@ -96,7 +96,7 @@ func TestWhichPartOfTheOutputIsMissing(t *testing.T) {
 			}
 			var b bytes.Buffer
 			err = c.Logs(t.Context(), o.RequestID, &b)
-			if b.String() != "out\n실패" || errors.Is(err, ErrLogStart) != tc.start || errors.Is(err, ErrLogEnd) != tc.end || (err == nil) == (tc.start || tc.end) {
+			if b.String() != "out\n실패" || errors.Is(err, ErrLogStart) != tc.start || errors.Is(err, ErrLogEnd) != tc.end || errors.Is(err, ErrOldHost) != (tc.old && tc.truncated) || (err == nil) == (tc.start || tc.end) {
 				t.Fatal(b.String(), err)
 			}
 		})

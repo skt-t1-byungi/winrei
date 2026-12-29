@@ -17,7 +17,8 @@ or personal SSH identity.
 - A result names the PC, its architecture, the outcome and the time:
   `winrei: STUDIO-PC (x64) · failed (exit 1) · 18 s`.
 - `run`, `exec` and `status` show the last 2,048 bytes of each stream, from the
-  start of a line, and say how much is missing. `logs ID` prints all that the PC
+  start of a line, and say how much is missing. For `status` the command must
+  have ended and the PC must still have its log. `logs ID` prints all that the PC
   kept, up to 4 MiB per stream.
 - Only the value of a likely secret is replaced, with `[hidden]`: what is
   assigned to a name such as `password` or `API_TOKEN`, a value on the line below
@@ -83,7 +84,9 @@ the program with `--`. Request `--no-retain` to disable Host log retention.
   If a program fails, the result names the files that were left out because they
   may hold secrets.
 - If files differ on the PC, `run` sends and runs nothing. `conflict ID` lists
-  all of them and where each one changed. `diff --out NEW_FILE ID PATH` saves a
+  all of them and where each one changed. A file that this run leaves out, such as
+  one sent earlier with `--allow-once`, is not called deleted. `resolve --mac`
+  removes only its copy on the PC. `diff --out NEW_FILE ID PATH` saves a
   private comparison and `recover --out NEW_FILE ID PATH` the version of the PC.
   With one file, leave out `PATH`.
 - `resolve --mac PATH --pc PATH ID` keeps one version of each file. Repeat and mix
@@ -94,7 +97,9 @@ the program with `--`. Request `--no-retain` to disable Host log retention.
 - Use `status ID` after a lost connection. A cancellation
   request can leave the command running. Check again before assuming termination.
   `running` with CLI exit 0 means that the PC answered, not that the command
-  passed. Only an exit code is a result.
+  passed. Only an exit code is a result. `cancel` says `canceled` only if the
+  PC confirmed it, and `ended` with the exit code if the program closed by itself.
+  `jobs` says `result unknown` for a command whose terminal was killed.
   A console program cannot be asked to close. `cancel --force ID` ends that
   run and its children, and also clears children that keep the workspace busy
   after the command returned. Unsaved work in that run is lost.

@@ -169,7 +169,13 @@ func (c *console) cancel(ctx context.Context, cli client.Client, id string, forc
 	if r.Exit != nil {
 		info["exitCode"] = r.Exit.Code
 	}
-	if r.State == contract.Running {
+	switch {
+	case force || r.State == contract.Cancelled:
+	case r.State == contract.Exited: // it closed when asked, or was done just then
+		n.text = fmt.Sprintf("%s · ended (exit %d)", title(c.pc), r.Exit.Code)
+	case r.State != contract.Running:
+		n = c.outcome(ctx, r, client.Options{})
+	default:
 		n.text = fmt.Sprintf("Still running on %s. It was asked to close and has not yet.", pcName(c.pc))
 		n.hint("End it now, unsaved work is lost: winrei cancel --force %s", short(id))
 		info["message"] = n.message()
@@ -593,6 +599,8 @@ func (c *console) unsettled(err error) (string, notice) {
 
 func effect(f workspace.Conflict, side client.Side) string {
 	switch {
+	case side == client.KeepMac && f.LeftOut:
+		return "deleted on the PC only"
 	case side == client.KeepMac && f.Mac == nil:
 		return "deleted on the PC too"
 	case side == client.KeepMac && f.Windows == nil:

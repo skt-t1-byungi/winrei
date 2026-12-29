@@ -3,7 +3,9 @@ package activity
 import (
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -34,6 +36,36 @@ func TestPrivateReceipts(t *testing.T) {
 	r.RequestID = "../other"
 	if Save(r) == nil {
 		t.Fatal("unsafe receipt")
+	}
+}
+
+// A killed CLI cannot record that it stopped waiting.
+func TestNobodyWaits(t *testing.T) {
+	workspacetest.Home(t)
+	r := Entry{RequestID: rand.Text(), DeviceID: "lab", WorkspaceID: "project", State: "submitting"}
+	state := func() string {
+		t.Helper()
+		entries, err := Recent()
+		if err != nil || len(entries) != 1 {
+			t.Fatal(entries, err)
+		}
+		return entries[0].State
+	}
+	if err := Save(r); err != nil || state() != "submitting" {
+		t.Fatal(state(), err)
+	}
+	ended := exec.Command(os.Args[0], "-test.run=^$")
+	if err := ended.Run(); err != nil {
+		t.Fatal(err)
+	}
+	dir, _ := directory()
+	workspacetest.Write(t, dir, r.RequestID, fmt.Sprintf(`{"RequestID":%q,"DeviceID":"lab","WorkspaceID":"project","State":"submitting","PID":%d}`, r.RequestID, ended.Process.Pid))
+	if got := state(); got != "unknown" {
+		t.Fatal(got)
+	}
+	r.State = "exited" // what the PC says when someone asks
+	if err := Update(r); err != nil || state() != "exited" {
+		t.Fatal(state(), err)
 	}
 }
 

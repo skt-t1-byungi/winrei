@@ -44,7 +44,7 @@ func unchanged(m Manifest, inv Inventory, selected []Conflict) error {
 		return err
 	}
 	for _, c := range selected {
-		if !c.matches(Conflict{m.WorkspaceID, c.Path, optional(inv.Owned, c.Path), optional(files, c.Path), optional(inv.Current, c.Path)}) {
+		if !c.matches(Conflict{WorkspaceID: m.WorkspaceID, Path: c.Path, Owned: optional(inv.Owned, c.Path), Mac: optional(files, c.Path), Windows: optional(inv.Current, c.Path)}) {
 			return ErrConflictChanged
 		}
 	}

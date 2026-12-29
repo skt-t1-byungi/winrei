@@ -18,6 +18,7 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/activity"
 	"github.com/skt-t1-byungi/winrei/internal/client"
 	"github.com/skt-t1-byungi/winrei/internal/contract"
+	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
 	"github.com/skt-t1-byungi/winrei/internal/devices"
 	"github.com/skt-t1-byungi/winrei/internal/transport/sshwire"
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
@@ -85,7 +86,8 @@ func TestRunText(t *testing.T) {
 	}
 	says(t, stderr, "winrei: … 16 earlier lines not shown", "winrei: STUDIO-PC (x64) · failed (exit 1) · 18 s", "  All output: winrei logs job-2", "  1 secret value hidden.")
 
-	// Afterwards the PC only says that there was output.
+	// Without its log the PC only says that there was output.
+	r.f.log = func() (v1.Logs, error) { return v1.Logs{}, errors.New("evicted") }
 	job := r.f.starts[1].RequestID
 	ended := r.f.cases[job]
 	ended.Exit = &contract.Exit{Code: 1, Elapsed: 18 * time.Second, LogRef: "log", Stdout: contract.Stream{Truncated: true}}
@@ -222,6 +224,45 @@ func TestJobText(t *testing.T) {
 	}
 }
 
+func TestCancelSaysWhatHappened(t *testing.T) {
+	for state, want := range map[contract.State]string{
+		contract.Cancelled:   "winrei: STUDIO-PC (x64) · canceled\n",
+		contract.Exited:      "winrei: STUDIO-PC (x64) · ended (exit 0)\n",
+		contract.Interrupted: "winrei: STUDIO-PC (x64) · interrupted, result unknown\n",
+	} {
+		r := newStudio(t)
+		r.call(0, "run", "--background", "--", "server")
+		r.f.cancel = func(res *contract.Result) {
+			if res.State = state; state == contract.Exited {
+				res.Exit = &contract.Exit{}
+			}
+		}
+		if out, _ := r.call(0, "cancel", "job-1"); out != want {
+			t.Error(state, out)
+		}
+	}
+}
+
+// The PC has the output of an ended command only in its log.
+func TestStatusShowsTheEnd(t *testing.T) {
+	r := newStudio(t)
+	r.f.reply = func(res *contract.Result) {
+		exited(1, "", "")(res)
+		res.Exit.LogRef, res.Exit.Stdout.Truncated = res.RunID, true
+	}
+	r.call(1, "run", "--background", "--", "app")
+	r.f.log = func() (v1.Logs, error) {
+		return v1.Logs{Stdout: contract.Stream{Bytes: []byte(strings.Repeat("0123456 89\n", 200) + "error: password=synthetic\n")}}, nil
+	}
+	out, stderr := r.call(1, "status", "job-1")
+	if !strings.HasPrefix(out, "0123456 89\n") || !strings.HasSuffix(out, "\nerror: password=[hidden]\n") || len(out) > 2100 {
+		t.Fatal(out)
+	}
+	if !strings.HasPrefix(stderr, "winrei: … 17 earlier lines not shown\nwinrei: STUDIO-PC (x64) · failed (exit 1) · 18 s\n  All output: winrei logs job-1\n") {
+		t.Fatal(stderr)
+	}
+}
+
 func TestJobNames(t *testing.T) {
 	code := uint32(1)
 	now := time.Now()
@@ -232,7 +273,7 @@ func TestJobNames(t *testing.T) {
 	if got := strings.Join(rows[0], "|"); got != now.Format("15:04")+"|demo|STUDIO-PC|failed (exit 1)|RUNRUN" {
 		t.Fatal(got)
 	}
-	if got := jobState(activity.Entry{State: "submitting"}); got != "running" {
+	if got := jobState(activity.Entry{State: "submitting"}); got != "running" { // someone still waits
 		t.Fatal(got)
 	}
 	if got := strings.Join(rows[1], "|"); got != now.AddDate(-1, 0, 0).Format("Jan 2 15:04")+`|"evil\nwinrei: x"|-|2 files in conflict|REQREQ` {
@@ -249,16 +290,15 @@ func TestLogText(t *testing.T) {
 		out, last string
 	}{
 		{client.ErrLogStart, "cret\n", "winrei: The PC kept only the end of this log.\n"},
-		{client.ErrLogEnd, "se", "winrei: This is the start of the log. WinRei on STUDIO-PC is too old to keep the end. Update it there.\n"},
+		{client.ErrOldHost, "se", "winrei: This is the start of the log. WinRei on STUDIO-PC is too old to keep the end. Update it there.\n"},
+		{client.ErrLogEnd, "se", "winrei: The end of this log may be missing.\n"},
 	} {
-		r.f.log = func(w io.Writer) error {
-			w.Write([]byte("whole\n"))
+		r.f.log = func() (v1.Logs, error) {
 			full := append([]byte("cret\n"), long[:len(long)-8]...) // the Host dropped half a character
-			if tc.err == client.ErrLogEnd {
+			if tc.err != client.ErrLogStart {
 				full = append(bytes.Clone(long[:len(long)-2]), "se"...)
 			}
-			w.Write(full)
-			return tc.err
+			return v1.Logs{Stdout: contract.Stream{Bytes: []byte("whole\n")}, Stderr: contract.Stream{Bytes: full}}, tc.err
 		}
 		out, stderr := r.call(1, "logs", "job-1")
 		if stderr != tc.last || !strings.HasPrefix(out, "whole\n0123") || strings.Contains(out, tc.out) || !strings.HasSuffix(out, "\n") {
@@ -269,10 +309,8 @@ func TestLogText(t *testing.T) {
 			t.Fatal(out[len(out)-60:])
 		}
 	}
-	r.f.log = func(w io.Writer) error {
-		w.Write([]byte("password:\n"))
-		w.Write([]byte("synthetic\n"))
-		return errors.New("capture failed")
+	r.f.log = func() (v1.Logs, error) {
+		return v1.Logs{Stdout: contract.Stream{Bytes: []byte("password:\n")}, Stderr: contract.Stream{Bytes: []byte("synthetic\n")}}, errors.New("capture failed")
 	}
 	out, stderr := r.call(1, "logs", "job-1")
 	says(t, out, "password:", "[hidden]")
@@ -451,6 +489,32 @@ func TestResolve(t *testing.T) {
 		says(t, stderr, "winrei: This conflict is already settled. Run your command again.")
 	}
 	r.call(7, "run", "--", "app")
+}
+
+// The file stays on the Mac, so nothing may call it deleted there.
+func TestResolveLeftOut(t *testing.T) {
+	r := newStudio(t)
+	r.cli.Trash = func(dir string) (string, error) { return dir, nil }
+	r.source(".env", "Mac")
+	r.call(7, "run", "--allow-once", ".env", "--", "app")
+	r.remote(".env", "PC")
+	_, stderr := r.call(1, "run", "--", "app")
+	if !strings.Contains(stderr, "\n  .env   changed on the PC, no longer sent\n") {
+		t.Fatal(stderr)
+	}
+	entries, _ := activity.Recent()
+	id := entries[0].RequestID
+	r.call(1, "resolve", "--pc", "all", id)
+	workspacetest.Check(t, r.root, ".env", "Mac")
+	workspacetest.Check(t, r.copy(), ".env", "PC")
+	out, _ := r.call(0, "resolve", "--mac", "all", id)
+	if !strings.Contains(out, "\n  .env   deleted on the PC only\n") {
+		t.Fatal(out)
+	}
+	workspacetest.Check(t, r.root, ".env", "Mac")
+	if _, err := os.Lstat(filepath.Join(r.copy(), ".env")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
 }
 
 func TestUnsettled(t *testing.T) {
@@ -730,6 +794,32 @@ func TestNamesInsteadOfIDs(t *testing.T) {
 	out, _ = r.call(0, "list", "--json")
 	if !strings.Contains(out, `"id":"wr-1"`) || !strings.Contains(out, `"alias":"STUDIO-PC"`) {
 		t.Fatal(out)
+	}
+}
+
+// The connection of a client belongs to one PC and project from the start.
+func TestIDFindsProjectAndPC(t *testing.T) {
+	r := newRig(t)
+	r.call(0, "run", "--background", "--", "app")
+	made := newClient
+	t.Cleanup(func() { newClient = made })
+	var root, target string
+	newClient = func(_ *devices.Store, in, pc string) client.Client {
+		root, target = in, pc
+		return client.Client{Registry: r.f, Host: r.f, Root: in, Target: pc}
+	}
+	project := r.cli.Root
+	r.cli = nil
+	t.Chdir(t.TempDir())
+	for _, args := range [][]string{{"status"}, {"logs"}, {"cancel"}, {"windows"}, {"status", "--target", "lab"}} {
+		root, target = "", ""
+		if r.call(0, append(args, "job-1")...); root != project || target != "lab" {
+			t.Fatal(args, root, target)
+		}
+	}
+	other := t.TempDir()
+	if r.call(1, "status", "--project", other, "job-1"); root != other || target != "lab" {
+		t.Fatal(root, target)
 	}
 }
 

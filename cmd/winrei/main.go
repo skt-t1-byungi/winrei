@@ -101,6 +101,8 @@ func main() {
 	os.Exit(code)
 }
 
+var newClient = client.New // replaced in a test
+
 func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Writer, injected *client.Client) int {
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
 		if len(args) > 1 {
@@ -256,8 +258,15 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 	if err != nil {
 		return c.fail("settings", err)
 	}
-	if cli.Registry == nil {
-		cli = client.New(store, cli.Root, cli.Target)
+	var job activity.Entry
+	switch cmd {
+	case "status", "logs", "cancel", "windows", "screenshot", "place", "conflict", "resolve", "diff", "recover":
+		if id, job, err = c.locate(&cli, id, given); err != nil {
+			return c.fail("wrong-scope", err)
+		}
+	}
+	if cli.Registry == nil { // for the PC and project of the ID, if there is one
+		cli = newClient(store, cli.Root, cli.Target)
 	}
 	if r, ok := cli.Registry.(interface{ Tidy(context.Context) }); ok {
 		switch cmd {
@@ -283,13 +292,6 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 		return c.pair(ctx, store, id, in)
 	case "default", "map", "revoke":
 		return c.choosePC(ctx, store, id, cli.Root)
-	}
-	var job activity.Entry
-	switch cmd {
-	case "status", "logs", "cancel", "windows", "screenshot", "place", "conflict", "resolve", "diff", "recover":
-		if id, job, err = c.locate(&cli, id, given); err != nil {
-			return c.fail("wrong-scope", err)
-		}
 	}
 	// One choice for the whole command. It never moves on to another PC.
 	c.pc, err = cli.Registry.Resolve(cli.Target, cli.Root)

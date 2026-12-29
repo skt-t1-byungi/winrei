@@ -224,6 +224,8 @@ func (a *app) changeLabel(f workspace.Conflict) string {
 		return a.t("PC에서 삭제됨", "Deleted on the PC")
 	case workspace.DeletedMac:
 		return a.t("Mac에서 삭제됨", "Deleted on the Mac")
+	case workspace.LeftOutMac:
+		return a.t("Mac에서 더는 보내지 않는 파일", "No longer sent from the Mac")
 	case workspace.ChangedPC:
 		return a.t("PC에서만 수정", "Changed on the PC")
 	default:
@@ -387,10 +389,12 @@ func (r *reviewPane) file(i int) {
 				mac, pc = t("PC에 다시 만듭니다", "Creates it on the PC again"), t("Mac에서도 지웁니다", "Deletes it on the Mac too")
 			case workspace.DeletedMac:
 				mac, pc = t("PC에서도 지웁니다", "Deletes it on the PC too"), t("Mac에 다시 만듭니다", "Creates it on the Mac again")
+			case workspace.LeftOutMac:
+				mac, pc = t("PC에서만 지웁니다", "Deletes it on the PC only"), t("Mac에서 보내지 않는 파일이라 쓸 수 없습니다", "Not possible, the Mac no longer sends this file")
 			}
 			unseen := v == nil || v.err != nil
 			r.answer(i, client.KeepMac, t("Mac 버전 사용", "Use Mac version"), mac, unseen)
-			r.answer(i, client.KeepPC, t("PC 버전 사용", "Use PC version"), pc, unseen)
+			r.answer(i, client.KeepPC, t("PC 버전 사용", "Use PC version"), pc, unseen || f.LeftOut)
 		})
 	})
 }
@@ -398,6 +402,10 @@ func (r *reviewPane) file(i int) {
 func (r *reviewPane) opaque(i int, side client.Side, f *workspace.File) {
 	ui.Row().Style(design.Grow, s.PaddingX(12), s.Gap(10), s.Align(s.Center)).Children(func() {
 		if f == nil {
+			if r.entry.Conflicts[i].LeftOut {
+				mutedText(r.t("보내지 않음", "Not sent"))
+				return
+			}
 			mutedText(r.t("없음", "Deleted"))
 			return
 		}

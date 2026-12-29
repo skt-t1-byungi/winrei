@@ -337,34 +337,30 @@ func (h *remote) Cancel(ctx context.Context, k contract.Key, id string, force bo
 	return r, err
 }
 
-func (h *remote) Logs(ctx context.Context, k contract.Key, id string, w io.Writer) error {
+func (h *remote) Logs(ctx context.Context, k contract.Key, id string) (logs v1.Logs, err error) {
 	r, err := h.Lookup(ctx, k)
 	if err != nil {
-		return err
+		return logs, err
 	}
 	if r.RunID != id || r.Exit == nil || r.Exit.LogRef == "" {
-		return errors.New("no retained logs for this run")
+		return logs, errors.New("no retained logs for this run")
 	}
-	var logs v1.Logs
 	q := v1.Log{Target: v1.Target{Key: k, RunID: id}, LogRef: r.Exit.LogRef}
 	tail, err := h.observe(ctx, k, []string{"logs"}, "logs", &q, &logs)
 	if err != nil {
-		return err
+		return logs, err
 	}
-	for _, stream := range []contract.Stream{logs.Stdout, logs.Stderr} {
-		if _, err := io.Copy(w, bytes.NewReader(stream.Bytes)); err != nil {
-			return err
+	if logs.Stdout.Truncated || logs.Stderr.Truncated {
+		err = ErrLogStart
+		if !tail {
+			err = ErrOldHost
 		}
 	}
-	// What an older Host stored, or a capture that failed, has no end.
-	truncated := logs.Stdout.Truncated || logs.Stderr.Truncated
-	if truncated && tail {
-		err = ErrLogStart
-	}
-	if truncated && !tail || logs.Stdout.Incomplete || logs.Stderr.Incomplete {
+	// What an older Host stored, or a capture that failed, may have no end.
+	if logs.Stdout.Incomplete || logs.Stderr.Incomplete {
 		err = errors.Join(err, ErrLogEnd)
 	}
-	return err
+	return logs, err
 }
 
 func desktopCaps() []string { return []string{"foreground", "live", "desktop"} }

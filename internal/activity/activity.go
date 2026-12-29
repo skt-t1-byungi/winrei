@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/skt-t1-byungi/winrei/internal/localfs"
@@ -49,6 +50,18 @@ type diskEntry struct {
 	Trash       string               `json:",omitempty"`
 	Once        []string             `json:",omitempty"`
 	Withheld    []string             `json:",omitempty"`
+	// PID is the process that waits for the result of a foreground command.
+	PID int `json:",omitempty"`
+}
+
+// gone reports whether nobody waits any more, so the result stays unknown
+// until someone asks the PC.
+func (e diskEntry) gone() bool {
+	if e.State != "submitting" || e.PID == 0 {
+		return false
+	}
+	p, err := os.FindProcess(e.PID)
+	return err == nil && errors.Is(p.Signal(syscall.Signal(0)), os.ErrProcessDone)
 }
 
 func directory() (string, error) {
@@ -93,6 +106,9 @@ func Recent() ([]Entry, error) {
 		}
 		entry.Entry.ProjectRoot, entry.Entry.Conflicts, entry.Entry.Resolved = entry.ProjectRoot, entry.Conflicts, entry.Resolved
 		entry.Entry.UsedPC, entry.Entry.Trash, entry.Entry.Once, entry.Entry.Withheld = entry.UsedPC, entry.Trash, entry.Once, entry.Withheld
+		if entry.gone() {
+			entry.Entry.State = "unknown"
+		}
 		list = append(list, entry.Entry)
 	}
 	slices.SortFunc(list, func(a, b Entry) int { return b.Updated.Compare(a.Updated) })
@@ -167,7 +183,7 @@ func save(entry Entry, updating bool) error {
 	}
 	defer os.Remove(f.Name())
 	entry.Updated = time.Now().UTC()
-	e = json.NewEncoder(f).Encode(diskEntry{entry, entry.ProjectRoot, entry.Conflicts, entry.Resolved, entry.UsedPC, entry.Trash, entry.Once, entry.Withheld})
+	e = json.NewEncoder(f).Encode(diskEntry{entry, entry.ProjectRoot, entry.Conflicts, entry.Resolved, entry.UsedPC, entry.Trash, entry.Once, entry.Withheld, os.Getpid()})
 	if closeErr := f.Close(); e == nil {
 		e = closeErr
 	}

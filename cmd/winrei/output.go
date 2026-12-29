@@ -359,8 +359,10 @@ func (c *console) explain(code string, e error) (string, notice) {
 		n.hint("Look for it: winrei jobs")
 	case errors.Is(e, client.ErrLogStart):
 		n.text = "The PC kept only the end of this log."
-	case errors.Is(e, client.ErrLogEnd):
+	case errors.Is(e, client.ErrOldHost):
 		n.text = fmt.Sprintf("This is the start of the log. WinRei on %s is too old to keep the end. Update it there.", name)
+	case errors.Is(e, client.ErrLogEnd):
+		n.text = "The end of this log may be missing."
 	case errors.Is(e, client.ErrNoForce):
 		n.text = fmt.Sprintf("WinRei on %s is too old to end a command. Nothing was changed. Update it there.", name)
 	case errors.Is(e, client.ErrNotStopped):

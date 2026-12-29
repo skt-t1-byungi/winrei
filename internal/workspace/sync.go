@@ -56,6 +56,8 @@ type Verified struct {
 type Conflict struct {
 	WorkspaceID, Path   string
 	Owned, Mac, Windows *File
+	// LeftOut tells a file that the Mac no longer sends from a deleted one.
+	LeftOut bool `json:",omitempty"`
 }
 
 // Conflicts retains deterministic path order for one review. The CLI still
@@ -81,12 +83,15 @@ const (
 	DeletedMac  Change = "deleted on the Mac"
 	DeletedPC   Change = "deleted on the PC"
 	Unsent      Change = "not sent by WinRei"
+	LeftOutMac  Change = "changed on the PC, no longer sent"
 )
 
 func (c Conflict) Change() Change {
 	switch {
 	case c.Owned == nil:
 		return Unsent
+	case c.LeftOut:
+		return LeftOutMac
 	case c.Mac == nil:
 		return DeletedMac
 	case c.Windows == nil:
@@ -147,7 +152,7 @@ func plan(m Manifest, inv Inventory) (ChangeSet, error) {
 		mac, owned, windows := optional(desired, name), optional(inv.Owned, name), optional(inv.Current, name)
 		if !same(owned, windows) && !(mac == nil && windows == nil) {
 			if owned == nil || !same(mac, windows) {
-				conflicts = append(conflicts, Conflict{m.WorkspaceID, name, owned, mac, windows})
+				conflicts = append(conflicts, Conflict{m.WorkspaceID, name, owned, mac, windows, mac == nil && excluded(m, name) != ""})
 				continue
 			}
 			// Both sides made the same change, so nothing can be lost.
@@ -334,7 +339,7 @@ func Recover(ctx context.Context, opts Options, peer Peer, c Conflict, dest stri
 		// Recovery reads the reviewed Windows copy into a new file. A local
 		// selection change (including an expired one-use grant) must not require
 		// a new transfer grant. Only replacement depends on both current copies.
-		current := Conflict{m.WorkspaceID, c.Path, optional(inv.Owned, c.Path), c.Mac, optional(inv.Current, c.Path)}
+		current := Conflict{WorkspaceID: m.WorkspaceID, Path: c.Path, Owned: optional(inv.Owned, c.Path), Mac: c.Mac, Windows: optional(inv.Current, c.Path)}
 		if !c.matches(current) {
 			return ErrConflictChanged
 		}

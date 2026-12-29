@@ -49,7 +49,8 @@ type Host interface {
 	Lookup(context.Context, contract.Key) (contract.Result, error)
 	// Cancel with force also ends the processes that ignore a graceful close.
 	Cancel(_ context.Context, _ contract.Key, run string, force bool) (contract.Result, error)
-	Logs(context.Context, contract.Key, string, io.Writer) error
+	// Logs returns what the PC kept, also with ErrLogStart or ErrLogEnd.
+	Logs(context.Context, contract.Key, string) (v1.Logs, error)
 	Pull(context.Context, contract.Key, string, io.Writer) (string, error)
 	Windows(context.Context, contract.Key, string) ([]Window, error)
 	Place(context.Context, contract.Key, string, string, Rect) error
@@ -101,7 +102,8 @@ var (
 	ErrClosed      = errors.New("the app has closed; its windows are gone")
 	// Logs writes everything that the PC kept before it returns one of these.
 	ErrLogStart   = errors.New("the PC kept only the end of this log")
-	ErrLogEnd     = errors.New("the PC kept only the start of this log")
+	ErrLogEnd     = errors.New("the end of this log may be missing")
+	ErrOldHost    = fmt.Errorf("an earlier version of WinRei on the PC keeps only the start: %w", ErrLogEnd)
 	ErrReceipt    = errors.New("could not persist job receipt")
 	ErrNoForce    = errors.New("WinRei on this PC cannot force a stop; update it there")
 	ErrNotStopped = errors.New("forced stop not confirmed; some of its processes may remain, also when status shows an exit")
@@ -524,12 +526,28 @@ func record(entry activity.Entry, r contract.Result, cause error) (contract.Resu
 }
 
 func (c Client) Status(ctx context.Context, id string) (contract.Result, error) {
-	o, err := c.Report(ctx, id)
+	o, err := c.report(ctx, id)
 	return o.Result, err
 }
 
-// Report is Status with what else there is to say about the job and its PC.
-func (c Client) Report(ctx context.Context, id string) (out Outcome, err error) {
+// Report is Status with the output of an ended command.
+func (c Client) Report(ctx context.Context, id string) (Outcome, error) {
+	out, err := c.report(ctx, id)
+	x := out.Exit
+	if err != nil || x == nil || x.LogRef == "" || len(x.Stdout.Bytes)+len(x.Stderr.Bytes) > 0 || !x.Stdout.Truncated && !x.Stderr.Truncated {
+		return out, err
+	}
+	// The PC keeps output only in the log. Without it the outcome still counts.
+	logs, err := c.Host.Logs(ctx, out.Key, out.RunID)
+	if err == nil || errors.Is(err, ErrLogStart) || errors.Is(err, ErrLogEnd) {
+		exit := *x
+		exit.Stdout, exit.Stderr = logs.Stdout, logs.Stderr
+		out.Exit = &exit
+	}
+	return out, nil
+}
+
+func (c Client) report(ctx context.Context, id string) (out Outcome, err error) {
 	d, err := c.Registry.Resolve(c.Target, c.Root)
 	if err != nil {
 		return out, err
@@ -615,5 +633,11 @@ func (c Client) Logs(ctx context.Context, id string, w io.Writer) error {
 	if _, e = c.ready(ctx, k, false); e != nil {
 		return e
 	}
-	return c.Host.Logs(ctx, keyFor(r), r.RunID, w)
+	logs, e := c.Host.Logs(ctx, keyFor(r), r.RunID)
+	for _, s := range []contract.Stream{logs.Stdout, logs.Stderr} {
+		if _, err := w.Write(s.Bytes); err != nil {
+			return err
+		}
+	}
+	return e
 }

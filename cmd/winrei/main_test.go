@@ -21,6 +21,7 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/activity"
 	"github.com/skt-t1-byungi/winrei/internal/client"
 	"github.com/skt-t1-byungi/winrei/internal/contract"
+	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
 	"github.com/skt-t1-byungi/winrei/internal/devices"
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
 	"github.com/skt-t1-byungi/winrei/internal/workspace/workspacetest"
@@ -37,7 +38,8 @@ type fake struct {
 	lookups                                                     int
 	reply                                                       func(*contract.Result) // changes what Start returns
 	windows                                                     []client.Window
-	log                                                         func(io.Writer) error
+	log                                                         func() (v1.Logs, error)
+	cancel                                                      func(*contract.Result) // one cancel without force
 }
 
 func (f *fake) Resolve(target, project string) (devices.Device, error) {
@@ -86,17 +88,20 @@ func (f *fake) Lookup(_ context.Context, k contract.Key) (contract.Result, error
 	}
 	return f.cases[k.RequestID], nil
 }
-func (f *fake) Logs(_ context.Context, _ contract.Key, id string, w io.Writer) error {
+func (f *fake) Logs(_ context.Context, _ contract.Key, id string) (v1.Logs, error) {
 	if f.log != nil {
-		return f.log(w)
+		return f.log()
 	}
-	_, e := io.WriteString(w, id+"\npassword"+"=synthetic\n")
-	return e
+	return v1.Logs{Stdout: contract.Stream{Bytes: []byte(id + "\npassword" + "=synthetic\n")}}, nil
 }
 func (f *fake) Cancel(_ context.Context, k contract.Key, id string, force bool) (contract.Result, error) {
 	f.forced = force
 	if r := f.cases[k.RequestID]; force {
 		r.State, r.Exit = contract.Exited, &contract.Exit{Code: 1}
+		f.cases[k.RequestID] = r
+	}
+	if r := f.cases[k.RequestID]; f.cancel != nil && !force {
+		f.cancel(&r)
 		f.cases[k.RequestID] = r
 	}
 	f.cancelled = f.cases[k.RequestID].RunID == id
