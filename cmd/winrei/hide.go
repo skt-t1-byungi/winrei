@@ -74,7 +74,8 @@ var (
 	// Prose, as in "token X is invalid". Words such as "is missing" stay.
 	mentioned = regexp.MustCompile(`(?i)` + secretNames + `[\w-]*[ \t]+(?:(?:is|was)[ \t]+)?["'` + "`" + `]?([\w+/=.~!@#$%^&*-]{6,})`)
 	dotted    = regexp.MustCompile(`(?i)` + secretNames + `[\w-]*\.[\w.-]*["']?[ \t]*:[ \t]*`)
-	amount    = regexp.MustCompile(`(?i)^\d{1,6}(?:\.\d{1,6})?[a-zµ%]{1,3}$`) // 12ms or 4KB
+	amount    = regexp.MustCompile(`(?i)^(?:[a-z]+\()?\d{1,6}(?:\.\d{1,6})?[a-zµ%]{1,3}$`) // 12ms or 4KB
+	follows   = regexp.MustCompile(`^[)}\] \t]*(?:$|#|[;&,][ \t{\[]*(?:$|["']?[\w.-]+["']?[ \t]*[:=]))`)
 	piped     = regexp.MustCompile(`(?i)\becho(?:[ \t]+-\w+)*[ \t]+("[^"]+"|'[^']+'|[^\s|]+)[ \t]*\|[^|]*[ \t]login\b[^|]*--password-stdin`)
 	pass      = regexp.MustCompile(`(?i)\bpass["']?[ \t]*[:=][ \t]*("[^"]+"|'[^']+')|:pass[ \t]*=[ \t]*(\S+)`)
 	// Commands whose password has no such name. -p is one in only a few.
@@ -420,31 +421,39 @@ func assigned(line string) (spans []span, open remainder) {
 
 // underDotted finds the values of names such as secrets.API. Such a name can
 // also be a file or a test, as in token.go:12 or TokenTests.Parse: FAILED, so
-// a value is in quotes or looks random, and nothing else follows it.
+// a value is in quotes or looks random, and only another name can follow it.
 func underDotted(line string) (spans []span) {
-	end := 0
-	for _, m := range dotted.FindAllStringIndex(line, -1) {
-		from := m[1]
-		if m[0] < end || from == len(line) {
-			continue // inside the value before it
+	names := dotted.FindAllStringIndex(line, -1)
+	for i, m := range names {
+		from, end := m[1], len(line)
+		if from == end || strings.IndexByte(":/", line[from]) >= 0 {
+			continue // test_token.py::test_utf8 or token.js: /out/v2
 		}
-		end = len(line)
 		quoted := line[from] == '"' || line[from] == '\''
 		if quoted {
-			i := strings.IndexByte(line[from+1:], line[from])
-			if i < 0 {
-				end = 0
+			n := strings.IndexByte(line[from+1:], line[from])
+			if n < 0 {
 				continue
 			}
-			end = from + 1 + i + 1
-		} else if i := strings.IndexAny(line[from:], " \t,;(){}[]\"'"); i >= 0 {
-			end = from + i
+			end = from + 1 + n + 1
+		} else {
+			if i+1 < len(names) {
+				end = names[i+1][0]
+			}
+			inside := strings.IndexAny(line[from:end], " \t)}]\"'")
+			if inside < 0 && end < len(line) {
+				continue // secrets.yaml:3:secrets.API: has only one value
+			}
+			if inside >= 0 {
+				end = from + inside
+			}
+			if next := nextName.FindStringIndex(line[from:end]); next != nil {
+				end = from + next[0]
+			}
+			end = from + len(strings.TrimRight(line[from:end], ",;"))
 		}
-		value, after := line[from:end], line[end:]
-		if next := strings.TrimLeft(after, " \t"); next != "" && next[0] != '#' && strings.IndexByte(",;)}]", after[0]) < 0 {
-			continue
-		}
-		if quoted && !harmless.MatchString(value) || random(value) && !amount.MatchString(value) {
+		value := line[from:end]
+		if follows.MatchString(line[end:]) && (quoted && !harmless.MatchString(value) || random(value) && !amount.MatchString(value)) {
 			spans = append(spans, span{from, end})
 		}
 	}
