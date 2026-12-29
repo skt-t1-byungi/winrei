@@ -241,6 +241,11 @@ func TestRepeatedClickCannotDisconnect(t *testing.T) {
 		if after, _ := tt.Find(a.t("다시 확인", "Check again")); after != below || !tt.HasText(a.t("새 코드가 필요합니다", "needs a new code")) {
 			t.Fatal("the question moved the page or does not tell what follows", tt.Texts())
 		}
+		for _, text := range []string{a.t("명령", "commands"), a.t("파일 전송", "file transfer"), a.t("화면 캡처", "captures")} {
+			if !tt.HasText(text) {
+				t.Error("does not say what ends", text)
+			}
+		}
 		tt.ClickAt(trigger.Center())
 		if !tt.HasText(label) {
 			t.Fatal("a second click must cancel")
@@ -490,6 +495,25 @@ func TestDefaultPC(t *testing.T) {
 		if !tt.HasText("They run on “desk” now.") {
 			t.Fatal(tt.Texts())
 		}
+		// Also while it can't run any. One that has to be connected again can't
+		// become the default.
+		for state, offered := range map[string]bool{"offline": true, "paused": true, "unknown": true, "denied": false, "identity-changed": false, "ready": true} {
+			d.pcs = slices.Clone(d.pcs)
+			d.pcs[1].State = state
+			a.data.Set(d)
+			tt.Frame()
+			if tt.HasText("They run on “desk” now.") != offered || tt.HasText("Use this PC") != offered {
+				t.Fatal(state, tt.Texts())
+			}
+			alone := newApp(false, snapshot{defaultID: "two", pcs: d.pcs[1:2]})
+			if one := render(t, alone.window); one.HasText("efault") {
+				t.Fatal("one PC needs no default", state, one.Texts())
+			}
+		}
+		d.pcs = slices.Clone(d.pcs)
+		d.pcs[1].State = "ready"
+		a.data.Set(d)
+		tt.Frame()
 		click(t, tt, "Use this PC")
 		settle(tt)
 		if d.defaultID != "two" || tt.HasText("Use this PC") || !tt.HasText("Default PC") {
@@ -584,6 +608,85 @@ func TestRename(t *testing.T) {
 	})
 }
 
+// Only save, cancel and another PC end a half-typed name, whatever the PCs
+// report meanwhile.
+func TestNameSurvivesRefresh(t *testing.T) {
+	d := snapshot{defaultID: "pc", pcs: []devices.Device{{ID: "pc", Alias: "desk", PCName: "desk", State: "ready"}, {ID: "two", Alias: "laptop", State: "ready"}}}
+	a := newApp(false, d)
+	tt := render(t, a.window)
+	change := func(work func()) {
+		d.pcs = slices.Clone(d.pcs)
+		work()
+		a.data.Set(d)
+		tt.Frame()
+	}
+	click(t, tt, "Rename")
+	tt.Type("S")
+	change(func() { d.pcs[1].State = "offline" })
+	tt.Type("t")
+	change(func() { d.pcs[0].State = "paused" })
+	if !tt.HasText("The PC is paused") {
+		t.Fatal("the rest of the page waits as well", tt.Texts())
+	}
+	tt.Compose("u", 1)
+	change(func() { d.defaultID = "two" })
+	tt.Type("u")
+	tt.Key(ui.Cmd, ui.KeyComma) // the page that is open already
+	tt.Type("dio")
+	if a.newName.Peek() != "Studio" || !tt.Focused("PC name") {
+		t.Fatalf("%q %v", a.newName.Peek(), tt.Texts())
+	}
+	tt.Key(0, ui.KeyEscape)
+	if _, ok := tt.AccessNamed("PC name"); ok || !tt.HasExactText("desk") || !tt.Focused("Rename") {
+		t.Fatal("not canceled", tt.Texts())
+	}
+	click(t, tt, "Rename")
+	click(t, tt, "laptop")
+	click(t, tt, "desk")
+	if _, ok := tt.AccessNamed("PC name"); ok {
+		t.Fatal("still there after another PC")
+	}
+	click(t, tt, "Rename")
+	change(func() { d.pcs = d.pcs[1:] })
+	if _, ok := tt.AccessNamed("PC name"); ok || !tt.HasText("Select a PC in the list") {
+		t.Fatal("names a PC that is gone", tt.Texts())
+	}
+}
+
+// The CLI can disconnect the last PC while the app is open.
+func TestLastPCGone(t *testing.T) {
+	for _, from := range []page{settings, ready, jobs, pick} {
+		synctest.Test(t, func(t *testing.T) {
+			a := newApp(false, snapshot{pcs: []devices.Device{{ID: "pc", Alias: "desk", State: "ready"}}})
+			a.store = testStore{}
+			a.load = func() (snapshot, error) { return snapshot{}, nil }
+			a.browse = func(context.Context) ([]devices.Candidate, error) { return nil, nil }
+			var c *ui.Context
+			tt := render(t, func() { c = ui.Current(); a.window() })
+			c.Post(func() { a.navigate(from) })
+			settle(tt)
+			settle(tt)
+			c.Post(func() { a.refresh(snapshot{}) })
+			settle(tt)
+			settle(tt)
+			if from == jobs {
+				if a.screen.Peek() != jobs {
+					t.Fatal("took the activity away")
+				}
+				click(t, tt, "Devices")
+				settle(tt)
+			}
+			if a.screen.Peek() != pick || !tt.HasText("02 / 04") || tt.HasText("Select a PC in the list") {
+				t.Fatal(from, a.screen.Peek(), tt.Texts())
+			}
+			click(t, tt, "Back")
+			if a.screen.Peek() != tools {
+				t.Fatal(from, a.screen.Peek())
+			}
+		})
+	}
+}
+
 func TestAge(t *testing.T) {
 	now := time.Now()
 	for _, tc := range []struct {
@@ -638,6 +741,16 @@ func TestWindowsApp(t *testing.T) {
 			}
 			if !open {
 				return
+			}
+			for _, ko := range []bool{true, false} {
+				a := newApp(ko, d)
+				menu := renderAt(t, a.menu, menuWidth, float32(a.flyoutHeight()))
+				row, _ := menu.AccessNamed(a.t("Windows App으로 열기", "Open in Windows App"))
+				other, _ := menu.AccessNamed(a.t("설정…", "Settings…"))
+				note, ok := menu.Find(a.t("닫으면 PC가 잠깁니다", "Closing locks the PC"))
+				if !ok || row.Bounds.H != other.Bounds.H || row.Description == "" || note.X+note.W > row.Bounds.X+row.Bounds.W {
+					t.Error("the hint does not fit", note, row, other.Bounds)
+				}
 			}
 			click(t, menu, "Open in Windows App")
 			settle(menu)
@@ -694,6 +807,26 @@ func TestSmallestWindow(t *testing.T) {
 				}
 				a.note.Set("")
 			}
+		}
+	}
+}
+
+func TestDisconnectQuestionFits(t *testing.T) {
+	for _, ko := range []bool{true, false} {
+		a := newApp(ko, snapshot{pcs: []devices.Device{{ID: "pc", Alias: "desk", State: "ready"}}})
+		tt := renderAt(t, a.window, minWidth, minHeight)
+		click(t, tt, a.t("연결 해제…", "Disconnect…"))
+		confirm, _ := tt.AccessByRole(ui.RoleButton, a.t("연결 해제", "Disconnect"))
+		var parts []ui.Rect
+		for _, text := range tt.Texts() {
+			if strings.Contains(text, a.t("해제할까요?", "Disconnect this Mac")) || strings.Contains(text, a.t("새 코드가 필요합니다", "needs a new code")) {
+				at, _ := tt.Find(text)
+				parts = append(parts, at)
+			}
+		}
+		// The row is 64 high, with some air above and below the text.
+		if len(parts) != 2 || parts[1].Y+parts[1].H-parts[0].Y > 56 || max(parts[0].X+parts[0].W, parts[1].X+parts[1].W) > confirm.Bounds.X {
+			t.Error("does not fit into the row", parts, confirm.Bounds)
 		}
 	}
 }

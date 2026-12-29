@@ -146,14 +146,16 @@ func (a *app) navigate(p page) {
 	}
 	a.pin.Set("")
 	d := a.data.Peek()
-	if (p == pick || p == code) && !a.canPair() || p == settings && len(d.pcs) == 0 {
+	if p == settings && len(d.pcs) == 0 {
+		p = pick
+	}
+	if (p == pick || p == code) && !a.canPair() {
 		p = tools
 	}
 	if p != pick && p != code && len(d.pcs) > 0 {
 		a.address.Set("")
 	}
 	a.note.Set("")
-	a.naming.Set("")
 	switch p {
 	case settings:
 		if d.find(a.selected.Peek()).ID == "" {
@@ -161,6 +163,9 @@ func (a *app) navigate(p page) {
 		}
 	case pick:
 		a.more = len(d.pcs) > 0
+	}
+	if p != settings || a.naming.Peek() != a.selected.Peek() {
+		a.naming.Set("")
 	}
 	a.screen.Set(p)
 	if p == pick {
@@ -505,6 +510,13 @@ func (a *app) refresh(d snapshot) {
 		}
 	}
 	a.data.Set(d)
+	// With no PC left, the only next step is to connect one.
+	if len(d.pcs) == 0 {
+		a.more = false
+		if p := a.screen.Peek(); p == settings || p == ready {
+			a.navigate(pick)
+		}
+	}
 }
 
 func (a *app) check(id string) {

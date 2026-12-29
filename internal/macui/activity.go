@@ -337,9 +337,10 @@ func (a *app) menu() {
 			ui.Box().Style(s.Height(5))
 			link("log", t("작업 기록", "All activity"), "", func() { a.job.Set(""); a.open(jobs) }).Disabled(a.locked)
 			if pc.State == "ready" && pc.RDP == "ready" {
+				note := t("닫으면 PC가 잠깁니다", "Closing locks the PC")
 				link("window", t("Windows App으로 열기", "Open in Windows App"), "", func() {
 					a.within(func() { a.handOff(pc, func() { a.show(); a.selected.Set(pc.ID); a.navigate(settings) }) })
-				}).Disabled(a.working)
+				}).Description(note).Disabled(a.working).Children(func() { mutedText(note) })
 			}
 			if a.canPair() {
 				link("plus", t("PC 연결…", "Connect a PC…"), "", func() { a.open(pick) }).Disabled(a.locked)
