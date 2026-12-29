@@ -15,8 +15,6 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
 )
 
-const excerptLimit = 2048
-
 type prefix struct {
 	data      []byte
 	truncated bool
