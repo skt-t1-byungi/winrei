@@ -53,6 +53,12 @@ func readConfig(root *os.Root, extra []string) (config, error) {
 	return c, nil
 }
 
+// The reasons for leaving out a file that the user may expect on the PC.
+const (
+	sensitive      = "sensitive input"
+	authentication = "authentication material"
+)
+
 func privateDir(base string) bool {
 	switch base {
 	case ".git", ".hg", ".svn", ".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker":
@@ -82,14 +88,14 @@ func (c config) exclude(name string, dir bool, permitted bool) string {
 	case ".ds_store", "thumbs.db":
 		return "platform metadata"
 	case ".netrc", ".git-credentials", ".npmrc", ".pypirc", "credentials.json", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519":
-		return "authentication material"
+		return authentication
 	}
 	switch path.Ext(base) {
 	case ".key", ".pfx", ".pem", ".p12", ".kdbx", ".jks", ".keystore", ".ppk":
-		return "authentication material"
+		return authentication
 	}
 	if !permitted && (strings.HasPrefix(base, ".env") || strings.HasSuffix(base, ".env") || strings.HasPrefix(base, "secret.") || strings.HasPrefix(base, "secrets.") || base == "local.properties" || base == ".secrets") {
-		return "sensitive input"
+		return sensitive
 	}
 	return ""
 }

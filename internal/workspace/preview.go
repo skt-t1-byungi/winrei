@@ -53,6 +53,18 @@ type Manifest struct {
 	Excluded                           []Exclusion
 }
 
+// Withheld lists the files that were left out because they look sensitive.
+// Ignored, generated and explicitly excluded ones are no surprise.
+func (m Manifest) Withheld() []string {
+	var paths []string
+	for _, x := range m.Excluded {
+		if x.Reason == sensitive || x.Reason == authentication {
+			paths = append(paths, x.Path)
+		}
+	}
+	return paths
+}
+
 // Preview has no peer or state-store side effects. Omitting both identities
 // requests an unprivileged preview, for which no exceptions are valid.
 func Preview(ctx context.Context, opts Options) (Manifest, error) {
@@ -164,9 +176,9 @@ func scan(ctx context.Context, root *os.Root, opts Options) (Manifest, error) {
 				}
 				switch {
 				case check.private:
-					item.reason = "authentication material"
+					item.reason = authentication
 				case check.sensitive && !item.permitted:
-					item.reason = "sensitive input"
+					item.reason = sensitive
 				}
 			}
 		})

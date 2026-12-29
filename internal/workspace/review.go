@@ -18,6 +18,8 @@ var ErrConflictChanged = errors.New("conflict changed; compare the latest versio
 type Comparison struct {
 	Mac, Windows     string
 	Binary, TooLarge bool
+	// The sizes stand in for the text of a file that is binary or too large.
+	MacSize, WindowsSize int64
 }
 
 const reviewLimit = 256 << 10
@@ -63,8 +65,18 @@ func Review(ctx context.Context, opts Options, peer Peer, c Conflict) (Compariso
 		if err = unchanged(m, inv, []Conflict{c}); err != nil {
 			return err
 		}
+		noText := func() {
+			result.Mac, result.Windows = "", ""
+			if c.Mac != nil {
+				result.MacSize = c.Mac.Size
+			}
+			if c.Windows != nil {
+				result.WindowsSize = c.Windows.Size
+			}
+		}
 		if (c.Mac != nil && c.Mac.Size > reviewLimit) || (c.Windows != nil && c.Windows.Size > reviewLimit) {
 			result.TooLarge = true
+			noText()
 			return nil
 		}
 		if c.Windows != nil {
@@ -92,7 +104,7 @@ func Review(ctx context.Context, opts Options, peer Peer, c Conflict) (Compariso
 			result.Mac = local.text(&result)
 		}
 		if result.Binary {
-			result.Mac, result.Windows = "", ""
+			noText()
 		}
 		if err = opts.checkAccess(); err != nil {
 			return err

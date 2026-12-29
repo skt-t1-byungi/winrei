@@ -8,6 +8,7 @@ import (
 	"maps"
 	"math"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	"github.com/skt-t1-byungi/winrei/internal/contract"
@@ -59,15 +60,32 @@ type remote struct {
 	open   func(context.Context, contract.Key, []string) (channel, error)
 	launch *Launch
 	lease  *wireLease
+	noTail atomic.Bool // the Host is older and keeps the start of long output
 }
 
-func (h *remote) acquire(ctx context.Context, k contract.Key, caps []string, replace *v1.Replacement) (*wireLease, error) {
+// openTail also asks the Host to keep the end of long output. An older one
+// refuses the connection for that, so nothing has started yet.
+func (h *remote) openTail(ctx context.Context, k contract.Key, caps []string) (conn channel, tail bool, err error) {
+	conn, err = h.open(ctx, k, append(slices.Clone(caps), "tail"))
+	if !errors.Is(err, sshwire.Fault("unsupported")) {
+		return conn, true, err
+	}
+	h.noTail.Store(true)
+	conn, err = h.open(ctx, k, caps)
+	return conn, false, err
+}
+
+func (h *remote) acquire(ctx context.Context, k contract.Key, caps []string) (*wireLease, error) {
 	conn, err := h.open(ctx, k, caps)
 	if err != nil {
 		return nil, err
 	}
+	return reserve(ctx, conn, k, nil)
+}
+
+func reserve(ctx context.Context, conn channel, k contract.Key, replace *v1.Replacement) (*wireLease, error) {
 	var ref v1.Lease
-	if err = conn.Call(ctx, "acquire", &v1.Acquire{DeviceID: k.DeviceID, WorkspaceID: k.WorkspaceID, Replace: replace}, &ref); err != nil {
+	if err := conn.Call(ctx, "acquire", &v1.Acquire{DeviceID: k.DeviceID, WorkspaceID: k.WorkspaceID, Replace: replace}, &ref); err != nil {
 		conn.Close()
 		return nil, err
 	}
@@ -77,34 +95,38 @@ func (h *remote) acquire(ctx context.Context, k contract.Key, caps []string, rep
 func (h *remote) Acquire(ctx context.Context, device, id string) (workspace.Lease, error) {
 	k := contract.Key{DeviceID: device, WorkspaceID: id}
 	caps := []string{"workspace"}
-	var replace *v1.Replacement
-	if cmd := h.launch; cmd != nil {
-		if h.lease != nil || cmd.DeviceID != device || cmd.WorkspaceID != id {
-			return nil, ErrScope
-		}
-		caps = append(caps, "foreground")
-		if cmd.Background || cmd.GUI {
-			caps = append(caps, "live")
-		}
-		if cmd.GUI {
-			caps = append(caps, "desktop")
-		}
-		if cmd.ReplaceRun != "" {
-			incumbent, err := find(k, cmd.ReplaceRun)
-			if err != nil || incumbent.RunID != cmd.ReplaceRun || !incumbent.GUI || incumbent.State != "running" || incumbent.ProgramHash != programHash(cmd.Dir, cmd.Program) {
-				return nil, ErrReplace
-			}
-			replace = &v1.Replacement{Incumbent: v1.Target{Key: keyFor(incumbent), RunID: cmd.ReplaceRun}, Dir: cmd.Dir, Program: cmd.Program}
-			caps = append(caps, "replace")
-		}
+	cmd := h.launch
+	if cmd == nil {
+		return h.acquire(ctx, k, caps)
 	}
-	l, err := h.acquire(ctx, k, caps, replace)
+	if h.lease != nil || cmd.DeviceID != device || cmd.WorkspaceID != id {
+		return nil, ErrScope
+	}
+	caps = append(caps, "foreground")
+	if cmd.Background || cmd.GUI {
+		caps = append(caps, "live")
+	}
+	if cmd.GUI {
+		caps = append(caps, "desktop")
+	}
+	var replace *v1.Replacement
+	if cmd.ReplaceRun != "" {
+		incumbent, err := find(k, cmd.ReplaceRun)
+		if err != nil || incumbent.RunID != cmd.ReplaceRun || !incumbent.GUI || incumbent.State != "running" || incumbent.ProgramHash != programHash(cmd.Dir, cmd.Program) {
+			return nil, ErrReplace
+		}
+		replace = &v1.Replacement{Incumbent: v1.Target{Key: keyFor(incumbent), RunID: cmd.ReplaceRun}, Dir: cmd.Dir, Program: cmd.Program}
+		caps = append(caps, "replace")
+	}
+	conn, _, err := h.openTail(ctx, k, caps)
 	if err != nil {
 		return nil, err
 	}
-	if h.launch != nil {
-		h.lease = l
+	l, err := reserve(ctx, conn, k, replace)
+	if err != nil {
+		return nil, err
 	}
+	h.lease = l
 	return l, nil
 }
 
@@ -246,7 +268,7 @@ func (l *wireLease) Commit(ctx context.Context, changes workspace.ChangeSet) err
 }
 
 func (h *remote) Pull(ctx context.Context, k contract.Key, path string, w io.Writer) (hash string, err error) {
-	l, err := h.acquire(ctx, k, []string{"workspace", "pull"}, nil)
+	l, err := h.acquire(ctx, k, []string{"workspace", "pull"})
 	if err != nil {
 		return "", err
 	}
@@ -267,6 +289,16 @@ func (h *remote) call(ctx context.Context, k contract.Key, caps []string, op str
 	return conn.Call(ctx, op, q, r)
 }
 
+// observe is a call whose reply can contain output.
+func (h *remote) observe(ctx context.Context, k contract.Key, caps []string, op string, q, r any) (tail bool, err error) {
+	conn, tail, err := h.openTail(ctx, k, caps)
+	if err != nil {
+		return tail, err
+	}
+	defer conn.Close()
+	return tail, conn.Call(ctx, op, q, r)
+}
+
 func (h *remote) Lookup(ctx context.Context, k contract.Key) (contract.Result, error) {
 	var r contract.Result
 	e, err := find(k, k.RequestID)
@@ -275,7 +307,7 @@ func (h *remote) Lookup(ctx context.Context, k contract.Key) (contract.Result, e
 	}
 	// A foreground run also outlives a lost observer. Without live the Host
 	// may only call it unknown, and it could never be cancelled.
-	err = h.call(ctx, k, []string{"foreground", "live"}, "lookup", &v1.Lookup{Key: k, InputID: e.InputID, RunID: e.RunID}, &r)
+	_, err = h.observe(ctx, k, []string{"foreground", "live"}, "lookup", &v1.Lookup{Key: k, InputID: e.InputID, RunID: e.RunID}, &r)
 	return r, err
 }
 
@@ -285,7 +317,7 @@ func (h *remote) Cancel(ctx context.Context, k contract.Key, id string, force bo
 	if force {
 		op, caps = "stop", append(caps, "force")
 	}
-	err := h.call(ctx, k, caps, op, &v1.Target{Key: k, RunID: id}, &r)
+	_, err := h.observe(ctx, k, caps, op, &v1.Target{Key: k, RunID: id}, &r)
 	return r, err
 }
 
@@ -299,7 +331,8 @@ func (h *remote) Logs(ctx context.Context, k contract.Key, id string, w io.Write
 	}
 	var logs v1.Logs
 	q := v1.Log{Target: v1.Target{Key: k, RunID: id}, LogRef: r.Exit.LogRef}
-	if err = h.call(ctx, k, []string{"logs"}, "logs", &q, &logs); err != nil {
+	tail, err := h.observe(ctx, k, []string{"logs"}, "logs", &q, &logs)
+	if err != nil {
 		return err
 	}
 	for _, stream := range []contract.Stream{logs.Stdout, logs.Stderr} {
@@ -307,10 +340,15 @@ func (h *remote) Logs(ctx context.Context, k contract.Key, id string, w io.Write
 			return err
 		}
 	}
-	if logs.Stdout.Truncated || logs.Stderr.Truncated || logs.Stdout.Incomplete || logs.Stderr.Incomplete {
-		return errors.New("Host logs are incomplete or truncated")
+	// What an older Host stored, or a capture that failed, has no end.
+	truncated := logs.Stdout.Truncated || logs.Stderr.Truncated
+	if truncated && tail {
+		err = ErrLogStart
 	}
-	return nil
+	if truncated && !tail || logs.Stdout.Incomplete || logs.Stderr.Incomplete {
+		err = errors.Join(err, ErrLogEnd)
+	}
+	return err
 }
 
 func desktopCaps() []string { return []string{"foreground", "live", "desktop"} }
@@ -349,7 +387,7 @@ func (h *remote) Capture(ctx context.Context, k contract.Key, id, window string)
 		return Image{}, err
 	}
 	if img.PNG.Size > 160<<20 {
-		return Image{}, ErrDesktop
+		return Image{}, errors.New("the window image is too large")
 	}
 	var data bytes.Buffer
 	if err := conn.Download(ctx, img.PNG, &data); err != nil {

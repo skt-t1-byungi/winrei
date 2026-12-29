@@ -210,7 +210,7 @@ func TestReviewMissingAndNonText(t *testing.T) {
 	}
 	workspacetest.Write(t, pc, "other", "preserved")
 	id := findConflicts(t, c, 3).RequestID
-	for index, want := range []Comparison{{Binary: true}, {TooLarge: true}, {Windows: "preserved"}} {
+	for index, want := range []Comparison{{Binary: true, MacSize: 7, WindowsSize: 7}, {TooLarge: true, MacSize: 7, WindowsSize: 256<<10 + 1}, {Windows: "preserved"}} {
 		got, err := c.Review(ctx, id, index)
 		if err != nil || got != want {
 			t.Fatal("invalid comparison", index, err)

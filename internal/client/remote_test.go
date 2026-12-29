@@ -38,6 +38,11 @@ type scriptedPC struct {
 	paused, lose, missing          bool
 	replacement                    *v1.Replacement
 	uploads                        [][]byte
+	old                            bool // an earlier version without tail, adopt and name
+	logs                           v1.Logs
+	windows                        func() error // before each window operation
+	list                           []v1.Window
+	launchFailed                   string
 }
 type scriptedChannel struct {
 	*scriptedPC
@@ -48,6 +53,9 @@ type scriptedChannel struct {
 }
 
 func (pc *scriptedPC) open(_ context.Context, k contract.Key, caps []string) (channel, error) {
+	if pc.old && slices.ContainsFunc(caps, func(c string) bool { return c == "tail" || c == "adopt" || c == "name" }) {
+		return nil, sshwire.Fault("unsupported")
+	}
 	pc.opens++
 	return &scriptedChannel{scriptedPC: pc, seq: 1, hello: v1.Hello{DeviceID: k.DeviceID, Capabilities: caps}}, nil
 }
@@ -132,7 +140,10 @@ func (s *scriptedChannel) Call(_ context.Context, op string, req, res any) error
 		s.result = contract.Result{Key: start.Request.Key, VerifiedInputID: start.Request.InputID, RunID: fmt.Sprintf("run-%d", s.starts), State: contract.Running}
 		if start.Mode == "foreground" && !s.outlive {
 			s.result.State = contract.Exited
-			s.result.Exit = &contract.Exit{Code: 7, LogRef: "log-id"}
+			s.result.Exit = &contract.Exit{Code: 7, LogRef: "log-id", Stdout: contract.Stream{Bytes: []byte("out"), Truncated: s.logs.Stdout.Truncated}}
+		}
+		if s.launchFailed != "" {
+			s.result = contract.Result{Key: start.Request.Key, VerifiedInputID: start.Request.InputID, State: contract.LaunchFailed, Reason: s.launchFailed}
 		}
 		if s.lose || s.outlive {
 			return sshwire.ErrConnection
@@ -155,11 +166,18 @@ func (s *scriptedChannel) Call(_ context.Context, op string, req, res any) error
 		if req.(*v1.Log).LogRef != "log-id" {
 			s.t.Fatal("invented log reference")
 		}
-		res.(*v1.Logs).Stderr.Bytes = []byte("실패")
+		logs := s.logs
+		logs.Stderr.Bytes = []byte("실패")
+		*res.(*v1.Logs) = logs
 	case "pull":
 		*res.(*v1.Slot) = v1.Slot{Token: token, Size: 4, SHA256: fmt.Sprintf("%x", sha256.Sum256([]byte("data")))}
 	case "windows":
-		*res.(*v1.List) = v1.List{Target: *req.(*v1.Target), Windows: []v1.Window{{ID: "stable", Bounds: v1.Rect{Width: 100, Height: 123}}}}
+		if s.windows != nil {
+			if err := s.windows(); err != nil {
+				return err
+			}
+		}
+		*res.(*v1.List) = v1.List{Target: *req.(*v1.Target), Windows: s.list}
 	case "cancel":
 		if s.refuseCancel {
 			return sshwire.Fault("unsupported")
@@ -178,7 +196,12 @@ func (s *scriptedChannel) Call(_ context.Context, op string, req, res any) error
 			s.result.Exit = &contract.Exit{Code: 1}
 		}
 		*res.(*contract.Result) = s.result
+	case "capture":
+		return s.windows()
 	case "place":
+		if s.windows != nil {
+			return s.windows()
+		}
 		if req.(*v1.Placement).Selection.WindowID != "stable" {
 			s.t.Fatal("wrong window")
 		}
@@ -196,13 +219,13 @@ func scripted(t *testing.T) (Client, *scriptedPC) {
 	root := t.TempDir()
 	workspacetest.Write(t, root, "한글.txt", "data")
 	workspacetest.Write(t, root, "empty", "")
-	pc := &scriptedPC{t: t}
+	pc := &scriptedPC{t: t, list: []v1.Window{{ID: "stable", Bounds: v1.Rect{Width: 100, Height: 123}}}}
 	t.Cleanup(func() {
 		if pc.opens != pc.closes {
 			t.Error("unreleased channels", pc.opens, pc.closes)
 		}
 	})
-	registry := &reviewHost{device: devices.Device{ID: "lab", Enrollment: "generation", State: "ready", Desktop: "ready", Arch: "x64"}}
+	registry := &reviewHost{device: devices.Device{ID: "lab", Alias: "STUDIO-PC", Enrollment: "generation", State: "ready", Desktop: "ready", Arch: "x64"}}
 	return Client{Root: root, Registry: registry, Host: &remote{open: pc.open}}, pc
 }
 

@@ -142,12 +142,18 @@ func plan(m Manifest, inv Inventory, approved []Conflict) (ChangeSet, error) {
 		return ChangeSet{}, err
 	}
 	var conflicts Conflicts
+	used := 0
 	changes := ChangeSet{Before: inv, Files: m.Files}
 	for _, name := range slices.Sorted(maps.Keys(paths)) {
 		mac, owned, windows := optional(desired, name), optional(inv.Owned, name), optional(inv.Current, name)
 		if !same(owned, windows) && !(mac == nil && windows == nil) {
 			conflict := Conflict{m.WorkspaceID, name, owned, mac, windows}
-			if owned == nil || !slices.ContainsFunc(approved, conflict.matches) {
+			switch {
+			case owned != nil && slices.ContainsFunc(approved, conflict.matches):
+				used++
+			case owned != nil && same(mac, windows):
+				// Both sides made the same change, so nothing can be lost.
+			default:
 				conflicts = append(conflicts, conflict)
 				continue
 			}
@@ -162,7 +168,7 @@ func plan(m Manifest, inv Inventory, approved []Conflict) (ChangeSet, error) {
 	if len(conflicts) > 0 {
 		return ChangeSet{}, conflicts
 	}
-	if len(changes.UseMac) != len(approved) {
+	if used != len(approved) {
 		return ChangeSet{}, ErrConflictChanged
 	}
 	return changes, nil
