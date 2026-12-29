@@ -83,7 +83,7 @@ func (a *app) progress(step int, pc devices.Device) {
 }
 
 // view is what a page shows. Nothing else may rebuild it, or a job that ends
-// takes the focus and a half-typed name away.
+// takes the focus away.
 type view struct {
 	page     page
 	selected string
@@ -94,7 +94,10 @@ func (a *app) view() view {
 	v := view{page: a.screen.Get()}
 	d := a.data.Get()
 	switch v.page {
-	case conflict:
+	case conflict: // follows its own record
+		return v
+	case settings: // follows its PC in parts
+		v.selected = a.selected.Get()
 		return v
 	case tools:
 		v.data.setup = d.setup
@@ -172,7 +175,7 @@ func (a *app) page(v view) {
 		case ready:
 			a.ready(pc, d)
 		case settings:
-			a.settings(pc, d)
+			footer = a.settings(v.selected)
 		case jobs:
 			ui.Dynamic(func() { a.receipt(d, a.job.Get()) })
 		}

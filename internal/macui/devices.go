@@ -97,10 +97,7 @@ func (a *app) places() {
 
 func (a *app) deviceRail() {
 	t := a.t
-	list := ui.NewMemoFunc(func() snapshot {
-		d := a.data.Get()
-		return snapshot{pcs: unchecked(d.pcs), defaultID: d.defaultID}
-	}, func(x, y snapshot) bool { return reflect.DeepEqual(x, y) })
+	list := a.known()
 	ui.ScrollView().FocusGroup(ui.Vertical).Style(listScroll).Children(func() {
 		ui.Dynamic(func() {
 			d := list.Get()
@@ -134,6 +131,14 @@ func (a *app) deviceRail() {
 		entry("plus", t("PC 연결", "Connect a PC"), pick, func() bool { p := a.screen.Get(); return p == pick || p == code })
 	}
 	entry("terminal", t("도구 설치", "Install tools"), tools, func() bool { return a.screen.Get() == tools })
+}
+
+// known follows the PCs and the default one, and nothing else.
+func (a *app) known() *ui.Memo[snapshot] {
+	return ui.NewMemoFunc(func() snapshot {
+		d := a.data.Get()
+		return snapshot{pcs: unchecked(d.pcs), defaultID: d.defaultID}
+	}, func(x, y snapshot) bool { return reflect.DeepEqual(x, y) })
 }
 
 // unchecked leaves out when the PCs were checked, which changes all the time.
@@ -218,17 +223,22 @@ func (a *app) trouble(pc devices.Device) {
 
 // The first PC becomes the default by itself and stays it. So the question
 // only comes up on another PC.
-func (a *app) common(pc devices.Device, d snapshot) {
+func (a *app) whereCommandsRun(pc devices.Device, d snapshot) {
 	t := a.t
-	if len(d.pcs) > 1 && pc.ID != d.defaultID {
-		now := t("아직 기본 PC가 없습니다.", "There is no default PC yet.")
-		if to := d.target(); to.ID != "" {
-			now = fmt.Sprintf(t("지금은 ‘%s’에서 실행합니다.", "They run on “%s” now."), to.Alias)
-		}
-		item("display", t("명령을 실행할 기본 PC", "Default PC for commands"), now, func() {
-			button(t("이 PC로 변경", "Use this PC"), false, func() { a.makeDefault(pc.ID, nil) }).Disabled(a.working)
-		})
+	if len(d.pcs) < 2 || pc.ID == d.defaultID {
+		return
 	}
+	now := t("아직 기본 PC가 없습니다.", "There is no default PC yet.")
+	if to := d.target(); to.ID != "" {
+		now = fmt.Sprintf(t("지금은 ‘%s’에서 실행합니다.", "They run on “%s” now."), to.Alias)
+	}
+	item("display", t("명령을 실행할 기본 PC", "Default PC for commands"), now, func() {
+		button(t("이 PC로 변경", "Use this PC"), false, func() { a.makeDefault(pc.ID, nil) }).Disabled(a.working)
+	})
+}
+
+func (a *app) windowsApp(pc devices.Device) {
+	t := a.t
 	help, label := t("‘다시 확인’을 누르면 확인합니다.", "Choose Check again to find out."), a.state(pc.RDP)
 	switch pc.RDP {
 	case "ready":
@@ -267,33 +277,61 @@ func (a *app) ready(pc devices.Device, d snapshot) {
 			ui.Text(t("PC가 잠겨 있어도 명령 실행과 파일 전송은 됩니다. 화면 캡처는 잠금을 푼 뒤에 할 수 있습니다.", "Commands and file transfers work while the PC is locked. Unlock it to capture a window.")).Style(design.Small, s.MarginTop(10))
 		}
 		ui.Box().Style(s.Height(20))
-		a.common(pc, d)
+		a.whereCommandsRun(pc, d)
+		a.windowsApp(pc)
 	})
 }
 
-func (a *app) settings(pc devices.Device, d snapshot) {
-	t := a.t
-	if pc.ID == "" {
-		plate(t("기기", "Devices"), t("PC 선택", "Choose a PC"), t("왼쪽 목록에서 PC를 선택하세요.", "Select a PC in the list on the left."), "", "")
-		return
+// settings follows the PC, except that its title waits while a name is typed
+// there. It returns the footer.
+func (a *app) settings(id string) func() {
+	t, known := a.t, a.known()
+	type title struct {
+		pc     devices.Device
+		label  string
+		typing bool
 	}
-	label := t("연결한 PC", "Connected PC")
-	if len(d.pcs) > 1 && d.defaultID == pc.ID {
-		label = t("기본 PC", "Default PC")
-	}
-	a.identity(pc, label)
-	inset(func() {
-		ui.Box().Style(s.Height(16))
-		if pc.State == "ready" {
-			a.checks(pc, false)
-			ui.Box().Style(s.Height(6))
-			a.common(pc, d)
-		} else {
-			a.trouble(pc)
-			ui.Box().Style(s.Height(6))
+	current := ui.NewMemoFunc(func() title {
+		d := known.Get()
+		v := title{d.find(id), t("연결한 PC", "Connected PC"), a.naming.Get() == id}
+		if len(d.pcs) > 1 && d.defaultID == id {
+			v.label = t("기본 PC", "Default PC")
 		}
-		a.disconnect(pc)
+		return v
+	}, func(shown, now title) bool { return now.typing && now.pc.ID != "" || shown == now })
+	ui.DynamicOn(current.Get, func(v title) {
+		if v.pc.ID == "" {
+			plate(t("기기", "Devices"), t("PC 선택", "Choose a PC"), t("왼쪽 목록에서 PC를 선택하세요.", "Select a PC in the list on the left."), "", "")
+			return
+		}
+		a.identity(v.pc, v.label)
 	})
+	ui.Dynamic(func() {
+		d := known.Get()
+		pc := d.find(id)
+		if pc.ID == "" {
+			return
+		}
+		inset(func() {
+			ui.Box().Style(s.Height(16))
+			if pc.State == "ready" {
+				a.checks(pc, false)
+			} else {
+				a.trouble(pc)
+			}
+			ui.Box().Style(s.Height(6))
+			if pc.State != "denied" && pc.State != "identity-changed" { // those have to be connected again first
+				a.whereCommandsRun(pc, d)
+			}
+			if pc.State == "ready" {
+				a.windowsApp(pc)
+			}
+			a.disconnect(pc)
+		})
+	})
+	return func() {
+		ui.Dynamic(func() { d := known.Get(); a.footer(settings, d.find(id), d) })
+	}
 }
 
 // identity is the plate of a PC. The name is changed where it stands, and the
@@ -367,7 +405,7 @@ func (a *app) disconnect(pc devices.Device) {
 		design.Icon("key", 16)
 		ui.Column().Role(ui.RoleStatus).Style(design.Grow).Children(func() {
 			ui.Show(asking, func() {
-				text(t("이 PC와 연결을 해제할까요?", "Disconnect this PC?"), s.Semibold, t("다시 연결하려면 PC에서 새 코드가 필요합니다.", "Connecting again needs a new code from the PC."))
+				text(t("이 PC와 연결을 해제할까요?", "Disconnect this Mac from the PC?"), s.Semibold, t("이 Mac에서 명령, 파일 전송, 화면 캡처를 할 수 없게 됩니다. 다시 쓰려면 새 코드가 필요합니다.", "Ends commands, file transfer and captures. Returning needs a new code."))
 			})
 			ui.Show(func() bool { return !asking.Get() }, func() {
 				text(t("이 Mac의 연결", "This Mac’s connection"), 400, own)
@@ -398,10 +436,6 @@ func (a *app) revoke(pc devices.Device) {
 		}
 		return func() {
 			a.selected.Set("")
-			// With no PC left, the only next step is to connect one.
-			if len(a.data.Peek().pcs) == 0 {
-				a.navigate(pick)
-			}
 			a.note.Set(note)
 		}, nil
 	}, nil)

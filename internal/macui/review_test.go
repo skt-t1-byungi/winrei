@@ -267,6 +267,10 @@ func TestChangeResetsChoices(t *testing.T) {
 			if tt.HasText("Run the command again to compare") == refreshed {
 				t.Fatal(tt.Texts())
 			}
+			// The page and the footer agree on the way out.
+			if strings.Contains(a.note.Peek(), "Run the command again") == refreshed || tt.HasText("Compare again") {
+				t.Fatal(a.note.Peek(), tt.Texts())
+			}
 			choose(t, tt, "Use Mac version")
 			if apply(t, tt, "Apply").Disabled != !refreshed {
 				t.Fatal("choice on an unseen version", tt.Texts())
@@ -287,6 +291,40 @@ func TestFailedApplyKeepsChoices(t *testing.T) {
 			t.Fatal(after, tt.Texts())
 		}
 	})
+}
+
+// Neither many nor long paths push the footer out of its place.
+func TestLongFailureFits(t *testing.T) {
+	long := strings.Repeat("긴 폴더 이름/", 30) + "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+	for _, ko := range []bool{true, false} {
+		for _, failure := range []error{
+			client.NotRestored{Paths: []string{long + "1", long + "2", long, long}, Err: client.ErrConflictChanged},
+			client.NotRestored{Paths: []string{"a.txt"}, Err: devices.ErrOffline},
+			client.Refused{Path: long},
+			client.ErrUnconfirmed, client.ErrNotApplied, client.ErrReviewIncomplete, client.ErrConflictChanged,
+		} {
+			synctest.Test(t, func(t *testing.T) {
+				a := newApp(ko, snapshot{jobs: []activity.Entry{conflictEntry("one.txt", "two.txt")}})
+				a.reviewFor = func(activity.Entry) reviewer { return &reviewStub{} }
+				a.screen.Set(conflict)
+				tt := renderAt(t, a.window, minWidth, minHeight)
+				settle(tt)
+				label := a.t("2개 모두 적용", "Apply all 2")
+				before := apply(t, tt, label).Bounds
+				r := &reviewPane{app: a, entry: a.data.Peek().jobs[0]}
+				a.note.Set(r.failure(failure))
+				tt.Frame()
+				text, ok := tt.Find(a.note.Peek())
+				after := apply(t, tt, label).Bounds
+				if !ok || after != before || text.Y < minHeight-76 || text.Y+text.H > minHeight || text.X+text.W > after.X {
+					t.Errorf("%v at %v, button %v, was %v", a.note.Peek(), text, after, before)
+				}
+				if left, ok := errors.AsType[client.NotRestored](failure); ok && strings.Contains(a.note.Peek(), a.t("외 2개", "and 2 more")) != (len(left.Paths) == 4) {
+					t.Error(a.note.Peek())
+				}
+			})
+		}
+	}
 }
 
 // A version that can't be compared here opens as a private copy that nothing
@@ -436,6 +474,10 @@ func TestBackReturnsToSameReceiptWithoutApplying(t *testing.T) {
 		}
 		click(t, tt, "Resolve")
 		settle(tt)
+		label, _ := tt.Find("Activity")
+		if keys, ok := tt.Find("⌘["); !ok || keys.X-label.X-label.W > 12 {
+			t.Fatal("the shortcut stands away from its label", label, keys)
+		}
 		if !apply(t, tt, "Apply").Disabled {
 			t.Fatal("a previous decision survived leaving the review")
 		}
