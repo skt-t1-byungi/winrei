@@ -85,6 +85,14 @@ func TestRunText(t *testing.T) {
 	}
 	says(t, stderr, "winrei: … 16 earlier lines not shown", "winrei: STUDIO-PC (x64) · failed (exit 1) · 18 s", "  All output: winrei logs job-2", "  1 secret value hidden.")
 
+	// Afterwards the PC only says that there was output.
+	job := r.f.starts[1].RequestID
+	ended := r.f.cases[job]
+	ended.Exit = &contract.Exit{Code: 1, Elapsed: 18 * time.Second, LogRef: "log", Stdout: contract.Stream{Truncated: true}}
+	r.f.cases[job] = ended
+	_, stderr = r.call(1, "status", "job-2")
+	says(t, stderr, "winrei: STUDIO-PC (x64) · failed (exit 1) · 18 s", "  All output: winrei logs job-2")
+
 	raw, stderr := r.call(1, "run", "--raw", "--", "dotnet", "test")
 	if !strings.Contains(raw, "synthetic") || stderr != "" {
 		t.Fatal(raw, stderr)

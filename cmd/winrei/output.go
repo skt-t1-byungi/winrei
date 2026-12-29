@@ -409,6 +409,9 @@ func verdict(code uint32) string {
 // tail shows the end of what the PC sent, and says what is missing before it.
 func tail(s contract.Stream, keptStart bool) (text, missing string, secrets int) {
 	b := s.Bytes
+	if len(b) == 0 {
+		return "", "", 0 // the PC keeps the output of an ended command in its log
+	}
 	cutStart := s.Truncated && !keptStart
 	if cutStart {
 		b = withoutCutStart(b)
