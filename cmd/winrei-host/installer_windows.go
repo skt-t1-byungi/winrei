@@ -13,9 +13,9 @@ import (
 
 // This read-only check selects a review page, never proof of ownership.
 // The elevated installer validates the plan or receipts again before writing.
-func installerAction(preview, dir string, present func() (bool, error)) (string, error) {
-	if _, err := os.Lstat(preview); !errors.Is(err, os.ErrNotExist) {
-		return "", setup.ErrConflict
+func installerAction(preview setup.Setup, dir string, present func() (bool, error)) (string, error) {
+	if err := preview.CheckNoPreview(); err != nil {
+		return "", err
 	}
 	found, err := present()
 	if err != nil {
@@ -44,7 +44,7 @@ func launchInstaller(s setup.Setup) error {
 		return setup.ErrDeclined
 	}
 	check := func() (string, error) {
-		return installerAction(s.Executable(), filepath.Dir(path), service.Present)
+		return installerAction(s, filepath.Dir(path), service.Present)
 	}
 	action, err := check()
 	if errors.Is(err, setup.ErrConflict) {

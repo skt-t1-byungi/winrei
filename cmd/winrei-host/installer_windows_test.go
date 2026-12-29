@@ -27,10 +27,10 @@ func TestInstallerAction(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
-			preview := filepath.Join(root, "WinRei-Host.exe")
+			preview := setup.Setup{Dir: root}
 			dir := filepath.Join(root, "WinRei")
 			if tc.preview {
-				if err := os.WriteFile(preview, nil, 0600); err != nil {
+				if err := os.WriteFile(preview.Executable(), nil, 0600); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -44,5 +44,19 @@ func TestInstallerAction(t *testing.T) {
 				t.Fatalf("got %q, %v", action, err)
 			}
 		})
+	}
+}
+
+func TestInstallerPreservesPreviewReceipt(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "install.dat"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	action, err := installerAction(setup.Setup{Dir: root}, filepath.Join(root, "WinRei"), func() (bool, error) { return false, nil })
+	if action != "" || !errors.Is(err, setup.ErrConflict) {
+		t.Fatalf("got %q, %v", action, err)
+	}
+	if entries, err := os.ReadDir(root); err != nil || len(entries) != 1 || entries[0].Name() != "install.dat" {
+		t.Fatalf("preview files changed: %v %v", entries, err)
 	}
 }

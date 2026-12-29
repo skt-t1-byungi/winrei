@@ -44,6 +44,17 @@ func (s Setup) exe() string { return filepath.Join(s.Dir, "WinRei-Host.exe") }
 
 func (s Setup) receipt() string { return filepath.Join(s.Dir, "install.dat") }
 
+// CheckNoPreview leaves even an interrupted per-user install alone. A
+// machine setup probe must not open the receipt or create a records lock.
+func (s Setup) CheckNoPreview() error {
+	for _, path := range []string{s.exe(), s.receipt()} {
+		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+			return ErrConflict
+		}
+	}
+	return nil
+}
+
 func (s Setup) command() string { return "\"" + s.exe() + "\" --tray" }
 
 // Require the complete, terminated REG_SZ. GetStringValue alone can hide
