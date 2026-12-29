@@ -336,8 +336,8 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 		stop()
 		return c.receipt(ctx, o, err, opt)
 	case "status":
-		r, err := cli.Status(ctx, id)
-		return c.receipt(ctx, client.Outcome{Result: r}, err, client.Options{})
+		o, err := cli.Report(ctx, id)
+		return c.receipt(ctx, o, err, client.Options{})
 	case "cancel":
 		return c.cancel(ctx, cli, id, force)
 	case "logs":

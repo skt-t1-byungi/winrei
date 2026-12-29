@@ -134,7 +134,7 @@ func validateInventory(desired map[string]File, inv Inventory) error {
 	return nil
 }
 
-func plan(m Manifest, inv Inventory, approved []Conflict) (ChangeSet, error) {
+func plan(m Manifest, inv Inventory) (ChangeSet, error) {
 	desired := Index(m.Files)
 	paths := maps.Clone(desired)
 	maps.Copy(paths, inv.Owned)
@@ -142,21 +142,15 @@ func plan(m Manifest, inv Inventory, approved []Conflict) (ChangeSet, error) {
 		return ChangeSet{}, err
 	}
 	var conflicts Conflicts
-	used := 0
 	changes := ChangeSet{Before: inv, Files: m.Files}
 	for _, name := range slices.Sorted(maps.Keys(paths)) {
 		mac, owned, windows := optional(desired, name), optional(inv.Owned, name), optional(inv.Current, name)
 		if !same(owned, windows) && !(mac == nil && windows == nil) {
-			conflict := Conflict{m.WorkspaceID, name, owned, mac, windows}
-			switch {
-			case owned != nil && slices.ContainsFunc(approved, conflict.matches):
-				used++
-			case owned != nil && same(mac, windows):
-				// Both sides made the same change, so nothing can be lost.
-			default:
-				conflicts = append(conflicts, conflict)
+			if owned == nil || !same(mac, windows) {
+				conflicts = append(conflicts, Conflict{m.WorkspaceID, name, owned, mac, windows})
 				continue
 			}
+			// Both sides made the same change, so nothing can be lost.
 			changes.UseMac = append(changes.UseMac, name)
 		}
 		if mac == nil {
@@ -167,9 +161,6 @@ func plan(m Manifest, inv Inventory, approved []Conflict) (ChangeSet, error) {
 	}
 	if len(conflicts) > 0 {
 		return ChangeSet{}, conflicts
-	}
-	if used != len(approved) {
-		return ChangeSet{}, ErrConflictChanged
 	}
 	return changes, nil
 }
@@ -263,7 +254,7 @@ func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error
 		if err != nil {
 			return err
 		}
-		changes, err := plan(m, inv, opts.UseMac)
+		changes, err := plan(m, inv)
 		if err != nil {
 			return err
 		}
@@ -292,9 +283,7 @@ func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error
 			}
 			return ctx.Err()
 		}
-		// Recheck the reviewed Mac version (including absence) after all
-		// staging, before a PC edit could be replaced or retired.
-		if len(changes.UseMac) > 0 || opts.Replacing {
+		if opts.Replacing {
 			if err := verifySource(); err != nil {
 				return err
 			}
@@ -304,11 +293,6 @@ func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error
 		}
 		if err = lease.Commit(ctx, changes); err != nil {
 			return err
-		}
-		if len(changes.UseMac) > 0 && opts.OnResolved != nil {
-			if err := opts.OnResolved(); err != nil {
-				return err
-			}
 		}
 		// Check retired paths too, even after they leave the ownership ledger.
 		verify := slices.Clone(m.Files)

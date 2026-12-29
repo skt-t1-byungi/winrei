@@ -263,6 +263,12 @@ func (a *app) message(err error) string {
 		return t("PC와 파일을 주고받지 못했습니다. PC의 쓰기 권한과 남은 저장 공간을 확인하세요.", "Couldn’t exchange files with the PC. Check its write permissions and free space.")
 	case errors.Is(err, devices.ErrDesktop):
 		return t("App Store에서 Windows App을 설치한 뒤 다시 여세요.", "Install Windows App from the App Store, then open it again.")
+	case errors.Is(err, devices.ErrRDPNoAnswer):
+		return t("원격 데스크톱이 켜져 있지만 응답하지 않습니다. PC의 방화벽과 네트워크를 확인하세요.", "Remote Desktop is on but doesn’t answer. Check the PC’s firewall and the network.")
+	case errors.Is(err, devices.ErrRDPOff):
+		return t("PC의 Windows 설정에서 원격 데스크톱을 켜세요.", "Turn on Remote Desktop in the Windows settings of the PC.")
+	case errors.Is(err, devices.ErrRDPUnsupported):
+		return t("이 Windows 에디션은 원격 데스크톱을 지원하지 않습니다.", "This Windows edition doesn’t support Remote Desktop.")
 	case errors.Is(err, devices.ErrRDP):
 		return t("PC에서 원격 데스크톱 설정을 확인하세요.", "Check the Remote Desktop settings on the PC.")
 	case errors.Is(err, devices.ErrUnknown):

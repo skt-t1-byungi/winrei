@@ -124,6 +124,12 @@ func (c *console) desktop(ctx context.Context, cli client.Client) int {
 			return c.fail("device", err)
 		}
 	}
+	var err error
+	if d.RDP == "ready" {
+		if err = devices.OpenDesktop(ctx, d); errors.Is(err, devices.ErrRDPNoAnswer) {
+			d.RDP = "unavailable"
+		}
+	}
 	if d.RDP != "ready" {
 		n := notice{text: fmt.Sprintf("Remote Desktop on %s: %s.", pcName(d), remoteDesktop(d.RDP))}
 		switch d.RDP {
@@ -135,7 +141,7 @@ func (c *console) desktop(ctx context.Context, cli client.Client) int {
 		n.hint("Commands and file transfer work without it.")
 		return c.stop("operation", n)
 	}
-	if err := devices.OpenDesktop(ctx, d); errors.Is(err, devices.ErrDesktop) {
+	if errors.Is(err, devices.ErrDesktop) {
 		n := notice{text: "Windows App did not open."}
 		n.hint("Install it from the App Store, or add the PC there yourself: %s", label(d.Address))
 		return c.stop("operation", n)
@@ -548,12 +554,29 @@ func (c *console) resolve(ctx context.Context, cli client.Client, e activity.Ent
 // far it came, and the cause alone would sound as if nothing had happened.
 func (c *console) unsettled(err error) (string, notice) {
 	code, n := c.explain("operation", err)
-	_, joined := err.(interface{ Unwrap() []error })
-	if joined || errors.Unwrap(err) != nil {
-		n = notice{text: sentence(err.Error())}
-	} else if err == client.ErrConflictChanged {
-		n = notice{text: "The files changed again since then. Nothing was replaced."}
-	} else {
+	const same = " Nothing was replaced."
+	left, stuck := errors.AsType[client.NotRestored](err)
+	refused, private := errors.AsType[client.Refused](err)
+	switch {
+	case stuck:
+		n = notice{text: "The change failed, and it could not be undone on this Mac for " + labels(left.Paths, 5) + ". The versions from before are in the Trash of this Mac."}
+	case private:
+		return code, notice{text: fmt.Sprintf("This Mac does not send %s (%s), so it cannot keep the version of the PC.%s", label(refused.Path), refused.Reason, same)}
+	case errors.Is(err, client.ErrUnconfirmed):
+		n = notice{text: fmt.Sprintf("%s did not confirm the change. What this Mac replaced is in its Trash.", pcName(c.pc))}
+	case errors.Is(err, client.ErrNoAdopt):
+		return code, notice{text: fmt.Sprintf("WinRei on %s is too old to replace a file that was already there. Update it there.%s", pcName(c.pc), same)}
+	case errors.Is(err, client.ErrTrash):
+		return code, notice{text: "The files to replace could not be moved to the Trash of this Mac." + same}
+	case errors.Is(err, client.ErrNotApplied):
+		return code, notice{text: fmt.Sprintf("%s could not replace the files. One of them may be open or read-only there.%s", pcName(c.pc), same)}
+	case errors.Is(err, client.ErrReceipt):
+		n = notice{text: "The files are settled, but this Mac could not record it."}
+	case errors.Is(err, client.ErrReviewIncomplete):
+		n = notice{text: "More files changed on the PC since then." + same}
+	case errors.Is(err, client.ErrConflictChanged):
+		n = notice{text: "The files changed again since then." + same}
+	default:
 		return code, n
 	}
 	n.hint("Run your command again to see where the files stand. It stops if they still differ.")

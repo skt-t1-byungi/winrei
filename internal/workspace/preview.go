@@ -22,13 +22,9 @@ import (
 // architecture can come from project configuration. A grant may be transient
 // or saved by the caller in local user settings.
 type Options struct {
-	// OnResolved consumes approvals once the Host confirms the change, even
-	// if a later verification or launch is interrupted.
-	OnResolved            func() error
 	Root, MacID, DeviceID string
 	Exclude               []string
 	Grants                []Grant
-	UseMac                []Conflict
 	CheckAccess           func() error
 	CheckInput            func(Manifest) error
 	Replacing             bool

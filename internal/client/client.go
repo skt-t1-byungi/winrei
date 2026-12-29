@@ -78,7 +78,6 @@ const (
 
 type Options struct {
 	Program, Dir                             string
-	Resolve                                  []string
 	Args, Allow, Exclude                     []string
 	Exec, GUI, Replace, Background, NoRetain bool
 }
@@ -284,7 +283,7 @@ func (c Client) prepare(ctx context.Context, w *workspace.Options, k contract.Ke
 
 func (c Client) Run(ctx context.Context, opt Options) (out Outcome, _ error) {
 	if opt.Program == "" || opt.Dir == "" || opt.Replace && (!opt.GUI || opt.Exec) ||
-		opt.Exec && (len(opt.Resolve) > 0 || len(opt.Allow)+len(opt.Exclude) > 0) {
+		opt.Exec && len(opt.Allow)+len(opt.Exclude) > 0 {
 		return out, errors.New("invalid launch options")
 	}
 	dir := strings.ReplaceAll(opt.Dir, "\\", "/")
@@ -341,38 +340,6 @@ func (c Client) Run(ctx context.Context, opt Options) (out Outcome, _ error) {
 	}
 	for _, path := range opt.Allow {
 		w.Grants = append(w.Grants, workspace.Grant{WorkspaceID: k.WorkspaceID, Path: path})
-	}
-	approved := map[string]bool{}
-	for _, id := range opt.Resolve {
-		f, e := conflictAt(k, id)
-		if e != nil || f.Owned == nil || slices.ContainsFunc(w.UseMac, func(previous workspace.Conflict) bool { return previous.Path == f.Path }) {
-			return out, ErrScope
-		}
-		w.UseMac = append(w.UseMac, *f)
-		original, _, _ := strings.Cut(id, ":")
-		approved[original] = true
-	}
-	if len(approved) > 0 {
-		check := w.CheckAccess
-		consumed := false
-		w.OnResolved = func() error {
-			consumed = true
-			return markResolved(k, approved, macVersions(w.UseMac), "")
-		}
-		w.CheckAccess = func() error {
-			if err := check(); err != nil {
-				return err
-			}
-			if consumed {
-				return nil
-			}
-			for _, choice := range opt.Resolve {
-				if _, err := conflictAt(k, choice); err != nil {
-					return ErrConflictChanged
-				}
-			}
-			return nil
-		}
 	}
 	cmd := Launch{Key: k, Dir: opt.Dir, Program: opt.Program, Args: opt.Args, GUI: opt.GUI, Background: opt.Background || opt.GUI, NoRetain: opt.NoRetain}
 	if opt.Replace {

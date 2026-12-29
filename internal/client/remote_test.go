@@ -294,14 +294,6 @@ func TestRemoteLaunchBoundaries(t *testing.T) {
 	}
 }
 
-func TestRemotePartialReviewDoesNotUpload(t *testing.T) {
-	l := &wireLease{} // must stop before any I/O
-	changes := workspace.ChangeSet{UseMac: []string{"a"}, Before: workspace.Inventory{Owned: map[string]workspace.File{"a": {Path: "a"}, "b": {Path: "b"}}, Current: map[string]workspace.File{"a": {Path: "a", Size: 1}, "b": {Path: "b", Size: 2}}}}
-	if err := l.PrepareReview(t.Context(), changes); !errors.Is(err, ErrReviewIncomplete) {
-		t.Fatal(err)
-	}
-}
-
 func TestPreflightBeforeRemoteMutation(t *testing.T) {
 	for input, want := range map[string]string{"./src": "src", "src/": "src", "src\\unit": "src/unit", "../a": "", "/x": "", "NUL.txt": "", "x:stream": ""} {
 		c, pc := scripted(t)

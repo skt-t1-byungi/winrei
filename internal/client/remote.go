@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"maps"
 	"math"
 	"slices"
 	"sync/atomic"
@@ -411,26 +410,4 @@ func (h *remote) Capture(ctx context.Context, k contract.Key, id, window string)
 		return Image{}, err
 	}
 	return Image{Key: k, RunID: id, WindowID: window, PNG: data.Bytes()}, nil
-}
-
-// The v1 Host commits a complete inventory. Never imply approval for an
-// unchecked remote edit or upload a stale version to make a partial plan fit.
-func (l *wireLease) PrepareReview(ctx context.Context, changes workspace.ChangeSet) error {
-	selected := make(map[string]bool, len(changes.UseMac))
-	for _, p := range changes.UseMac {
-		selected[p] = true
-	}
-	for p, owned := range changes.Before.Owned {
-		if !selected[p] && changes.Before.Current[p] != owned {
-			return ErrReviewIncomplete
-		}
-	}
-	fresh, err := l.Inspect(ctx, changes.Files)
-	if err != nil {
-		return err
-	}
-	if !maps.Equal(fresh.Owned, changes.Before.Owned) || !maps.Equal(fresh.Current, changes.Before.Current) {
-		return ErrConflictChanged
-	}
-	return nil
 }

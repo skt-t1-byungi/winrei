@@ -231,15 +231,31 @@ func (a *app) changeLabel(f workspace.Conflict) string {
 
 func (r *reviewPane) failure(err error) string {
 	t := r.t
+	// The errors of Settle first. They also carry their cause, which would
+	// sound as if nothing had been replaced.
+	if left, ok := errors.AsType[client.NotRestored](err); ok {
+		return fmt.Sprintf(t("적용하지 못했고, Mac에서 이 파일을 되돌리지 못했습니다: %s. 바뀌기 전 파일은 휴지통에 있습니다.", "Couldn’t apply this, or undo it on the Mac for: %s. The replaced files are in the Trash."), strings.Join(left.Paths, ", "))
+	}
+	if refused, ok := errors.AsType[client.Refused](err); ok {
+		return fmt.Sprintf(t("이 Mac이 보내지 않는 파일이라 PC 버전을 쓸 수 없습니다: %s. 아무것도 바꾸지 않았습니다.", "This Mac doesn’t send %s, so it can’t use the PC version. Nothing was replaced."), refused.Path)
+	}
 	switch {
-	case errors.Is(err, client.ErrConflictChanged):
-		return t("비교한 뒤 파일이 또 바뀌어 아무것도 바꾸지 않았습니다. 다시 비교하세요.", "A file changed after the comparison, so nothing was replaced. Compare again.")
+	case errors.Is(err, client.ErrUnconfirmed):
+		return t("PC가 적용을 마쳤는지 알 수 없습니다. 명령을 다시 실행하면 확인합니다. 바뀌기 전 파일은 휴지통에 있습니다.", "The PC didn’t confirm the change. Run the command again to check. The replaced files are in the Trash.")
+	case errors.Is(err, client.ErrTrash):
+		return t("바뀔 파일을 휴지통에 넣지 못해 아무것도 바꾸지 않았습니다.", "Couldn’t move the replaced files to the Trash, so nothing was replaced.")
+	case errors.Is(err, client.ErrNoAdopt):
+		return t("PC에 원래 있던 파일을 바꾸려면 PC의 WinRei를 업데이트하세요. 아무것도 바꾸지 않았습니다.", "Update WinRei on the PC to replace a file that was already there. Nothing was replaced.")
+	case errors.Is(err, client.ErrNotApplied):
+		return t("PC가 파일을 바꾸지 못했습니다. PC에서 열려 있거나 읽기 전용인지 확인하세요. 아무것도 바꾸지 않았습니다.", "The PC couldn’t replace the files. Check if one is open or read-only there. Nothing was replaced.")
 	case errors.Is(err, client.ErrReviewIncomplete):
 		return t("PC에서 바뀐 파일이 더 있어 아무것도 바꾸지 않았습니다. 명령을 다시 실행하면 함께 비교합니다.", "More files changed on the PC, so nothing was replaced. Run the command again to compare them all.")
+	case errors.Is(err, client.ErrConflictChanged):
+		return t("비교한 뒤 파일이 또 바뀌어 아무것도 바꾸지 않았습니다. 다시 비교하세요.", "A file changed after the comparison, so nothing was replaced. Compare again.")
 	case errors.Is(err, devices.ErrCheckRequired):
 		return t("‘기기’에서 연결을 다시 확인하세요.", "Check the connection in Devices first.")
 	case errors.Is(err, client.ErrReceipt):
-		return t("적용한 결과를 기록하지 못했습니다. 다시 적용하기 전에 PC의 파일을 확인하세요.", "Couldn’t record the outcome. Check the files on the PC before you apply again.")
+		return t("적용했지만 결과를 기록하지 못했습니다. 명령을 다시 실행하세요.", "Applied, but the outcome wasn’t recorded. Run the command again.")
 	case errors.Is(err, client.ErrScope), errors.Is(err, devices.ErrIdentity):
 		return t("프로젝트나 PC가 바뀌었습니다. 명령을 다시 실행하면 새로 비교합니다.", "The project or the PC changed. Run the command again to compare the files anew.")
 	case errors.Is(err, devices.ErrOffline), errors.Is(err, context.DeadlineExceeded):
@@ -566,7 +582,7 @@ func (r *reviewPane) footer() {
 					return nil, nil
 				}
 				return func() {
-					if errors.Is(err, client.ErrConflictChanged) {
+					if errors.Is(err, client.ErrConflictChanged) && !errors.Is(err, client.ErrReviewIncomplete) {
 						r.choices.Set(make([]client.Side, len(sides)))
 						r.again()
 					}

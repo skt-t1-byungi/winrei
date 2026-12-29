@@ -307,9 +307,6 @@ func TestClosedApp(t *testing.T) {
 	exited(3, "", "")(&done)
 	r.f.cases[job] = done
 	r.f.device.Desktop = "locked" // makes no difference
-	if _, err := r.cli.Windows(t.Context(), "job-1"); !errors.Is(err, client.ErrClosed) {
-		t.Skip("needs core: a closed app is ErrClosed")
-	}
 	for _, args := range [][]string{{"windows", "job-1"}, {"screenshot", "--out", filepath.Join(t.TempDir(), "a.png"), "job-1"}} {
 		_, stderr := r.call(1, args...)
 		says(t, stderr, "winrei: The app has closed (exit 3, after 18 s). There is no window to capture.", "  Its output: winrei logs job-1")
@@ -427,9 +424,6 @@ func TestResolve(t *testing.T) {
 	r.call(1, "run", "--", "app")
 	entries, _ := activity.Recent()
 	id := entries[0].RequestID
-	if r.cli.Settle(t.Context(), "missing", nil) == client.ErrUnavailable {
-		t.Skip("needs core: Settle")
-	}
 	out, _ := r.call(0, "resolve", "--mac", "source.txt", "--pc", "two.txt", id[:6])
 	says(t, out, "winrei: 2 files settled.", "  source.txt   Mac version, created again on the PC", "  two.txt      PC version, created again on the Mac", "  Now run your command again.")
 	if len(r.f.starts) != 1 {
@@ -453,8 +447,15 @@ func TestUnsettled(t *testing.T) {
 	}{
 		{client.ErrConflictChanged, "The files changed again since then. Nothing was replaced." + again},
 		{devices.ErrOffline, "STUDIO-PC did not answer. Check that it is on and on the same network as this Mac."},
-		{fmt.Errorf("%w: %w", errors.New("the PC did not confirm the change"), devices.ErrOffline), "The PC did not confirm the change: PC offline; check the connection to the selected PC." + again},
-		{fmt.Errorf("could not undo the change on this Mac for a.txt: %w", client.ErrConflictChanged), "Could not undo the change on this Mac for a.txt: conflict changed; compare the latest versions." + again},
+		{client.ErrReviewIncomplete, "More files changed on the PC since then. Nothing was replaced." + again},
+		{client.ErrReceipt, "The files are settled, but this Mac could not record it." + again},
+		{client.ErrNoAdopt, "WinRei on STUDIO-PC is too old to replace a file that was already there. Update it there. Nothing was replaced."},
+		{client.Refused{Path: ".env", Reason: "sensitive input"}, "This Mac does not send .env (sensitive input), so it cannot keep the version of the PC. Nothing was replaced."},
+		{fmt.Errorf("%w: %w", client.ErrTrash, os.ErrPermission), "The files to replace could not be moved to the Trash of this Mac. Nothing was replaced."},
+		// These carry their cause, which would sound as if nothing had happened.
+		{fmt.Errorf("%w: %w", client.ErrNotApplied, devices.ErrOffline), "STUDIO-PC could not replace the files. One of them may be open or read-only there. Nothing was replaced."},
+		{fmt.Errorf("%w: %w", client.ErrUnconfirmed, devices.ErrOffline), "STUDIO-PC did not confirm the change. What this Mac replaced is in its Trash." + again},
+		{client.NotRestored{Paths: []string{"a.txt"}, Err: client.ErrConflictChanged}, "The change failed, and it could not be undone on this Mac for a.txt. The versions from before are in the Trash of this Mac." + again},
 	} {
 		if _, n := c.unsettled(tc.err); n.message() != tc.want {
 			t.Errorf("%s\nwant %s", n.message(), tc.want)
@@ -466,9 +467,6 @@ func TestShortIDs(t *testing.T) {
 	r := newStudio(t)
 	r.f.reply = func(res *contract.Result) { res.RunID = fmt.Sprintf("ABCDEFGH%dXYZ", len(r.f.starts)) }
 	r.call(0, "run", "--background", "--", "one")
-	if _, err := activity.Expand("nothing"); err == nil {
-		t.Skip("needs core: Expand")
-	}
 	r.call(0, "status", "abcdef")
 	if _, stderr := r.call(0, "run", "--background", "--", "two"); !strings.HasSuffix(stderr, "winrei status ABCDEFGH2\n") {
 		t.Fatal(stderr)
@@ -521,9 +519,6 @@ func TestWithheld(t *testing.T) {
 	}
 	r.source(".env", "x")
 	r.f.reply = exited(1, "", "")
-	if o, err := r.cli.Run(t.Context(), client.Options{Program: "app", Dir: "."}); err != nil || o.Withheld == nil {
-		t.Skip("needs core: Withheld", err)
-	}
 	if _, stderr := r.call(1, "run", "--", "app"); !strings.Contains(stderr, "\n  Not sent, may hold secrets: .env\n") {
 		t.Fatal(stderr)
 	}

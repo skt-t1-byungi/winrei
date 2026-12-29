@@ -406,10 +406,6 @@ func verdict(code uint32) string {
 	return fmt.Sprintf("failed (exit %d)", code)
 }
 
-// keptStart tells that WinRei on the PC is older and dropped the end of long
-// output, not its start.
-func keptStart(client.Outcome) bool { return false } // needs core: o.NoTail
-
 // tail shows the end of what the PC sent, and says what is missing before it.
 func tail(s contract.Stream, keptStart bool) (text, missing string, secrets int) {
 	b := s.Bytes
@@ -467,7 +463,7 @@ func (c *console) receipt(ctx context.Context, o client.Outcome, e error, opt cl
 			status["logRef"] = x.LogRef
 		}
 		cut, incomplete, secrets := false, false, 0
-		if keptStart(o) && (x.Stdout.Truncated || x.Stderr.Truncated) {
+		if o.NoTail && (x.Stdout.Truncated || x.Stderr.Truncated) {
 			n.hint("The end is missing. WinRei on %s is too old to keep it. Update it there.", pcName(c.pc))
 			status["endMissing"] = true
 		}
@@ -482,7 +478,7 @@ func (c *console) receipt(ctx context.Context, o client.Outcome, e error, opt cl
 					return 1
 				}
 			} else {
-				text, note, found := tail(s.stream, keptStart(o))
+				text, note, found := tail(s.stream, o.NoTail)
 				status[s.name], missing, secrets = text, missing || note != "", secrets+found
 				if !c.json {
 					if note != "" {

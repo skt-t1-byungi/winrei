@@ -249,31 +249,6 @@ func TestReviewAndSaveCopy(t *testing.T) {
 	}
 }
 
-// Only the previous Mac app still applies one side for some of the files.
-func TestApplyMac(t *testing.T) {
-	c, pc := reviewPair(t)
-	workspacetest.Write(t, pc, "a", "PC edit")
-	workspacetest.Write(t, pc, "b", "PC edit")
-	id := findConflicts(t, c, 2).RequestID
-	for _, indices := range [][]int{nil, {-1}, {0, 2}, {1, 1}} {
-		if c.ApplyMac(t.Context(), id, indices) == nil {
-			t.Fatal("accepted", indices)
-		}
-	}
-	if err := c.ApplyMac(t.Context(), id, []int{1}); !errors.Is(err, ErrReviewIncomplete) {
-		t.Fatal(err)
-	}
-	workspacetest.Check(t, pc, "a", "PC edit")
-	workspacetest.Check(t, pc, "b", "PC edit")
-	if err := c.ApplyMac(t.Context(), id, []int{0, 1}); err != nil {
-		t.Fatal(err)
-	}
-	workspacetest.Check(t, pc, "a", "initial")
-	if !errors.Is(c.ApplyMac(t.Context(), id, []int{0, 1}), ErrConflictChanged) {
-		t.Fatal("replayed completed resolution")
-	}
-}
-
 func TestRecoverOutputConflict(t *testing.T) {
 	c, pc := reviewPair(t)
 	workspacetest.Write(t, pc, "a", "PC edit")
