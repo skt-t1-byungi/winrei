@@ -87,9 +87,11 @@ func (a *app) reviewWindow() {
 // wayBack stands where the switch between the places is on the other pages.
 func (a *app) wayBack() {
 	ui.Row().DragWindow().Style(s.Width(s.Fill), s.Height(44), s.PaddingLeft(78), s.Align(s.Center), s.NoShrink(true)).Children(func() {
-		ui.Box().Style(s.Width(150)).Children(func() {
-			link("back", a.t("작업 기록", "Activity"), "⌘[", func() { a.navigate(jobs) }).
-				Label(a.t("작업 기록으로", "Back to activity")).Disabled(a.working)
+		ui.ButtonBase().Label(a.t("작업 기록으로", "Back to activity")).OnClick(func() { a.navigate(jobs) }).Disabled(a.working).
+			Style(selectable, s.Width(s.Auto), s.PaddingY(7)).Children(func() {
+			design.Icon("back", 16)
+			ui.Text(a.t("작업 기록", "Activity")).Style(s.FontSize(13))
+			ui.Text("⌘[").Style(mono, s.TextColor(design.Muted))
 		})
 	})
 }
@@ -229,15 +231,33 @@ func (a *app) changeLabel(f workspace.Conflict) string {
 	}
 }
 
+// brief names the first files by their ends, which tell them apart. The
+// footer has room for a few lines only.
+func (r *reviewPane) brief(paths ...string) string {
+	const files, length = 2, 32
+	var named []string
+	for _, name := range paths[:min(len(paths), files)] {
+		if all := []rune(name); len(all) > length {
+			name = "…\u2060" + string(all[len(all)-length:]) // a line must not end after the …
+		}
+		named = append(named, name)
+	}
+	list := strings.Join(named, ", ")
+	if n := len(paths) - files; n > 0 {
+		list += fmt.Sprintf(r.t(" 외 %d개", " and %d more"), n)
+	}
+	return list
+}
+
 func (r *reviewPane) failure(err error) string {
 	t := r.t
 	// The errors of Settle first. They also carry their cause, which would
 	// sound as if nothing had been replaced.
 	if left, ok := errors.AsType[client.NotRestored](err); ok {
-		return fmt.Sprintf(t("적용하지 못했고, Mac에서 이 파일을 되돌리지 못했습니다: %s. 바뀌기 전 파일은 휴지통에 있습니다.", "Couldn’t apply this, or undo it on the Mac for: %s. The replaced files are in the Trash."), strings.Join(left.Paths, ", "))
+		return fmt.Sprintf(t("적용하지 못했고, Mac에서 이 파일을 되돌리지 못했습니다: %s. 바뀌기 전 파일은 휴지통에 있습니다.", "Couldn’t apply this, or undo it on the Mac for: %s. The replaced files are in the Trash."), r.brief(left.Paths...))
 	}
 	if refused, ok := errors.AsType[client.Refused](err); ok {
-		return fmt.Sprintf(t("이 Mac이 보내지 않는 파일이라 PC 버전을 쓸 수 없습니다: %s. 아무것도 바꾸지 않았습니다.", "This Mac doesn’t send %s, so it can’t use the PC version. Nothing was replaced."), refused.Path)
+		return fmt.Sprintf(t("이 Mac이 보내지 않는 파일이라 PC 버전을 쓸 수 없습니다: %s. 아무것도 바꾸지 않았습니다.", "This Mac doesn’t send %s, so it can’t use the PC version. Nothing was replaced."), r.brief(refused.Path))
 	}
 	switch {
 	case errors.Is(err, client.ErrUnconfirmed):
@@ -251,7 +271,11 @@ func (r *reviewPane) failure(err error) string {
 	case errors.Is(err, client.ErrReviewIncomplete):
 		return t("PC에서 바뀐 파일이 더 있어 아무것도 바꾸지 않았습니다. 명령을 다시 실행하면 함께 비교합니다.", "More files changed on the PC, so nothing was replaced. Run the command again to compare them all.")
 	case errors.Is(err, client.ErrConflictChanged):
-		return t("비교한 뒤 파일이 또 바뀌어 아무것도 바꾸지 않았습니다. 다시 비교하세요.", "A file changed after the comparison, so nothing was replaced. Compare again.")
+		note := t("비교한 뒤 파일이 또 바뀌어 아무것도 바꾸지 않았습니다. ", "A file changed after the comparison, so nothing was replaced. ")
+		if !reflect.DeepEqual(r.data.Peek().record(r.entry.RequestID).Conflicts, r.entry.Conflicts) { // the command ran again meanwhile
+			return note + t("새 버전을 보고 다시 고르세요.", "Choose again from the new versions.")
+		}
+		return note + t("명령을 다시 실행하면 새로 비교합니다.", "Run the command again to compare the new versions.")
 	case errors.Is(err, devices.ErrCheckRequired):
 		return t("‘기기’에서 연결을 다시 확인하세요.", "Check the connection in Devices first.")
 	case errors.Is(err, client.ErrReceipt):
