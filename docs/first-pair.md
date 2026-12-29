@@ -21,7 +21,10 @@ a Windows app before and after a Mac edit.
 
 The Windows service was registered for automatic start and the sign-in
 entry matched the selected account. The owner reported a WinRei error dialog
-during a Windows reboot. Track startup and recovery in
+immediately after Windows sign-in. The worker was running but the panel
+was absent when checked. A test reproduced a gap between listener instances
+on Windows. The dialog had no recorded error number, so this cause remains
+unconfirmed. Track startup and recovery in
 [#19](https://github.com/skt-t1-byungi/winrei/issues/19).
 Preserve the working signed pairing and the separate, older pending removal.
 
@@ -54,8 +57,9 @@ its pins needs a new review.
    Check the reboot error, automatic start at sign-in, pause across restart
    and recovery after a failed update.
 2. **Development loop** ([#20](https://github.com/skt-t1-byungi/winrei/issues/20)).
-   Check replacement of a managed window, capture with a locked desktop,
-   both agents, a separate Host build and Windows App handoff.
+   Check capture with a locked desktop, a separate Host build from Mac
+   sources and Windows App handoff. Repeat both agent workflows on the
+   release candidate.
 3. **Reliability** ([#21](https://github.com/skt-t1-byungi/winrei/issues/21)).
    Cover network loss, a Mac restart, multiple devices and the remaining
    [acceptance checks](acceptance.md) on the appropriate systems.
@@ -191,3 +195,35 @@ Mac on macOS 27.3 and a Windows 11 Pro x64 PC with an active desktop.
 
 The CLI reported RDP status as unknown. The WPF sample was skipped
 because the PC lacked the .NET 10 SDK and desktop runtime.
+
+### Follow-up checks on the same build
+
+- Replacing a managed GUI run closed the first run with exit 0 and created
+  a distinct run and window. Targeted cancellation closed the new one.
+  Capture after closure returned `desktop-unavailable` without writing an image.
+- A disposable parent returned 0 while its child still held the workspace.
+  The next command reported busy. Forced cancellation by run ID freed the
+  workspace. The child had started and its delayed write never happened.
+- A Windows name collision between `I.txt` and `ı.txt` blocked preview and
+  execution. A synthetic sensitive file was excluded, sent once with
+  `--allow-once`, then deleted from the managed copy on the next sync.
+  This covered one PC only.
+- Claude Code 2.1.358 used the installed skill to build, run, list windows,
+  capture, close and verify a Go dialog. The test runner restricted the
+  commands and target and hid identifiers. Codex used the same installed CLI.
+
+The [LAN timings](acceptance.md#performance-targets) used an M3 Pro Mac
+with 36 GiB of memory and a Ryzen 7 5800X PC over Wi-Fi. Each row shows
+one first request, then the median and maximum of ten warm requests.
+Caches were not flushed. Measurements include CLI startup.
+
+| Operation | First (ms) | Median (ms) | Max (ms) |
+|---|---:|---:|---:|
+| Inspect including a command and file round trip | 596 | 618 | 713 |
+| Change a 1 KiB file through command completion | 719 | 639 | 708 |
+| Simple command less Windows execution time | 321 | 422 | 441 |
+| Receive a fresh window image | 915 | 896 | 980 |
+
+Inspect and edit times bound the shorter status and input checks from
+above. All ten unchanged repeats sent zero source files. Setup time and
+recovery from network loss remain unmeasured.

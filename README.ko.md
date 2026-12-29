@@ -14,11 +14,10 @@ Claude Code, Codex, 터미널 사용자가 같은 CLI를 사용합니다.
 초기 대상은 macOS 14 이상을 쓰는 Apple Silicon Mac과 Windows 11 x64 PC입니다.
 두 기기에서 같은 버전의 WinRei를 사용하고, 프로젝트에 필요한 개발 도구는 PC에 설치하세요.
 
-1. **Windows**에서 처음 [PC용 Host를 설치](packaging/windows/README.md)할 때는
-   설치 파일이 있는 폴더에서 PowerShell을 열고 `.\WinRei-Setup.exe --machine-install`을 실행하세요.
-   서비스와 로그인 시작 항목, 방화벽 변경 내용을 확인하고 승인하세요.
+1. **Windows** 파일 탐색기에서 [WinRei-Setup.exe](packaging/windows/README.md)를
+   더블클릭하세요. 설치 또는 업데이트 화면에서 **변경 내용 검토**를 누르고
+   서비스와 로그인 시작 항목, 방화벽 변경 내용을 확인한 뒤 승인하세요.
    **서명되지 않은 EXE**이므로 Windows에서 차단하면 기기의 보안 정책을 따르세요.
-   기존 Host가 있다면 설치 안내에서 업데이트 절차를 확인하세요.
 2. **Mac**에서 [WinRei.dmg](docs/development.md#mac-preview)를 열고 WinRei를
    응용 프로그램 폴더에 복사해 실행하세요. CLI와 사용할 에이전트를 선택해 설치하세요.
    재빌드 후에도 연결을 유지하려면 [Developer ID로 서명한 앱과 CLI](packaging/macos/README.md)를 사용하세요.

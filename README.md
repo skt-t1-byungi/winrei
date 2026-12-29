@@ -20,11 +20,10 @@ Use matching [v1](docs/wire-v1.md) builds. The initial target is an Apple
 Silicon Mac on macOS 14 or later and a Windows 11 x64 PC. Install the tools
 your project needs on the PC.
 
-1. **Windows.** For a new [machine installation](packaging/windows/README.md),
-   run `.\WinRei-Setup.exe --machine-install` from the setup folder in
-   PowerShell. Review the service, sign-in and firewall changes before
-   approving them. The EXE is **unsigned**. If Windows blocks it, follow
-   your device policy. For an existing Host, see the update instructions.
+1. **Windows.** Double-click [WinRei-Setup.exe](packaging/windows/README.md)
+   in File Explorer. Choose **Review changes** for installation or update.
+   Check the service, sign-in and firewall changes before confirming. The EXE
+   is **unsigned**. If Windows blocks it, follow your device policy.
 2. **Mac.** Open [WinRei.dmg](docs/development.md#mac-preview), copy WinRei
    to Applications and open it. Select the CLI and desired agent integrations.
    Use [Developer ID builds](packaging/macos/README.md) to keep access across
