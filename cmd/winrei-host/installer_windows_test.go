@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/skt-t1-byungi/winrei/internal/host/setup"
+	"github.com/skt-t1-byungi/winrei/internal/platform/windows/service"
 )
 
 func TestInstallerAction(t *testing.T) {
@@ -21,8 +22,8 @@ func TestInstallerAction(t *testing.T) {
 		{"installed or interrupted", false, true, true, nil, "--machine-update", nil},
 		{"settings preview", true, false, false, nil, "", setup.ErrConflict},
 		{"two copies", true, true, true, nil, "", setup.ErrConflict},
-		{"unowned service", false, false, true, nil, "", setup.ErrManual},
-		{"unowned folder", false, true, false, nil, "", setup.ErrManual},
+		{"unowned service", false, false, true, nil, "", service.ErrPreserved},
+		{"unowned folder", false, true, false, nil, "", service.ErrPreserved},
 		{"unknown service", false, false, false, os.ErrPermission, "", os.ErrPermission},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -42,6 +43,9 @@ func TestInstallerAction(t *testing.T) {
 			action, err := installerAction(preview, dir, func() (bool, error) { return tc.service, tc.queryErr })
 			if action != tc.command || !errors.Is(err, tc.failure) {
 				t.Fatalf("got %q, %v", action, err)
+			}
+			if f, _ := errors.AsType[*failure](classify(err)); err != nil && f.state != unchanged {
+				t.Fatal("a refused start changes nothing", f)
 			}
 		})
 	}

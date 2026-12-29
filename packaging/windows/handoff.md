@@ -9,7 +9,7 @@
 | Installed Host | `f30f5a5` from private main, updated from `e8f62f6` |
 | SHA-256 of the setup EXE and installed image | `904B6C414A9225105EE886B530852CA85C1EA0651BF20543D9C3B5453CD6AC61` |
 | Service | Automatic start. The service and worker ran after reboot. The panel was absent when checked. |
-| Ports | TCP 49731 for pairing, TCP 49732 for SSH |
+| Ports | TCP 49731 for the connection code, TCP 49732 for SSH |
 | Paired | One signed Mac after online removal and new code-only pairing (D-008). |
 
 Leave the installation, the pairing and the workspaces as they are. The owner
@@ -31,12 +31,17 @@ with `winrei inspect`. If the error returns, record only the displayed step
 and numeric code.
 
 **To update**, [build](README.md#build) from `main`, show the owner
-both SHA-256 values and, after approval, run this from the new folder. The
-pairing stays.
+both SHA-256 values and, after approval, double-click `WinRei-Setup.exe` in the
+new folder. The paired Mac stays. To see both values again in the installer
+before it changes anything, run this instead.
 
 ```powershell
 .\WinRei-Setup.exe --machine-update
 ```
+
+The next update is also the first with the
+[new setup](verification.md#check-on-a-real-installation). A failure shows an
+[error number](README.md#failures-and-error-numbers).
 
 Start every change from `origin/main`. Follow
 [D-008](../../docs/changes.md#subsequent-decisions) for pairing.

@@ -8,60 +8,42 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/host/locale"
 )
 
-// ReviewSetup has no tray or Host backend. The selected action only opens
-// the existing administrator review. Closing the window selects nothing.
-func ReviewSetup(update bool) (review bool, err error) {
+// ShowProgress shows a small window while work waits for the elevated
+// installer, and returns after work. The window has no way out: closing it
+// could not stop the installer, whose result still has to be told. If the
+// window can't open, work goes on without it.
+func ShowProgress(update bool, work func()) {
+	done := make(chan struct{})
+	go func() { defer close(done); work() }()
 	mygo.App.SetName("WinRei Setup")
 	mygo.App.SetLanguages(locale.Tags()...)
-	if !mygo.App.RequestSingleInstanceLock() {
-		return false, nil
-	}
-	if err := design.RegisterFont(); err != nil {
-		return false, err
-	}
-	mygo.App.WhenReady(func() {
-		m := locale.For(mygo.App.Locale())
-		w := mygo.NewWindow(mygo.WindowOptions{
-			Title: "WinRei Host", Width: 540, Height: 360, MinWidth: 480, MinHeight: 320,
-			Content: ui.View(func() {
-				setupPage(m, update, mygo.App.Quit, func() {
-					review = true
-					mygo.App.Quit()
-				})
-			}),
+	if design.RegisterFont() == nil {
+		mygo.App.WhenReady(func() {
+			m := locale.For(mygo.App.Locale())
+			mygo.NewWindow(mygo.WindowOptions{
+				Title: "WinRei Host", Width: 460, Height: 210, UseContentSize: true,
+				DisableResize: true, DisableMaximize: true, DisableClose: true,
+				Content: ui.View(func() { progressPage(m, update) }),
+			})
+			go func() { <-done; mygo.App.Quit() }()
 		})
-		mygo.App.OnSecondInstance(func([]string, string) {
-			if w.IsMinimized() {
-				w.Restore()
-			}
-			w.Show()
-			w.Focus()
-		})
-	})
-	err = mygo.App.Run()
-	return review, err
+		mygo.App.Run()
+	}
+	<-done
 }
 
-func setupPage(m *locale.Text, update bool, cancel, review func()) {
-	title, detail := m.SetupTitle, m.MachineInstall
+func progressPage(m *locale.Text, update bool) {
+	title := m.SettingUp
 	if update {
-		title, detail = m.UpdateTitle, m.MachineUpdate
+		title = m.Updating
 	}
 	design.Theme(14)
-	ui.Shortcut(0, ui.KeyEscape, cancel)
-	ui.ScrollView().Style(s.Width(s.Fill), s.Height(0), s.Grow(1)).Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Padding(24, 28), s.Gap(14)).Children(func() {
-			ui.Row().Style(design.Row).Children(func() { design.Lockup(16, 54, 16) })
-			design.Seam(design.Ink)
-			ui.Text(title).Style(design.Title)
-			ui.Text(detail).Style(s.Width(s.Fill))
-			ui.Text(m.AdminReview).Style(s.Width(s.Fill))
-			ui.Text(m.SetupDetail).Style(s.Width(s.Fill), design.Small)
-		})
-	})
-	design.Hairline()
-	ui.Row().Style(design.Row, s.Padding(16, 28), s.Justify(s.End)).Children(func() {
-		design.Button(m.Cancel, false, secondary).OnClick(cancel)
-		design.Button(m.ReviewSetup, true, secondary).OnClick(review)
+	ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(24, 28), s.Gap(14)).Children(func() {
+		ui.Row().Style(design.Row).Children(func() { design.Lockup(16, 54, 16) })
+		design.Seam(design.Ink)
+		ui.Text(title).Style(design.Display, s.FontSize(22), s.MarginTop(6))
+		ui.Text(m.SettingUpNote).Style(design.Small)
+		ui.Spacer()
+		ui.ProgressBar(-1.0).Label(title).Style(s.Width(s.Fill), s.Height(3), s.Background(design.Line))
 	})
 }

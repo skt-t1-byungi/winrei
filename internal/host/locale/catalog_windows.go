@@ -29,6 +29,8 @@ type Text struct {
 	Macs, NoMacs, Revoke, Review, PauseHint, ResumeHint                                                string
 	Install, Cancel, Pause, Resume, Open, Quit, Working, Retry                                         string
 	ReadFailure, ReadHint, InstallFailure, LanguageFailure, PauseFailure, ResumeFailure, RevokeFailure string
+
+	SettingUp, Updating, SettingUpNote string
 }
 
 var catalog = []*Text{&english, &korean}
@@ -102,6 +104,8 @@ var english = Text{
 	LanguageFailure: "Couldn’t save your display language. Try again.",
 	PauseFailure:    "Couldn’t pause access. Check the current status.", ResumeFailure: "Couldn’t resume access. Check the current status.",
 	RevokeFailure: "Couldn’t revoke access. Check the registered Macs.",
+
+	SettingUp: "Installing WinRei Host…", Updating: "Updating WinRei Host…", SettingUpNote: "WinRei Host opens when this is done.",
 }
 
 var korean = Text{
@@ -148,4 +152,6 @@ var korean = Text{
 	LanguageFailure: "표시 언어를 저장하지 못했습니다. 다시 시도하세요.",
 	PauseFailure:    "일시 중지하지 못했습니다. 현재 상태를 확인하세요.", ResumeFailure: "접근을 재개하지 못했습니다. 현재 상태를 확인하세요.",
 	RevokeFailure: "권한을 해제하지 못했습니다. 등록된 Mac을 확인하세요.",
+
+	SettingUp: "WinRei Host 설치하는 중…", Updating: "WinRei Host 업데이트하는 중…", SettingUpNote: "끝나면 WinRei Host가 열립니다.",
 }

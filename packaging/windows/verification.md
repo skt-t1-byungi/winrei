@@ -44,6 +44,48 @@ On 2026-12-23 the same PC ran the setup EXE built from `aee471d`:
 | Removal | Pass. The window closed together with the service. Service, both rules, program folder and processes gone. Workspaces, other rules and the network label unchanged. Windows kept the profile folder of the service account |
 | New installation from the same file | Pass. Same registration and rules as before, started paused with an empty list |
 
+## Opening the setup file
+
+On 2026-12-29, uncommitted edits on the same PC through WinRei, never
+elevated and nothing installed. They belong to parts of PKG-02 and AT-03.
+
+| Check | Result on Windows |
+|---|---|
+| Tests of `cmd/winrei-host`, `hostui`, `setup`, `locale`, `service` and the busy check in `host` | Pass |
+| Dialogs with synthetic data in Korean: port in use, previous version back, running command, Host not open, Host can't open, plan and removal | Shown by Windows as task dialogs with the named buttons, the last one preselected. Read at 100 % |
+| Progress window with a replaced installer | Shown at 100 %. The close button is off. A close request from outside removes the window, and the process goes on |
+
+**Not tested here:** everything in the next section, 150 %, English dialogs
+and a screen reader.
+
+### Check on a real installation
+
+The owner approves each run. Use a build from a clean checkout and compare its
+SHA-256 first. Note every error number.
+
+1. **Update.** With no command running, double-click `WinRei-Setup.exe`. The
+   approval by Windows comes to the front and is the only question. Choose
+   No: nothing appears, and the Host still runs.
+2. Repeat and choose Yes. The progress window says that it updates, can't be
+   closed and ends by itself. WinRei Host opens. No other window appears.
+   The paired Mac, the pause state and the service registration are as before.
+3. Repeat step 2 with the same file. It ends the same way without a change.
+4. **Running command.** On the Mac run `winrei run -- ping -n 120 127.0.0.1`,
+   then open the setup file. The question comes before the approval, and
+   Enter cancels. Repeat and choose Update. WinRei Host opens, but the Mac
+   can't connect. After the command has ended, open WinRei Host again. The Mac
+   connects and `winrei status` shows the result.
+5. **Failure.** Run the setup file as administrator from the context menu. It
+   refuses with error number 38-0 and changes nothing.
+6. **Clean installation**, after `--machine-remove` with approval. Remove asks
+   once and says when it is done. Let another program listen on port 49731 and
+   open the setup file. The failure comes to the front, names the port, says
+   that nothing was changed and shows 25-10048. No folder, service, rule or startup entry stays. End that
+   program and repeat. WinRei Host opens paused and offers Connect a Mac.
+7. **Command line.** `--machine-install` and `--machine-update` show the plan
+   or both SHA-256 values after the approval, and Cancel changes nothing.
+8. Repeat steps 2 and 5 at 150 % display scale. Text and icons are sharp.
+
 ## Pairing with the code only
 
 On 2026-12-24, commit `7fe6742` on the same PC, not installed. Local runs with
