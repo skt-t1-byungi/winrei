@@ -7,7 +7,7 @@
     uv run site/fonts/build.py 'NotoSerifKR%5Bwght%5D.ttf'
 
 Run it again after a title changes. It takes weight 900 of Noto Serif KR,
-narrows the outlines to 76 %, a little more than both apps do, keeps only the characters that
+narrows the outlines to 84 % as both apps do, keeps only the characters that
 titles use and writes one file for Latin and one for Korean.
 """
 import hashlib
@@ -22,7 +22,7 @@ from fontTools.ttLib import TTFont
 from fontTools.varLib.instancer import instantiateVariableFont
 
 SHA256 = "11f8d5de6f1b79195efba3828aaa2ec95c1178f5ae976fb23c8d53250a9938f3"
-WIDTH = 0.76
+WIDTH = 0.84
 SITE = pathlib.Path(__file__).resolve().parent.parent
 TITLES = {"h1", "h2", "h3"}
 

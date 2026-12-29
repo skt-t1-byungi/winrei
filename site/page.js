@@ -29,7 +29,7 @@ const parts = new IntersectionObserver((entries) => {
     if (clock && !calm) run(clock);
   }
 }, { rootMargin: "0px 0px -22% 0px" });
-$$("[data-seen], .part, .stop").forEach((el) => parts.observe(el));
+$$("[data-seen], .part").forEach((el) => parts.observe(el));
 setTimeout(() => $$("[data-start]").forEach((el) => el.classList.add("seen")), 60);
 
 // From two minutes to the time in the page, together with its ruler.

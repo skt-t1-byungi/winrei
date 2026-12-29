@@ -23,8 +23,8 @@ Then open <http://localhost:4173/>.
   uv run site/fonts/build.py PATH_TO_SOURCE_FONT
   ```
 
-- **Commands** in the drawn session and in part 03 are real ones. Check them
-  when the CLI changes.
+- **Tone:** the page introduces the product. Say what the reader gets, in plain
+  sentences. Every picture shows the Mac and the PC, not a symbol.
 - **`img/review-*.webp`** is the conflict screen of the Mac app, drawn by its UI
   code with made-up files.
 
