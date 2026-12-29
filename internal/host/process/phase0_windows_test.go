@@ -92,7 +92,7 @@ func TestPhase0(t *testing.T) {
 					if omitted {
 						b = b[:1]
 					}
-					return contract.Stream{Bytes: b, Truncated: omitted || out.Truncated, Incomplete: out.Err != nil}
+					return contract.Stream{Bytes: b, Truncated: omitted || len(out.End) > 0, Incomplete: out.Err != nil}
 				}
 				got.Exit = &contract.Exit{Code: uint32(p.State.ExitCode()), Elapsed: p.Elapsed, Stdout: stream(p.Stdout), Stderr: stream(p.Stderr)}
 				if name == "exit-7" {

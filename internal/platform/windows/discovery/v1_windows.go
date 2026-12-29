@@ -33,7 +33,8 @@ func v1Record(display, host string, addr netip.Addr, ver *windows.OsVersionInfoE
 		return record{}, ErrUnavailable
 	}
 	// Accept public labels only. Never derive them from an account, a
-	// machine DNS suffix or a peer-supplied name. Reject ambiguous escapes.
+	// machine DNS suffix or a peer-supplied name. The caller decides where the
+	// computer name is public. Reject ambiguous escapes.
 	if len(display) < 1 || len(display) > 63 || !utf8.ValidString(display) || strings.TrimSpace(display) != display ||
 		strings.ContainsAny(display, "./\\@") || strings.IndexFunc(display, func(r rune) bool { return !unicode.IsPrint(r) }) >= 0 ||
 		len(host) < 1 || len(host) > 63 || host[0] == '-' || host[len(host)-1] == '-' {
@@ -44,8 +45,8 @@ func v1Record(display, host string, addr netip.Addr, ver *windows.OsVersionInfoE
 			return record{}, ErrUnavailable
 		}
 	}
-	// Windows answers address queries only for its own computer name, which
-	// must stay private. Hint the address of the opened route instead.
+	// Windows answers address queries only for its own computer name, which a
+	// public network must not learn. Hint the address of the opened route.
 	var ip4 string
 	if addr.Is4() && (addr.IsPrivate() || addr.IsLinkLocalUnicast()) {
 		ip4 = "ip4=" + addr.String()
@@ -57,7 +58,7 @@ func v1Record(display, host string, addr netip.Addr, ver *windows.OsVersionInfoE
 }
 
 // AnnounceV1 publishes a discovery hint for an already listening enrollment
-// endpoint. Both labels must be explicitly approved for public display.
+// endpoint. Both labels must be fit for everyone on that link to see.
 // Follow Announce's cancellation and policy rules. Only one registration
 // may be active. Treat any unconfirmed withdrawal as requiring service exit.
 func AnnounceV1(ctx context.Context, link Link, allowed func(Link) bool, display, host string) error {

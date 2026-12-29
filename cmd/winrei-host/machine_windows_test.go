@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"errors"
+	"io"
 	"net/netip"
 	"os"
 	"slices"
@@ -97,98 +98,145 @@ func TestLoginArgumentsAfterRestart(t *testing.T) {
 	}
 }
 
-func TestRemovalAdvice(t *testing.T) {
-	for _, ko := range []bool{false, true} {
-		err := errors.Join(setup.ErrLeftover, windows.ERROR_ACCESS_DENIED)
-		got := explain(err, ko)
-		if strings.Contains(got, pick(ko, "tray", "알림 영역")) || !strings.Contains(got, pick(ko, "access restrictions", "접근 권한")) {
-			t.Fatal(got)
-		}
-	}
-}
-
-func TestExplain(t *testing.T) {
-	// The state that needs action comes before its cause.
-	for want, err := range map[string]error{
-		"left in place":         errors.Join(service.ErrStart, service.ErrPreserved, setup.ErrLeftover),
-		"could not be removed":  errors.Join(setup.ErrFirewallRule, setup.ErrLeftover),
-		"Manual cleanup":        errors.Join(service.Mismatch("Type"), setup.ErrLeftover, setup.ErrManual),
-		"failed and was undone": errors.Join(service.ErrStart, service.ErrPreserved, setup.ErrUndone),
-		"49731":                 setup.ErrPorts,
-		"block all incoming":    setup.ErrFirewallBlocked,
-		"could not continue":    errors.New("other"),
-		"Nothing was changed":   setup.ErrDeclined,
-		"already on this PC":    errors.Join(setup.ErrInstalled, nil),
-		"running again":         errors.Join(service.ErrStart, setup.ErrRestored),
-		"keeps running":         errors.Join(service.ErrPreserved, setup.ErrKept),
-		"stopped halfway":       errors.Join(service.ErrStart, setup.ErrHalfway, service.ErrPreserved),
-	} {
-		if got := explain(err, false); !strings.Contains(got, want) {
-			t.Errorf("%q: %s", want, got)
-		}
-	}
-}
-
-func TestUpdateResult(t *testing.T) {
+// Every outcome has to survive the exit code, because the elevated process
+// says nothing else, and has to lead to the right advice in both languages.
+func TestFailure(t *testing.T) {
+	start := service.At(service.StepStart, errors.Join(service.ErrStart, windows.ERROR_SERVICE_REQUEST_TIMEOUT))
+	port := service.At(service.StepPorts, errors.Join(setup.ErrPorts, windows.WSAEADDRINUSE))
+	records := service.At(service.StepRecords, service.ErrPreserved)
 	for _, tc := range []struct {
-		name     string
-		outcome  error
-		wantCode int
-		reopen   bool
+		name, command string
+		err           error
+		state         state
+		number        string
+		en, ko        []string
 	}{
-		{"updated", nil, 0, true},
-		{"current", setup.ErrCurrent, 0, true},
-		{"restored", errors.Join(service.ErrStart, setup.ErrRestored), exitReopen, true},
-		{"login", errors.Join(setup.ErrLogin, service.ErrPreserved), exitReopen, true},
-		{"partial", errors.Join(setup.ErrCurrent, setup.ErrLogin), exitReopen, true},
-		{"declined", setup.ErrDeclined, 1, false},
-		{"idle", setup.ErrIdle, 1, false},
-		{"halfway", errors.Join(service.ErrStart, setup.ErrHalfway), 1, false},
+		{"port", installCommand, port, unchanged, "25-10048", []string{"wasn’t installed", "49731", "Nothing on this PC was changed"}, []string{"설치하지 못했습니다", "49731", "바뀐 것은 없습니다"}},
+		{"undone", installCommand, errors.Join(start, setup.ErrUndone), unchanged, "11-1053", []string{"Restart this PC", "Nothing on this PC was changed"}, []string{"다시 시작", "바뀐 것은 없습니다"}},
+		{"leftover", installCommand, errors.Join(port, setup.ErrLeftover), partial, "25-10048", []string{"still on this PC", "--machine-remove"}, []string{"남아 있습니다", "--machine-remove"}},
+		{"unowned leftover", installCommand, errors.Join(records, setup.ErrLeftover), unverified, "32-0", []string{"Don’t install again", "README.txt"}, []string{"다시 설치하지 말고", "README.txt"}},
+		{"manual", removeCommand, errors.Join(records, setup.ErrLeftover, setup.ErrManual), unverified, "32-0", []string{"wasn’t removed", "README.txt"}, []string{"제거하지 못했습니다", "README.txt"}},
+		{"kept", updateCommand, errors.Join(start, setup.ErrKept), unchanged, "11-1053", []string{"wasn’t updated", "Nothing on this PC was changed"}, []string{"업데이트하지 못했습니다", "바뀐 것은 없습니다"}},
+		{"restored", updateCommand, errors.Join(start, setup.ErrRestored), restored, "11-1053", []string{"previous version is back"}, []string{"이전 버전으로 되돌렸습니다"}},
+		{"halfway", updateCommand, errors.Join(start, setup.ErrHalfway, service.ErrPreserved), partial, "11-1053", []string{"stopped halfway", "--machine-remove"}, []string{"중간에 멈췄습니다", "--machine-remove"}},
+		{"idle", updateCommand, errors.Join(start, setup.ErrIdle), idle, "11-1053", []string{"already installed", "--machine-remove"}, []string{"이미 설치된", "--machine-remove"}},
+		{"startup", updateCommand, errors.Join(setup.ErrCurrent, setup.ErrLogin, service.At(service.StepStartup, windows.ERROR_ACCESS_DENIED)), updated, "29-5", []string{"won’t open by itself", "update is done"}, []string{"저절로 열리지 않습니다", "업데이트는 끝났지만"}},
+		{"unknown", installCommand, errors.New("private detail"), unchanged, "21-0", nil, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			result := setupResult(tc.outcome)
-			code := setupExit(result)
-			if code != tc.wantCode {
-				t.Fatalf("elevated exit %d, want %d", code, tc.wantCode)
+			err := classify(tc.err)
+			back := fromExit(uint32(exitCode(err)))
+			for _, err := range []error{err, back} {
+				f, failed := errors.AsType[*failure](err)
+				if !failed || f.state != tc.state || number(f.step, false) != "Error number "+tc.number || number(f.step, true) != "오류 번호 "+tc.number {
+					t.Fatalf("%#v", err)
+				}
+				for ko, wants := range map[bool][]string{false: tc.en, true: tc.ko} {
+					heading, text := f.text(tc.command, ko)
+					for _, want := range append(wants, tc.number) {
+						if !strings.Contains(heading+"\n"+text, want) {
+							t.Errorf("%q missing in %s: %s", want, heading, text)
+						}
+					}
+					if strings.Contains(heading+text, "private") || strings.Contains(heading+text, "%!") {
+						t.Error(text)
+					}
+				}
 			}
-			for _, launchErr := range []error{nil, windows.ERROR_FILE_NOT_FOUND} {
-				calls := 0
-				err := afterElevation("--machine-update", uint32(code), nil, false, func() error {
-					calls++
-					return launchErr
-				})
-				if (setupExit(err) == 0) != (tc.wantCode == 0 && launchErr == nil) || calls > 1 || (calls == 1) != tc.reopen {
-					t.Fatal("parent", err, "launches", calls)
-				}
-				if launchErr != nil && tc.reopen && !errors.Is(err, launchErr) {
-					t.Fatal("lost launch error", err)
-				}
+			if strings.Contains(back.Error(), "private") {
+				t.Error("detail left the elevated process")
 			}
 		})
 	}
-	for _, err := range []error{setup.ErrRestored, setup.ErrCurrent} {
+	if err := classify(setup.ErrDeclined); fromExit(uint32(exitCode(err))) != setup.ErrDeclined || fromExit(uint32(exitCode(nil))) != nil {
+		t.Error("no failure")
+	}
+}
+
+// Only our own codes may say what is left on the PC.
+func TestForeignExit(t *testing.T) {
+	for _, code := range []uint32{1, 2, service.HelperBusy, 0xC0000005, 0xC000013A, 0xFFFFFFFF, uint32(windows.ERROR_ACCESS_DENIED)} {
+		f, _ := errors.AsType[*failure](fromExit(code))
+		if f == nil || f.state != lost || f.step.Step != service.StepResult || f.step.Code != uint16(code) {
+			t.Fatalf("%#x: %#v", code, f)
+		}
 		for _, ko := range []bool{false, true} {
-			if !strings.Contains(explain(err, ko), "WinReiHost.exe") {
-				t.Error("missing recovery path", err)
+			if _, text := f.text(installCommand, ko); strings.Contains(text, pick(ko, "changed", "바뀐 것은")) {
+				t.Error("claims an unknown result", text)
 			}
 		}
 	}
 }
 
-func TestElevationFailureDoesNotLaunch(t *testing.T) {
-	never := func() error {
-		t.Fatal("unexpected launch")
-		return nil
+// A person who opened the setup file sees nothing after a success and one
+// dialog after a failure. Only a Host that stopped is opened again.
+func TestFinish(t *testing.T) {
+	restarted := classify(errors.Join(service.ErrStart, setup.ErrRestored))
+	for _, tc := range []struct {
+		name, command string
+		opened, err   error
+		retries       []error // results of opening it again
+		answers       []int
+		wantErr       bool
+	}{
+		{"installed", installCommand, nil, nil, nil, nil, false},
+		{"updated", updateCommand, nil, nil, nil, nil, false},
+		{"declined", installCommand, nil, setup.ErrDeclined, nil, nil, true},
+		{"removed", removeCommand, nil, nil, nil, []int{0}, false},
+		{"failed", installCommand, nil, classify(setup.ErrPorts), nil, []int{0}, true},
+		{"restored", updateCommand, nil, restarted, []error{nil}, []int{0}, true},
+		{"restored but closed", updateCommand, nil, restarted, []error{windows.ERROR_FILE_NOT_FOUND, nil}, []int{0, 0}, true},
+		{"didn't open", installCommand, windows.ERROR_FILE_NOT_FOUND, nil, []error{windows.ERROR_FILE_NOT_FOUND, nil}, []int{0, 0}, false},
+		{"didn't open, closed", installCommand, windows.ERROR_FILE_NOT_FOUND, nil, nil, []int{-1}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			retries, answers := tc.retries, tc.answers
+			show := func(uint32, string, string, ...string) int {
+				if len(answers) == 0 {
+					t.Fatal("unexpected dialog")
+				}
+				n := answers[0]
+				answers = answers[1:]
+				return n
+			}
+			open := func() error {
+				if len(retries) == 0 {
+					t.Fatal("unexpected start")
+				}
+				err := retries[0]
+				retries = retries[1:]
+				return err
+			}
+			err := finish(tc.command, tc.opened, tc.err, false, show, open)
+			if (err != nil) != tc.wantErr || (exitCode(err) != 0) != tc.wantErr || len(answers)+len(retries) != 0 {
+				t.Fatal(err, "dialogs left", len(answers), "starts left", len(retries))
+			}
+		})
 	}
-	if afterElevation("--machine-update", exitReopen, windows.ERROR_CANCELLED, false, never) == nil ||
-		afterElevation("--machine-remove", exitReopen, nil, false, never) == nil ||
-		afterElevation("--machine-remove", 0, nil, false, never) != nil {
-		t.Fatal("wrong elevation or removal result")
+}
+
+// The elevated options are for the program itself, and nothing works without
+// elevation.
+func TestMachineOptions(t *testing.T) {
+	for _, args := range [][]string{{"--machine-other"}, {installCommand, "--other"}, {installCommand, review, quiet}, {removeCommand, quiet}, {planCommand, quiet}} {
+		if err := machineSetup(args, io.Discard); err == nil || err.Error() != "invalid-options" {
+			t.Error(args, err)
+		}
+	}
+	if windows.GetCurrentProcessToken().IsElevated() {
+		t.Skip("needs an account without elevation")
+	}
+	for _, command := range []string{installCommand, updateCommand, removeCommand} {
+		f, _ := errors.AsType[*failure](change(command, false, false))
+		if f == nil || f.state != unchanged || f.step.Step != service.StepElevate {
+			t.Error(command, f)
+		}
 	}
 }
 
 // Without this resource Windows may run the program in a compatibility job,
-// where the service refuses to open the approval window.
+// where the service refuses to open the approval window, and has no task
+// dialogs or sharp text.
 func TestManifest(t *testing.T) {
 	const manifest = 24 // RT_MANIFEST
 	info, err := windows.FindResource(0, windows.CREATEPROCESS_MANIFEST_RESOURCE_ID, windows.ResourceID(manifest))
@@ -201,6 +249,6 @@ func TestManifest(t *testing.T) {
 	}
 	want, err := os.ReadFile("app.manifest")
 	if err != nil || !bytes.Equal(got, bytes.ReplaceAll(want, []byte("\r\n"), []byte("\n"))) {
-		t.Fatal("rebuild rsrc_windows_amd64.syso from app.rc", err)
+		t.Fatal("rebuild rsrc_windows_amd64.syso with go run manifest_gen.go", err)
 	}
 }

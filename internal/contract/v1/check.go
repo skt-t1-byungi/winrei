@@ -84,8 +84,12 @@ func (h Hello) Accept(peer Hello) error {
 			return ErrFrame
 		}
 		switch c {
-		case "workspace", "foreground", "logs", "label":
-		case "pull":
+		case "workspace", "foreground", "logs", "label", "name":
+		case "tail":
+			if !h.has("foreground") && !h.has("logs") {
+				return ErrFrame
+			}
+		case "pull", "adopt":
 			if !h.has("workspace") {
 				return ErrFrame
 			}
@@ -294,6 +298,8 @@ func (f Frame) Match(response Frame) bool {
 		return (r.Access == "allowed" || r.Access == "paused" || r.Access == "denied" || r.Access == "unknown") && validStatus(r.Desktop) && validStatus(r.RDP)
 	case *Lease:
 		return r.LeaseID != ""
+	case *Label:
+		return ValidName(r.Name)
 	case *Inventory:
 		return f.Body.(*Inspect).accepts(r)
 	case *Slot:

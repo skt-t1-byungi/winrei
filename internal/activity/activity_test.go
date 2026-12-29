@@ -2,8 +2,12 @@ package activity
 
 import (
 	"crypto/rand"
+	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/skt-t1-byungi/winrei/internal/workspace/workspacetest"
@@ -32,6 +36,68 @@ func TestPrivateReceipts(t *testing.T) {
 	r.RequestID = "../other"
 	if Save(r) == nil {
 		t.Fatal("unsafe receipt")
+	}
+}
+
+// A killed CLI cannot record that it stopped waiting.
+func TestNobodyWaits(t *testing.T) {
+	workspacetest.Home(t)
+	r := Entry{RequestID: rand.Text(), DeviceID: "lab", WorkspaceID: "project", State: "submitting"}
+	if err := Save(r); err != nil {
+		t.Fatal(err)
+	}
+	state := func() string {
+		t.Helper()
+		entries, err := Recent()
+		if err != nil || len(entries) != 1 {
+			t.Fatal(entries, err)
+		}
+		return entries[0].State
+	}
+	ended := exec.Command(os.Args[0], "-test.run=^$")
+	if err := ended.Run(); err != nil {
+		t.Fatal(err)
+	}
+	dir, _ := directory()
+	store := func(state string, background bool, waiter int) {
+		t.Helper()
+		workspacetest.Write(t, dir, r.RequestID, fmt.Sprintf(`{"RequestID":%q,"DeviceID":"lab","WorkspaceID":"project","State":%q,"Background":%t,"Waiter":%d}`, r.RequestID, state, background, waiter))
+	}
+	for _, tc := range []struct {
+		state      string
+		background bool
+		waiter     int
+		want       string
+	}{
+		{"submitting", false, os.Getpid(), "submitting"},
+		{"submitting", false, ended.Process.Pid, "unknown"},
+		{"submitting", false, 0, "unknown"}, // from an earlier version
+		{"running", false, os.Getpid(), "running"},
+		{"running", false, ended.Process.Pid, "unknown"}, // killed after someone asked
+		{"running", true, ended.Process.Pid, "running"},
+		{"running", false, 0, "running"},
+	} {
+		if store(tc.state, tc.background, tc.waiter); state() != tc.want {
+			t.Error(tc, state())
+		}
+	}
+
+	if err := os.Remove(filepath.Join(dir, r.RequestID)); err != nil {
+		t.Fatal(err)
+	}
+	if err := Save(r); err != nil || state() != "submitting" {
+		t.Fatal(state(), err)
+	}
+	r.State = "running" // someone asks while this process waits
+	if err := Update(r); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, r.RequestID)); err != nil || !strings.Contains(string(b), fmt.Sprintf(`"Waiter":%d}`, os.Getpid())) {
+		t.Fatal(string(b), err)
+	}
+	store("submitting", false, ended.Process.Pid)
+	if err := Update(r); err != nil || state() != "running" { // what the PC says now
+		t.Fatal(state(), err)
 	}
 }
 
@@ -75,6 +141,47 @@ func TestStaleOutcomeCannotResurrectPrunedReceipt(t *testing.T) {
 		t.Fatal("unstamped update after pruning", err)
 	}
 	if err = Save(list[0]); err != ErrChanged {
+		t.Fatal(err)
+	}
+}
+
+func TestExpand(t *testing.T) {
+	workspacetest.Home(t)
+	id := func(start string) string { return start + strings.Repeat("Q", 26-len(start)) }
+	for _, j := range [][2]string{
+		{id("3B25RE"), id("7F3A2C")},
+		{id("3B25AA"), ""},
+		{id("KM4T"), id("KM4T2")}, // one job, whichever ID is meant
+	} {
+		if err := Save(Entry{RequestID: j[0], RunID: j[1], DeviceID: "lab", WorkspaceID: "sample", State: "running"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for prefix, want := range map[string]string{
+		"3B25RE":         id("3B25RE"),
+		"3b25a":          id("3B25AA"),
+		"7f3a":           id("7F3A2C"),
+		id("7F3A2C"):     id("7F3A2C"),
+		"km4t":           id("KM4T"),
+		id("KM4T2"):      id("KM4T2"),
+		id("Z"):          id("Z"), // its record is gone
+		id("3B25"):       id("3B25"),
+		"3B25":           "",
+		"3B2":            "",
+		"":               "",
+		"QQQQ":           "",
+		id("3B25RE")[1:]: "",
+	} {
+		got, err := Expand(prefix)
+		if got != want || (err == nil) != (want != "") {
+			t.Errorf("%q: %q %v", prefix, got, err)
+		}
+		_, several := errors.AsType[Ambiguous](err)
+		if want == "" && several != (prefix == "3B25") || want == "" && !several && err != ErrNoRecord {
+			t.Errorf("%q: %v", prefix, err)
+		}
+	}
+	if _, err := Expand("3b25"); len(err.(Ambiguous)) != 2 {
 		t.Fatal(err)
 	}
 }

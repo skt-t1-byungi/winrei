@@ -31,7 +31,7 @@ type Inventory struct {
 // Lease stages payloads outside the execution copy. Commit must check Before
 // again, verify all staged bytes, apply only the proposed writes and removals,
 // and record ownership. An interruption never authorizes a launch. Close
-// discards pending stages and releases the lock.
+// discards pending stages and releases the lock. It can be repeated.
 type Lease interface {
 	Inspect(context.Context, []File) (Inventory, error)
 	Stage(context.Context, File, io.Reader) error
@@ -52,10 +52,12 @@ type Verified struct {
 }
 
 // Conflict captures the exact versions shown to a user. A decision is stale
-// if either copy changes. No exception can take ownership of a foreign file.
+// if either copy changes. Only Settle can take ownership of a foreign file.
 type Conflict struct {
 	WorkspaceID, Path   string
 	Owned, Mac, Windows *File
+	// LeftOut tells a file that the Mac no longer sends from a deleted one.
+	LeftOut bool `json:",omitempty"`
 }
 
 // Conflicts retains deterministic path order for one review. The CLI still
@@ -67,9 +69,37 @@ func (cs Conflicts) Unwrap() error { return &cs[0] }
 
 func (c *Conflict) Error() string {
 	if c.Owned == nil {
-		return fmt.Sprintf("Windows-only file %q is in the way; recover or move it first", c.Path)
+		return fmt.Sprintf("%q is already on the PC and WinRei did not send it; choose the version to keep", c.Path)
 	}
-	return fmt.Sprintf("Windows changed %q; recover it or explicitly use the Mac version", c.Path)
+	return fmt.Sprintf("%q changed on the PC; choose the version to keep", c.Path)
+}
+
+// Change says where a conflicting file differs from the last agreed version.
+type Change string
+
+const (
+	ChangedPC   Change = "changed on the PC"
+	ChangedBoth Change = "changed on both"
+	DeletedMac  Change = "deleted on the Mac"
+	DeletedPC   Change = "deleted on the PC"
+	Unsent      Change = "not sent by WinRei"
+	LeftOutMac  Change = "changed on the PC, no longer sent"
+)
+
+func (c Conflict) Change() Change {
+	switch {
+	case c.Owned == nil:
+		return Unsent
+	case c.LeftOut:
+		return LeftOutMac
+	case c.Mac == nil:
+		return DeletedMac
+	case c.Windows == nil:
+		return DeletedPC
+	case same(c.Owned, c.Mac):
+		return ChangedPC
+	}
+	return ChangedBoth
 }
 
 func optional(files map[string]File, name string) *File {
@@ -109,7 +139,7 @@ func validateInventory(desired map[string]File, inv Inventory) error {
 	return nil
 }
 
-func plan(m Manifest, inv Inventory, approved []Conflict) (ChangeSet, error) {
+func plan(m Manifest, inv Inventory) (ChangeSet, error) {
 	desired := Index(m.Files)
 	paths := maps.Clone(desired)
 	maps.Copy(paths, inv.Owned)
@@ -121,11 +151,11 @@ func plan(m Manifest, inv Inventory, approved []Conflict) (ChangeSet, error) {
 	for _, name := range slices.Sorted(maps.Keys(paths)) {
 		mac, owned, windows := optional(desired, name), optional(inv.Owned, name), optional(inv.Current, name)
 		if !same(owned, windows) && !(mac == nil && windows == nil) {
-			conflict := Conflict{m.WorkspaceID, name, owned, mac, windows}
-			if owned == nil || !slices.ContainsFunc(approved, conflict.matches) {
-				conflicts = append(conflicts, conflict)
+			if owned == nil || !same(mac, windows) {
+				conflicts = append(conflicts, Conflict{m.WorkspaceID, name, owned, mac, windows, mac == nil && excluded(m, name) != ""})
 				continue
 			}
+			// Both sides made the same change, so nothing can be lost.
 			changes.UseMac = append(changes.UseMac, name)
 		}
 		if mac == nil {
@@ -136,9 +166,6 @@ func plan(m Manifest, inv Inventory, approved []Conflict) (ChangeSet, error) {
 	}
 	if len(conflicts) > 0 {
 		return ChangeSet{}, conflicts
-	}
-	if len(changes.UseMac) != len(approved) {
-		return ChangeSet{}, ErrConflictChanged
 	}
 	return changes, nil
 }
@@ -232,7 +259,7 @@ func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error
 		if err != nil {
 			return err
 		}
-		changes, err := plan(m, inv, opts.UseMac)
+		changes, err := plan(m, inv)
 		if err != nil {
 			return err
 		}
@@ -261,9 +288,7 @@ func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error
 			}
 			return ctx.Err()
 		}
-		// Recheck the reviewed Mac version (including absence) after all
-		// staging, before a PC edit could be replaced or retired.
-		if len(changes.UseMac) > 0 || opts.Replacing {
+		if opts.Replacing {
 			if err := verifySource(); err != nil {
 				return err
 			}
@@ -273,11 +298,6 @@ func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error
 		}
 		if err = lease.Commit(ctx, changes); err != nil {
 			return err
-		}
-		if len(changes.UseMac) > 0 && opts.OnResolved != nil {
-			if err := opts.OnResolved(); err != nil {
-				return err
-			}
 		}
 		// Check retired paths too, even after they leave the ownership ledger.
 		verify := slices.Clone(m.Files)
@@ -319,7 +339,7 @@ func Recover(ctx context.Context, opts Options, peer Peer, c Conflict, dest stri
 		// Recovery reads the reviewed Windows copy into a new file. A local
 		// selection change (including an expired one-use grant) must not require
 		// a new transfer grant. Only replacement depends on both current copies.
-		current := Conflict{m.WorkspaceID, c.Path, optional(inv.Owned, c.Path), c.Mac, optional(inv.Current, c.Path)}
+		current := Conflict{WorkspaceID: m.WorkspaceID, Path: c.Path, Owned: optional(inv.Owned, c.Path), Mac: c.Mac, Windows: optional(inv.Current, c.Path)}
 		if !c.matches(current) {
 			return ErrConflictChanged
 		}

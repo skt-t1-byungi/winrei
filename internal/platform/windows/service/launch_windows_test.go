@@ -156,6 +156,9 @@ func TestWorkerEarlyExit(t *testing.T) {
 			if ctx.Err() != nil {
 				t.Fatal("helper did not exit")
 			}
+			if cancel(); worker.Early(ctx) != nil {
+				t.Fatal("reported too late")
+			}
 		})
 	}
 }
@@ -189,7 +192,7 @@ func TestWorkerLaunchRefusal(t *testing.T) {
 		{me, session, [32]byte{}, self},
 		{me, session, [32]byte{1}, nil},
 	} {
-		if w, e := launchHelper(t.Context(), run.sid, run.session, run.digest, valid, run.peer, WorkerMode.flag(), nil); w != nil || !errors.Is(e, ErrHelper) {
+		if w, e := launchHelper(t.Context(), run.sid, run.session, run.digest, valid, run.peer, []string{WorkerMode.flag()}, nil); w != nil || !errors.Is(e, ErrHelper) {
 			t.Fatal("unsafe launch", e)
 		}
 	}
@@ -214,7 +217,7 @@ func TestWorkerLaunchRefusal(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, e := launchHelper(ctx, me, session, [32]byte{1}, valid, self, WorkerMode.flag(), nil); !errors.Is(e, context.Canceled) {
+	if _, e := launchHelper(ctx, me, session, [32]byte{1}, valid, self, []string{WorkerMode.flag()}, nil); !errors.Is(e, context.Canceled) {
 		t.Fatal(e)
 	}
 }

@@ -3,6 +3,7 @@ package setup
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -147,6 +148,37 @@ func TestBlockedEntries(t *testing.T) {
 	}
 	if data, err := os.ReadFile(l.cli()); err != nil || string(data) != "local edit" {
 		t.Fatal("lost edit", err)
+	}
+}
+
+// A new app brings a new skill. Install switches to it, unless the user
+// edited the old one.
+func TestSkillUpdate(t *testing.T) {
+	for _, edited := range []bool{false, true} {
+		l := setupHome(t)
+		l.mustInstall(t, true, true, true)
+		skill := filepath.Join(l.skill(".agents"), "SKILL.md")
+		if edited {
+			write(t, skill, "my notes", 0600)
+		}
+		l.bundle(t, "skill/SKILL.md", "new skill")
+		if !edited {
+			l.expect(t, Installed, Update, Update)
+			l.mustInstall(t, false, true, true)
+			l.expect(t, Installed, Installed, Installed)
+		} else {
+			l.expect(t, Installed, Blocked, Blocked)
+			if err := l.install(false, true, true); err == nil || !strings.Contains(err.Error(), "preserved: "+l.skill(".agents")) {
+				t.Fatal("does not name the skill it left alone", err)
+			}
+			l.bundle(t, "winrei", "new CLI")
+			l.mustInstall(t, true, false, false) // the rest still updates
+			l.expect(t, Installed, Blocked, Blocked)
+		}
+		want := map[bool]string{true: "my notes", false: "new skill"}[edited]
+		if data, err := os.ReadFile(skill); err != nil || string(data) != want {
+			t.Fatalf("%q %v", data, err)
+		}
 	}
 }
 

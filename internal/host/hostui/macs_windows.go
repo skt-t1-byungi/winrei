@@ -10,155 +10,173 @@ import (
 	"github.com/egoist/mygo/ui"
 	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
 	"github.com/skt-t1-byungi/winrei/internal/design"
-	"github.com/skt-t1-byungi/winrei/internal/host/access"
 )
 
-// The registered Macs come first. Adding one is a separate action below
-// them, never a row that looks like a registered Mac.
+// macs lists who can use this PC. Connecting another one is a button of the
+// footer.
 func (a *app) macs(d screen) {
 	m := d.words
-	section(1, m.Macs)
 	if len(d.Macs) == 0 {
-		item("mac", m.NoMacs, nil)
+		ui.Column().Style(s.Width(s.Fill), s.MarginTop(28), s.Gap(8)).Children(func() {
+			ui.Text(m.NoMacs).Style(s.FontWeight(s.Semibold))
+			if d.offers() {
+				ui.Text(m.ConnectHint).Style(s.TextColor(design.Muted), s.FontSize(13))
+			}
+		})
+		return
 	}
+	ui.Row().Style(design.Row, design.Bottom, s.MarginTop(24), s.PaddingBottom(10)).Children(func() {
+		ui.Text(m.Macs).Style(s.FontSize(13), s.FontWeight(s.Semibold))
+	})
 	for _, mac := range d.Macs {
 		a.mac(d, mac)
 	}
-	if d.Pair != nil {
-		a.addMac(m.AddMac, func() {
-			// A page that just moved must not open a code by accident.
-			switch {
-			case a.early():
-			case len(d.Notices) >= access.MaxNotices:
-				a.failure.Set(m.NoticesFirst)
-			default:
-				a.apply(m.PairFailure, a.backend.(pairingBackend).StartPairing)
-			}
-		})
-	}
-	if d.Paused {
-		ui.Text(m.ResumeHint).Style(design.Small, s.MarginTop(8))
-	}
 }
 
-// addMac continues the list in its own columns, without a box of its own.
-func (a *app) addMac(label string, action func()) {
-	ui.ButtonBase().Label(label).OnClick(action).Disabled(a.busy).
-		Style(design.Row, quiet, s.PaddingX(0), s.Gap(10), s.MinHeight(44), s.Disabled(s.Opacity(.62))).
-		Children(func() {
-			design.Icon("plus", 16)
-			ui.Text(label).Style(design.Grow, s.FontSize(13), s.TextColor(design.Muted), s.SingleLine(true))
-		})
+func (m Mac) title() string { return cmp.Or(m.Alias, m.Label, m.Name) }
+
+// both is a Mac's name together with the short one that never changes.
+func (m Mac) both() string {
+	if m.title() == m.Name {
+		return m.Name
+	}
+	return m.title() + " · " + m.Name
 }
 
+// names shows both. Only the first can be long. It is also the Mac's own claim,
+// so it never pushes the short one out of view.
+func names(m Mac, look ...s.Attr) {
+	line := s.Of(append(look, s.SingleLine(true))...)
+	ui.Row().Style(design.Grow, s.Align(s.Center)).Tooltip(m.both()).Children(func() {
+		if m.title() == m.Name {
+			ui.Text(m.Name).Style(line)
+			return
+		}
+		ui.Text(m.title()).Style(line, s.MinWidth(0), s.Ellipsis("…"))
+		ui.Text("\u00a0· "+m.Name).Style(line, s.NoShrink(true))
+	})
+}
+
+// fade brings in softly what takes the place of something else.
+func fade() s.Attr {
+	if ui.Untrack(ui.Current().Preferences).ReduceMotion {
+		return s.Attr{}
+	}
+	return s.Of(s.Enter(s.Opacity(0)), ui.Animate(&ui.Transition{Opacity: true, Animation: ui.Animation{Duration: 120 * time.Millisecond}, ExitDuration: -1}))
+}
+
+// mac is one row. It keeps its height while it asks or is edited, so nothing
+// below it moves under the pointer.
 func (a *app) mac(d screen, mac Mac) {
 	m := d.words
-	// The generated name stays visible, so equal names remain distinct.
+	// The ID keeps two entries with equal names distinct for assistive tools.
 	label := func(name string) string { return fmt.Sprintf("%s · %s · %s", name, mac.title(), mac.ID) }
 	var toggle ui.Element
 	confirm := ui.NewSignal(false)
-	open := func() bool { return a.opened.Get() == mac.ID }
-	ui.Column().Style(s.Width(s.Fill), design.Bottom).Children(func() {
-		ui.Row().Style(design.Row, s.PaddingY(12)).OnKey(func(e ui.KeyEvent) bool {
-			if e.Key != ui.KeyEscape || !confirm.Peek() {
-				return false
-			}
+	size := ui.Current().Size()
+	narrow := func() bool { return size.Get().Width < 560 }
+	still := true // nothing fades while the page itself appears
+	soft := func() s.Attr {
+		if still {
+			return s.Attr{}
+		}
+		return fade()
+	}
+	ui.Row().Style(design.Row, design.Bottom, s.Height(68), s.When(narrow, s.Height(96))).OnKey(func(e ui.KeyEvent) bool {
+		switch {
+		case e.Key != ui.KeyEscape:
+			return false
+		case a.opened.Peek() == mac.ID:
+			a.closeRename()
+		case confirm.Peek():
 			confirm.Set(false)
 			toggle.Focus()
-			return true
-		}).Children(func() {
-			design.Icon("mac", 16)
-			ui.Column().Style(design.Grow, s.Gap(5)).Children(func() {
-				ui.Text(mac.title()).Style(s.SingleLine(true), s.Ellipsis("…")).Tooltip(mac.title())
-				d.origin(mac, mac.title())
-				if !mac.Waiting.IsZero() {
-					ui.Text(connecting(d, mac.Waiting)).Style(design.Small)
-				}
-			})
-			ui.Show(func() bool { return !confirm.Get() }, func() {
-				text := func() string {
-					if open() {
-						return m.Close
+		default:
+			return false
+		}
+		return true
+	}).Children(func() {
+		design.Icon("mac", 16)
+		ui.DynamicOn(func() bool { return a.opened.Get() == mac.ID }, func(open bool) {
+			if open {
+				a.rename(d, mac, label, narrow, soft())
+				return
+			}
+			ui.Column().Style(design.Grow, s.Gap(4)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill)).Children(func() { names(mac) })
+				ui.DynamicOn(confirm.Get, func(asks bool) {
+					detail := func() string { return d.made(mac) }
+					switch {
+					case asks && d.Administrator:
+						detail = func() string { return m.DisconnectAdmin }
+					case asks:
+						detail = func() string { return m.DisconnectAsk }
+					case !mac.Waiting.IsZero():
+						left := remaining(d, mac.Waiting)
+						detail = func() string { return m.Connecting + " · " + left() }
 					}
-					return m.Details
-				}
-				ui.ButtonBase().Label(func() string { return label(text()) }).OnClick(func() {
-					a.draft.Set(mac.Alias)
-					if a.opened.Peek() == mac.ID {
-						a.opened.Set("")
-					} else {
-						a.opened.Set(mac.ID)
-					}
-				}).Style(quiet).Children(func() {
-					ui.Text(text).Style(design.Small)
-					arrow := ui.Box().Style(s.Size(10), s.NoShrink(true)).Draw(func(p *ui.Painter, r ui.Rect) {
-						from, to := r.Y+3.5, r.Y+7
-						if a.opened.Peek() == mac.ID {
-							from, to = to, from
-						}
-						var path ui.Path
-						path.MoveTo(r.X+1.5, from).LineTo(r.X+5, to).LineTo(r.X+8.5, from)
-						p.StrokePath(&path, 1.25, design.Muted)
-					})
-					ui.Watch(a.opened.Get, func(_, _ string) { arrow.Repaint() })
+					ui.Text(detail).Style(design.Small, soft())
 				})
 			})
-			// Keep the original action under the pointer as Cancel. Confirm is
-			// inserted to its left, outside the double-click target.
+			// The place that was clicked becomes Cancel. The answer takes the
+			// place of Rename, outside the target of a double click.
+			ui.DynamicOn(confirm.Get, func(asks bool) {
+				if asks {
+					a.button(m.Disconnect, true, func() {
+						a.apply(m.DisconnectFailure, func() error { return a.backend.Revoke(mac) })
+						confirm.Set(false)
+					}).Label(label(m.Disconnect)).Style(soft())
+				} else if _, ok := a.backend.(namingBackend); ok {
+					edit := a.button(m.Rename, false, func() { a.draft.Set(mac.Alias); a.opened.Set(mac.ID) }).Label(label(m.Rename)).Style(soft())
+					if a.refocus == mac.ID {
+						a.refocus = ""
+						edit.AutoFocus()
+					}
+				}
+			})
 			action := func() string {
 				if confirm.Get() {
 					return m.Cancel
 				}
-				return m.Review
+				return m.Disconnect + "…"
 			}
-			ui.Show(confirm, func() {
-				a.button(m.Revoke, true, func() {
-					a.apply(m.RevokeFailure, func() error { return a.backend.Revoke(mac) })
-					confirm.Set(false)
-				}).Label(label(m.Revoke))
-			})
-			toggle = ui.ButtonBase().Label(func() string { return label(action()) }).OnClick(func() { confirm.Set(!confirm.Peek()) }).Disabled(a.busy).Style(secondary, s.MinWidth(108)).Children(func() { ui.Text(action) })
+			toggle = ui.ButtonBase().Label(func() string { return label(action()) }).OnClick(func() { confirm.Set(!confirm.Peek()) }).Disabled(a.busy).
+				Style(secondary, s.MinWidth(120), s.Disabled(s.Opacity(.62))).Children(func() { ui.Text(action) })
 		})
-		ui.Show(confirm, func() { ui.Text(d.limits()).Style(design.Small, s.PaddingBottom(12)) })
-		ui.Show(open, func() { a.macDetails(d, mac) })
 	})
+	still = false
 }
 
-func (a *app) macDetails(d screen, mac Mac) {
-	m := d.words
-	ui.Column().Style(s.Width(s.Fill), s.Background(design.Panel), s.Padding(14, 14, 16), s.MarginBottom(12), s.Gap(14)).Children(func() {
-		if b, ok := a.backend.(namingBackend); ok {
-			wrong := func() bool { name := strings.TrimSpace(a.draft.Get()); return name != "" && !v1.ValidName(name) }
-			save := func() {
-				name := strings.TrimSpace(a.draft.Peek())
-				if name == mac.Alias || name != "" && !v1.ValidName(name) {
-					return
-				}
-				a.perform(m.RenameFailure, func() error { return b.Rename(mac, name) }, func(screen) { a.opened.Set("") })
+func (a *app) closeRename() {
+	a.refocus = a.opened.Peek()
+	a.opened.Set("")
+}
+
+// rename edits the name where it stands. The line below it tells who sees the
+// name, or why it can't be used.
+func (a *app) rename(d screen, mac Mac, label func(string) string, narrow func() bool, soft s.Attr) {
+	m, b := d.words, a.backend.(namingBackend)
+	name := func() string { return strings.TrimSpace(a.draft.Get()) }
+	wrong := func() bool { return name() != "" && !v1.ValidName(name()) }
+	useless := func() bool { return wrong() || name() == mac.Alias }
+	save := func() {
+		if !useless() {
+			alias := name()
+			a.perform(or(m.RenameFailure, func() error { return b.Rename(mac, alias) }), func(screen) { a.closeRename() })
+		}
+	}
+	ui.Column().Style(design.Grow, s.Gap(4), soft).Children(func() {
+		ui.TextInputBase(a.draft).Placeholder(cmp.Or(mac.Label, mac.Name)).MaxLength(64).OnSubmit(save).Label(m.Alias).AutoFocus().
+			Style(s.Width(s.Fill), s.Height(32), s.PaddingX(5), s.MarginLeft(-6), s.Background(design.Paper), s.BorderWidth(1), s.BorderColor(design.Faint), s.Radius(2), s.Focused(s.BorderColor(design.Ink), s.BorderWidth(2)))
+		ui.Text(func() string {
+			if wrong() {
+				return m.BadName
 			}
-			ui.Column().Style(s.Width(s.Fill), s.Gap(6)).Children(func() {
-				ui.Text(m.Alias).Style(design.Small)
-				ui.Row().Style(design.Row).Children(func() {
-					ui.TextInputBase(a.draft).Placeholder(cmp.Or(mac.Label, mac.Name)).MaxLength(64).OnSubmit(save).Label(m.Alias).
-						Style(design.Grow, s.MinHeight(36), s.PaddingX(10), s.Background(design.Paper), s.BorderWidth(1), s.BorderColor(design.Faint), s.Radius(2), s.Focused(s.BorderColor(design.Ink), s.BorderWidth(2)))
-					a.guardedButton(m.Save, false, func() bool { return wrong() || strings.TrimSpace(a.draft.Get()) == mac.Alias }, save)
-				})
-				ui.Show(wrong, func() { ui.Text(m.BadName).Style(s.FontSize(12)) })
-			})
-		}
-		detail := func(name, value string) {
-			ui.Column().Style(s.Width(s.Fill), s.Gap(3)).Children(func() {
-				ui.Text(name).Style(design.Small)
-				ui.Text(value).Style(s.FontSize(12), s.Font("monospace"))
-			})
-		}
-		if mac.Label != "" && mac.Alias != "" {
-			detail(m.OwnName, mac.Label)
-		}
-		detail(m.Registered, mac.Name)
-		// The Mac shows the same fingerprint. Wrap it, never shorten it.
-		detail(m.Key, cmp.Or(mac.Enrollment.Fingerprint, mac.ID))
+			return fmt.Sprintf(m.OnlyHere, cmp.Or(mac.Label, mac.Name))
+		}).Style(design.Small, s.MaxLines(1), s.Ellipsis("…"), s.When(narrow, s.MaxLines(3)), s.When(wrong, s.TextColor(design.Ink), s.FontWeight(s.Semibold)))
 	})
+	a.button(m.Cancel, false, a.closeRename).Label(label(m.Cancel)).Style(soft)
+	a.guardedButton(m.Save, true, useless, save).Label(label(m.Save)).Style(soft)
 }
 
 // countdown follows a deadline in whole seconds and stops at zero.

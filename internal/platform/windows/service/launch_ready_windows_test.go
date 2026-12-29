@@ -107,17 +107,17 @@ func TestLoginPanel(t *testing.T) {
 	// The observed startup ran the worker 66 seconds before unlock, longer
 	// than both the service startup deadline and the helper handshake.
 	for _, tc := range []struct {
-		name                    string
-		login                   bool
-		unlock, stop, elapsed   time.Duration
-		watchWorker, watchPanel bool
+		name                  string
+		login                 bool
+		unlock, stop, elapsed time.Duration
+		opens                 bool
 	}{
-		{"unlocked", true, 0, 0, 0, true, true},
-		{"automatic locked sign-in", true, 67 * time.Second, 0, 67 * time.Second, false, true},
-		{"early worker failure", true, time.Hour, time.Second, time.Second, true, false},
-		{"worker exits at unlock", true, time.Minute, time.Minute, time.Minute, false, false},
-		{"worker exits before unlock", true, time.Hour, time.Minute, time.Minute, false, false},
-		{"manual launch", false, time.Hour, 0, 0, true, true},
+		{"unlocked", true, 0, 0, 0, true},
+		{"automatic locked sign-in", true, 67 * time.Second, 0, 67 * time.Second, true},
+		{"early worker failure", true, time.Hour, time.Second, time.Second, false},
+		{"worker exits at unlock", true, time.Minute, time.Minute, time.Minute, false},
+		{"worker exits before unlock", true, time.Hour, time.Minute, time.Minute, false},
+		{"manual launch", false, time.Hour, 0, 0, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -164,18 +164,13 @@ func TestLoginPanel(t *testing.T) {
 				if tc.login {
 					check = ready
 				}
-				got, err := launchHelpers(broker, check, launch)
+				first, opened, err := launchHelpers(broker, check, launch)
 				modes := []Mode{WorkerMode}
-				var watch []*Worker
-				if tc.watchWorker {
-					watch = append(watch, worker)
-				}
-				if tc.watchPanel {
+				if tc.opens {
 					modes = append(modes, PanelMode)
-					watch = append(watch, panel)
 				}
-				if err != nil || !slices.Equal(calls, modes) || !slices.Equal(got, watch) || time.Since(start) != tc.elapsed {
-					t.Fatalf("calls %q, watching %d, elapsed %v, err %v", calls, len(got), time.Since(start), err)
+				if err != nil || !slices.Equal(calls, modes) || first != worker || (opened == panel) != tc.opens || time.Since(start) != tc.elapsed {
+					t.Fatalf("calls %q, panel %v, elapsed %v, err %v", calls, opened, time.Since(start), err)
 				}
 			})
 		})
@@ -193,7 +188,7 @@ func TestLoginServiceStopped(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer worker.Close()
-	watch, err := launchHelpers(broker, func() error {
+	first, panel, err := launchHelpers(broker, func() error {
 		broker.Close() // the worker is still draining a job at unlock
 		return nil
 	}, func(m Mode) (*Worker, error) {
@@ -202,7 +197,7 @@ func TestLoginServiceStopped(t *testing.T) {
 		}
 		return &Worker{Peer: worker}, nil
 	})
-	if err != nil || len(watch) != 0 || !LivePeer(worker) {
-		t.Fatalf("after stop: %v, %v", watch, err)
+	if err != nil || first != nil || panel != nil || !LivePeer(worker) {
+		t.Fatalf("after stop: %v, %v, %v", first, panel, err)
 	}
 }

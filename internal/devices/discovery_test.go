@@ -1,6 +1,10 @@
 package devices
 
-import "testing"
+import (
+	"context"
+	"errors"
+	"testing"
+)
 
 func TestHandoff(t *testing.T) {
 	d := Device{Address: "pc.local", State: "paused", RDP: "ready"}
@@ -19,9 +23,41 @@ func TestHandoff(t *testing.T) {
 	if _, err := desktopURI(d); err != ErrIdentity {
 		t.Fatal("changed identity ignored")
 	}
-	d.State, d.RDP = "ready", "unknown"
-	if _, err := desktopURI(d); err != ErrRDP {
-		t.Fatal("command check enabled RDP")
+}
+
+func TestOpenDesktop(t *testing.T) {
+	gone, stop := context.WithCancel(t.Context())
+	stop()
+	for _, tc := range []struct {
+		rdp     string
+		ctx     context.Context
+		answers bool
+		open    error
+		want    error
+		asked   bool
+	}{
+		{rdp: "ready", answers: true, asked: true},
+		{rdp: "ready", want: ErrRDPNoAnswer, asked: true},
+		{rdp: "unavailable", answers: true, asked: true}, // it answers by now
+		{rdp: "unavailable", want: ErrRDPNoAnswer, asked: true},
+		{rdp: "ready", answers: true, open: errors.New("exit status 1"), want: ErrDesktop, asked: true},
+		{rdp: "ready", ctx: gone, want: context.Canceled, asked: true},
+		{rdp: "disabled", want: ErrRDPOff},
+		{rdp: "unsupported", want: ErrRDPUnsupported},
+		{rdp: "unknown", want: ErrRDP},
+		{want: ErrRDP},
+	} {
+		if tc.ctx == nil {
+			tc.ctx = t.Context()
+		}
+		asked, opened := false, false
+		err := openDesktop(tc.ctx, Device{Address: "pc.local", RDP: tc.rdp}, func(_ context.Context, address string) bool {
+			asked = address == "pc.local"
+			return tc.answers
+		}, func(string) error { opened = true; return tc.open })
+		if err != tc.want || asked != tc.asked || opened != tc.answers {
+			t.Errorf("%+v: %v", tc, err)
+		}
 	}
 }
 

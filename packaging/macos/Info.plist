@@ -15,7 +15,7 @@
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
   <key>NSHighResolutionCapable</key><true/>
-  <key>NSLocalNetworkUsageDescription</key><string>Find nearby Windows PCs running WinRei Host for pairing.</string>
+  <key>NSLocalNetworkUsageDescription</key><string>Find nearby Windows PCs running WinRei Host to connect to.</string>
   <key>NSBonjourServices</key><array><string>_winrei._tcp</string></array>
 </dict>
 </plist>

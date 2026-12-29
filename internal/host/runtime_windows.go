@@ -22,23 +22,28 @@ type Selection struct {
 	Account *windows.SID
 	Digest  [32]byte // installed image, from the installer's receipt
 	// Open binds both listeners on the approved network, or fails. They
-	// close when the context ends.
-	Open func(context.Context) (Route, error)
-	// Name is the public label the administrator approved for this PC.
-	Name string
+	// close when the context ends. device is the ID of this installation.
+	Open func(ctx context.Context, device string) (Route, error)
 }
 
 // Route is one opening of the approved network.
 type Route struct {
 	Enrollment, SSH net.Listener
 	Address         string // for the local screen only
+	// Name is what anyone on this network may see. A Mac finds the PC again by
+	// the name it got while pairing, so announce the same one.
+	Name string
 	// Announce publishes the discovery hint until the context ends or allowed
 	// turns false. Optional.
 	Announce func(ctx context.Context, allowed func() bool) error
+	Public   bool // Windows calls this network public
 }
 
 // RouteView is what the local screen may show about the listeners.
-type RouteView struct{ State, Address string }
+type RouteView struct {
+	State, Address, Name string
+	Public               bool
+}
 
 const (
 	RouteListening = "listening"
@@ -63,7 +68,7 @@ func routeState(err error) string {
 type Runtime struct {
 	pick    Selection
 	policy  access.Policy
-	enroll  access.HostExchange
+	pairing func(name string) (access.HostExchange, error)
 	consent *access.Consent
 	panel   *PanelServer
 	gate    *Gateway
@@ -114,11 +119,7 @@ func Run(ctx context.Context, bridge *service.Bridge, ready func(), dir string, 
 	if err != nil {
 		return service.At(service.StepPipe, err)
 	}
-	exchange, err := ledger.Exchange(pick.Name)
-	if err != nil {
-		return err
-	}
-	r := &Runtime{pick: pick, policy: ledger.Policy, enroll: exchange, consent: consent, panel: panel, next: endpoint.Next, retry: 2 * time.Second}
+	r := &Runtime{pick: pick, policy: ledger.Policy, pairing: ledger.Exchange, consent: consent, panel: panel, next: endpoint.Next, retry: 2 * time.Second}
 	panel.route = r.route
 	r.server = sshhost.Server{HostKey: ledger.HostKey, Account: user, Authorize: ledger.Policy.SSHPrincipal}
 	return r.run(ctx, bridge, ready)
@@ -167,16 +168,24 @@ func pause(ctx context.Context, d time.Duration) bool {
 func (r *Runtime) listen(ctx context.Context) (err error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	route, err := r.pick.Open(ctx)
+	state, err := r.policy.Snapshot()
 	if err != nil {
 		return err
 	}
-	r.view.Store(&RouteView{RouteListening, route.Address})
+	route, err := r.pick.Open(ctx, state.Device)
+	if err != nil {
+		return err
+	}
+	exchange, err := r.pairing(route.Name)
+	if err != nil {
+		return err
+	}
+	r.view.Store(&RouteView{RouteListening, route.Address, route.Name, route.Public})
 	var work sync.WaitGroup
 	defer func() { cancel(); work.Wait() }()
 	work.Go(func() {
 		defer cancel()
-		r.consent.Accept(ctx, route.Enrollment, r.enroll, enroll.Complete)
+		r.consent.Accept(ctx, route.Enrollment, exchange, enroll.Complete)
 	})
 	if route.Announce != nil && !r.uncertain {
 		work.Go(func() { r.uncertain = r.announce(ctx, route.Announce) })

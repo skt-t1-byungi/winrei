@@ -84,8 +84,6 @@ func TestDeltaAndOwnership(t *testing.T) {
 	}
 	check(t, dir, "bin/windows.exe", "cache")
 	put(t, opts.Root, "bin/windows.exe", "source")
-	c := conflict(t, opts, h)
-	opts.UseMac = []workspace.Conflict{c}
 	blocked(t, opts, h)
 	check(t, dir, "bin/windows.exe", "cache")
 }
@@ -100,7 +98,7 @@ func conflict(t *testing.T, opts workspace.Options, h workspace.Peer) workspace.
 	return *c
 }
 
-func TestExplicitResolution(t *testing.T) {
+func TestConflictAndRecovery(t *testing.T) {
 	opts, h, dir := pair(t)
 	put(t, opts.Root, "x", "base")
 	syncOK(t, opts, h, 1, 0)
@@ -116,22 +114,12 @@ func TestExplicitResolution(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(t, out, "copy", "remote")
-	opts.UseMac = []workspace.Conflict{c}
-	put(t, dir, "x", "new remote")
-	blocked(t, opts, h)
-	check(t, dir, "x", "new remote")
-	opts.UseMac = []workspace.Conflict{conflict(t, opts, h)}
-	put(t, opts.Root, "x", "new local")
-	blocked(t, opts, h)
-	opts.UseMac = []workspace.Conflict{conflict(t, opts, h)}
-	syncOK(t, opts, h, 1, 0)
-	check(t, dir, "x", "new local")
-	put(t, dir, "x", "edit")
+	check(t, dir, "x", "remote")
 	if err := os.Remove(filepath.Join(opts.Root, "x")); err != nil {
 		t.Fatal(err)
 	}
 	blocked(t, opts, h)
-	check(t, dir, "x", "edit")
+	check(t, dir, "x", "remote")
 }
 
 type inject struct {
@@ -253,39 +241,6 @@ func TestRemoteLink(t *testing.T) {
 	check(t, outside, "data", "untouched")
 }
 
-func TestReviewCannotOutliveSourceWhileStaging(t *testing.T) {
-	for _, remove := range []bool{false, true} {
-		opts, h, dir := pair(t)
-		put(t, opts.Root, "a", "base")
-		syncOK(t, opts, h, 1, 0)
-		put(t, dir, "a", "PC edit")
-		if remove {
-			if err := os.Remove(filepath.Join(opts.Root, "a")); err != nil {
-				t.Fatal(err)
-			}
-		} else {
-			put(t, opts.Root, "a", "approved")
-		}
-		opts.UseMac = []workspace.Conflict{conflict(t, opts, h)}
-		put(t, opts.Root, "z", "another change")
-		mutated := false
-		during := inject{h, func(l workspace.Lease) workspace.Lease {
-			return fault{Lease: l, stage: func(f workspace.File, r io.Reader) io.Reader {
-				if f.Path == "z" {
-					put(t, opts.Root, "a", "changed")
-					mutated = true
-				}
-				return r
-			}}
-		}}
-		blocked(t, opts, during)
-		if !mutated {
-			t.Fatal("fixture did not reach mutation")
-		}
-		check(t, dir, "a", "PC edit")
-	}
-}
-
 func TestRecoverForeignAfterOneUseGrant(t *testing.T) {
 	opts, h, dir := pair(t)
 	id, err := workspace.ID(opts)
@@ -304,22 +259,4 @@ func TestRecoverForeignAfterOneUseGrant(t *testing.T) {
 	check(t, dst, "copy", "PC version")
 	check(t, dir, ".env", "PC version")
 	check(t, opts.Root, ".env", "local version")
-}
-
-func TestConsumeApprovalEvenIfCancelledAfterCommit(t *testing.T) {
-	opts, h, dir := pair(t)
-	put(t, opts.Root, "x", "mac")
-	syncOK(t, opts, h, 1, 0)
-	put(t, dir, "x", "windows")
-	opts.UseMac = []workspace.Conflict{conflict(t, opts, h)}
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	recorded := 0
-	opts.OnResolved = func() error { recorded++; return nil }
-	peer := inject{h, func(l workspace.Lease) workspace.Lease { return fault{Lease: l, commit: cancel} }}
-	err := workspace.Sync(ctx, opts, peer, func(workspace.Verified) error { t.Fatal("unexpected launch"); return nil })
-	if err == nil || recorded != 1 {
-		t.Fatal(err, recorded)
-	}
-	check(t, dir, "x", "mac")
 }

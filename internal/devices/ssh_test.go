@@ -11,6 +11,7 @@ import (
 	"errors"
 	"io"
 	"slices"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -97,9 +98,9 @@ func TestApprovedCredential(t *testing.T) {
 func TestLiveAccessWithoutSideEffects(t *testing.T) {
 	s, h := testStore(t), host("pc")
 	d := enroll(t, s, h)
-	h.facts.desktop = "ready"
+	h.facts.desktop, h.facts.rdp = "ready", "ready"
 	fresh, err := s.Live(t.Context(), d.ID)
-	if err != nil || fresh.Desktop != "ready" || h.commands != 1 || h.writes != 1 {
+	if err != nil || fresh.Desktop != "ready" || fresh.RDP != "unknown" || h.commands != 1 || h.writes != 1 {
 		t.Fatal(fresh, err)
 	}
 	stored, err := s.Resolve(d.ID, "")
@@ -224,56 +225,86 @@ func TestProbeV1(t *testing.T) {
 }
 
 func TestPinnedDiscoveryRetries(t *testing.T) {
-	s, h := testStore(t), host("pc")
+	s, h := testStore(t), host("7K2MQ")
+	h.Address, h.facts.address = "pc.local", "pc.local"
 	d := enroll(t, s, h)
 	enroll(t, s, host("other"))
+	if err := s.update(func(c *settings) error { c.Paired[0].PCName = "STUDIO-PC"; return nil }); err != nil {
+		t.Fatal(err)
+	}
 	cfg, err := s.read()
 	if err != nil {
 		t.Fatal(err)
 	}
 	p := cfg.Paired[0]
+	const (
+		home    = "pc.local"
+		offline = "silent.local"
+		taken   = "other.local" // another PC, whatever it announces
+		moved   = "new.local"
+		refused = "refused.local"
+	)
+	near := func(name string, addresses ...string) (list []Candidate) {
+		for _, a := range addresses {
+			list = append(list, Candidate{Name: name, Address: a, OS: d.OS, Arch: d.Arch})
+		}
+		return list
+	}
 	for _, tc := range []struct {
 		name    string
 		initial error
-		hints   []string
+		found   []Candidate
 		want    error
-		tries   int
-		delay   time.Duration
+		asked   []string // after the stored address was silent twice
 	}{
-		{"new address", ErrOffline, []string{"new.local"}, nil, 3, 1250 * time.Millisecond},
-		{"offline", ErrOffline, nil, ErrOffline, 3, 1250 * time.Millisecond},
-		{"duplicate", ErrOffline, []string{"new.local", "another.local"}, ErrIdentity, 2, 1250 * time.Millisecond},
-		{"another paired route", ErrOffline, []string{"OTHER.local."}, ErrIdentity, 3, 1250 * time.Millisecond},
-		{"pin mismatch", ErrIdentity, nil, ErrIdentity, 1, 0},
-		{"denied", ErrDenied, nil, ErrDenied, 1, 0},
+		{"new address", ErrOffline, append(near(d.Alias, moved), near("someone", taken)...), nil, []string{moved}},
+		{"computer name", ErrOffline, append(near("STUDIO-PC", moved), near("someone", taken)...), nil, []string{moved}},
+		{"name from the ID", ErrOffline, append(near("Windows PC 7K2M", moved), near("Windows PC", taken)...), nil, []string{moved}},
+		{"same name twice", ErrOffline, near(d.Alias, taken, moved), nil, []string{moved, taken}},
+		{"new name", ErrOffline, near("someone", moved, taken), nil, []string{moved, taken}},
+		{"name taken over", ErrOffline, append(near(d.Alias, taken), near("someone", moved)...), nil, []string{moved, taken}},
+		{"removed on the PC", ErrOffline, near("someone", refused), errRefused, []string{refused}},
+		{"offline", ErrOffline, nil, ErrOffline, []string{home}},
+		{"only others", ErrOffline, append(near(d.Alias, taken), near("someone", offline)...), ErrOffline, []string{taken, home, offline}},
+		{"other kind", ErrOffline, []Candidate{{Name: d.Alias, Address: moved, OS: d.OS, Arch: "arm64"}}, ErrOffline, []string{home}},
+		{"pin mismatch", ErrIdentity, near(d.Alias, moved), ErrIdentity, nil},
+		{"denied", ErrDenied, near(d.Alias, moved), ErrDenied, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				start := time.Now()
-				var tries int
-				dial := func(address string) (session, error) {
-					tries++
-					if address == d.Address {
+				var mu sync.Mutex
+				var asked []string
+				dial := func(_ context.Context, address string) (session, error) {
+					mu.Lock()
+					asked = append(asked, address)
+					mu.Unlock()
+					switch address {
+					case home:
 						return nil, tc.initial
+					case taken:
+						return nil, ErrIdentity // the pin decides, not the name
+					case refused:
+						return nil, errRefused
+					case moved:
+						time.Sleep(time.Millisecond) // the others answer first
+						return h, nil
 					}
-					if address == "OTHER.local." {
-						return nil, ErrIdentity // the pin decides, not the route
-					}
-					if address != "new.local" || tries != 3 {
-						t.Fatal("unexpected route", address)
-					}
-					return h, nil
+					return nil, ErrOffline
 				}
-				discover := func(context.Context) ([]Candidate, error) {
-					hints := []Candidate{{Name: "someone", Address: "unrelated.local", OS: d.OS, Arch: d.Arch}}
-					for _, a := range tc.hints {
-						hints = append(hints, Candidate{Name: d.Alias, Address: a, OS: d.OS, Arch: d.Arch})
-					}
-					return hints, nil
+				conn, err := s.reconnect(t.Context(), p, []string{"workspace", "foreground"}, dial, func(context.Context) ([]Candidate, error) { return tc.found, nil })
+				if err != tc.want || (conn != nil) != (tc.want == nil) {
+					t.Fatal(conn, err)
 				}
-				_, err := s.reconnect(t.Context(), p, []string{"workspace", "foreground"}, dial, discover)
-				if err != tc.want || tries != tc.tries || time.Since(start) != tc.delay {
-					t.Fatalf("error %v tries %d delay %v", err, tries, time.Since(start))
+				want, delay := []string{home}, time.Duration(0)
+				if tc.initial == ErrOffline {
+					want, delay = append([]string{home, home}, tc.asked...), 1250*time.Millisecond
+				}
+				if len(asked) > 2 {
+					slices.Sort(asked[2:])
+				}
+				if !slices.Equal(asked, want) || time.Since(start).Truncate(10*time.Millisecond) != delay {
+					t.Fatalf("asked %v after %v", asked, time.Since(start))
 				}
 			})
 		})
@@ -377,7 +408,7 @@ type roamHost struct {
 }
 
 func (h *roamHost) connect(ctx context.Context, p pairing) (session, error) {
-	return h.store.reconnect(ctx, p, nil, func(address string) (session, error) {
+	return h.store.reconnect(ctx, p, nil, func(_ context.Context, address string) (session, error) {
 		h.tries++
 		if address == h.facts.address {
 			return h.fakeHost, nil

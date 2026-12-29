@@ -1,11 +1,20 @@
 # Mac presentation
 
-The app and menu flyout share the same model. Only the device store can
-report approval, readiness or remote removal. Job views use local CLI
-receipts. Open a conflict to compare versions, save a PC copy outside the
-project or select managed files for replacement. Applying the confirmed list
-does not rerun a command. Real comparisons require an authenticated Host. Older
-receipts without a project root and conflict list are read-only.
+The app and the menu flyout share one model. Only the device store can report
+approval, readiness or removal. Activity and the review read local CLI
+receipts.
+
+- The steps on the left appear until the first PC is connected. After that,
+  the window has two places, Devices and Activity. More PCs are connected
+  inside the device list.
+- The default PC is mentioned only when several PCs are connected.
+- The conflict review applies all choices at once, through `Client.Settle`.
+  Nothing is chosen beforehand, and a file that changed again needs a new
+  choice. Versions that can't be compared as text open in Quick Look, from
+  private quarantined copies that go away with the review. The review never
+  runs a command.
+- The window and the menu show no request, device or run ID. Copied commands
+  contain them.
 
 For UI QA, build the separate automation entry point on macOS.
 
@@ -15,14 +24,22 @@ go build -tags e2e -o "$dir/preview" ./cmd/winrei-app
 MYGO_AUTOMATION="$dir/ui.sock" "$dir/preview" ready ko
 ```
 
-Use `local` or `menu-local` to inspect a build without pairing. The other
-fixtures show the onboarding flow and paired states with synthetic data. Choose `setup`, `repair`, `pick`, `code`, `ready`, `settings`,
-`jobs`, `conflict`, `binary`, `menu`, `menu-empty`, `menu-many` or `menu-warning`
-and `ko` or `en`.
-The conflict fixtures simulate saving and applying in memory. The menu
-fixture renders the flyout view in a standalone window for deterministic
-captures. Check the actual tray separately. Production builds exclude both
-the fixtures and the automation plugin.
+The first argument is a scene, the second is `ko` or `en`.
+
+| Part | Scenes |
+|---|---|
+| First connection | `setup`, `repair`, `pick`, `pick-empty`, `pick-blocked`, `code`, `ready` |
+| Devices | `settings`, `states`, `choose`, `connect`, `reconnect`, `tools` |
+| Activity and review | `jobs`, `jobs-empty`, `conflict`, `conflict-one`, `binary` |
+| Menu | `menu`, `menu-empty`, `menu-many`, `menu-choose`, `menu-warning` |
+| Build that can't connect a PC | `local`, `menu-local` |
+
+Scenes use synthetic data and change it in memory only. Every connection code
+works, except `000000`, which the PC refuses. `binary` writes one picture to
+`winrei-demo` in the temporary folder, so that Open has something to show. A
+menu scene draws the flyout in a window of its own. Check the actual tray
+separately. Production builds contain neither the scenes nor the automation
+plugin.
 
 Shared artwork, colors and shapes are in `internal/design`. See
 [artwork and attribution](../../docs/design/README.md#artwork-and-attribution).

@@ -2,66 +2,116 @@
 
 [Specification map](README.md) · [Run contract](spec/execution.md) · [Skill distribution](spec/distribution.md)
 
-**Private Mac preview.** `winrei help` lists the implemented grammar. The CLI
+**Private Mac preview.** `winrei help` shows the everyday commands and
+`winrei help all` the whole grammar. The CLI
 and the app share the [authenticated v1 client](wire-v1.md), and the Mac app
 installs both. Pairing has AI reviews only,
 [accepted for private use](wire-v1.md#review-status). Never import a test key
 or personal SSH identity.
 
+## What it prints
+
+- Every notice of WinRei starts with `winrei:`, and its other lines are indented
+  by two spaces. The output of the program stays on its own stream without a
+  prefix. The result of a run and all problems go to stderr.
+- A result names the PC, its architecture, the outcome and the time:
+  `winrei: STUDIO-PC (x64) · failed (exit 1) · 18 s`.
+- `run`, `exec` and `status` show the last 2,048 bytes of each stream, from the
+  start of a line, and say how much is missing. For `status` the command must
+  have ended and the PC must still have its log. `logs ID` prints all that the PC
+  kept, up to 4 MiB per stream.
+- Only the value of a likely secret is replaced, with `[hidden]`: what is
+  assigned to a name such as `password` or `API_TOKEN`, a value on the line below
+  its name, credentials in a URL or an authorization header, private keys and
+  long random text. In doubt it is hidden. Detection cannot know every secret.
+  `--raw` shows the output unchanged.
+- IDs appear only in a command to run next. Their first six characters are
+  enough, or more if the notice shows more. An ID also finds its project and PC,
+  so these commands work from any directory.
+- A PC goes by its name in the app. `--target`, `default`, `map` and `revoke`
+  accept that name or the ID. If two PCs share a name, `list` shows the IDs.
+- In a terminal, one line shows what WinRei waits for and for how long. It
+  disappears before the result. Pipes and `--json` never get it.
+- `--json` answers with one object or list, full IDs and the name of the PC.
+  Errors have `error`, a stable code, and `message`.
+
+Exit codes: a finished program returns its own code, or 1 above 255. 2 means that
+the command was typed wrong. Everything else that fails returns 1.
+
+## Commands
+
 - `list` and `jobs` read saved state, `setup` checks tool links and `discover`
-  looks for Bonjour candidates.
-- `preview` reviews the local directory without grants. Add `--target ID` to
-  include that pairing's remembered permissions.
+  looks for PCs on the network.
+- `preview` lists what is sent and what is left out. It counts the permissions
+  that are saved for the PC that `run` would use.
 - `inspect` checks a disposable command and a temporary file round trip
   including removal. A successful connection alone does not mark the PC ready.
+- If several PCs are connected and none is the default, `run` lists them and
+  stops. A project that is mapped to a disconnected PC stops as well. WinRei
+  never uses another PC instead.
 - `pair` connects with the code from the PC and asks nothing else. Anybody who
   can run it with that code can connect, so treat the code like a password.
 - `pair` also repairs a PC that was installed again at the same address. Before
   it reads the code from the pipe, it prints to stderr how the PC will show this
-  Mac, and the ID, default and project choices of the stored PC. If several share
-  the address, it replaces none. Afterwards it prints which stored PC was
-  replaced or kept, and whether the PC may hold an older entry of this Mac.
+  Mac, and the name, default and project choices of the stored PC, with its ID if
+  another PC has the same name. If several share the address, it replaces none.
+  Afterwards it prints which stored PC was replaced or kept, and whether the PC
+  may hold an older entry of this Mac.
 - `revoke` ends local use at once and exits 0. If the PC did not answer, it says
   that the removal is unconfirmed. The app or a later `inspect` from the same
   build finishes it, and `run` and `exec` try it on the side. If this copy
   can't use the key, remove the Mac on the PC.
+- `desktop` opens the PC in Windows App if Remote Desktop is turned on and
+  answers this Mac. Otherwise it says which of the two is missing.
 - `unlink --codex`, `--claude` or `--cli`, alone or combined, removes selected
   managed links. Version caches, shell profiles and device data stay. If
   another tool comes first on PATH, use the CLI by its absolute path.
 
 Place options before positional arguments. Use `--project DIR` for a specific
-checkout and `--target ID` to override the local mapping. For `run`, separate
-the program with `--`. Use `--json` for structure or `--raw` for potentially
-sensitive unfiltered bytes. Request `--no-retain` to disable Host log retention.
+checkout and `--target NAME` to override the local mapping. For `run`, separate
+the program with `--`. Request `--no-retain` to disable Host log retention.
 
+- `npm`, `npx` and other batch files need cmd: `winrei run -- cmd /c npm test`.
+  WinRei does not add it, because cmd reads some characters in arguments as its
+  own syntax. It prints the command to use instead.
 - The optional `winrei.yaml` accepts only `exclude` (root-relative Go
   `path.Match` patterns) and `architecture` (`x64` or `arm64`). Omit the
   file when defaults suffice. There are no project-defined build commands.
 - After explicit approval, `run --allow-once PATH -- PROGRAM` permits one
-  sensitive input. `allow --target ID PATH` persists that exception for this
-  pairing and checkout. `forget --target ID PATH` removes it. Git exclusions,
+  sensitive input. `allow --target NAME PATH` persists that exception for this
+  pairing and checkout. `forget --target NAME PATH` removes it. Git exclusions,
   private keys and authentication paths remain protected. Review all inputs.
-  Pattern detection cannot identify every secret.
-- List pending paths with `conflict --list REQUEST_ID`. Each choice, such
-  as `REQUEST_ID:2`, identifies one reviewed version. A bare request ID
-  selects only the first conflict. Use `conflict CHOICE` to inspect it,
-  `diff --out NEW_FILE CHOICE` for a private comparison or
-  `recover --out NEW_FILE CHOICE` for a PC copy outside the project.
-  After explicit review, repeat `--resolve CHOICE` once per selected file.
-  Unapproved PC edits block the commit. A new edit requires a fresh review.
-- Use `status REQUEST_ID` after a lost acknowledgement. A cancellation
-  request can return `running`. Check again before assuming termination.
+  If a program fails, the result names the files that were left out because they
+  may hold secrets.
+- If files differ on the PC, `run` sends and runs nothing. `conflict ID` lists
+  all of them and where each one changed. A file that this run leaves out, such as
+  one sent earlier with `--allow-once`, is not called deleted. `resolve --mac`
+  removes only its copy on the PC. `diff --out NEW_FILE ID PATH` saves a
+  private comparison and `recover --out NEW_FILE ID PATH` the version of the PC.
+  With one file, leave out `PATH`.
+- `resolve --mac PATH --pc PATH ID` keeps one version of each file. Repeat and mix
+  the two options, or give `all`. Without a choice for every file, or with two for
+  one, nothing changes. A newer edit on either side needs a new `run` first. It
+  changes the files but never reruns the command. Replaced versions go to the Trash
+  of the Mac.
+- Use `status ID` after a lost connection. A cancellation
+  request can leave the command running. Check again before assuming termination.
   `running` with CLI exit 0 means that the PC answered, not that the command
-  passed. Only `exited` with its exit code is a result.
+  passed. Only an exit code is a result. `cancel` says `canceled` only if the
+  PC confirmed it, and `ended` with the exit code if the program closed by itself.
+  `jobs` shows what this Mac last heard and does not ask the PC. It says
+  `result unknown` for a command whose terminal was killed.
   A console program cannot be asked to close. `cancel --force ID` ends that
   run and its children, and also clears children that keep the workspace busy
   after the command returned. Unsaved work in that run is lost.
-  For v1, the selected PC must match a requested architecture. Choose the
-  PC explicitly if necessary. A mismatch stops before transfer or replacement.
-- The Mac activity view also supports comparing text up to 256 KiB per
-  version, saving a PC copy and applying selected managed Mac files after
-  confirmation. On v1, review all outstanding managed PC edits together or
-  resolve them on the PC first. Applying a decision does not rerun the command.
+- After Ctrl-C, WinRei says whether the command may still be running on the PC,
+  and how to check or end it.
+- A window can be captured while its app runs and the PC is unlocked. WinRei
+  tells a closed app, with its exit code, from a locked PC.
+- The selected PC must match a requested architecture. A mismatch stops before
+  transfer or replacement.
+- The Mac activity view compares text up to 256 KiB per version and offers the
+  same choices as `resolve`.
 
 ## Choose the smallest operation
 
@@ -72,20 +122,20 @@ sensitive unfiltered bytes. Request `--no-retain` to disable Host log retention.
 | Execute using current Mac edits | `winrei run -- dotnet test` | Verify changes first |
 | Query existing Windows state | `winrei exec -- git --version` | None |
 | Open or replace an owned app | `winrei run --gui --replace -- '.\out\Example.exe'` | Verify changes first |
-| Retrieve a selected window | `winrei screenshot --window ID --out NEW.png RUN_ID` | Requested image only |
-| Diagnose a failure | `winrei logs <run-id>` | Scoped log |
-| Bring back a requested output | `winrei pull --out NEW_FILE <remote-path>` | Selected artifact |
+| Retrieve a selected window | `winrei screenshot --out NEW.png ID` | Requested image only |
+| Diagnose a failure | `winrei logs ID` | Scoped log |
+| Bring back a requested output | `winrei pull --out NEW_FILE PATH` | Selected artifact |
 | Ask for human inspection | `winrei desktop` | Optional Windows App handoff |
 
-The examples assume an approved, unambiguous target. Angle brackets are
-placeholders. Quote Windows paths at the Mac shell boundary. A launch request
-does not implicitly build. Stop an owned process before a separate build if
-it locks the binary. Never replace by image name.
+The examples assume an approved, unambiguous target. Quote Windows paths at
+the Mac shell boundary. A launch request does not implicitly build. Stop an
+owned process before a separate build if it locks the binary. Never replace by
+image name.
 
 ## Agent loop
 
 The [installed skill](../skills/winrei/SKILL.md) describes the common loop. Keep
-troubleshooting and unusual options in `winrei help`.
+troubleshooting and unusual options in `winrei help all`.
 
 1. Read the project's instructions and select the existing command.
 2. Call run directly. Avoid routine list, inspect, sync and logs calls when
@@ -104,6 +154,7 @@ troubleshooting and unusual options in `winrei help`.
 ```json
 {
   "state": "exited",
+  "pc": "STUDIO-PC",
   "request": "example-request",
   "device": "lab-pc",
   "workspace": "example-workspace",
@@ -117,9 +168,17 @@ troubleshooting and unusual options in `winrei help`.
   "logRef": "example-42",
   "stdout": "",
   "stderr": "Test failed in settings_test.go",
-  "stderrTruncated": true
+  "stderrTruncated": true,
+  "hidden": 1,
+  "withheld": [".env"]
 }
 ```
+
+`stdoutTruncated` and `stderrTruncated` mean that the start is missing, unless
+`endMissing` says that an older WinRei on the PC dropped the end. `hidden` counts
+the replaced secret values. `withheld` appears only if the program failed. A
+conflict has `"state": "conflict"` and every file with its change in `files`.
+A window command for an app that has ended fails with the code `closed`.
 
 A missing exit code, a failed transfer, a refused replacement and a completed
 program returning a failure code need distinguishable outcomes. Empty stdout

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/skt-t1-byungi/winrei/internal/localfs"
@@ -28,6 +29,18 @@ type Entry struct {
 	ProjectRoot string               `json:"-"`
 	Conflicts   []workspace.Conflict `json:"-"`
 	Resolved    []string             `json:"-"`
+	// UsedPC holds the resolved paths where the PC version stayed. Trash names
+	// the folder in this Mac's Trash with the files that were replaced.
+	UsedPC []string `json:"-"`
+	Trash  string   `json:"-"`
+	// Once holds the conflicting paths that this one request was allowed to
+	// send. Settling its conflict is still the same request.
+	Once []string `json:"-"`
+	// Withheld holds the sensitive files that the job ran without. They matter
+	// if it fails.
+	Withheld []string `json:"-"`
+	// waiter is the CLI that waits for the result, or 0. Only save sets it.
+	waiter int
 }
 
 type diskEntry struct {
@@ -35,6 +48,31 @@ type diskEntry struct {
 	ProjectRoot string               `json:",omitempty"`
 	Conflicts   []workspace.Conflict `json:",omitempty"`
 	Resolved    []string             `json:",omitempty"`
+	UsedPC      []string             `json:",omitempty"`
+	Trash       string               `json:",omitempty"`
+	Once        []string             `json:",omitempty"`
+	Withheld    []string             `json:",omitempty"`
+	Waiter      int                  `json:",omitempty"`
+}
+
+func waits(pid int) bool {
+	if pid == 0 {
+		return false
+	}
+	p, err := os.FindProcess(pid)
+	return err != nil || !errors.Is(p.Signal(syscall.Signal(0)), os.ErrProcessDone)
+}
+
+// abandoned reports whether the CLI ended before it could save a result, so
+// that stays unknown until someone asks the PC.
+func (e Entry) abandoned() bool {
+	switch e.State {
+	case "submitting":
+		return !waits(e.waiter)
+	case "running": // what another CLI heard while the first one was waiting
+		return !e.Background && !e.GUI && e.waiter != 0 && !waits(e.waiter)
+	}
+	return false
 }
 
 func directory() (string, error) {
@@ -78,6 +116,10 @@ func Recent() ([]Entry, error) {
 			return nil, errors.New("invalid activity record")
 		}
 		entry.Entry.ProjectRoot, entry.Entry.Conflicts, entry.Entry.Resolved = entry.ProjectRoot, entry.Conflicts, entry.Resolved
+		entry.Entry.UsedPC, entry.Entry.Trash, entry.Entry.Once, entry.Entry.Withheld = entry.UsedPC, entry.Trash, entry.Once, entry.Withheld
+		if entry.Entry.waiter = entry.Waiter; entry.abandoned() {
+			entry.Entry.State = "unknown"
+		}
 		list = append(list, entry.Entry)
 	}
 	slices.SortFunc(list, func(a, b Entry) int { return b.Updated.Compare(a.Updated) })
@@ -138,9 +180,13 @@ func save(entry Entry, updating bool) error {
 		return e
 	}
 	i := slices.IndexFunc(entries, func(prior Entry) bool { return prior.RequestID == entry.RequestID })
+	entry.waiter = os.Getpid()
 	if i >= 0 {
 		if !entries[i].accepts(entry) {
 			return ErrChanged
+		}
+		if entry.waiter = entries[i].waiter; !waits(entry.waiter) {
+			entry.waiter = 0
 		}
 		entries = slices.Delete(entries, i, i+1)
 	} else if updating || !entry.Updated.IsZero() {
@@ -152,7 +198,7 @@ func save(entry Entry, updating bool) error {
 	}
 	defer os.Remove(f.Name())
 	entry.Updated = time.Now().UTC()
-	e = json.NewEncoder(f).Encode(diskEntry{entry, entry.ProjectRoot, entry.Conflicts, entry.Resolved})
+	e = json.NewEncoder(f).Encode(diskEntry{entry, entry.ProjectRoot, entry.Conflicts, entry.Resolved, entry.UsedPC, entry.Trash, entry.Once, entry.Withheld, entry.waiter})
 	if closeErr := f.Close(); e == nil {
 		e = closeErr
 	}
@@ -174,3 +220,48 @@ func save(entry Entry, updating bool) error {
 	}
 	return nil
 }
+
+// Expand finds the full request or run ID that starts with prefix, at least
+// four characters in any case. Several jobs give an Ambiguous and none gives
+// ErrNoRecord. A full request ID is accepted without a record.
+func Expand(prefix string) (string, error) {
+	jobs, err := Recent()
+	if err != nil {
+		return "", err
+	}
+	starts := func(id string) bool {
+		return len(prefix) >= 4 && len(id) >= len(prefix) && strings.EqualFold(id[:len(prefix)], prefix)
+	}
+	var id string
+	var found Ambiguous
+	for _, j := range jobs {
+		if prefix == j.RequestID || prefix != "" && prefix == j.RunID {
+			return prefix, nil
+		}
+		switch {
+		case starts(j.RequestID):
+			id = j.RequestID
+		case starts(j.RunID):
+			id = j.RunID
+		default:
+			continue
+		}
+		found = append(found, j)
+	}
+	switch {
+	case len(found) > 1:
+		return "", found
+	case len(found) == 1:
+		return id, nil
+	case validID(prefix):
+		return prefix, nil
+	}
+	return "", ErrNoRecord
+}
+
+// Ambiguous lists the jobs whose IDs start with the same characters.
+type Ambiguous []Entry
+
+func (Ambiguous) Error() string { return "several jobs start with this ID" }
+
+var ErrNoRecord = errors.New("no job with this ID on this Mac")

@@ -36,7 +36,7 @@ func TestBundleInstall(t *testing.T) {
 	}
 	cmd := exec.Command("/bin/zsh", "-f", "-c", "winrei help")
 	cmd.Dir = l.home
-	if data, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(data), "Mac development preview") {
+	if data, err := cmd.CombinedOutput(); err != nil || !strings.HasPrefix(string(data), "winrei runs your project") {
 		t.Fatal(err, string(data))
 	}
 	t.Log("both skills and CLI linked outside image; PATH missing detected; fresh zsh with ~/.local/bin resolves help")

@@ -43,8 +43,9 @@ var (
 )
 
 // Conflict identifies versions a user may compare or recover via Read.
-// Use the exact conflict when explicitly choosing the Mac copy. Foreign
-// files can never be adopted, even if their bytes match.
+// Use the exact conflict when explicitly choosing the version in the request.
+// It may be the one that is already here. A file that was never sent here
+// also needs Match with adopt, even if its bytes are the same.
 type Conflict struct {
 	Name                      string
 	base, reviewedPath        string
@@ -233,7 +234,7 @@ func (tr *Transfer) resolve(check bool, approved ...Conflict) error {
 		owned, want := s.Owned.version(name), desired.version(name)
 		if owned != current && (want.Present || current.Present) {
 			c := Conflict{name, t.base, name, owned, current, want}
-			if !owned.Present || !approvals[c] {
+			if !owned.Present && !tr.adopt || !approvals[c] {
 				return &c
 			}
 			consumed++

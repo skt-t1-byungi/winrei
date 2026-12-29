@@ -13,7 +13,8 @@ locked where account, service and OS policy permit. Desktop work requires an
 eligible interactive session. A locked, unavailable or disconnected desktop
 may block UI checks. Preserve command results, state which check is pending,
 and offer unlock or connection guidance. Resume only the pending check when
-safe. Never infer visual success from a process exit code.
+safe. Never infer visual success from a process exit code. An app that has closed
+is a different answer from a locked PC and never asks for an unlock.
 
 Do not enable automatic login or store a Windows password to work around a
 missing interactive session. Secure prompts and elevation belong to the user.
@@ -35,8 +36,12 @@ capture a whole display. Get explicit permission before expanding scope.
 
 Offer “Open in Windows App” on Mac for direct human review. On Windows label
 the capability Remote Desktop (RDP host). Leave Windows credentials and sign-in
-in the RDP client. Report RDP readiness only after actual verification. Provide
-a clear fallback if the client is missing or handoff is unsupported. No custom
+in the RDP client. The PC reports whether Remote Desktop is turned on and the Mac
+tests whether it answers. Only both together count as ready. Otherwise say which
+part is missing: turned off, not part of this Windows edition, or no answer.
+WinRei never turns it on. Say before the handoff that the PC usually stays
+locked after the session ends, which blocks window captures until an unlock.
+Provide a clear fallback if the client is missing. No custom
 desktop streaming. RDP is optional. Windows Home or disabled RDP cannot by
 itself invalidate a successful command and file transfer check.
 

@@ -1,6 +1,7 @@
 package hostui
 
 import (
+	"cmp"
 	"fmt"
 
 	s "github.com/egoist/mygo/style"
@@ -14,11 +15,17 @@ func (d screen) pending() bool { return d.Pair != nil && d.Pair.Ticket != "" }
 
 // The code and what it grants belong together. Whoever enters the code gets
 // that access without another question, so both must be in view at once, at the
-// smallest window too. Everything else on this page comes below them.
-func pairing(d screen, body ui.Element) {
+// smallest window too. There the address moves below them.
+func (a *app) pairing(d screen, body ui.Element) {
 	p, m := *d.Pair, d.words
 	size := ui.Current().Size()
-	small := ui.NewMemo(func() bool { return size.Get().Height < roomyCode })
+	small := ui.NewMemo(func() bool {
+		if len(a.failures.Get()) > 0 {
+			return size.Get().Height < roomyCode+failureLine
+		}
+		return size.Get().Height < roomyCode
+	})
+	roomy := func() bool { return !small.Get() }
 	scroll := ui.NewScrollState()
 	body.TrackScroll(scroll)
 	page := func(dir float32) func() {
@@ -26,41 +33,65 @@ func pairing(d screen, body ui.Element) {
 	}
 	ui.Shortcut(0, ui.KeyPageDown, page(1))
 	ui.Shortcut(0, ui.KeyPageUp, page(-1))
-	ui.Column().Style(s.Width(s.Fill), s.Padding(28, 32, 16), s.When(small.Get, s.Padding(10, 32, 12))).Children(func() {
-		ui.Text(m.PairMac).Style(design.Display, s.FontSize(24), s.ScaleX(.90), s.When(small.Get, s.FontSize(20)))
-		ui.Text(m.EnterCode).Style(s.MarginTop(8), s.MarginBottom(24), s.When(small.Get, s.MarginTop(2), s.MarginBottom(8)))
+	address := func() {
+		if d.Address != "" {
+			ui.Text(fmt.Sprintf(m.FromAddress, d.Address)).Style(design.Small, s.MarginTop(4))
+		}
+	}
+	ui.Column().Style(s.Width(s.Fill), s.Padding(20, 32, 10), s.When(small.Get, s.Padding(4, 32))).Children(func() {
+		ui.Show(roomy, func() {
+			ui.Text(m.ConnectMac).Style(design.Display, s.FontSize(24), s.ScaleX(.90), s.MarginBottom(8))
+		})
+		ui.Text(fmt.Sprintf(m.FromList, cmp.Or(d.Announced, d.Name)))
+		ui.Show(roomy, address)
+		ui.Box().Style(s.Height(12), s.When(small.Get, s.Height(4)))
 		design.Seam(design.Ink)
 		ui.Dynamic(func() { codePanel(p, m, small.Get()) })
-		section(1, m.MacRights).Style(s.When(small.Get, s.MarginTop(8), s.PaddingBottom(4)))
-		authority := m.Authority
-		if d.Administrator {
-			authority = m.FullControl
+		if d.Administrator || d.Public {
+			warning(d, small.Get)
 		}
+		ui.Text(m.MacRights).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.MarginTop(14), s.MarginBottom(4), s.When(small.Get, s.MarginTop(6), s.MarginBottom(0)))
 		for _, right := range []struct{ picture, name, scope string }{
-			{"terminal", m.RunCommand, authority},
+			{"terminal", m.RunCommand, m.Authority},
 			{"transfer", m.Transfer, m.FileScope},
 			{"window", m.Capture, m.WindowScope},
 		} {
-			ui.Row().Style(design.Row, design.Bottom, s.MinHeight(48), s.PaddingY(12), s.When(small.Get, s.MinHeight(28), s.PaddingY(4))).Children(func() {
+			ui.Row().Style(design.Row, design.Bottom, s.MinHeight(34), s.When(small.Get, s.MinHeight(21))).Children(func() {
 				design.Icon(right.picture, 16)
 				ui.Text(right.name).Style(s.MinWidth(108))
 				ui.Text(right.scope).Style(design.Small, design.Grow, s.TextAlign(s.End))
 			})
 		}
-		ui.Column().Style(s.Width(s.Fill), s.Gap(4), s.MarginTop(10)).Children(func() {
-			ui.Show(small, func() { ui.Text(m.HideHint).Style(design.Small) })
-			if d.Address != "" {
-				ui.Text(m.ManualAddress + " " + d.Address).Style(design.Small)
-			}
-			if n := len(d.Notices); n > 0 {
-				ui.Text(fmt.Sprintf(m.Unread, n)).Style(design.Small)
-			}
+		ui.Show(small, address)
+		if n := len(d.Notices); n > 0 {
+			ui.Text(fmt.Sprintf(m.Unread, n)).Style(design.Small, s.MarginTop(8))
+		}
+	})
+}
+
+// warning stands apart from the rights below it. Access starts with the code,
+// so this is the last moment to read it. The worse of two is the title.
+func warning(d screen, small func() bool) {
+	m := d.words
+	title, detail := m.AdminTitle, m.AdminLimit
+	switch {
+	case !d.Administrator:
+		title, detail = m.PublicTitle, m.PublicDetail
+	case d.Public:
+		detail += "\n" + m.PublicTitle + ". " + m.PublicDetail
+	}
+	ui.Row().Style(design.Row, s.Background(design.Panel), s.BorderWidth(0, 0, 0, 4), s.BorderColor(design.Ink), s.Padding(14, 14, 14, 12), s.Gap(12), s.MarginTop(16), s.When(small, s.Padding(5, 12), s.MarginTop(4))).Children(func() {
+		attention(20)
+		ui.Column().Style(design.Grow, s.Gap(5), s.When(small, s.Gap(1))).Children(func() {
+			ui.Text(title).Style(s.FontSize(15), s.FontWeight(s.Bold))
+			ui.Text(detail).Style(s.FontSize(12))
 		})
 	})
 }
 
-// roomyCode is the least view height that fits the page without scrolling.
-const roomyCode = 624
+// roomyCode is the least view height that fits the page without scrolling, and
+// failureLine what a line about a failure above the footer takes from it.
+const roomyCode, failureLine = 602, 28
 
 // Ignore a click that was meant for the page before.
 func (a *app) pairActions(d screen, transition *ui.Signal[bool]) {
@@ -81,8 +112,8 @@ func codePanel(p access.PairView, m *locale.Text, small bool) {
 	digits := func(size float32) ui.Element {
 		return ui.Text(p.Code[:3]+" "+p.Code[3:]).Style(design.Display, s.FontSize(size), s.LetterSpacing(1.2), s.SingleLine(true))
 	}
-	timer := func(end float32) {
-		ui.Row().Style(design.Row, s.MarginTop(6), s.MarginBottom(end), s.When(func() bool { return small }, design.Grow, s.MarginTop(0))).Children(func() {
+	timer := func() {
+		ui.Row().Style(design.Row, s.MarginTop(6), s.When(func() bool { return small }, design.Grow, s.MarginTop(0))).Children(func() {
 			ui.Text(func() string {
 				n := remaining.Get()
 				return fmt.Sprintf("%d:%02d", n/60, n%60)
@@ -117,12 +148,11 @@ func codePanel(p access.PairView, m *locale.Text, small bool) {
 		if small {
 			ui.Row().Style(design.Row, s.Gap(20), s.MarginTop(4)).Children(func() {
 				digits(44).Style(s.NoShrink(true))
-				timer(0)
+				timer()
 			})
 			return
 		}
-		ui.Text(m.OneTimeCode+" · "+m.HideHint).Style(design.Small, s.MarginTop(16))
-		digits(64).Style(s.MarginTop(8))
-		timer(0)
+		digits(64).Style(s.MarginTop(12))
+		timer()
 	})
 }

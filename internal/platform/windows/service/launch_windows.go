@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"unsafe"
 
@@ -112,8 +113,9 @@ func StartOutsideJob(path string, args ...string) error {
 // hold the authenticated broker handle and trusted install digest. admit
 // sees the suspended child's original handle and must obtain the service's
 // verification. Success means that the thread resumed, never that its pipe
-// is authenticated. Never give the command worker a consent channel.
-func launchHelper(ctx context.Context, account *windows.SID, session uint32, digest [sha256.Size]byte, bootstrap string, broker Peer, mode string, admit func(windows.Handle) error) (*Worker, error) {
+// is authenticated. Never give the command worker a consent channel. args
+// start with the mode. The bootstrap name and the broker handle follow them.
+func launchHelper(ctx context.Context, account *windows.SID, session uint32, digest [sha256.Size]byte, bootstrap string, broker Peer, args []string, admit func(windows.Handle) error) (*Worker, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -141,7 +143,7 @@ func launchHelper(ctx context.Context, account *windows.SID, session uint32, dig
 		return nil, err
 	}
 	defer release()
-	return startWorker(ctx, path, []string{mode, bootstrap}, broker, func(p PinnedPeer, original windows.Handle) bool {
+	return startWorker(ctx, path, append(slices.Clone(args), bootstrap), broker, func(p PinnedPeer, original windows.Handle) bool {
 		return matchesProcess(p, 0, session, owner) && admit != nil && admit(original) == nil && matchesProcess(broker, 0, 0, sid)
 	})
 }

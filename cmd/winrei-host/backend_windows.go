@@ -13,17 +13,16 @@ import (
 
 	"github.com/skt-t1-byungi/winrei/internal/host/access"
 	"github.com/skt-t1-byungi/winrei/internal/host/hostui"
-	"github.com/skt-t1-byungi/winrei/internal/host/locale"
 	"github.com/skt-t1-byungi/winrei/internal/host/prereq"
 	"github.com/skt-t1-byungi/winrei/internal/host/setup"
 	"github.com/skt-t1-byungi/winrei/internal/platform/windows/desktop"
 )
 
 type controls struct {
-	mu            sync.Mutex
-	setup         setup.Setup
-	exe, language string
-	hidden        bool
+	mu     sync.Mutex
+	setup  setup.Setup
+	exe    string
+	hidden bool
 }
 
 func backend(args []string) (hostui.Backend, error) {
@@ -57,23 +56,27 @@ func backend(args []string) (hostui.Backend, error) {
 	switch args[0] {
 	case "--preview":
 		return c, nil
-	case "--tray":
+	case hostui.TrayOnly:
 		if !s.IsInstalledCopy(exe) {
 			return nil, errors.New("not-installed")
 		}
 		c.hidden = true
 		return c, nil
 	case "--inspect":
-		state, err := c.snapshot(true)
+		state, err := c.Snapshot()
 		if err != nil {
 			return nil, errors.New("status-unavailable")
 		}
-		state.Macs = nil // no identities in diagnostics
-		return nil, json.NewEncoder(os.Stdout).Encode(state)
+		// No names or identities in diagnostics.
+		return nil, json.NewEncoder(os.Stdout).Encode(struct {
+			Installed, Repairable, Paused bool
+			Desktop                       string
+			Diagnostics                   prereq.Report
+		}{state.Installed, state.Repairable, state.Paused, desktop.Status(), prereq.Inspect()})
 	case "--install":
 		err = c.Install()
 		if err == nil {
-			cmd := exec.Command(s.Executable(), "--tray")
+			cmd := exec.Command(s.Executable(), hostui.TrayOnly)
 			if err = cmd.Start(); err == nil {
 				err = cmd.Process.Release()
 			}
@@ -108,25 +111,7 @@ func (c *controls) Repair() error {
 func (c *controls) Install() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.setup.Install(c.exe, c.language)
-}
-
-func (c *controls) SetLanguage(lang string) error {
-	if !locale.Valid(lang) {
-		return setup.ErrConflict
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if ok, _, err := c.setup.Status(); err != nil {
-		if _, repair := c.setup.Repairable(c.exe); repair {
-			return c.setup.Language(lang)
-		}
-		return err
-	} else if ok {
-		return c.setup.Language(lang)
-	}
-	c.language = lang
-	return nil
+	return c.setup.Install(c.exe, "")
 }
 
 func (c *controls) SetPaused(paused bool) error {
@@ -153,34 +138,18 @@ func (c *controls) Revoke(mac hostui.Mac) error {
 }
 
 func (c *controls) Snapshot() (hostui.State, error) {
-	return c.snapshot(false)
-}
-
-// Only the explicit diagnostic command probes this PC before installation.
-func (c *controls) snapshot(inspect bool) (hostui.State, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	ok, lang, err := c.setup.Status()
+	// The window follows the language of Windows, not one stored earlier.
+	ok, _, err := c.setup.Status()
 	if err != nil {
-		if !inspect {
-			if tag, ok := c.setup.Repairable(c.exe); ok {
-				return hostui.State{Repairable: true, Language: tag}, nil
-			}
+		if _, repair := c.setup.Repairable(c.exe); repair {
+			return hostui.State{Repairable: true}, nil
 		}
 		return hostui.State{}, err
 	}
-	d := hostui.State{Installed: ok, StartHidden: c.hidden, Language: lang}
-	if !ok {
-		d.Language = c.language
-		if !inspect {
-			return d, nil
-		}
-	}
-	report := prereq.Inspect()
-	d = withReport(d, report)
-	if inspect {
-		d.Diagnostics = &report
-	}
+	computer, _ := os.Hostname()
+	d := hostui.State{Installed: ok, StartHidden: c.hidden, Name: computer}
 	if !ok {
 		return d, nil
 	}
@@ -191,15 +160,8 @@ func (c *controls) snapshot(inspect bool) (hostui.State, error) {
 	return withGrants(d, state), nil
 }
 
-func withReport(d hostui.State, r prereq.Report) hostui.State {
-	d.Arch, d.PowerShell, d.Git, d.SSH, d.SFTP = r.Arch, r.PowerShell, r.Git, r.SSH, r.SFTP
-	d.RDPKnown, d.RDPEnabled, d.SSHService = r.RDPKnown, r.RDPEnabled, r.SSHService
-	d.DesktopState = desktop.Status()
-	d.Desktop = d.DesktopState == "available"
-	// An account that can't be classified gets the stronger warning.
-	d.Administrator = r.Identity != "standard"
-	return d
-}
+// administrator counts an account that can't be classified as well.
+func administrator(r prereq.Report) bool { return r.Identity != "standard" }
 
 // withGrants puts the newest grant first. A Mac that paired again has the same
 // names as its older entry, and the date shows which one to remove. A grant

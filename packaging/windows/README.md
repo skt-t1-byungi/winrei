@@ -2,20 +2,19 @@
 
 [Continue here](handoff.md#current-state) · [Evidence](verification.md) · [English and Korean quick start](guide.txt) · [View QA](../../internal/host/hostui/README.md) · [First physical connection](../../docs/first-pair.md)
 
-Double-click the external `WinRei-Setup.exe` as a normal user to review
-[machine setup](#machine-setup-for-the-first-trial). The installer offers
-installation for a new PC or an update when it finds both the service and
-the installation folder. If only one is present, check the installation
-before continuing. If a [per-user preview](#per-user-setup) is installed,
-quit it and remove it with its original installer first.
+Double-click `WinRei-Setup.exe` as a normal user for
+[machine setup](#machine-setup-for-the-first-trial). It installs on a new PC
+and updates when it finds both the service and the installation folder. The
+approval by Windows is the only question. A small window shows the progress,
+then it closes and WinRei Host opens. Setup leaves OpenSSH, personal
+credentials and RDP policy untouched.
 
-Choose **Review changes** to request administrator approval. Confirm the
-account and network for installation or the old and new digests for an update
-before applying changes. Opening the review window alone starts no tray and
-makes no registration changes. Setup leaves OpenSSH, personal credentials
-and RDP policy untouched.
+Other windows appear only for a [failure](#failures-and-error-numbers), an
+update while a command from a Mac is running, or a Host that did not open.
+The [command line](#machine-setup-for-the-first-trial) shows every detail and
+asks before it changes anything.
 
-Pairing a new Mac is on for [private use only](../../docs/wire-v1.md#review-status).
+Connecting a new Mac is on for [private use only](../../docs/wire-v1.md#review-status).
 A person must review it before any public release. The code from the Host
 window is the [only confirmation](#a-new-mac) that a new Mac needs.
 
@@ -51,17 +50,18 @@ Keep the EXE with `NOTICES.txt`, `BUILD.txt`, `README.txt` and `SHA256SUMS`.
 The checksum detects changes but cannot authenticate a publisher.
 **Unsigned**. Windows may warn or block execution. Follow device policy.
 
+After a change of `cmd/winrei-host/app.manifest`, run `go run manifest_gen.go`
+in that folder and commit `rsrc_windows_amd64.syso` too. It needs only Go and
+always gives the same bytes. `TestManifest` fails until the two match.
+
 ## Per-user setup
 
 The settings-only preview cannot connect to a Mac. To use it separately,
-run `.\WinRei-Setup.exe --preview` and choose the system language, English
-or Korean. Install registers the current user's sign-in entry. Select Done
-to leave the app in the tray or open settings. Expand PC environment details
-to check the local tools and refresh their status. Missing tools require no
-action in this preview. For explicit diagnostics before setup, use `--inspect`.
+run `.\WinRei-Setup.exe --preview`. Install registers the current user's
+sign-in entry. Select Done to leave the app in the tray. For diagnostics
+before setup, use `--inspect`.
 The installed path is `%LOCALAPPDATA%\WinRei\WinRei-Host.exe`. Click the
-tray icon for a status summary and choose Open settings. Right-click for
-pause, resume and quit. The panel omits names and credentials.
+tray icon to open or hide the window. Right-click for pause, resume and quit.
 
 When the original receipt and binary match, Repair can restore a missing
 sign-in entry. The same external build can restore a missing app file.
@@ -86,9 +86,15 @@ installed program.
 | Command | Effect |
 |---|---|
 | `.\WinRei-Setup.exe --machine-plan \| Out-String` | Prints the exact plan. Needs no elevation and changes nothing. |
-| `.\WinRei-Setup.exe --machine-install` | Asks Windows for elevation, shows the same plan once, then installs, starts the service paused and opens the Host. |
-| `.\WinRei-Setup.exe --machine-update` | Asks for elevation, shows the installed and the new SHA-256, then replaces the program and restarts the service. Run it from the new setup file. |
-| `.\WinRei-Setup.exe --machine-remove` | Asks for elevation, then removes the rules, the service and known files. |
+| `.\WinRei-Setup.exe --machine-install` | Asks Windows for elevation, shows the same plan and asks once, then installs, starts the service paused and opens the Host. |
+| `.\WinRei-Setup.exe --machine-update` | Asks for elevation, shows the installed and the new SHA-256 and asks once, then replaces the program, restarts the service and opens the Host. Run it from the new setup file. |
+| `.\WinRei-Setup.exe --machine-remove` | Asks for elevation, shows what goes and asks once, then removes the rules, the service and known files. |
+
+The process that a person starts has no administrator rights. It shows the
+progress and every result in the language of that person. The elevated process
+opens a window only for the question of the command line. It checks the plan
+or the receipts again on every path, and its exit code is all that it reports.
+Closing the progress window can't stop it.
 
 Setup adds `C:\Program Files\WinRei`, the automatic service `WinReiHost`
 and the firewall rules `WinReiHost-Enrollment` (TCP 49731) and
@@ -109,7 +115,11 @@ blocked, policy ignores local rules, a port is in use or the names exist.
   admitted. The launcher waits for the interactive desktop before requesting
   the tray, while the same worker and service remain alive. This wait does
   not consume the tray launch deadline or grant access. A paused Host stays
-  paused. Closing settings leaves the worker available.
+  paused. Only the tray icon appears. Closing the window leaves the worker
+  available.
+- The launcher stays until the user quits, because only it may
+  [bring the tray icon back](#who-can-open-the-window-with-the-code). It ends
+  when another start takes over, and after an update or a removal.
 - Setup records the account in `Machine\sign-in.dat` before writing the Run
   value. Removal checks the receipt, value type and complete command before
   deleting it. Setup preserves conflicting entries, even an identical entry
@@ -118,18 +128,20 @@ blocked, policy ignores local rules, a port is in use or the names exist.
 - A failed step undoes the earlier ones: firewall first, then service, then
   files. A service changed by someone else is preserved and reported.
 - An update checks the service registration before stopping it. Older
-  installations use manual start. The approval covers switching to automatic
+  installations use manual start. An update also switches them to automatic
   start and adding the sign-in entry after the new service starts successfully.
   If startup registration fails, the new version stays installed. Correct
   the reported problem and run the same update to complete registration.
-- Updates take an exclusive lock before showing the two digests. A second
-  update exits without stopping the service. When Windows reports a stop,
+- Updates take an exclusive lock before they compare or show the two digests.
+  A second update exits without stopping the service. When Windows reports a stop,
   setup allows up to two seconds for the service process ID to clear.
 - An update replaces the program and the receipt with its digest.
   Approved Macs, the pause state, the PC identity, firewall rules and
-  workspaces stay. Finish running commands first. One that is still running
-  continues and its result is recorded, but Macs can't connect until it ends
-  and `WinReiHost.exe` is opened again. If the new version doesn't start, the previous one is put back.
+  workspaces stay. A command that is still running continues and its result
+  is recorded, but Macs can't connect until it ends and `WinReiHost.exe` is
+  opened again. A double-clicked setup file sees such a command if it belongs
+  to the same account, and asks before the update. If the new version doesn't
+  start, the previous one is put back.
   After a power loss, or if the way back fails too, run the same command
   again. It continues from what is on disk. With the installed version it
   can start a stopped service and finish startup registration.
@@ -144,9 +156,16 @@ Quit WinRei Host from its tray icon before removal, because Windows keeps
 the file of a running program. After any failure, fix the cause and run
 `--machine-remove` again. The receipt goes last, so a second run can finish.
 
-A failed start reports `step N (part), Windows code M`. Steps 1 to 9 are in
-the service. Steps 10 to 16 are in the program that the user opens, which
-shows them in a message if the worker or the window ends within 5 seconds.
+### Failures and error numbers
+
+A failure says what to do, what is left on the PC and an error number, such as
+`Error number 25-10048`. The first part is the step, the second the Windows
+error code, or 0 if Windows gave none. Codes above 65535 are cut to their last
+16 bits. The English detail is only on the error output of the command line.
+
+Steps 1 to 9 are in the service. Steps 10 to 16 are in the program that the
+user opens, which shows them if the worker or the window ends within 5
+seconds. Steps from 20 are in setup.
 
 | Step | Part | Step | Part | Step | Part |
 |---|---|---|---|---|---|
@@ -157,13 +176,32 @@ shows them in a message if the worker or the window ends within 5 seconds.
 | 5 | account binding | 11 | helper start | | |
 | 6 | process access | 12 | service handle | | |
 
+| Step | Setup | Step | Setup |
+|---|---|---|---|
+| 20 | administrator approval | 30 | another update in progress |
+| 21 | the elevated process ended without a result | 31 | not installed |
+| 22 | account and setup file | 32 | records or installed items that don't match |
+| 23 | network in use | 33 | program files |
+| 24 | already installed | 34 | deleting files |
+| 25 | ports 49731 and 49732 | 35 | service registration, start or stop |
+| 26 | firewall blocks all incoming connections | 36 | account, network or setup file changed meanwhile |
+| 27 | policy ignores local firewall rules | 37 | per-user preview installed |
+| 28 | firewall rules | 38 | setup file opened as administrator |
+| 29 | startup entry `WinReiHost` | | |
+
+The exit code of `--machine-*` is `result × 16777216 + step × 65536 + Windows
+code`. Results are 0 unchanged or undone, 1 previous version back, 2 updated
+without automatic startup, 3 installed but not running, 4 unfinished, 5 items
+left for review and 6 unknown. 1223 means that a person declined.
+
 On a normal start, step 3 can also mean that DPAPI could not read the ledger.
 
 ### A new Mac
 
-Resume access and choose **Connect a new Mac** in the Host window. It opens one
-six-digit code for two minutes and shows next to it what a Mac with this code
-can do. Whoever enters it gets that access, without another question here.
+Choose **Connect a Mac** in the Host window. Without any registered Mac this
+also resumes a paused Host. It opens one six-digit connection code for two
+minutes and shows next to it what a Mac with this code can do. Whoever enters
+it gets that access, without another question here.
 
 - Hiding, minimizing or closing the window cancels the code. So do Cancel, a
   pause, a locked screen, another virtual desktop and the end of the window.
@@ -171,13 +209,13 @@ can do. Whoever enters it gets that access, without another question here.
   doesn't try again. Start again for a new code.
 - The window then names the Mac, with the name that the Mac showed before you
   entered the code. It comes back if it was hidden and keeps the notice until
-  you choose **OK**, also after a restart. Choose **Disconnect** for a Mac you
+  you choose **Close**, also after a restart. Choose **Disconnect** for a Mac you
   don't know. Programs that it already started may keep running.
 - A Mac is connected after its first sign-in with its own key. Without one, the
   access lapses two minutes after the code was opened.
 - With 16 unseen notices the Host opens no further code.
 
-A Mac that pairs again gets a second entry. The list shows when each one was
+A Mac that connects again gets a second entry. The list shows when each one was
 added, newest first. Remove the older one.
 
 ### Who can open the window with the code
@@ -191,11 +229,13 @@ window directly. That is the only thing the check stops. It is not a boundary
 against code of the same account: a command can ask Explorer to open the
 installed program. A code still takes an action in the window.
 
-Locking the PC, switching users or stopping the service ends the window and
-its tray icon and cancels an open code. Open `WinReiHost.exe` again. While the
-PC is locked, registered Macs can still connect. If a new one got in just
-before, its notice waits until the window is open again, and nothing else on
-the PC points to it.
+Locking the PC, switching users, an approval by Windows or a restart of the
+service ends the window and its tray icon and cancels an open code. The icon
+comes back as soon as the desktop is available again, without the window.
+After three failed attempts in a row the launcher gives up. Open
+`WinReiHost.exe` again then. While the PC is locked, registered Macs can still
+connect. If a new one got in just before, its notice opens the window after the
+unlock.
 
 If Windows doesn't confirm that a discovery record was added or removed,
 the Host stops announcing until the next service start and keeps serving.
@@ -263,7 +303,7 @@ account identifiers, registry data and ledger contents private.
   account, or somebody who watches a shared screen, can read it while it is
   open.
 - The notice is no boundary against code of the same account either. A Mac that
-  got in can start a program that chooses OK in the window, and then remove
+  got in can start a program that chooses Close in the window, and then remove
   itself, so that neither the notice nor the list shows it any more. Such a
   program can also end the window.
 - One operation of a Mac can keep the window from working. Pause, Disconnect and
@@ -276,6 +316,8 @@ account identifiers, registry data and ledger contents private.
 - If the connection of a Mac drops while it starts a program, that program can
   still start just after a pause that was already confirmed.
 - The window follows the display scale but not the text size setting of Windows.
+- Setup can't see a running command of another account and then updates
+  without asking.
 - The EXE is unsigned, so Windows shows an unknown publisher.
 - The service code had reviews by AI only.
 

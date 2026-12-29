@@ -2,6 +2,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -16,37 +17,81 @@ import (
 
 	"github.com/skt-t1-byungi/winrei/internal/activity"
 	"github.com/skt-t1-byungi/winrei/internal/client"
-	"github.com/skt-t1-byungi/winrei/internal/contract"
 	"github.com/skt-t1-byungi/winrei/internal/devices"
 	"github.com/skt-t1-byungi/winrei/internal/setup"
 )
 
-const help = `winrei · Mac development preview
-  preview [--project DIR] [--target ID]       Include saved grants only with target
-  list | discover | jobs | setup              Devices, nearby hosts, receipts, setup
-  unlink [--cli] [--codex] [--claude]         Remove selected managed links only
-  pair --code-stdin ADDRESS                  Pair a PC that shows a code
-  default ID | map ID | revoke ID             Select or revoke a paired PC
-  (allow | forget) --target ID PATH            Remember or remove one exact input
-  inspect | desktop                           Check PC or open Windows App
-  run [--background | --gui [--replace]] -- PROGRAM [ARG...]
-  exec [--background] -- PROGRAM [ARG...]     Use the existing workspace
-  status ID | logs ID | cancel [--force] ID   Use a request ID or run ID
-  conflict [--list] ID | diff --out FILE ID            Review hashes or save a private patch
-  recover --out FILE ID                       Save the Windows copy
-  pull --out FILE PATH                        Retrieve a single artifact
-  windows ID | screenshot --window W --out FILE ID
-  place --window W --x X --y Y --width W --height H ID
+const help = `winrei runs your project on a paired Windows PC.
 
-Options precede positional arguments. Use --target ID, --project DIR and --json.
-Pairing codes are accepted only via "pair --code-stdin ADDRESS" from a pipe.
-It connects at once and first names a stored PC that the new one may replace.
-Run supports --allow-once PATH, --exclude GLOB and --resolve CONFLICT_ID.
-Use conflict --list REQUEST to get one ID per file. Repeat --resolve per choice.
-Use --dir DIR for the remote working directory. --raw requests sensitive bytes.
---no-retain disables retained Host logs. Never retry an unknown run.
-Cancel asks a program to close. --force then ends that run and its children.
-Every new PC needs the code from its screen.
+  winrei run -- dotnet test            Send your edits and run a command
+
+Everyday
+  run --background -- PROGRAM ...      Start it and come back later
+  run --gui -- '.\out\App.exe'         Open an app on the PC
+  screenshot --out FILE.png ID         Capture the window of that app
+  pull --out FILE PATH                 Bring one file back
+  status ID · logs ID · cancel ID      Check, read or stop a command
+
+When something is in the way
+  preview                              See which files are sent
+  conflict ID · resolve ID             Settle files that changed on the PC
+  list · default NAME                  See your PCs and choose one
+
+winrei help all                        Every command and option
+`
+
+// A usage error quotes the line of its command from here.
+const helpAll = `Run
+  run [OPTIONS] -- PROGRAM ...                    Send your edits and run a command
+  exec [OPTIONS] -- PROGRAM ...                   Run it without sending edits
+    --dir DIR            Start in this directory of the project
+    --background         Start it and come back later
+    --gui [--replace]    run only: open an app, or replace the copy that is open
+    --allow-once PATH    run only: send one withheld file this time
+    --exclude GLOB       run only: leave files out this time
+    --raw                Show the output unchanged, secrets included
+    --no-retain          Keep no log on the PC
+  status ID                                       See how a command is doing
+  logs [--raw] ID                                 Read its whole output
+  cancel [--force] ID                             Ask it to close, or end it and its children
+  jobs                                            Recent commands and their IDs
+
+Windows of an app
+  windows ID                                      List them
+  screenshot [--window W] --out FILE ID           Capture one
+  place --window W [--x X] [--y Y] --width W --height H ID
+                                                  Move and resize one
+
+Files
+  preview [--exclude GLOB]                        See what is sent and what is not
+  pull --out FILE PATH                            Bring one file back
+  allow --target NAME PATH                        Always send a withheld file to this PC
+  forget --target NAME PATH                       Stop sending it
+  conflict ID                                     See the files that differ on the PC
+  resolve (--mac | --pc) (PATH | all) ... ID      Choose one side for every file
+  diff --out FILE ID [PATH]                       Save the differences
+  recover --out FILE ID [PATH]                    Save the version of the PC
+
+PCs
+  list                                            Your PCs
+  inspect                                         Check a PC now
+  default NAME                                    Use this PC unless a command says otherwise
+  map NAME                                        Always use this PC for this project
+  desktop                                         Open the PC in Windows App
+  discover                                        Find PCs on this network
+  pair --code-stdin ADDRESS                       Connect a PC with the code from its screen
+  revoke NAME                                     Disconnect a PC
+
+This Mac
+  setup                                           State of the command and the agent skills
+  unlink [--cli] [--codex] [--claude]             Remove them
+
+Options come before other arguments.
+  --target NAME    Use this PC
+  --project DIR    Use this project instead of the current directory
+  --json           Answer for programs
+
+The first six characters of an ID are enough.
 `
 
 func main() {
@@ -56,19 +101,20 @@ func main() {
 	os.Exit(code)
 }
 
-type console struct {
-	out, err  io.Writer
-	json, raw bool
-}
+var newClient = client.New // replaced in a test
 
 func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Writer, injected *client.Client) int {
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
-		fmt.Fprint(out, help)
+		if len(args) > 1 {
+			fmt.Fprint(out, helpAll)
+		} else {
+			fmt.Fprint(out, help)
+		}
 		return 0
 	}
 	cmd := args[0]
 	args = args[1:]
-	c := console{out: out, err: stderr}
+	c := &console{out: out, err: stderr, cmd: cmd, width: func() int { return terminalColumns(stderr) }}
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fs.BoolVar(&c.json, "json", false, "structured output")
@@ -80,9 +126,9 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 	var dest, window string
 	var rect client.Rect
 	var codeIn, force bool
-	var unlinkCLI, unlinkCodex, unlinkClaude, listConflicts bool
-	var argv []string
-	count := 0
+	var unlinkCLI, unlinkCodex, unlinkClaude bool
+	choices := map[client.Side][]string{}
+	least, most := 0, 0 // arguments
 	switch cmd {
 	case "list", "discover", "jobs", "setup", "unlink", "pair", "default", "revoke":
 	case "map":
@@ -101,7 +147,7 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 	case "run", "exec":
 		opt.Exec = cmd == "exec"
 		if i := slices.Index(args, "--"); i >= 0 {
-			args, argv = args[:i], args[i+1:]
+			args, c.argv = args[:i], args[i+1:]
 		}
 		fs.StringVar(&opt.Dir, "dir", ".", "workspace-relative working directory")
 		fs.BoolVar(&opt.Background, "background", false, "return a managed run")
@@ -109,7 +155,6 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 		if cmd == "run" {
 			fs.BoolVar(&opt.GUI, "gui", false, "launch in the interactive session")
 			fs.BoolVar(&opt.Replace, "replace", false, "replace an identified managed instance")
-			fs.Func("resolve", "use the reviewed Mac copy (repeat per conflict)", func(s string) error { opt.Resolve = append(opt.Resolve, s); return nil })
 			fs.Func("allow-once", "allow one specific sensitive file", func(s string) error { opt.Allow = append(opt.Allow, s); return nil })
 		}
 	case "unlink":
@@ -117,98 +162,111 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 		fs.BoolVar(&unlinkCodex, "codex", false, "unlink the Codex skill")
 		fs.BoolVar(&unlinkClaude, "claude", false, "unlink the Claude Code skill")
 	case "cancel":
-		count = 1
+		least, most = 1, 1
 		fs.BoolVar(&force, "force", false, "end the run and its children if it does not close")
 	case "pair":
-		count = 1
+		least, most = 1, 1
 		fs.BoolVar(&codeIn, "code-stdin", false, "read code from pipe")
 	case "place":
-		count = 1
+		least, most = 1, 1
 		fs.StringVar(&window, "window", "", "window ID")
 		fs.IntVar(&rect.X, "x", 0, "left")
 		fs.IntVar(&rect.Y, "y", 0, "top")
 		fs.IntVar(&rect.Width, "width", 0, "width")
 		fs.IntVar(&rect.Height, "height", 0, "height")
 	case "screenshot", "recover", "diff", "pull":
-		count = 1
+		least, most = 1, 1
 		fs.StringVar(&dest, "out", "", "new local file")
-		if cmd == "screenshot" {
+		switch cmd {
+		case "screenshot":
 			fs.StringVar(&window, "window", "", "window ID")
+		case "recover", "diff":
+			most = 2
 		}
-	case "conflict":
-		count = 1
-		fs.BoolVar(&listConflicts, "list", false, "list pending conflict IDs and paths")
-	case "status", "logs", "windows", "default", "map", "revoke", "allow", "forget":
-		count = 1
+	case "resolve":
+		least, most = 1, 1
+		for _, side := range []client.Side{client.KeepMac, client.KeepPC} {
+			fs.Func(string(side), "keep this version of a file or of all", func(s string) error { choices[side] = append(choices[side], s); return nil })
+		}
+	case "status", "logs", "windows", "conflict", "default", "map", "revoke", "allow", "forget":
+		least, most = 1, 1
 	case "preview", "jobs", "setup", "discover", "list", "inspect", "desktop":
 	default:
-		return c.fail("usage", errors.New("unknown command; use winrei help"))
+		c.json = slices.Contains(args, "--json")
+		return c.stop("usage", notice{text: fmt.Sprintf("There is no command %s.", label(cmd)), hints: []string{"See: winrei help"}})
 	}
+	c.options = args
 	c.json = slices.Contains(args, "--json")
 	err := fs.Parse(args)
 	if errors.Is(err, flag.ErrHelp) {
-		fmt.Fprint(out, help)
+		fmt.Fprint(out, helpAll)
 		return 0
 	}
+	if err != nil {
+		return c.usage(sentence(err.Error()))
+	}
+	given := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	c.target = cli.Target
 	id := fs.Arg(0)
-	if err != nil || fs.NArg() != count || count == 1 && id == "" || c.raw && c.json {
-		return c.fail("usage", errors.New("invalid arguments; use winrei help"))
+	switch {
+	case (cmd == "run" || cmd == "exec") && (len(c.argv) == 0 || c.argv[0] == "" || fs.NArg() > 0):
+		return c.usage("Put -- and the program after the options.")
+	case fs.NArg() < least || least > 0 && id == "":
+		return c.usage("Something is missing.")
+	case fs.NArg() > most:
+		return c.usage(fmt.Sprintf("%s is one argument too many. Options come first.", label(fs.Arg(most))))
+	case c.raw && c.json:
+		return c.usage("--raw and --json exclude each other.")
+	case opt.Replace && !opt.GUI:
+		return c.usage("--replace needs --gui.")
+	case opt.GUI && opt.Background:
+		return c.usage("--gui already returns while the app runs. Leave out --background.")
+	case fs.Lookup("dir") != nil && !validDir(opt.Dir):
+		return c.usage("--dir takes a directory inside the project.")
+	case cmd == "resolve" && len(choices) == 0:
+		return c.usage("Choose --mac or --pc for each file.")
+	case cmd == "place" && (window == "" || rect.Width <= 0 || rect.Height <= 0):
+		return c.usage("Give --window and a positive --width and --height.")
+	case cmd == "unlink" && !unlinkCLI && !unlinkCodex && !unlinkClaude:
+		return c.usage("Choose what to remove.")
+	case (cmd == "allow" || cmd == "forget") && c.target == "":
+		return c.stop("operation", notice{text: "Name the PC with --target. The choice is saved for that PC alone."})
+	case fs.Lookup("out") != nil:
+		if dest == "" {
+			return c.usage("Give the new file a name with --out.")
+		}
+		// Say it before anything else can fail. The client checks it again.
+		if _, err := os.Lstat(dest); err == nil {
+			return c.stop("operation", notice{text: label(dest) + " already exists on this Mac. Nothing was changed.", hints: []string{"Choose another name for --out."}})
+		}
+	}
+	if len(c.argv) > 0 {
+		opt.Program, opt.Args = c.argv[0], c.argv[1:]
 	}
 	switch cmd {
-	case "run", "exec":
-		if len(argv) == 0 || argv[0] == "" || opt.Replace && !opt.GUI || opt.GUI && opt.Background || !validDir(opt.Dir) {
-			return c.fail("usage", errors.New("use run [--gui [--replace]] -- PROGRAM [ARG...] with a relative directory"))
-		}
-		opt.Program, opt.Args = argv[0], argv[1:]
-	case "pull", "recover", "diff", "screenshot":
-		if dest == "" {
-			return c.fail("usage", errors.New("supply --out with a new file name"))
-		}
-	case "place":
-		if window == "" || rect.Width <= 0 || rect.Height <= 0 {
-			return c.fail("usage", errors.New("supply --window and positive --width and --height"))
-		}
-	case "preview":
-		if cli.Target != "" && cli.Registry == nil {
-			store, e := devices.Open("")
-			if e != nil {
-				return c.fail("settings", e)
-			}
-			cli.Registry = store
-		}
-		m, e := cli.Preview(ctx, opt.Exclude)
-		if e != nil {
-			return c.fail("selection", e)
-		}
-		if c.json {
-			return c.value(m, nil)
-		}
-		if cli.Target == "" {
-			fmt.Fprintln(out, "Base policy only · use preview --target ID to include saved grants")
-		}
-		fmt.Fprintf(out, "%d selected · %d excluded · input %.12s\n", len(m.Files), len(m.Excluded), m.InputID)
-		for _, file := range m.Excluded {
-			fmt.Fprintf(out, "  %q · %s\n", file.Path, file.Reason)
-		}
-		return 0
 	case "unlink":
-		if !unlinkCLI && !unlinkCodex && !unlinkClaude {
-			return c.fail("usage", errors.New("select --cli, --codex or --claude to unlink"))
-		}
-		return c.value(setup.Uninstall(unlinkCLI, unlinkCodex, unlinkClaude))
+		return c.tools(setup.Uninstall(unlinkCLI, unlinkCodex, unlinkClaude))
 	case "setup":
-		return c.value(setup.Inspect())
+		return c.tools(setup.Inspect())
 	case "jobs":
-		return c.value(activity.Recent())
+		return c.jobs()
 	case "discover":
-		return c.value(devices.Browse(ctx))
+		return c.discover(ctx)
 	}
-	store, e := devices.Open("")
-	if e != nil {
-		return c.fail("settings", e)
+	store, err := devices.Open("")
+	if err != nil {
+		return c.fail("settings", err)
 	}
-	if cli.Registry == nil {
-		cli = client.New(store, cli.Root, cli.Target)
+	var job activity.Entry
+	switch cmd {
+	case "status", "logs", "cancel", "windows", "screenshot", "place", "conflict", "resolve", "diff", "recover":
+		if id, job, err = c.locate(&cli, id, given); err != nil {
+			return c.fail("wrong-scope", err)
+		}
+	}
+	if cli.Registry == nil { // for the PC and project of the ID, if there is one
+		cli = newClient(store, cli.Root, cli.Target)
 	}
 	if r, ok := cli.Registry.(interface{ Tidy(context.Context) }); ok {
 		switch cmd {
@@ -226,113 +284,109 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 	}
 	switch cmd {
 	case "list":
-		return c.value(store.List())
+		return c.list(store)
 	case "pair":
 		if !codeIn {
-			return c.fail("usage", errors.New("use the WinRei app or pipe the code with --code-stdin"))
+			return c.usage("Connect a PC in the WinRei app, or pipe the code with --code-stdin.")
 		}
-		if file, ok := in.(*os.File); ok {
-			if fi, e := file.Stat(); e != nil || fi.Mode()&os.ModeNamedPipe == 0 {
-				return c.fail("usage", errors.New("use a pipe for the code"))
-			}
+		return c.pair(ctx, store, id, in)
+	case "default", "map", "revoke":
+		return c.choosePC(ctx, store, id, cli.Root)
+	}
+	// One choice for the whole command. It never moves on to another PC.
+	c.pc, err = cli.Registry.Resolve(cli.Target, cli.Root)
+	switch {
+	case err == nil:
+		cli.Target = c.pc.ID
+	case cmd == "preview" && c.target == "":
+		// Nothing is sent, so show it for a PC without saved permissions.
+	default:
+		return c.fail("device", err)
+	}
+	switch cmd {
+	case "status", "logs", "cancel", "windows", "screenshot", "place":
+		if job.State == "conflict" || job.State == "resolved" {
+			return c.stop("wrong-scope", notice{text: "This command never ran, because files had changed on the PC.", hints: []string{"See them: winrei conflict " + short(id)}})
 		}
-		// Say it before the code is read. A caller can still stop here.
-		old, e := store.Stored(id)
-		if e != nil {
-			return c.fail("pairing", e)
+	case "conflict", "resolve", "diff", "recover":
+		if len(pending(job)) == 0 {
+			return c.stop("wrong-scope", notice{text: "This command did not stop at changed files.", hints: []string{"Recent commands: winrei jobs"}})
 		}
-		mac, e := store.MacName()
-		if e != nil {
-			return c.fail("pairing", e)
+		if job.State != "conflict" {
+			return c.stop("operation", notice{text: "This conflict is already settled. Run your command again."})
 		}
-		describe(stderr, mac, old)
-		code, e := readCode(ctx, in)
-		defer clear(code)
-		if ctx.Err() != nil {
-			return c.fail("pairing", ctx.Err())
-		}
-		if e != nil || len(code) > 8 {
-			return c.fail("pairing", devices.ErrCode)
-		}
-		digits := strings.TrimSuffix(strings.TrimSuffix(string(code), "\n"), "\r")
-		pc, e := store.Pair(ctx, id, digits, old)
-		report(stderr, pc, old, e)
-		return c.value(pc.Device, e)
+	}
+	switch cmd {
+	case "preview":
+		return c.preview(ctx, cli, opt.Exclude, errors.Is(err, devices.ErrNoDefault) || errors.Is(err, devices.ErrAmbiguous))
 	case "allow", "forget":
-		return c.value("local input permission updated", cli.Permission(ctx, id, cmd == "allow"))
-	case "default":
-		return c.value("default updated", store.SetDefault(id))
-	case "map":
-		return c.value("project mapping updated", store.Map(cli.Root, id))
-	case "revoke":
-		e := store.Revoke(ctx, id)
-		if errors.Is(e, devices.ErrPending) || errors.Is(e, devices.ErrLocalRemoval) {
-			return c.value(e.Error(), nil)
+		n := notice{text: fmt.Sprintf("%s is sent to %s from now on.", label(id), pcName(c.pc))}
+		if cmd == "forget" {
+			n.text = fmt.Sprintf("%s is no longer sent to %s.", label(id), pcName(c.pc))
 		}
-		return c.value("revoked", e)
-	case "desktop", "inspect":
-		d, e := cli.Registry.Resolve(cli.Target, cli.Root)
-		if e != nil {
-			return c.fail("device", e)
+		if err := cli.Permission(ctx, id, cmd == "allow"); err != nil {
+			return c.fail("operation", err)
 		}
-		if cmd == "desktop" {
-			return c.value("Windows App handoff requested", devices.OpenDesktop(ctx, d))
-		}
-		return c.value(cli.Registry.Check(ctx, d.ID))
+		return c.answer("local input permission updated", n)
+	case "inspect":
+		return c.inspect(ctx, cli)
+	case "desktop":
+		return c.desktop(ctx, cli)
 	case "run", "exec":
-		result, e := cli.Run(ctx, opt)
-		return c.receipt(result, e)
+		stop := c.progress(&cli)
+		o, err := cli.Run(ctx, opt)
+		stop()
+		return c.receipt(ctx, o, err, opt)
 	case "status":
-		r, e := cli.Status(ctx, id)
-		return c.receipt(client.Outcome{Result: r}, e)
+		o, err := cli.Report(ctx, id)
+		return c.receipt(ctx, o, err, client.Options{})
 	case "cancel":
-		r, err := cli.Cancel(ctx, id, force)
-		if err != nil {
-			return c.fail("cancel", err)
-		}
-		info := map[string]any{"state": r.State, "request": r.RequestID, "run": r.RunID}
-		if r.Exit != nil {
-			info["exitCode"] = r.Exit.Code
-		}
-		if r.State == contract.Running {
-			info["message"] = "still running and maybe closing; check status, or end it with cancel --force"
-		}
-		return c.value(info, nil)
+		return c.cancel(ctx, cli, id, force)
 	case "logs":
-		if c.raw {
-			if e := cli.Logs(ctx, id, out); e != nil {
-				return c.fail("logs", e)
-			}
-			return 0
-		}
-		var b prefix
-		if e := cli.Logs(ctx, id, &b); e != nil {
-			return c.fail("logs", e)
-		}
-		return c.value(struct {
-			Excerpt   string
-			Truncated bool
-		}{clean(b.data), b.truncated}, nil)
-	case "diff":
-		return c.value(dest, cli.Diff(ctx, id, dest))
-	case "conflict", "recover":
-		if listConflicts {
-			return c.value(cli.ConflictList(id))
-		}
-		return c.value(cli.Conflict(ctx, id, dest))
+		return c.logs(ctx, cli, id)
+	case "conflict":
+		return c.showConflict(ctx, cli, job)
+	case "resolve":
+		return c.resolve(ctx, cli, job, choices)
+	case "diff", "recover":
+		return c.save(ctx, cli, job, fs.Arg(1), dest)
 	case "pull":
-		return c.value(dest, cli.Pull(ctx, id, dest))
+		return c.pull(ctx, cli, id, dest)
 	case "windows":
-		return c.value(cli.Windows(ctx, id))
+		list, err := cli.Windows(ctx, id)
+		if err != nil {
+			return c.window(ctx, cli, id, dest, err)
+		}
+		n := notice{text: count(len(list), "window"), rows: windowRows(list)}
+		if len(list) == 0 {
+			n.text = noWindow
+		}
+		return c.answer(list, n)
 	case "place":
-		return c.value("placement requested", cli.WindowAction(ctx, id, window, "", &rect))
+		if err := cli.WindowAction(ctx, id, window, "", &rect); err != nil {
+			return c.window(ctx, cli, id, dest, err)
+		}
+		return c.answer("placement requested", notice{text: "Asked the window to move."})
 	case "screenshot":
-		return c.value(dest, cli.WindowAction(ctx, id, window, dest, nil))
+		return c.screenshot(ctx, cli, id, window, dest)
 	}
 	return 1
 }
 
-func (c console) waitForRemovals(ctx context.Context, done <-chan struct{}) {
+// usage shows how to write the command.
+func (c *console) usage(text string) int {
+	n := notice{text: text}
+	for line := range strings.Lines(helpAll) {
+		if strings.HasPrefix(line, "  "+c.cmd+" ") {
+			form, _, _ := strings.Cut(strings.TrimSpace(line), "   ")
+			n.hint("Use: winrei %s", form)
+		}
+	}
+	n.hint("See: winrei help all")
+	return c.stop("usage", n)
+}
+
+func (c *console) waitForRemovals(ctx context.Context, done <-chan struct{}) {
 	notice := time.After(time.Second)
 	for {
 		select {
@@ -342,7 +396,7 @@ func (c console) waitForRemovals(ctx context.Context, done <-chan struct{}) {
 			return
 		case <-notice:
 			if !c.json {
-				fmt.Fprintln(c.err, "Checking pending PC removals. Unconfirmed removals will be retried later.")
+				fmt.Fprintln(c.err, "winrei: Checking pending PC removals. Unconfirmed ones are tried again later.")
 			}
 		}
 	}
@@ -353,48 +407,105 @@ func validDir(dir string) bool {
 	return filepath.IsLocal(dir) && !strings.Contains(dir, ":") && !slices.Contains(strings.Split(dir, "/"), "..")
 }
 
-// describe tells how to recognize this Mac on the PC, and names the stored PC
-// that a new one may replace. Every Host starts with the same name, so the ID
-// and the choices have to tell them apart.
-func describe(w io.Writer, mac string, old *devices.Former) {
-	fmt.Fprintf(w, "The PC will show this Mac as %s.\n", mac)
-	if old == nil {
-		return
+func (c *console) pair(ctx context.Context, store *devices.Store, address string, in io.Reader) int {
+	if file, ok := in.(*os.File); ok {
+		if fi, err := file.Stat(); err != nil || fi.Mode()&os.ModeNamedPipe == 0 {
+			return c.usage("The code has to come from a pipe.")
+		}
 	}
-	fmt.Fprintf(w, "%q (%s) is stored at this address. If it was installed again, the new\nconnection takes its place.\n", old.Alias, old.ID)
-	if old.Default {
-		fmt.Fprintln(w, "  Moves along: default PC")
+	// Say it before the code is read. A caller can still stop here.
+	old, err := store.Stored(address)
+	if err != nil {
+		return c.fail("pairing", err)
 	}
-	for _, root := range old.Projects {
-		fmt.Fprintf(w, "  Moves along: %s\n", root)
+	mac, err := store.MacName()
+	if err != nil {
+		return c.fail("pairing", err)
 	}
-	if old.NoKey {
-		fmt.Fprintln(w, "This copy of WinRei cannot use its key for the stored PC, so any PC that answers\ntakes its place. If it is a different PC, stop and pair the stored one again\nfirst. If it is the same PC and still lists this Mac, remove it there first.")
-	} else {
-		fmt.Fprintln(w, "If it is a different PC, stop and pair again once winrei discover lists the\nstored one at another address. Then both stay.")
+	list, err := store.List()
+	if err != nil {
+		return c.fail("pairing", err)
 	}
+	shown := distinct(old, list)
+	describe(mac, shown).print(c.err)
+	code, err := readCode(ctx, in)
+	defer clear(code)
+	if ctx.Err() != nil {
+		return c.fail("pairing", ctx.Err())
+	}
+	if err != nil || len(code) > 8 {
+		return c.fail("pairing", devices.ErrCode)
+	}
+	digits := strings.TrimSuffix(strings.TrimSuffix(string(code), "\n"), "\r")
+	pc, err := store.Pair(ctx, address, digits, old)
+	c.pc = pc.Device
+	n := report(pc, shown, err)
+	if err != nil {
+		if pc.ID != "" {
+			n.print(c.err)
+		}
+		return c.fail("operation", err)
+	}
+	if c.json && len(n.hints) > 0 {
+		n.print(c.err)
+	}
+	return c.answer(pc.Device, n)
 }
 
-// report tells what a new connection did to the stored PCs. It speaks even if
-// the first check failed or was interrupted, because the PC is stored by then.
-func report(w io.Writer, pc devices.Paired, old *devices.Former, err error) {
-	if pc.ID == "" {
-		return
+// distinct adds the ID to the name of a stored PC if another one has that name
+// too. The user decides by it which PC gives up its place.
+func distinct(old *devices.Former, list []devices.Device) *devices.Former {
+	if old == nil || !slices.ContainsFunc(list, func(d devices.Device) bool { return d.ID != old.ID && d.Alias == old.Alias }) {
+		return old
 	}
-	if err != nil && !pc.Kept {
-		fmt.Fprintf(w, "%q (%s) is connected, but its check did not finish. To undo it, use winrei revoke.\n", pc.Alias, pc.ID)
+	named := *old
+	named.Alias = fmt.Sprintf("%s (%s)", old.Alias, old.ID)
+	return &named
+}
+
+// describe tells how to recognize this Mac on the PC, and names the stored PC
+// that a new one may replace.
+func describe(mac string, old *devices.Former) notice {
+	n := notice{text: fmt.Sprintf("The PC will show this Mac as %s.", label(mac))}
+	if old == nil {
+		return n
 	}
-	if pc.Kept && err == nil {
-		fmt.Fprintln(w, "Kept the existing pairing with this PC.")
+	n.hint("%s is stored at this address. If it was installed again, the new connection takes its place.", pcName(old.Device))
+	if old.Default {
+		n.hint("Moves along: default PC")
+	}
+	for _, root := range old.Projects {
+		n.hint("Moves along: %s", label(root))
+	}
+	if old.NoKey {
+		n.hint("This copy of WinRei cannot use its key for the stored PC, so any PC that answers takes its place.")
+		n.hint("If it is a different PC, stop and pair the stored one again first.")
+		n.hint("If it is the same PC and still lists this Mac, remove it there first.")
+	} else {
+		n.hint("If it is a different PC, stop and pair again once winrei discover lists the stored one at another address. Then both stay.")
+	}
+	return n
+}
+
+// report tells what a new connection did to the stored PCs. The PC is stored
+// by then, even if the first check failed or was interrupted.
+func report(pc devices.Paired, old *devices.Former, err error) notice {
+	n := notice{text: title(pc.Device) + " is connected."}
+	if pc.Kept {
+		n.text = title(pc.Device) + " was already connected. Nothing changed."
+	} else if err != nil {
+		n.text = title(pc.Device) + " is connected, but its check did not finish."
+		n.hint("Undo it: %s", command("revoke", cmp.Or(pc.Alias, pc.ID)))
 	}
 	if pc.Replaced {
-		fmt.Fprintf(w, "It took the place of %q (%s).\n", old.Alias, old.ID)
+		n.hint("It took the place of %s.", pcName(old.Device))
 	} else if old != nil && old.ID != pc.ID {
-		fmt.Fprintf(w, "The stored %q (%s) stays as well.\n", old.Alias, old.ID)
+		n.hint("%s, which was stored at this address, stays as well.", pcName(old.Device))
 	}
 	if pc.Twice {
-		fmt.Fprintln(w, "If the PC lists this Mac twice, remove the older entry there.")
+		n.hint("If the PC lists this Mac twice, remove the older entry there.")
 	}
+	return n
 }
 
 // A producer can keep stdin open indefinitely. The CLI process must still

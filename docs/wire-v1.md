@@ -17,11 +17,12 @@ CON-01–06, PKG-02, UI-01, AT-03–07. Windows owns installation, the listener,
 machine identity, grant store, service, scoped firewall entries and rollback.
 Mac owns route selection, client credentials and the approved PC pin.
 
-1. Browse `_winrei._tcp.local.` with instance display name, SRV target and
+1. Browse `_winrei._tcp.local.` with instance [display name](#pc-name), SRV target and
    TCP port 49731, TXT `v=1`, `os=Windows 11`, `arch=x64` or `arch=arm64`.
    Add `ip4=` with the IPv4 address of the opened route in dotted form.
    Register it again when the route changes. Windows answers address queries
-   only for its own computer name, so keep a neutral SRV target instead.
+   only for its own computer name, which a public network must not learn, so
+   keep a neutral SRV target instead.
    A client prefers a valid unicast `ip4` over the target. It proves nothing.
    The same port applies to a manually entered hostname or IP. Never publish
    account names, codes or credentials. Records are hints only. On a port
@@ -140,7 +141,7 @@ are evidence of interoperability only. No external audit is claimed.
    both are well formed, before any work that uses the code. The peer has
    ten seconds to reach that charge and ten more to confirm. The Host also
    caps waiting connections and keeps the original two-minute deadline over
-   all of it. These public records carry only non-personal labels,
+   all of it. These public records carry only the [announced name](#pc-name), non-personal labels,
    identifiers and full SSH public blobs. User is an opaque account binding
    of 26 uppercase RFC 4648 base32 characters. The actual account stays local.
    Changing accounts invalidates that binding and its grants. The Mac
@@ -200,8 +201,8 @@ PC. That click guarded more than the choice of the Mac. The Host keeps the rest:
    dismisses nor replaces it, or a Mac that used the first code goes unnoticed.
    A Mac can log in between two polls of the window.
 9. **Disconnect the exact generation**, also before its first login, and refuse
-   further work on open connections. Say next to it that programs which already
-   run may go on.
+   further work on open connections. The question in the list says that programs
+   which already run may go on, or that an administrator's Mac may keep control.
 10. **Store when each grant was made** and show it in the list. A Mac that pairs
     again has the same names as its older entry, and the user is asked to remove
     that one. A grant without a date is older than any with one.
@@ -342,8 +343,11 @@ Never use a truncated response as evidence of failure before submission.
   process as unknown. Mac asks for live, so it can still cancel a foreground
   run after its connection was lost. That run itself still ends as unknown.
   Start needs workspace and foreground. Live requires foreground, desktop and
-  force require live, replace requires desktop and workspace. Label stands
-  alone. Pull needs workspace and pull. Logs needs logs. Unknown or duplicate features fail.
+  force require live, replace requires desktop and workspace. Label and name
+  stand alone. Pull and adopt need workspace. Logs needs logs. Tail needs
+  foreground or logs. Unknown or duplicate features fail. A Host from before
+  tail, adopt or name answers unsupported. Mac then connects once more without
+  tail or name. Without adopt it changes nothing and asks to update that PC.
 - Derive the principal from the authenticated key and grant generation.
   Authorize every request, object open, read, write, commit and launch,
   including on reused channels. Pause persists, invalidates pending transfers
@@ -367,7 +371,9 @@ Never use a truncated response as evidence of failure before submission.
   acquire, every 100 ms for at most 2 seconds, then reports busy.
 - Status Access is allowed, paused, denied or unknown. Desktop and RDP are
   independent (ready, locked, disconnected, unavailable, unsupported, disabled,
-  unknown). Use unknown without evidence. Development readiness requires a
+  unknown). Use unknown without evidence. For RDP the Host knows only the
+  setting: ready means turned on, unsupported an edition without it. Mac
+  shows ready only after TCP 3389 answered it. Development readiness requires a
   real successful command and a disposable file write, exact readback and
   cleanup under the same grant. Reserve a fresh random probe workspace.
   Retire its file with an empty manifest, verify deletion and close. A failed
@@ -381,11 +387,27 @@ succeeded, Mac sends the computer name from its own settings once with
 `label`, over the pinned SSH connection. A failure changes nothing.
 
 ValidName allows 1 to 64 printable characters on one line, without surrounding
-spaces, blank fillers, joiners or direction overrides. Any approved Mac can choose any name, so
-it is a hint. Keep the generated name visible next to it, keep equal names
+spaces, blank fillers, joiners or direction overrides. Any approved Mac can
+choose any name, so it is a hint. Keep the generated name visible next to it, keep equal names
 distinguishable and never use it to decide or authorize anything. A name typed
 by the owner on the PC wins and is not overwritten. Store it with that grant,
 delete it with that grant and never log it. Label is refused while paused.
+
+### PC name
+
+CON-01/04 · [D-009](changes.md#subsequent-decisions). The Host announces the
+computer name only on a network that Windows labels Private, and only in ASCII
+letters, digits, spaces and hyphens. Otherwise it announces `Windows PC ` and the
+first four characters of its DeviceID. It decides whenever it opens the approved
+network, so a rename in Windows takes effect without setup.
+An approved Mac asks for the computer name with `name` after a pairing and on
+each explicit check. A failure changes nothing.
+
+The rules of ValidName and of the [Mac name](#mac-name) apply in this direction
+too: a hint for display, never logged, refused while paused. A name typed by the
+user on the Mac wins. To find a PC after an address change, Mac first asks the
+PCs whose announced name fits a name that it knows, then every PC of that
+architecture. Only [the pinned key](#route-and-enrollment) decides.
 
 ## Workspace transaction
 
@@ -436,7 +458,10 @@ before indexing workspace or request. Never accept a caller-supplied principal.
   snapshot. Delete only retired owned paths. Preserve unrelated Windows files
   even if contents match. UseMac lists unique exact conflicts approved against
   that snapshot's owned, desired and current versions, including absence.
-  Reject stale approvals and never adopt an unowned path. Reinspect after
+  Reject stale approvals. An unowned path needs `adopt` and stays refused
+  without it, so that an older Mac can't take one. The PC version of a conflict
+  is not a separate request: Mac first writes it locally and then approves the
+  path with equal bytes, which only records ownership. Reinspect after
   recovery. Pull issues a read slot for a selected safe artifact under lease.
 
 ## Jobs and evidence
@@ -475,8 +500,14 @@ desktop and the approved interactive session. Wire modes are lowercase
    again. Otherwise reply unknown. Never repeat a stop automatically.
 4. Preserve unsigned 32-bit exit, 64 KiB per raw stream excerpt and separate
    incomplete/truncated flags. Optional logs are bounded to 4 MiB per stream
-   and the last eight owned pairs per workspace. NoRetain omits logs and
-   LogRef. Receipts retain no raw output. Missing logs return not-found.
+   and the last eight owned pairs per workspace. With `tail` both keep their end
+   and truncated means that the start is missing. Without it they keep their
+   start, as before. The Host keeps up to that much of both ends, because it
+   doesn't know who will ask. A log from before `tail` has no end: it comes back
+   incomplete. Launch-failed carries one Reason: `batch-file`,
+   `program-not-found` or `not-started`. An older Host sends a sentence.
+   NoRetain omits logs and LogRef. Receipts retain no raw output. Missing logs
+   return not-found.
 5. Before GUI replacement, reserve only the verified incumbent in the same
    workspace. Supply the intended program and directory on acquire.
    Bind them to the reservation and require a matching GUI start with a new

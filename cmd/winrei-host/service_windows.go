@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"net/netip"
+	"os"
 
 	"github.com/skt-t1-byungi/winrei/internal/host"
 	"github.com/skt-t1-byungi/winrei/internal/host/setup"
@@ -36,16 +37,16 @@ func serve() error {
 			if err != nil {
 				return err
 			}
-			return host.Run(ctx, bridge, ready, dir, host.Selection{Account: m.SID, Digest: m.Digest, Name: m.Name, Open: opener(m.Selection)})
+			return host.Run(ctx, bridge, ready, dir, host.Selection{Account: m.SID, Digest: m.Digest, Open: opener(m.Network)})
 		},
 	})
 }
 
 // opener looks up the approved network on every attempt, because its
 // address can change. Both listeners close when that exact link goes away.
-func opener(s setup.Selection) func(context.Context) (host.Route, error) {
-	return func(ctx context.Context) (host.Route, error) {
-		route, err := s.Network.Find()
+func opener(n setup.Network) func(context.Context, string) (host.Route, error) {
+	return func(ctx context.Context, device string) (host.Route, error) {
+		route, err := n.Find()
 		if err != nil {
 			return host.Route{}, err
 		}
@@ -53,11 +54,14 @@ func opener(s setup.Selection) func(context.Context) (host.Route, error) {
 		if err != nil {
 			return host.Route{}, err
 		}
+		computer, _ := os.Hostname()
+		name := route.Network().PublicName(computer, device)
 		return host.Route{
-			Enrollment: ends.Enrollment, SSH: ends.SSH, Address: route.Link.Address.String(),
+			Enrollment: ends.Enrollment, SSH: ends.SSH, Address: route.Link.Address.String(), Name: name,
 			Announce: func(ctx context.Context, allowed func() bool) error {
-				return discovery.AnnounceV1(ctx, route.Link, func(l discovery.Link) bool { return allowed() && route.Allowed(l) }, s.Name, "winrei-host")
+				return discovery.AnnounceV1(ctx, route.Link, func(l discovery.Link) bool { return allowed() && route.Allowed(l) }, name, "winrei-host")
 			},
+			Public: route.Network().Public(),
 		}, nil
 	}
 }
