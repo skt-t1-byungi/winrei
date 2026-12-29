@@ -189,7 +189,7 @@ func TestScreensAndReview(t *testing.T) {
 					a.job.Set(job + "3")
 					tt.Frame()
 					click(t, tt, a.t("현재 상태 확인 · 명령 복사", "Check current status · Copy command"))
-					if !tt.HasText(a.t("복사했습니다. 터미널로 tools 폴더", "Copied. Paste it into a terminal in the tools folder.")) || tt.Clipboard() != "winrei status --target GONE"+pc+" "+job+"3" {
+					if !tt.HasText(a.t("복사했습니다. 터미널에 붙여 넣으세요.", "Copied. Paste it into a terminal.")) || tt.Clipboard() != "winrei status --target GONE"+pc+" "+job+"3" {
 						t.Fatal("command copy missing", tt.Clipboard(), tt.Texts())
 					}
 				}

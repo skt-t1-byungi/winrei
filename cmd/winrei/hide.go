@@ -75,11 +75,12 @@ var (
 	mentioned = regexp.MustCompile(`(?i)` + secretNames + `[\w-]*[ \t]+(?:(?:is|was)[ \t]+)?["'` + "`" + `]?([\w+/=.~!@#$%^&*-]{6,})`)
 	// A dotted name before a colon can also be a file or a test, as in
 	// token.go:12 or TokenTests.Parse: FAILED.
-	dotted = regexp.MustCompile(`(?i)` + secretNames + `[\w-]*\.[\w.-]*["']?[ \t]*:[ \t]*(?:("[^"]+"|'[^']+')|([^\s"':/]\S*?))[,;]?[ \t]*$`)
+	dotted = regexp.MustCompile(`(?i)` + secretNames + `[\w-]*\.[\w.-]*["']?[ \t]*:[ \t]*(?:("[^"]+"|'[^']+')[ \t]*(?:[,;)}\]#]|$)|([^\s"':/]\S*?)[,;)}\]]*[ \t]*(?:[ \t]#.*)?$)`)
+	amount = regexp.MustCompile(`(?i)^[\d.,]+[a-zµ%]{1,3}$`) // 12ms or 4KB
+	piped  = regexp.MustCompile(`(?i)\becho(?:[ \t]+-\w+)*[ \t]+("[^"]+"|'[^']+'|[^\s|]+)[ \t]*\|[^|]*[ \t]login\b[^|]*--password-stdin`)
 	pass   = regexp.MustCompile(`(?i)\bpass["']?[ \t]*[:=][ \t]*("[^"]+"|'[^']+')|:pass[ \t]*=[ \t]*(\S+)`)
 	// Commands whose password has no such name. -p is one in only a few.
 	flagged = regexp.MustCompile(`(?i:\b(?:docker|podman)(?:\.exe)?[ \t]+login\b|\bsigntool\b).*?[ \t][-/]p[ \t]+("[^"]+"|\S+)|(?i:\b(?:sqlcmd|bcp)\b).*?[ \t]-P[ \t]*("[^"]+"|\S+)|` +
-		`(?i:\becho)[ \t]+("[^"]+"|'[^']+'|[^\s|]+)[ \t]*\|[^|]*[ \t]login\b[^|]*--password-stdin|` +
 		`(?i:\bConvertTo-SecureString(?:[ \t]+-String)?)[ \t]+("[^"]+"|'[^']+')`)
 
 	// Kubernetes, Azure and others put name and value on lines of their own.
@@ -289,7 +290,9 @@ func hideValues(line string) (string, int, remainder) {
 		groups(mentioned, random)
 		groups(pass, some)
 		if strings.Contains(line, ":") {
-			groups(dotted, func(value string) bool { return isQuote(value[0]) && some(value) || random(value) })
+			groups(dotted, func(value string) bool {
+				return isQuote(value[0]) && some(value) || random(value) && !amount.MatchString(value)
+			})
 		}
 		groups(told, some)
 		if m := told.FindStringSubmatchIndex(line); m != nil && m[2] < 0 && open == complete {
@@ -298,6 +301,7 @@ func hideValues(line string) (string, int, remainder) {
 	}
 	if has("login", "signtool", "sqlcmd", "bcp", "securestring") {
 		groups(flagged, some)
+		groups(piped, some)
 	}
 	if strings.Contains(line, "://") {
 		for _, m := range urlPassword.FindAllStringSubmatchIndex(line, -1) {

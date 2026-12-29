@@ -52,6 +52,9 @@ func TestHide(t *testing.T) {
 		{"token.go:12:5: undefined: x", ""},
 		{"token.go:12", ""},
 		{"TokenTests.Parse: FAILED", ""},
+		{"TokenTests.Parse: 12ms", ""},
+		{"dist/token.min.js: 4KB", ""},
+		{"tokens.ts: 'x' is declared but never used", ""},
 		{"echo login | more", ""},
 
 		{"A temporary password is generated for root@localhost: a1", "A temporary password is generated for root@localhost: [hidden]"},
@@ -60,7 +63,10 @@ func TestHide(t *testing.T) {
 		{"password: \"a\nb\nc\",\nnext", "password: [hidden],\nnext"},
 		{"DB_PASSWORD='a\nb'\nnext", "DB_PASSWORD=[hidden]\nnext"},
 		{"secrets.API: abc123", "secrets.API: [hidden]"},
+		{"secrets.API: abc123 # note", "secrets.API: [hidden] # note"},
 		{"  Secrets.Db: 'a b',", "  Secrets.Db: [hidden],"},
+		{`{"secrets.API": "abc", "b": 1}`, `{"secrets.API": [hidden], "b": 1}`},
+		{"echo -n abc | docker login -u bob --password-stdin", "echo -n [hidden] | docker login -u bob --password-stdin"},
 		{"C:\\app>echo abc123 | docker login -u bob --password-stdin", "C:\\app>echo [hidden] | docker login -u bob --password-stdin"},
 		{"API_TOKEN=abc123 next", "API_TOKEN=[hidden]"}, // a line of its own may be a value with spaces
 		{"run API_TOKEN=abc123 next", "run API_TOKEN=[hidden] next"},

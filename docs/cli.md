@@ -99,7 +99,8 @@ the program with `--`. Request `--no-retain` to disable Host log retention.
   `running` with CLI exit 0 means that the PC answered, not that the command
   passed. Only an exit code is a result. `cancel` says `canceled` only if the
   PC confirmed it, and `ended` with the exit code if the program closed by itself.
-  `jobs` says `result unknown` for a command whose terminal was killed.
+  `jobs` shows what this Mac last heard and does not ask the PC. It says
+  `result unknown` for a command whose terminal was killed.
   A console program cannot be asked to close. `cancel --force ID` ends that
   run and its children, and also clears children that keep the workspace busy
   after the command returned. Unsaved work in that run is lost.

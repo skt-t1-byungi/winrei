@@ -541,10 +541,22 @@ func (c Client) Report(ctx context.Context, id string) (Outcome, error) {
 	logs, err := c.Host.Logs(ctx, out.Key, out.RunID)
 	if err == nil || errors.Is(err, ErrLogStart) || errors.Is(err, ErrLogEnd) {
 		exit := *x
-		exit.Stdout, exit.Stderr = logs.Stdout, logs.Stderr
+		ending(&exit.Stdout, logs.Stdout)
+		ending(&exit.Stderr, logs.Stderr)
 		out.Exit = &exit
 	}
 	return out, nil
+}
+
+// ending puts as much of a log into s as the reply to a run has.
+func ending(s *contract.Stream, log contract.Stream) {
+	if log.Incomplete && !s.Incomplete {
+		return // an earlier version stored only the start of it
+	}
+	if from := len(log.Bytes) - v1.MaxExcerpt; from > 0 {
+		log.Bytes, log.Truncated = log.Bytes[from:], true
+	}
+	*s = log
 }
 
 func (c Client) report(ctx context.Context, id string) (out Outcome, err error) {

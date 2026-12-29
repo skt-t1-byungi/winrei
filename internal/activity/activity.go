@@ -39,6 +39,8 @@ type Entry struct {
 	// Withheld holds the sensitive files that the job ran without. They matter
 	// if it fails.
 	Withheld []string `json:"-"`
+	// waiter is the CLI that waits for the result, or 0. Only save sets it.
+	waiter int
 }
 
 type diskEntry struct {
@@ -50,18 +52,27 @@ type diskEntry struct {
 	Trash       string               `json:",omitempty"`
 	Once        []string             `json:",omitempty"`
 	Withheld    []string             `json:",omitempty"`
-	// PID is the process that waits for the result of a foreground command.
-	PID int `json:",omitempty"`
+	Waiter      int                  `json:",omitempty"`
 }
 
-// gone reports whether nobody waits any more, so the result stays unknown
-// until someone asks the PC.
-func (e diskEntry) gone() bool {
-	if e.State != "submitting" || e.PID == 0 {
+func waits(pid int) bool {
+	if pid == 0 {
 		return false
 	}
-	p, err := os.FindProcess(e.PID)
-	return err == nil && errors.Is(p.Signal(syscall.Signal(0)), os.ErrProcessDone)
+	p, err := os.FindProcess(pid)
+	return err != nil || !errors.Is(p.Signal(syscall.Signal(0)), os.ErrProcessDone)
+}
+
+// abandoned reports whether the CLI ended before it could save a result, so
+// that stays unknown until someone asks the PC.
+func (e Entry) abandoned() bool {
+	switch e.State {
+	case "submitting":
+		return !waits(e.waiter)
+	case "running": // what another CLI heard while the first one was waiting
+		return !e.Background && !e.GUI && e.waiter != 0 && !waits(e.waiter)
+	}
+	return false
 }
 
 func directory() (string, error) {
@@ -106,7 +117,7 @@ func Recent() ([]Entry, error) {
 		}
 		entry.Entry.ProjectRoot, entry.Entry.Conflicts, entry.Entry.Resolved = entry.ProjectRoot, entry.Conflicts, entry.Resolved
 		entry.Entry.UsedPC, entry.Entry.Trash, entry.Entry.Once, entry.Entry.Withheld = entry.UsedPC, entry.Trash, entry.Once, entry.Withheld
-		if entry.gone() {
+		if entry.Entry.waiter = entry.Waiter; entry.abandoned() {
 			entry.Entry.State = "unknown"
 		}
 		list = append(list, entry.Entry)
@@ -169,9 +180,13 @@ func save(entry Entry, updating bool) error {
 		return e
 	}
 	i := slices.IndexFunc(entries, func(prior Entry) bool { return prior.RequestID == entry.RequestID })
+	entry.waiter = os.Getpid()
 	if i >= 0 {
 		if !entries[i].accepts(entry) {
 			return ErrChanged
+		}
+		if entry.waiter = entries[i].waiter; !waits(entry.waiter) {
+			entry.waiter = 0
 		}
 		entries = slices.Delete(entries, i, i+1)
 	} else if updating || !entry.Updated.IsZero() {
@@ -183,7 +198,7 @@ func save(entry Entry, updating bool) error {
 	}
 	defer os.Remove(f.Name())
 	entry.Updated = time.Now().UTC()
-	e = json.NewEncoder(f).Encode(diskEntry{entry, entry.ProjectRoot, entry.Conflicts, entry.Resolved, entry.UsedPC, entry.Trash, entry.Once, entry.Withheld, os.Getpid()})
+	e = json.NewEncoder(f).Encode(diskEntry{entry, entry.ProjectRoot, entry.Conflicts, entry.Resolved, entry.UsedPC, entry.Trash, entry.Once, entry.Withheld, entry.waiter})
 	if closeErr := f.Close(); e == nil {
 		e = closeErr
 	}

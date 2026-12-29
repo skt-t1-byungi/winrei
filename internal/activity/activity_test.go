@@ -43,6 +43,9 @@ func TestPrivateReceipts(t *testing.T) {
 func TestNobodyWaits(t *testing.T) {
 	workspacetest.Home(t)
 	r := Entry{RequestID: rand.Text(), DeviceID: "lab", WorkspaceID: "project", State: "submitting"}
+	if err := Save(r); err != nil {
+		t.Fatal(err)
+	}
 	state := func() string {
 		t.Helper()
 		entries, err := Recent()
@@ -51,20 +54,49 @@ func TestNobodyWaits(t *testing.T) {
 		}
 		return entries[0].State
 	}
-	if err := Save(r); err != nil || state() != "submitting" {
-		t.Fatal(state(), err)
-	}
 	ended := exec.Command(os.Args[0], "-test.run=^$")
 	if err := ended.Run(); err != nil {
 		t.Fatal(err)
 	}
 	dir, _ := directory()
-	workspacetest.Write(t, dir, r.RequestID, fmt.Sprintf(`{"RequestID":%q,"DeviceID":"lab","WorkspaceID":"project","State":"submitting","PID":%d}`, r.RequestID, ended.Process.Pid))
-	if got := state(); got != "unknown" {
-		t.Fatal(got)
+	store := func(state string, background bool, waiter int) {
+		t.Helper()
+		workspacetest.Write(t, dir, r.RequestID, fmt.Sprintf(`{"RequestID":%q,"DeviceID":"lab","WorkspaceID":"project","State":%q,"Background":%t,"Waiter":%d}`, r.RequestID, state, background, waiter))
 	}
-	r.State = "exited" // what the PC says when someone asks
-	if err := Update(r); err != nil || state() != "exited" {
+	for _, tc := range []struct {
+		state      string
+		background bool
+		waiter     int
+		want       string
+	}{
+		{"submitting", false, os.Getpid(), "submitting"},
+		{"submitting", false, ended.Process.Pid, "unknown"},
+		{"submitting", false, 0, "unknown"}, // from an earlier version
+		{"running", false, os.Getpid(), "running"},
+		{"running", false, ended.Process.Pid, "unknown"}, // killed after someone asked
+		{"running", true, ended.Process.Pid, "running"},
+		{"running", false, 0, "running"},
+	} {
+		if store(tc.state, tc.background, tc.waiter); state() != tc.want {
+			t.Error(tc, state())
+		}
+	}
+
+	if err := os.Remove(filepath.Join(dir, r.RequestID)); err != nil {
+		t.Fatal(err)
+	}
+	if err := Save(r); err != nil || state() != "submitting" {
+		t.Fatal(state(), err)
+	}
+	r.State = "running" // someone asks while this process waits
+	if err := Update(r); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, r.RequestID)); err != nil || !strings.Contains(string(b), fmt.Sprintf(`"Waiter":%d}`, os.Getpid())) {
+		t.Fatal(string(b), err)
+	}
+	store("submitting", false, ended.Process.Pid)
+	if err := Update(r); err != nil || state() != "running" { // what the PC says now
 		t.Fatal(state(), err)
 	}
 }

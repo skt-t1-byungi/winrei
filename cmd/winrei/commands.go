@@ -155,6 +155,11 @@ func (c *console) desktop(ctx context.Context, cli client.Client) int {
 }
 
 func (c *console) cancel(ctx context.Context, cli client.Client, id string, force bool) int {
+	ended := false // what it started can still run
+	if force {
+		before, err := cli.Status(ctx, id)
+		ended = err == nil && before.State == contract.Exited
+	}
 	r, err := cli.Cancel(ctx, id, force)
 	switch {
 	case errors.Is(err, client.ErrNoForce), errors.Is(err, client.ErrNotStopped):
@@ -170,6 +175,8 @@ func (c *console) cancel(ctx context.Context, cli client.Client, id string, forc
 		info["exitCode"] = r.Exit.Code
 	}
 	switch {
+	case ended:
+		n.text = "This command had already ended. What it had left running has ended too."
 	case force || r.State == contract.Cancelled:
 	case r.State == contract.Exited: // it closed when asked, or was done just then
 		n.text = fmt.Sprintf("%s · ended (exit %d)", title(c.pc), r.Exit.Code)
@@ -433,8 +440,12 @@ func (c *console) differ(list workspace.Conflicts) notice {
 	return n
 }
 
-func choose(n *notice, id string) {
+func choose(n *notice, id string, list workspace.Conflicts) {
 	n.hint("Compare and choose in the WinRei app, under Activity.")
+	if slices.ContainsFunc(list, func(f workspace.Conflict) bool { return f.LeftOut }) {
+		n.hint("Or keep the Mac side for all: winrei resolve --mac all %s", short(id))
+		return
+	}
 	n.hint("Or keep one side for all: winrei resolve --mac all %s, or --pc all", short(id))
 }
 
@@ -446,7 +457,7 @@ func (c *console) conflict(id string, list workspace.Conflicts) int {
 		n.rows = n.rows[:5]
 		n.hint("… %d more: winrei conflict %s", more, short(id))
 	}
-	choose(&n, id)
+	choose(&n, id, list)
 	if c.json {
 		_, files := changes(list)
 		c.encode(map[string]any{"state": "conflict", "request": id, "path": list[0].Path, "pc": c.name(), "files": files, "message": n.message()})
@@ -462,7 +473,7 @@ func (c *console) showConflict(ctx context.Context, cli client.Client, e activit
 	}
 	list := pending(e)
 	n := c.differ(list)
-	choose(&n, e.RequestID)
+	choose(&n, e.RequestID, list)
 	_, files := changes(list)
 	return c.answer(struct {
 		workspace.Conflict

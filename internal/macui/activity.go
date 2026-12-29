@@ -1,7 +1,6 @@
 package macui
 
 import (
-	"fmt"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -163,11 +162,11 @@ func (a *app) receipt(d snapshot, id string) {
 			item(icon, title, "", func() {
 				button(t("명령 복사", "Copy command"), false, func() {
 					ui.Current().Clipboard().SetText(cmd)
-					where := t("프로젝트", "project")
-					if entry.ProjectRoot != "" {
-						where = a.project(entry)
+					note := t("복사했습니다. 터미널에 붙여 넣으세요.", "Copied. Paste it into a terminal.")
+					if entry.ProjectRoot == "" { // a record from an earlier version
+						note = t("복사했습니다. 터미널로 프로젝트 폴더에 가서 붙여 넣으세요.", "Copied. Paste it into a terminal in the project folder.")
 					}
-					a.note.Set(fmt.Sprintf(t("복사했습니다. 터미널로 %s 폴더에 가서 붙여 넣으세요.", "Copied. Paste it into a terminal in the %s folder."), where))
+					a.note.Set(note)
 				}).Label(title + " · " + t("명령 복사", "Copy command"))
 			})
 		}

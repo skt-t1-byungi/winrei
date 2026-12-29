@@ -202,7 +202,9 @@ func markResolved(k contract.Key, requestID string, choices []workspace.Choice, 
 		}
 		before := len(entry.Resolved)
 		for _, f := range files {
-			if choice, ok := approved[f.Path]; ok && reflect.DeepEqual(f, choice.Conflict) && !slices.Contains(entry.Resolved, f.Path) {
+			choice, ok := approved[f.Path]
+			f.LeftOut = choice.LeftOut // not known to an earlier version
+			if ok && reflect.DeepEqual(f, choice.Conflict) && !slices.Contains(entry.Resolved, f.Path) {
 				entry.Resolved = append(entry.Resolved, f.Path)
 				if choice.UsePC {
 					entry.UsedPC = append(entry.UsedPC, f.Path)

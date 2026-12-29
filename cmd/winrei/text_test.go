@@ -195,6 +195,8 @@ func TestJobText(t *testing.T) {
 	says(t, out, "winrei: STUDIO-PC (x64) · canceled")
 	_, stderr = r.call(1, "cancel", "job-1")
 	says(t, stderr, "winrei: This command had already ended. There was nothing to cancel.", "  Its result: winrei status job-1")
+	out, _ = r.call(0, "cancel", "--force", "job-1")
+	says(t, out, "winrei: This command had already ended. What it had left running has ended too.")
 
 	out, stderr = r.call(0, "logs", "job-1")
 	says(t, out, "job-1", "password=[hidden]")
@@ -260,6 +262,15 @@ func TestStatusShowsTheEnd(t *testing.T) {
 	}
 	if !strings.HasPrefix(stderr, "winrei: … 17 earlier lines not shown\nwinrei: STUDIO-PC (x64) · failed (exit 1) · 18 s\n  All output: winrei logs job-1\n") {
 		t.Fatal(stderr)
+	}
+
+	// An earlier version stored only the start. That says nothing about the command.
+	r.f.log = func() (v1.Logs, error) {
+		return v1.Logs{Stdout: contract.Stream{Bytes: []byte("start"), Incomplete: true}}, client.ErrLogEnd
+	}
+	out, stderr = r.call(1, "status", "--json", "job-1")
+	if strings.Contains(out, "start") || strings.Contains(out, "Incomplete") || !strings.Contains(out, `"stdoutTruncated":true`) || stderr != "" {
+		t.Fatal(out, stderr)
 	}
 }
 
@@ -499,7 +510,7 @@ func TestResolveLeftOut(t *testing.T) {
 	r.call(7, "run", "--allow-once", ".env", "--", "app")
 	r.remote(".env", "PC")
 	_, stderr := r.call(1, "run", "--", "app")
-	if !strings.Contains(stderr, "\n  .env   changed on the PC, no longer sent\n") {
+	if !strings.Contains(stderr, "\n  .env   changed on the PC, no longer sent\n") || strings.Contains(stderr, "--pc all") {
 		t.Fatal(stderr)
 	}
 	entries, _ := activity.Recent()

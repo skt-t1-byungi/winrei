@@ -12,6 +12,7 @@ import (
 
 	"github.com/skt-t1-byungi/winrei/internal/activity"
 	"github.com/skt-t1-byungi/winrei/internal/contract"
+	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
 	"github.com/skt-t1-byungi/winrei/internal/devices"
 	"github.com/skt-t1-byungi/winrei/internal/transport/sshwire"
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
@@ -100,6 +101,26 @@ func TestWhichPartOfTheOutputIsMissing(t *testing.T) {
 				t.Fatal(b.String(), err)
 			}
 		})
+	}
+}
+
+func TestStatusTakesTheEndOfTheLog(t *testing.T) {
+	c, pc := scripted(t)
+	pc.logs.Stdout = contract.Stream{Bytes: []byte(strings.Repeat("a line\n", v1.MaxExcerpt/7) + "a line\nlast\n")}
+	o, err := c.Run(t.Context(), Options{Program: "app", Dir: "."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, incomplete := range []bool{false, true} {
+		pc.result.Exit = &contract.Exit{Code: 7, LogRef: "log-id", Stdout: contract.Stream{Truncated: true}, Stderr: contract.Stream{Truncated: true}}
+		pc.logs.Stdout.Incomplete = incomplete // stored by an earlier version
+		r, err := c.Report(t.Context(), o.RequestID)
+		if err != nil || string(r.Exit.Stderr.Bytes) != "실패" || r.Exit.Stderr.Truncated || !r.Exit.Stdout.Truncated || r.Exit.Stdout.Incomplete {
+			t.Fatal(r, err)
+		}
+		if b := r.Exit.Stdout.Bytes; incomplete && len(b) != 0 || !incomplete && (len(b) != v1.MaxExcerpt || !strings.HasSuffix(string(b), "\nlast\n")) {
+			t.Fatal(incomplete, len(b))
+		}
 	}
 }
 
