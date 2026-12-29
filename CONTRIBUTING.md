@@ -1,59 +1,121 @@
-# Maintaining the WinRei contract
+# Contributing to WinRei
 
-[Start with the map](docs/README.md). English requirements define observable
-behavior, the release plan assigns timing, and test records demonstrate what
-actually worked. Git history and the [decision log](docs/changes.md) preserve
-why the contract changed.
+[README](README.md) · [How WinRei behaves](docs/README.md) · [Development workflow](docs/development.md) · [Security](SECURITY.md)
 
-## Choose a workflow
+- **Something is broken.** [Report a bug](https://github.com/skt-t1-byungi/winrei/issues/new/choose).
+- **You found a security problem.** Report it [privately](SECURITY.md#report-a-vulnerability).
+- **A small fix, a typo or a broken link.** Send a pull request right away.
+- **WinRei should behave differently.** Open a
+  [spec change](.github/ISSUE_TEMPLATE/spec-change.md) first, so that nobody
+  writes code for something we then decide against.
 
-- For planned work, use a [platform task](.github/ISSUE_TEMPLATE/platform-task.md)
-  and follow the [Mac and Windows workflow](docs/development.md). Each side
-  tests its own short-lived branch. Only the Mac integrator merges to main.
-- For a shared interface change, agree on [contract examples](docs/contracts.md)
-  before splitting the work. For a new product decision, use the existing
-  [spec change template](.github/ISSUE_TEMPLATE/spec-change.md).
-- Use the [PR template](.github/pull_request_template.md) to transfer context
-  between agents. Avoid copying the full conversation or raw logs.
+## Build
 
-## Make one reviewable change
+You need Go 1.27.5 and Git. Build both apps from the same commit.
 
-1. Find the relevant requirement and AT check in the map. Open a spec proposal
-   for a new user decision. For a typo or broken link, edit directly in a PR.
-2. Describe what the user sees today and what should change. Separate observed
-   limitations from product decisions. Explain UX, permissions, data loss risk,
-   agent calls and maintenance cost. Do not infer new requirements from examples.
-3. After agreement, update the canonical section in `docs/spec/`. Keep its
-   existing heading and ID. New behavior gets the next unused ID in the domain.
-   Leave a retired ID pointing to its replacement. Never renumber other IDs.
-4. Update the [map](docs/README.md) and [checks](docs/acceptance.md) in the
-   same PR. Update [timing](docs/roadmap.md), both READMEs, examples and agent
-   routing if affected. Keep the original Korean questions as historical records.
-   Link a superseded entry to the new decision rather than rewriting history.
-5. Record an accepted change in [changes.md](docs/changes.md) with its date,
-   rationale and approval reference. Only change a release claim when there is
-   real evidence. No automatic publication after merge.
+**Mac app, CLI and skill.** On an Apple Silicon Mac with the Xcode command-line
+tools and `rsvg-convert` (`brew install librsvg`), run from the repository root:
 
-## Review a proposal
+```sh
+out=$(mktemp -d)
+packaging/macos/build.sh "$out/package"
+packaging/macos/verify.sh "$out/package/WinRei.dmg"
+open "$out/package/WinRei.dmg"
+```
 
-- Does the change solve a common, frequent problem across technology stacks?
-- Does it reduce agent context or repeated calls? Is the product more reliable
-  doing it than the agent? Is a project tool already responsible?
-- Which paths are affected by disconnect, conflict, cancellation, locked desktop
-  or revoked access? Can personal files or unrelated processes be touched?
-- Is the change necessary for alpha? What measurable observation would reject it?
+Each build without a Developer ID certificate counts as a new app for the
+Keychain, so you have to connect your PC again. The
+[signing guide](packaging/macos/README.md) shows how to avoid that.
 
-## Documentation checks
+**Windows Host.** On Windows x64, run in PowerShell from a clean checkout:
 
-- Follow relative paths and anchors from both READMEs, the map and agent entry.
-- Confirm each active ID maps to a real requirement and at least one test.
-- Compare scope with the roadmap. Mark proposed examples and unrun checks.
-- Remove personal identities, network addresses, working codes, credentials and
-  private logs. Use fixtures for screenshots and diagnostics.
+```powershell
+$out = Join-Path $env:TEMP ([guid]::NewGuid().ToString("N"))
+./packaging/windows/build.ps1 $out
+explorer $out
+```
 
-## Example
+The [installation guide](docs/install.md) takes it from there.
 
-A proposal to stop an app by name would affect [RUN-04](docs/spec/execution.md#run-04)
-and AT-15. A reviewer should ask for proof using a second unrelated app of the
-same name. The existing decision requires positive instance identity. Changing
-that behavior requires an explicit decision before implementation.
+## Test
+
+Run this on the system that your change affects:
+
+```sh
+go vet ./...
+go test ./... ./testdata/projects
+```
+
+The Mac tests talk to a simulated PC and never to one that you have connected.
+Before a larger change, also run the
+[checks that CI uses](docs/development.md#mac-preview), with the race detector.
+A build for the other system doesn't replace a test on it, so say in the pull
+request what you couldn't run.
+
+## Send a pull request
+
+1. Branch from the latest `main` and keep to one change.
+2. Add a test that fails without your change. Update the documents that
+   describe the behavior.
+3. Fill in the [template](.github/pull_request_template.md): what changes for a
+   developer, what you ran, and on which system. Leave out what doesn't apply
+   to you, such as the phase or the contract revision.
+4. A maintainer reviews it, tests it on real devices if needed, and merges it.
+
+Some changes need a word in an issue first:
+
+- **The messages between Mac and Windows** follow a [shared contract](docs/contracts.md).
+  Both sides have to change together.
+- **Pairing, keys and the libraries behind them** need a
+  [new security review](docs/wire-v1.md#review-status), even for a version bump.
+- **The two apps** use MyGo. Read its [guide](docs/development.md#mygo-tooling)
+  before you change a screen.
+
+Use made-up names, addresses and data in code, tests and screenshots. Never
+commit a connection code that is in use, a key or a private log.
+
+Agents start with [AGENTS.md](AGENTS.md). Work that is planned for Mac and
+Windows at the same time uses a
+[platform task](.github/ISSUE_TEMPLATE/platform-task.md) and the
+[parallel workflow](docs/development.md).
+
+## Change how WinRei behaves
+
+The [specification](docs/README.md) says what WinRei does, the
+[release plan](docs/roadmap.md) says when, and the
+[checks](docs/acceptance.md) show what really worked. The
+[decision log](docs/changes.md) keeps the reasons.
+
+1. Find the requirement and its AT check in the [map](docs/README.md). Describe
+   what the user sees today and what should change. Cover permissions, data
+   loss, agent calls and upkeep. An example alone is not a requirement.
+2. After agreement, update the section in `docs/spec/` and keep its heading and
+   ID. New behavior gets the next unused ID in its area. A retired ID points to
+   its replacement. Never renumber the others.
+3. In the same pull request, update the map, the checks and, if affected, the
+   release plan, both READMEs, the guides and the agent instructions. Keep the
+   original Korean questions, and link a replaced entry to the new decision.
+4. Record the accepted change in [changes.md](docs/changes.md) with its date,
+   reason and approval. Claim that something works only with evidence. A merge
+   publishes nothing.
+
+Reviewers ask:
+
+- Does it solve a problem that is common and frequent, whatever the technology?
+- Does it save an agent context or calls? Is WinRei more reliable at it than the
+  agent or a tool that the project already has?
+- What happens after a disconnect, a conflict, a cancellation, a locked desktop
+  or a revoked access? Can it touch personal files or unrelated processes?
+- Is it needed for the alpha? Which observation would speak against it?
+
+For example, stopping an app by its name would affect
+[RUN-04](docs/spec/execution.md#run-04) and AT-15. A reviewer would ask for proof
+with a second, unrelated app of the same name. Today WinRei has to identify the
+exact instance, so this needs a decision before any code.
+
+## Check documents
+
+- Follow the links and anchors from both READMEs, the map and AGENTS.md.
+- Every active ID leads to a requirement and at least one check.
+- Mark proposed examples and checks that nobody has run.
+- Remove names, network addresses, codes, credentials and private logs.
