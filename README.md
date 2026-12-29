@@ -1,6 +1,6 @@
 # WinRei
 
-[한국어](README.ko.md) · [Install](docs/install.md) · [Commands](docs/cli.md) · [Troubleshooting](docs/troubleshooting.md)
+[한국어](README.ko.md) · [Install](docs/install.md) · [Commands](docs/cli.md) · [Troubleshooting](docs/troubleshooting.md) · [Security](SECURITY.md)
 
 **Remote Windows development from Claude Code or Codex, without the usual setup.**
 
@@ -32,53 +32,25 @@ WinRei is an early alpha without a download, so for now you
 
 ## What you no longer do
 
-**Set up SSH.** WinRei installs its own service and firewall rules, so there are
-no keys, ports or accounts for you to configure. If you already use OpenSSH, it
-leaves that and your own keys alone.
+**Set up SSH.** WinRei installs the service and sets up the firewall for you.
+There are no keys or ports to configure.
 
-**Commit just to move code.** `winrei run` sends the files of your project,
-uncommitted edits included, and runs your command on the PC. After the first
-time, it sends only what changed. Your project doesn't need a WinRei
-config file, an init step or even Git.
+**Commit just to move code.** WinRei sends your edits to the PC, uncommitted ones
+included. Even a project that only builds on Windows can live on your Mac.
 
 **Hunt for the window.** WinRei opens the app on the PC's real desktop and brings
-a screenshot of it back to the Mac. A successful build never counts as proof that
-the window looks right. If the PC is locked, WinRei says that it couldn't take a
-screenshot.
+a screenshot of it back to the Mac. It can't click or type in the window yet.
 
 **Teach the agent.** The Mac app installs a short skill for Claude Code and
-Codex. You add nothing to CLAUDE.md or AGENTS.md, and the agent uses the build
-and test commands your project already has.
-
-**Start over when the connection drops.** The command keeps running on the PC,
-and the agent picks up the result later. From a long log it gets the end first,
-and the rest if it asks.
-
-## What the agent runs
-
-```sh
-winrei run -- dotnet build -o out          # send your edits, build on the PC
-winrei run --gui -- '.\out\App.exe'        # open the app on the PC's desktop
-winrei screenshot --out app.png ID         # bring back a screenshot of its window
-```
-
-WinRei prints the `ID` when the app opens. You can run the same commands yourself,
-without an agent. Agents can open, move and capture windows, but they can't click
-or type in them yet.
-
-Everything runs on the PC you already own, so you can use its SDKs and graphics
-card. Even a project that only builds on Windows can live on your Mac.
+Codex. You add nothing to CLAUDE.md.
 
 ## Get started
 
-**There is no download yet.** The first release comes after a human
-[security review](SECURITY.md#known-limits), which is still open. Until then,
-you can [build both apps from source](CONTRIBUTING.md#build), which gives you
-the two files below. WinRei has only been tested on
-[one Mac and one PC](docs/first-pair.md) so far.
+The first release comes after a human [security review](SECURITY.md#known-limits).
+Until then, you can [build WinRei from source](CONTRIBUTING.md#build).
 
-You need an Apple Silicon Mac with macOS 14 or later and a Windows 11 x64 PC on
-the same network, with your project's build tools installed on the PC.
+You need an Apple Silicon Mac with macOS 14 or later and a Windows 11 x64 PC, with
+your project's build tools installed on the PC.
 
 1. **On the PC**, open `WinRei-Setup.exe` and accept the Windows admin prompt.
 2. **On the Mac**, open `WinRei.dmg`, start WinRei and install the `winrei`
@@ -89,28 +61,8 @@ the same network, with your project's build tools installed on the PC.
 The setup file isn't signed yet, so Windows may warn about it or block it. The
 [installation guide](docs/install.md) covers every step and how to remove WinRei.
 
-## Access and security
-
-**You allow each connection on the PC.** After you press **Connect a Mac**, only a
-Mac that enters the six-digit code within two minutes gets in. The WinRei window
-on the PC lists every connected Mac by name. You can pause access or disconnect a
-Mac there.
-
-**Connect only your own Macs.** A connected Mac runs commands with the same rights
-you have in a terminal on that PC. To narrow them, sign in to a standard Windows
-account instead of an administrator account before you install WinRei.
-
-**Files that you changed on the PC are not overwritten.** You choose which version
-to keep, then run the command again.
-
-[Security](SECURITY.md) describes these rights in full, the limits that remain and
-how to report a problem.
-
 ## Contribute
 
 [Build, test and send a pull request](CONTRIBUTING.md) ·
 [How WinRei behaves](docs/README.md) · [MIT license](LICENSE) ·
 [Font attribution](docs/design/README.md#artwork-and-attribution)
-
-Licenses of bundled parts are in `Contents/Resources/Notices.txt` inside
-WinRei.app and in `NOTICES.txt` next to the Windows setup file.

@@ -81,8 +81,9 @@ projects. If the terminal can't find `winrei`, see
    is yours. Choose **Disconnect** if you don't know it.
 
 The code is the only confirmation. Whoever enters it first gets access, so keep
-it out of chats and shared screens. The PC shows next to the code
-[what a connected Mac can do](../SECURITY.md#what-a-connected-mac-can-do).
+it out of chats and shared screens. Connect only your own Macs, because a
+connected Mac can [run any command](../SECURITY.md#what-a-connected-mac-can-do)
+as your Windows account.
 
 The first PC that you connect is the default for all commands. You can give each
 PC another name under **Devices** on the Mac and use that name in commands.
@@ -152,3 +153,9 @@ you delete that folder.
 
 Don't delete `C:\Program Files\WinRei` by hand. Setup keeps its records there
 and needs them to remove the rest.
+
+## Licenses
+
+The licenses of the parts that WinRei includes are in
+`Contents/Resources/Notices.txt` inside WinRei.app and in `NOTICES.txt` next to
+the Windows setup file.

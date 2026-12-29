@@ -1,7 +1,7 @@
 # WinRei · 윈레이
 
 [English](README.md) · 영어 문서: [설치](docs/install.md) ·
-[명령어](docs/cli.md) · [문제 해결](docs/troubleshooting.md)
+[명령어](docs/cli.md) · [문제 해결](docs/troubleshooting.md) · [보안](SECURITY.md)
 
 **Claude Code나 Codex로 Windows 원격 개발을 할 때, 설치하고 숫자 여섯 자리만
 입력하면 준비가 끝납니다.**
@@ -36,55 +36,26 @@ WinRei를 쓰면 Mac의 에이전트가 같은 네트워크에 있는 내 Window
 ## 이제 하지 않아도 되는 일
 
 **SSH 서버 켜고 키 등록하기.** 필요한 서비스 설치와 방화벽 설정은 WinRei가
-합니다. SSH 키나 포트, 계정을 만질 일이 없습니다. 이미 쓰던 OpenSSH 설정과 SSH
-키는 건드리지 않습니다.
+합니다. SSH 키나 포트를 만질 일이 없습니다.
 
-**코드를 옮기려고 커밋하기.** `winrei run`은 프로젝트 폴더의 파일을 커밋하지 않은
-수정까지 PC로 보낸 다음, 거기서 명령을 실행합니다. 두 번째부터는 바뀐 파일만
-보냅니다. 프로젝트에 WinRei 설정 파일을 넣지 않아도 되고, Git 저장소가 아니어도
-됩니다.
+**코드를 옮기려고 커밋하기.** 커밋하지 않은 수정까지 WinRei가 PC로 보냅니다.
+Windows에서만 빌드되는 프로젝트도 코드는 Mac에 두고 작업할 수 있습니다.
 
-**앱 창을 찍어 올 방법 찾기.** WinRei는 앱을 PC의 실제 바탕 화면에 띄우고, 그 창을
-캡처해 Mac으로 가져옵니다. PC가 잠겨 있어 캡처하지 못하면 그렇다고 알려 줍니다.
-빌드가 성공했다는 이유로 화면까지 괜찮다고 하지는 않습니다.
+**앱 창을 찍어 올 방법 찾기.** WinRei가 앱을 PC의 실제 바탕 화면에 띄우고, 그
+창을 캡처해 Mac으로 가져옵니다. 창 안을 클릭하거나 글자를 입력하는 기능은 아직
+없습니다.
 
 **에이전트에게 접속 방법 적어 주기.** Mac 앱이 Claude Code와 Codex에 짧은 스킬을
-설치합니다. CLAUDE.md나 AGENTS.md에는 아무것도 적지 않아도 됩니다. 빌드와
-테스트는 프로젝트에서 원래 쓰던 명령으로 합니다.
-
-**연결이 끊겼다고 처음부터 다시 돌리기.** 명령은 PC에서 계속 실행되고, 결과는
-나중에 가져올 수 있습니다. 로그가 길면 끝부분만 보여 주고, 나머지는 요청할 때
-가져옵니다.
-
-## 에이전트가 실행하는 명령
-
-```sh
-winrei run -- dotnet build -o out          # 수정한 파일을 보내고 PC에서 빌드
-winrei run --gui -- '.\out\App.exe'        # PC 바탕 화면에 앱 띄우기
-winrei screenshot --out app.png ID         # 뜬 창을 캡처해 Mac으로 가져오기
-```
-
-`ID`는 앱을 띄울 때 WinRei가 알려 줍니다. 에이전트 없이 터미널에서 직접 실행해도
-똑같이 동작합니다.
-
-에이전트는 창을 띄우고 옮기고 캡처할 수 있습니다. 창 안의 버튼을 누르거나 글자를
-입력하는 기능은 아직 없습니다.
-
-빌드와 실행은 모두 내 PC에서 하니, 거기 있는 SDK와 그래픽 카드를 그대로 쓸 수
-있습니다. Windows에서만 빌드되는 프로젝트도 코드는 Mac에 두고 작업할 수 있습니다.
+설치합니다. CLAUDE.md에는 아무것도 적지 않아도 됩니다.
 
 ## 시작하기
 
-**아직 내려받을 수 있는 파일은 없습니다.** 사람이 직접 하는
-[보안 검토](SECURITY.md#known-limits)(영어)가 남아 있어서, 그 검토를 마친 뒤에 첫
-버전을 내놓습니다. 그 전에 써 보려면
-[두 앱을 소스에서 빌드](CONTRIBUTING.md#build)(영어)하세요. 그러면 아래에 나오는 두
-파일이 만들어집니다. 실제 기기로는 아직
-[Mac 한 대와 PC 한 대](docs/first-pair.md)(영어)에서만 써 봤습니다.
+첫 버전은 사람이 직접 하는 [보안 검토](SECURITY.md#known-limits)(영어)를 마친 뒤에
+내놓습니다. 그 전에는 [소스에서 빌드](CONTRIBUTING.md#build)(영어)해 써 볼 수
+있습니다.
 
-macOS 14 이상을 쓰는 Apple Silicon Mac과 Windows 11 x64 PC가 필요합니다. 두
-기기를 같은 네트워크에 연결하고, 프로젝트에 필요한 개발 도구는 PC에 설치해
-두세요.
+macOS 14 이상을 쓰는 Apple Silicon Mac과 Windows 11 x64 PC가 필요합니다.
+프로젝트에 필요한 개발 도구는 PC에 설치해 두세요.
 
 1. **PC에서** `WinRei-Setup.exe`를 열고 Windows의 관리자 확인 창을 승인합니다.
 2. **Mac에서** `WinRei.dmg`를 열어 WinRei를 실행하고, `winrei` 명령과 에이전트용
@@ -94,29 +65,9 @@ macOS 14 이상을 쓰는 Apple Silicon Mac과 Windows 11 x64 PC가 필요합니
 Windows 설치 파일은 아직 서명되지 않아 경고가 뜨거나 차단될 수 있습니다. 자세한
 순서와 제거 방법은 [설치 안내](docs/install.md)(영어)에 있습니다.
 
-## 권한과 보안
-
-**연결은 PC에서 직접 허용합니다.** PC에서 **Mac 연결**을 누르고, 2분 안에 여섯
-자리 숫자를 입력한 Mac만 연결됩니다. 연결한 Mac은 PC의 WinRei 창에 이름으로
-나오고, 거기서 접근을 멈추거나 연결을 해제할 수 있습니다.
-
-**내 Mac만 연결하세요.** 연결한 Mac은 내가 PC에 로그인해 터미널을 쓸 때와 같은
-권한으로 명령을 실행합니다. 권한을 좁히고 싶으면 관리자 계정 대신 일반 계정으로
-로그인해 WinRei를 설치하세요.
-
-**PC에서 따로 고친 파일은 덮어쓰지 않습니다.** 어느 쪽을 남길지 고른 뒤 명령을
-다시 실행하면 됩니다.
-
-권한의 자세한 범위와 아직 남은 한계, 보안 문제를 알리는 방법은
-[보안 안내](SECURITY.md)(영어)에 있습니다.
-
 ## 참여하기
 
 [빌드, 테스트, PR 보내기](CONTRIBUTING.md)(영어) ·
 [동작 사양](docs/README.md)(영어) · [결정 기록](docs/decisions.md) ·
 [MIT 라이선스](LICENSE) ·
 [글꼴 출처](docs/design/README.md#artwork-and-attribution)(영어)
-
-함께 들어 있는 구성 요소의 라이선스는 WinRei.app 안의
-`Contents/Resources/Notices.txt`와 Windows 설치 파일 옆의 `NOTICES.txt`에
-있습니다.
