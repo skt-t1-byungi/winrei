@@ -43,6 +43,7 @@ type scriptedPC struct {
 	windows                        func() error // before each window operation
 	list                           []v1.Window
 	launchFailed                   string
+	answer                         func(v1.Lookup) (contract.Result, error) // instead of the last result
 }
 type scriptedChannel struct {
 	*scriptedPC
@@ -152,6 +153,14 @@ func (s *scriptedChannel) Call(_ context.Context, op string, req, res any) error
 		l := req.(*v1.Lookup)
 		if s.missing {
 			return sshwire.Fault("not-found")
+		}
+		if s.answer != nil {
+			r, err := s.answer(*l)
+			if err != nil {
+				return err
+			}
+			*res.(*contract.Result) = r
+			break
 		}
 		if l.Key != s.result.Key || l.InputID != s.result.VerifiedInputID || l.RunID != "" && l.RunID != s.result.RunID {
 			s.t.Fatal("lookup changed identity")

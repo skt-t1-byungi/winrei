@@ -63,6 +63,8 @@ type app struct {
 	install   func(bool, bool, bool) (setup.Status, error)
 	browse    func(context.Context) ([]devices.Candidate, error)
 	desktop   func(context.Context, devices.Device) error
+	// ask records which of these jobs have ended on their PC.
+	ask func(context.Context, devices.Device, []activity.Entry) error
 
 	ko                       bool
 	screen                   *ui.Signal[page]
@@ -84,7 +86,8 @@ type app struct {
 	cancel       context.CancelFunc
 	generation   uint64
 	failedChecks map[string]string
-	copies       string // the folder with the versions that a review opened
+	silent       map[string]time.Time // when a PC last failed to say how its jobs are doing
+	copies       string               // the folder with the versions that a review opened
 
 	hide, quit func()
 	show       func()       // brings the window to the front, in place of the menu
@@ -92,6 +95,7 @@ type app struct {
 }
 
 func newApp(ko bool, data snapshot) *app {
+	data = data.current(nil)
 	a := &app{ko: ko, screen: ui.NewSignal(tools), selected: ui.NewSignal(data.target().ID),
 		// Times read from a file differ in ==, because each has its own zone.
 		data:    ui.NewSignalFunc(data, func(x, y snapshot) bool { return reflect.DeepEqual(x, y) }),
@@ -211,6 +215,30 @@ func (d snapshot) target() devices.Device {
 		return d.pcs[0]
 	}
 	return d.find(d.defaultID)
+}
+
+// heard is the last time that something came from a PC.
+func (d snapshot) heard(id string) time.Time {
+	last := d.find(id).Checked
+	for _, j := range d.jobs {
+		if j.DeviceID == id && j.Updated.After(last) {
+			last = j.Updated
+		}
+	}
+	return last
+}
+
+// current calls a job running only while its PC can be asked about it. The
+// receipt keeps what was last known.
+func (d snapshot) current(silent map[string]time.Time) snapshot {
+	list := slices.Clone(d.jobs)
+	for i, j := range list {
+		if j.State == "running" && (d.find(j.DeviceID).State != "ready" || silent[j.DeviceID].After(d.heard(j.DeviceID))) {
+			list[i].State = "unknown"
+		}
+	}
+	d.jobs = list
+	return d
 }
 
 // age tells when a PC was checked, once that is too long ago to rely on.
@@ -499,6 +527,7 @@ func (a *app) outcome(pc devices.Paired, old *devices.Former) string {
 // example when persisting the result failed). Never re-enable Done on
 // the next periodic reload without evidence for this enrollment.
 func (a *app) refresh(d snapshot) {
+	d = d.current(a.silent)
 	if len(a.failedChecks) > 0 {
 		d.pcs = slices.Clone(d.pcs)
 		for i, pc := range d.pcs {

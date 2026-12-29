@@ -153,11 +153,16 @@ func (previous Entry) accepts(next Entry) bool {
 
 // Update requires an existing receipt even when the submitting process
 // still holds its original, unstamped entry.
-func Update(entry Entry) error { return save(entry, true) }
+func Update(entry Entry) error { return save(entry, true, false) }
 
-func Save(entry Entry) error { return save(entry, false) }
+// Learn is Update for an outcome that nobody waited for. The receipt keeps its
+// time, because the job ended at some unknown moment before now. So it also
+// stays below what was run after it, such as a conflict that needs an answer.
+func Learn(entry Entry) error { return save(entry, true, true) }
 
-func save(entry Entry, updating bool) error {
+func Save(entry Entry) error { return save(entry, false, false) }
+
+func save(entry Entry, updating, keepTime bool) error {
 	if !validID(entry.RequestID) || entry.DeviceID == "" || entry.WorkspaceID == "" {
 		return errors.New("missing receipt identity")
 	}
@@ -181,12 +186,16 @@ func save(entry Entry, updating bool) error {
 	}
 	i := slices.IndexFunc(entries, func(prior Entry) bool { return prior.RequestID == entry.RequestID })
 	entry.waiter = os.Getpid()
+	now := time.Now().UTC()
 	if i >= 0 {
 		if !entries[i].accepts(entry) {
 			return ErrChanged
 		}
 		if entry.waiter = entries[i].waiter; !waits(entry.waiter) {
 			entry.waiter = 0
+		}
+		if keepTime {
+			now = entries[i].Updated
 		}
 		entries = slices.Delete(entries, i, i+1)
 	} else if updating || !entry.Updated.IsZero() {
@@ -197,7 +206,7 @@ func save(entry Entry, updating bool) error {
 		return e
 	}
 	defer os.Remove(f.Name())
-	entry.Updated = time.Now().UTC()
+	entry.Updated = now
 	e = json.NewEncoder(f).Encode(diskEntry{entry, entry.ProjectRoot, entry.Conflicts, entry.Resolved, entry.UsedPC, entry.Trash, entry.Once, entry.Withheld, entry.waiter})
 	if closeErr := f.Close(); e == nil {
 		e = closeErr

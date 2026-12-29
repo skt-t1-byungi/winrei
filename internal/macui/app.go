@@ -72,6 +72,9 @@ func Run() error {
 	a.reviewFor = func(entry activity.Entry) reviewer {
 		return client.New(store, entry.ProjectRoot, entry.DeviceID)
 	}
+	a.ask = func(ctx context.Context, pc devices.Device, jobs []activity.Entry) error {
+		return client.Refresh(ctx, store, pc, jobs)
+	}
 	a.browse = devices.Browse
 	a.desktop = devices.OpenDesktop
 	a.note.Set(a.message(loadErr))
@@ -172,17 +175,22 @@ func (a *app) launch() error {
 			a.hide = a.quit
 			return
 		}
+		look := make(chan struct{}, 1)
 		tray.OnClick(func() {
 			if panel != nil {
 				panel.Close()
 				return
 			}
+			select {
+			case look <- struct{}{}:
+			default:
+			}
 			panel = mygo.NewFlyout(mygo.FlyoutOptions{Tray: tray, Placement: mygo.PlacementBottom, Gap: 4, Width: menuWidth, Height: a.flyoutHeight(), Focusable: true, Shadow: true, Popover: true, Content: ui.View(a.menu)})
 			panel.OnClosed(func() { panel = nil })
 		})
-		stop := make(chan struct{})
+		ctx, stop := context.WithCancel(context.Background())
 		mygo.App.OnWillQuit(func(*mygo.QuitEvent) {
-			close(stop)
+			stop()
 			if a.cancel != nil {
 				a.cancel()
 			}
@@ -196,29 +204,35 @@ func (a *app) launch() error {
 			tray.SetToolTip("WinRei · " + label)
 		}
 		update()
+		reload := func(first func()) {
+			data, err := a.load()
+			w.Update(func() {
+				first()
+				if a.busy.Peek() == "" {
+					if err == nil {
+						a.refresh(data)
+					} else {
+						a.note.Set(a.message(err))
+					}
+					update()
+				}
+			})
+		}
 		go func() {
 			ticker := time.NewTicker(5 * time.Second)
 			defer ticker.Stop()
 			for {
 				select {
-				case <-stop:
+				case <-ctx.Done():
 					return
 				case <-ticker.C:
-					data, err := a.load()
-					w.Update(func() {
-						a.tick(time.Now())
-						if a.busy.Peek() == "" {
-							if err == nil {
-								a.refresh(data)
-							} else {
-								a.note.Set(a.message(err))
-							}
-							update()
-						}
-					})
+					reload(func() { a.tick(time.Now()) })
 				}
 			}
 		}()
+		if a.ask != nil {
+			go a.watch(ctx, look, func(silent map[string]time.Time) { reload(func() { a.silent = silent }) })
+		}
 	})
 	return mygo.App.Run()
 }
