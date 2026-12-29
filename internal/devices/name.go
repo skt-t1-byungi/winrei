@@ -10,27 +10,42 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/transport/sshwire"
 )
 
-// sendName tells the approved PC what the user calls this Mac, so its list is
-// readable. Only the pinned, authenticated connection may carry the name. It
-// is a hint: without it the PC keeps showing the generated one.
-func sendName(ctx context.Context, cfg sshwire.Config) {
+// exchangeNames asks what the PC calls itself. After pairing it first tells the
+// PC what the user calls this Mac. Only the pinned, authenticated connection
+// may carry either name. Both are hints for people, so a failure is not told.
+func exchangeNames(ctx context.Context, cfg sshwire.Config, introduce bool) string {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "/usr/sbin/scutil", "--get", "ComputerName").Output()
-	name := displayName(string(out))
-	if err != nil || !v1.ValidName(name) {
-		return
+	var mac string
+	if introduce {
+		out, _ := exec.CommandContext(ctx, "/usr/sbin/scutil", "--get", "ComputerName").Output()
+		mac = displayName(string(out))
 	}
-	sendLabel(ctx, cfg, name)
+	return callNames(ctx, cfg, mac)
 }
 
-func sendLabel(ctx context.Context, cfg sshwire.Config, name string) error {
-	c, err := sshwire.Dial(ctx, cfg, []string{"label"})
+func callNames(ctx context.Context, cfg sshwire.Config, mac string) string {
+	var capabilities []string
+	if v1.ValidName(mac) {
+		capabilities = []string{"label"}
+	}
+	c, err := sshwire.Dial(ctx, cfg, append(capabilities, "name"))
+	ask := err == nil
+	if err == sshwire.Fault("unsupported") && capabilities != nil {
+		c, err = sshwire.Dial(ctx, cfg, capabilities)
+	}
 	if err != nil {
-		return err
+		return ""
 	}
 	defer c.Close()
-	return c.Call(ctx, "label", &v1.Label{Name: name}, &v1.Empty{})
+	if capabilities != nil && c.Call(ctx, "label", &v1.Label{Name: mac}, &v1.Empty{}) != nil {
+		return ""
+	}
+	var pc v1.Label
+	if ask {
+		_ = c.Call(ctx, "name", &v1.Empty{}, &pc)
+	}
+	return pc.Name
 }
 
 func displayName(s string) string {

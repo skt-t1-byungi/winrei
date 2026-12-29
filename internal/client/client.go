@@ -60,6 +60,9 @@ type Client struct {
 	Registry     Registry
 	Host         Host
 	Root, Target string
+	// Trash moves a folder to the Trash of this Mac and returns its new path.
+	// Without it, Settle replaces nothing that would be lost.
+	Trash func(dir string) (string, error)
 	// Progress, if set, hears each step of Run before it starts.
 	Progress func(devices.Device, Step)
 }
@@ -86,6 +89,9 @@ type Outcome struct {
 	Arch, RequestedArch string
 	PC                  string   // the name that this Mac shows for it
 	Withheld            []string // sensitive files that were not sent
+	// NoTail means that an older Host kept the start of long output, so a
+	// truncated stream lacks its end.
+	NoTail bool
 }
 
 var (
@@ -276,8 +282,7 @@ func (c Client) prepare(ctx context.Context, w *workspace.Options, k contract.Ke
 	return nil
 }
 
-func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
-	var out Outcome
+func (c Client) Run(ctx context.Context, opt Options) (out Outcome, _ error) {
 	if opt.Program == "" || opt.Dir == "" || opt.Replace && (!opt.GUI || opt.Exec) ||
 		opt.Exec && (len(opt.Resolve) > 0 || len(opt.Allow)+len(opt.Exclude) > 0) {
 		return out, errors.New("invalid launch options")
@@ -291,13 +296,28 @@ func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 	if invalid(opt.Program) || slices.ContainsFunc(opt.Args, invalid) {
 		return out, errors.New("invalid command or argument")
 	}
-	w, k, e := c.scope()
+	d, e := c.Registry.Resolve(c.Target, c.Root)
+	if e != nil {
+		return out, e
+	}
+	out.PC = d.Alias
+	w, k, e := c.deviceScope(d)
+	if e != nil {
+		return out, e
+	}
+	root, e := filepath.Abs(w.Root)
 	if e != nil {
 		return out, e
 	}
 	k.RequestID = rand.Text()
 	out.Key = k
-	d, e := c.ready(ctx, k, opt.GUI)
+	step := func(d devices.Device, s Step) {
+		if c.Progress != nil {
+			c.Progress(d, s)
+		}
+	}
+	step(d, StepConnect)
+	d, e = c.ready(ctx, k, opt.GUI)
 	if e != nil {
 		return out, e
 	}
@@ -312,6 +332,7 @@ func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 			}
 		}()
 	}
+	defer func() { out.NoTail = transaction != nil && transaction.noTail.Load() }()
 	w.Exclude = opt.Exclude
 	if !opt.Exec {
 		if err := c.prepare(ctx, &w, k); err != nil {
@@ -336,7 +357,7 @@ func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 		consumed := false
 		w.OnResolved = func() error {
 			consumed = true
-			return markResolved(k, approved, w.UseMac)
+			return markResolved(k, approved, macVersions(w.UseMac), "")
 		}
 		w.CheckAccess = func() error {
 			if err := check(); err != nil {
@@ -363,12 +384,16 @@ func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 	if transaction != nil {
 		transaction.launch = &cmd
 		w.Replacing = opt.Replace
-		w.CheckInput = func(m workspace.Manifest) error {
-			if m.Architecture != "" && m.Architecture != d.Arch {
-				return fmt.Errorf("requested %s requires a matching PC (selected %s)", m.Architecture, d.Arch)
-			}
-			return transaction.preflight(m.InputID, m.Architecture)
+	}
+	w.CheckInput = func(m workspace.Manifest) error {
+		out.Withheld = m.Withheld()
+		if transaction == nil {
+			return nil
 		}
+		if m.Architecture != "" && m.Architecture != d.Arch {
+			return fmt.Errorf("requested %s requires a matching PC (selected %s)", m.Architecture, d.Arch)
+		}
+		return transaction.preflight(m.InputID, m.Architecture)
 	}
 	submitted := false
 	launch := func(v workspace.Verified) error {
@@ -394,7 +419,7 @@ func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		entry := activity.Entry{DeviceID: k.DeviceID, WorkspaceID: k.WorkspaceID, RequestID: k.RequestID, InputID: v.InputID, State: "submitting", GUI: opt.GUI, Background: opt.Background}
+		entry := activity.Entry{DeviceID: k.DeviceID, WorkspaceID: k.WorkspaceID, RequestID: k.RequestID, InputID: v.InputID, State: "submitting", GUI: opt.GUI, Background: opt.Background, ProjectRoot: root}
 		if opt.GUI {
 			entry.ProgramHash = programHash(opt.Dir, opt.Program)
 		}
@@ -402,6 +427,7 @@ func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 			return ErrReceipt
 		}
 		submitted = true
+		step(d, StepRun)
 		reply, err := c.Host.Start(ctx, cmd)
 		// The first call may have had side effects even on a transport error.
 		// Only a scoped lookup is safe. Preserve any observed run ID.
@@ -439,15 +465,12 @@ func (c Client) Run(ctx context.Context, opt Options) (Outcome, error) {
 		}
 		e = launch(workspace.Verified{InputID: id, WorkspaceID: k.WorkspaceID})
 	} else {
+		step(d, StepSend)
 		e = workspace.Sync(ctx, w, c.Host, launch)
 	}
 	if e != nil && !submitted {
 		var conflicts workspace.Conflicts
 		if errors.As(e, &conflicts) && len(conflicts) > 0 {
-			root, err := filepath.Abs(w.Root)
-			if err != nil {
-				return out, ErrReceipt
-			}
 			conflict := &conflicts[0]
 			entry := activity.Entry{DeviceID: k.DeviceID, WorkspaceID: k.WorkspaceID, RequestID: k.RequestID, State: "conflict", Path: conflict.Path, Conflict: conflict, ProjectRoot: root, Conflicts: conflicts}
 			if activity.Save(entry) != nil {
@@ -529,10 +552,31 @@ func record(entry activity.Entry, r contract.Result, cause error) (contract.Resu
 }
 
 func (c Client) Status(ctx context.Context, id string) (contract.Result, error) {
-	_, k, e := c.scope()
-	if e != nil {
-		return contract.Result{}, e
+	o, err := c.Report(ctx, id)
+	return o.Result, err
+}
+
+// Report is Status with what else there is to say about the job and its PC.
+func (c Client) Report(ctx context.Context, id string) (out Outcome, err error) {
+	d, err := c.Registry.Resolve(c.Target, c.Root)
+	if err != nil {
+		return out, err
 	}
+	out.PC, out.Arch = d.Alias, d.Arch
+	_, k, err := c.deviceScope(d)
+	if err != nil {
+		return out, err
+	}
+	if base, ok := c.Host.(*remote); ok {
+		host := &remote{open: base.open}
+		c.Host = host
+		defer func() { out.NoTail = host.noTail.Load() }()
+	}
+	out.Result, err = c.status(ctx, k, id)
+	return out, err
+}
+
+func (c Client) status(ctx context.Context, k contract.Key, id string) (contract.Result, error) {
 	r, e := find(k, id)
 	if e != nil || r.InputID == "" {
 		return contract.Result{}, ErrScope

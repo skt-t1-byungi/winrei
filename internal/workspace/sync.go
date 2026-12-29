@@ -31,7 +31,7 @@ type Inventory struct {
 // Lease stages payloads outside the execution copy. Commit must check Before
 // again, verify all staged bytes, apply only the proposed writes and removals,
 // and record ownership. An interruption never authorizes a launch. Close
-// discards pending stages and releases the lock.
+// discards pending stages and releases the lock. It can be repeated.
 type Lease interface {
 	Inspect(context.Context, []File) (Inventory, error)
 	Stage(context.Context, File, io.Reader) error
@@ -52,7 +52,7 @@ type Verified struct {
 }
 
 // Conflict captures the exact versions shown to a user. A decision is stale
-// if either copy changes. No exception can take ownership of a foreign file.
+// if either copy changes. Only Settle can take ownership of a foreign file.
 type Conflict struct {
 	WorkspaceID, Path   string
 	Owned, Mac, Windows *File
@@ -67,9 +67,9 @@ func (cs Conflicts) Unwrap() error { return &cs[0] }
 
 func (c *Conflict) Error() string {
 	if c.Owned == nil {
-		return fmt.Sprintf("Windows-only file %q is in the way; recover or move it first", c.Path)
+		return fmt.Sprintf("%q is already on the PC and WinRei did not send it; choose the version to keep", c.Path)
 	}
-	return fmt.Sprintf("Windows changed %q; recover it or explicitly use the Mac version", c.Path)
+	return fmt.Sprintf("%q changed on the PC; choose the version to keep", c.Path)
 }
 
 // Change says where a conflicting file differs from the last agreed version.
@@ -142,12 +142,18 @@ func plan(m Manifest, inv Inventory, approved []Conflict) (ChangeSet, error) {
 		return ChangeSet{}, err
 	}
 	var conflicts Conflicts
+	used := 0
 	changes := ChangeSet{Before: inv, Files: m.Files}
 	for _, name := range slices.Sorted(maps.Keys(paths)) {
 		mac, owned, windows := optional(desired, name), optional(inv.Owned, name), optional(inv.Current, name)
 		if !same(owned, windows) && !(mac == nil && windows == nil) {
 			conflict := Conflict{m.WorkspaceID, name, owned, mac, windows}
-			if owned == nil || !slices.ContainsFunc(approved, conflict.matches) {
+			switch {
+			case owned != nil && slices.ContainsFunc(approved, conflict.matches):
+				used++
+			case owned != nil && same(mac, windows):
+				// Both sides made the same change, so nothing can be lost.
+			default:
 				conflicts = append(conflicts, conflict)
 				continue
 			}
@@ -162,7 +168,7 @@ func plan(m Manifest, inv Inventory, approved []Conflict) (ChangeSet, error) {
 	if len(conflicts) > 0 {
 		return ChangeSet{}, conflicts
 	}
-	if len(changes.UseMac) != len(approved) {
+	if used != len(approved) {
 		return ChangeSet{}, ErrConflictChanged
 	}
 	return changes, nil

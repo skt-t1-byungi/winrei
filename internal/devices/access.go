@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
 )
 
 var (
@@ -153,7 +155,7 @@ func (s *Store) Stored(address string) (*Former, error) {
 	if p == nil {
 		return nil, nil
 	}
-	old := &Former{Device: p.Device, Default: cfg.Default == p.ID, Projects: cfg.projectsFor(p.ID)}
+	old := &Former{Device: p.shown(), Default: cfg.Default == p.ID, Projects: cfg.projectsFor(p.ID)}
 	if s.credential != nil {
 		_, err := s.config(context.Background(), *p)
 		old.NoKey = errors.Is(err, ErrNoKey)
@@ -349,7 +351,7 @@ func (s *Store) move(p pairing, address string) error {
 func (s *Store) remember(ctx context.Context, macID string, a pairing, next succession, expires time.Time) (Paired, error) {
 	a.State, a.Desktop, a.RDP = "unknown", "unknown", "unknown"
 	pc := Paired{Twice: next.leftover}
-	var old pairing
+	var old, saved pairing
 	err := s.update(func(cfg *settings) error {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -362,6 +364,7 @@ func (s *Store) remember(ctx context.Context, macID string, a pairing, next succ
 		}
 		if i := cfg.scope(next.repeats); i >= 0 {
 			old = cfg.Paired[i]
+			a.Name, a.PCName = old.Name, old.PCName
 			cfg.Paired = slices.Delete(cfg.Paired, i, i+1)
 		}
 		for _, p := range cfg.Paired {
@@ -375,6 +378,7 @@ func (s *Store) remember(ctx context.Context, macID string, a pairing, next succ
 		if shown != nil && p != nil && p.Scope == shown.Enrollment && p.ID == shown.ID &&
 			(cfg.Default == p.ID) == shown.Default && slices.Equal(cfg.projectsFor(p.ID), shown.Projects) {
 			p.State, pc.Replaced = "revocation-pending", true
+			a.Name = p.Name
 			if cfg.Default == p.ID {
 				cfg.Default = a.ID
 			}
@@ -384,7 +388,19 @@ func (s *Store) remember(ctx context.Context, macID string, a pairing, next succ
 				}
 			}
 		}
+		// Commands that name no PC use the only one. Keep them there when a
+		// second one comes, but never choose between several.
+		others := cfg.list()
 		cfg.Paired = append(cfg.Paired, a)
+		if cfg.active(cfg.Default) == nil {
+			switch len(others) {
+			case 0:
+				cfg.Default = a.ID
+			case 1:
+				cfg.Default = others[0].ID
+			}
+		}
+		saved = a
 		return nil
 	})
 	if err != nil {
@@ -395,7 +411,7 @@ func (s *Store) remember(ctx context.Context, macID string, a pairing, next succ
 		old.RemoteRevoked = true
 		_ = s.eraseCredential(old)
 	}
-	pc.Device, pc.Enrollment = a.Device, a.Scope
+	pc.Device, pc.Enrollment = saved.shown(), a.Scope
 	return pc, nil
 }
 
@@ -465,6 +481,18 @@ func (s *Store) readiness(ctx context.Context, p *pairing) error {
 	}
 	defer conn.close()
 	p.Address, p.Desktop, p.RDP = st.address, capability(st.desktop), capability(st.rdp)
+	// The PC only knows that Remote Desktop is turned on.
+	if p.RDP == "ready" {
+		switch {
+		case s.answers == nil:
+			p.RDP = "unknown"
+		case !s.answers(ctx, p.Address):
+			p.RDP = "unavailable"
+		}
+		if ctx.Err() != nil {
+			p.RDP = "unknown"
+		}
+	}
 	if err = st.authorized(); err != nil {
 		return err
 	}
@@ -506,7 +534,7 @@ func (s *Store) live(ctx context.Context, id, enrollment string) (Device, error)
 		return Device{}, ErrIdentity
 	}
 	if p.pending() {
-		return p.Device, ErrPending
+		return p.shown(), ErrPending
 	}
 	conn, st, err := s.connect(ctx, *p)
 	if err != nil {
@@ -516,8 +544,14 @@ func (s *Store) live(ctx context.Context, id, enrollment string) (Device, error)
 	if err := s.checkBinding(*p); err != nil {
 		return Device{}, err
 	}
-	d := p.Device
+	d := p.shown()
 	d.Address, d.Desktop, d.RDP = st.address, capability(st.desktop), capability(st.rdp)
+	if d.RDP == "ready" && p.RDP != "ready" { // only Check tests the connection
+		d.RDP = "unknown"
+		if p.RDP == "unavailable" {
+			d.RDP = p.RDP
+		}
+	}
 	err = st.authorized()
 	if err != nil {
 		d.State = state(err)
@@ -558,7 +592,31 @@ func state(err error) string {
 // Check refreshes capabilities for one exact ID. A successful check reports
 // readiness at that instant only, never a grant for a future command.
 func (s *Store) Check(ctx context.Context, id string) (Device, error) {
-	return s.check(ctx, id, "")
+	d, err := s.check(ctx, id, "")
+	if err != nil || s.names == nil || s.credential == nil {
+		return d, err
+	}
+	if cfg, err := s.SSHConfig(ctx, d.ID, d.Enrollment); err == nil {
+		s.learn(&d, s.names(ctx, cfg, false))
+	}
+	return d, nil
+}
+
+// learn stores what the PC calls itself. The name is only a hint for people,
+// so nothing depends on whether it arrives or can be saved.
+func (s *Store) learn(d *Device, name string) {
+	if !v1.ValidName(name) || name == d.PCName {
+		return
+	}
+	_ = s.update(func(c *settings) error {
+		i := c.scope(d.Enrollment)
+		if i < 0 || c.Paired[i].pending() {
+			return ErrNotFound
+		}
+		c.Paired[i].PCName = name
+		d.PCName, d.Alias = name, c.Paired[i].shown().Alias
+		return nil
+	})
 }
 
 func (s *Store) check(ctx context.Context, id, scope string) (Device, error) {
@@ -571,14 +629,14 @@ func (s *Store) check(ctx context.Context, id, scope string) (Device, error) {
 		return Device{}, err
 	}
 	if p.pending() {
-		return p.Device, ErrPending
+		return p.shown(), ErrPending
 	}
 	if scope != "" && p.Scope != scope {
 		return Device{}, ErrIdentity
 	}
 	before := *p
 	checkErr := s.readiness(ctx, p)
-	p.State = state(checkErr)
+	p.State, p.Checked = state(checkErr), time.Now().UTC().Truncate(time.Second)
 	err = s.update(func(c *settings) error {
 		current, err := c.find(id)
 		if err != nil {
@@ -587,6 +645,9 @@ func (s *Store) check(ctx context.Context, id, scope string) (Device, error) {
 		if current.pending() {
 			return ErrPending
 		}
+		// A new name or the time of another check is no reason for doubt.
+		p.Name, p.PCName = current.Name, current.PCName
+		before.Name, before.PCName, before.Checked = current.Name, current.PCName, current.Checked
 		if *current != before || c.MacID != cfg.MacID {
 			return ErrUnknown
 		}
@@ -596,12 +657,12 @@ func (s *Store) check(ctx context.Context, id, scope string) (Device, error) {
 	if err != nil {
 		return Device{}, err
 	}
-	return p.Device, checkErr
+	return p.shown(), checkErr
 }
 
 // Revoke ends local use at once. ErrPending or ErrLocalRemoval means that Tidy
-// finishes the rest. References to the missing ID stay in place so that
-// another PC cannot silently take its place.
+// finishes the rest. A project keeps its missing PC, so that another one cannot
+// silently take its place. No other PC becomes the default.
 func (s *Store) Revoke(ctx context.Context, id string) error {
 	var target pairing
 	err := s.update(func(c *settings) error {
@@ -610,6 +671,9 @@ func (s *Store) Revoke(ctx context.Context, id string) error {
 			return err
 		}
 		p.State = "revocation-pending"
+		if c.Default == id {
+			c.Default = ""
+		}
 		target = *p
 		return nil
 	})

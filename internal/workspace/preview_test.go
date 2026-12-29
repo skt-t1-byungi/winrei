@@ -91,7 +91,7 @@ func TestGit(t *testing.T) {
 func TestPolicy(t *testing.T) {
 	opts := Options{Root: t.TempDir(), MacID: "mac", DeviceID: "a", Exclude: []string{"local"}}
 	write(t, opts.Root, "winrei.yaml", "architecture: x64\nexclude: [tmp/, '*.log']\n")
-	for _, name := range []string{"local", "build/readme", "bin/src", "tmp/file", "a.log", "node_modules/react", "디렉터리/one two", ".ssh/config", ".env.local", "id_rsa", "dev.key", "key.bin", "password.cfg", ".DS_Store"} {
+	for _, name := range []string{"local", "build/readme", "bin/src", "tmp/file", "a.log", "node_modules/react", "디렉터리/one two", ".ssh/config", ".env.local", "id_rsa", "dev.key", "key.bin", "password.cfg", ".DS_Store", "src/.winrei-ABC"} {
 		data := "bytes"
 		if name == "key.bin" {
 			data = strings.Repeat("x", 32766) + "-----BEGIN OPENSSH " + "PRIVATE KEY-----"

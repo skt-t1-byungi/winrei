@@ -182,10 +182,42 @@ func save(entry Entry, updating bool) error {
 	return nil
 }
 
-// Expand finds the full request or run ID that starts with prefix. Several
-// matches give an Ambiguous and none gives ErrNoRecord.
+// Expand finds the full request or run ID that starts with prefix, at least
+// four characters in any case. Several jobs give an Ambiguous and none gives
+// ErrNoRecord. A full request ID is accepted without a record.
 func Expand(prefix string) (string, error) {
-	return prefix, nil // filled in by the core branch
+	jobs, err := Recent()
+	if err != nil {
+		return "", err
+	}
+	starts := func(id string) bool {
+		return len(prefix) >= 4 && len(id) >= len(prefix) && strings.EqualFold(id[:len(prefix)], prefix)
+	}
+	var id string
+	var found Ambiguous
+	for _, j := range jobs {
+		if prefix == j.RequestID || prefix != "" && prefix == j.RunID {
+			return prefix, nil
+		}
+		switch {
+		case starts(j.RequestID):
+			id = j.RequestID
+		case starts(j.RunID):
+			id = j.RunID
+		default:
+			continue
+		}
+		found = append(found, j)
+	}
+	switch {
+	case len(found) > 1:
+		return "", found
+	case len(found) == 1:
+		return id, nil
+	case validID(prefix):
+		return prefix, nil
+	}
+	return "", ErrNoRecord
 }
 
 // Ambiguous lists the jobs whose IDs start with the same characters.

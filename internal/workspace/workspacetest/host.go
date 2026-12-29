@@ -15,6 +15,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -51,6 +52,7 @@ func Check(t *testing.T, dir, name, text string) {
 }
 
 type Host struct {
+	Adopt    bool // approvals can cover files that were never sent
 	deviceID string
 	t        testing.TB
 	mu       sync.Mutex
@@ -94,16 +96,22 @@ func (h *Host) Acquire(ctx context.Context, deviceID, id string) (workspace.Leas
 		<-state.lock
 		return nil, err
 	}
-	return &lease{state, root, make(map[string][]byte)}, nil
+	return &lease{copyState: state, root: root, adopt: h.Adopt, staged: make(map[string][]byte)}, nil
 }
 
 type lease struct {
 	*copyState
 	root   *os.Root
+	adopt  bool
 	staged map[string][]byte
+	closed bool
 }
 
 func (l *lease) Close() error {
+	if l.closed {
+		return nil
+	}
+	l.closed = true
 	defer func() { <-l.lock }()
 	return l.root.Close()
 }
@@ -148,6 +156,7 @@ func (l *lease) Inspect(ctx context.Context, files []workspace.File) (workspace.
 		}
 		current[name] = file(name, b)
 	}
+	l.staged = make(map[string][]byte) // staged for an earlier proposal
 	return workspace.Inventory{Owned: maps.Clone(l.owned), Current: current}, nil
 }
 
@@ -163,52 +172,64 @@ func (l *lease) Stage(ctx context.Context, f workspace.File, r io.Reader) error 
 	return ctx.Err()
 }
 
+// Commit checks the proposal like the Windows Host. It does not trust the
+// lists of writes and removals that the client derived for itself.
 func (l *lease) Commit(ctx context.Context, changes workspace.ChangeSet) error {
+	staged := l.staged
 	inv, err := l.Inspect(ctx, changes.Files)
 	if err != nil {
 		return err
 	}
+	l.staged = staged
 	if !maps.Equal(inv.Owned, changes.Before.Owned) || !maps.Equal(inv.Current, changes.Before.Current) {
 		return errors.New("workspace changed since inspection")
 	}
-	for _, f := range changes.Send {
-		data, ok := l.staged[f.Path]
-		if !ok || f != file(f.Path, data) {
-			return errors.New("missing verified stage")
+	want := workspace.Index(changes.Files)
+	paths := maps.Clone(want)
+	maps.Copy(paths, inv.Owned)
+	var approved, send, remove []string
+	for _, name := range slices.Sorted(maps.Keys(paths)) {
+		owned, managed := inv.Owned[name]
+		current, exists := inv.Current[name]
+		next, wanted := want[name]
+		if owned != current && (wanted || exists) {
+			if !managed && !l.adopt {
+				return errors.New("foreign file")
+			}
+			approved = append(approved, name)
 		}
+		if wanted && next != current {
+			if data, ok := l.staged[name]; !ok || next != file(name, data) {
+				return errors.New("missing verified stage")
+			}
+			send = append(send, name)
+		} else if !wanted && exists {
+			remove = append(remove, name)
+		}
+	}
+	if !slices.Equal(approved, slices.Sorted(slices.Values(changes.UseMac))) {
+		return errors.New("stale or missing approval")
+	}
+	if len(l.staged) != len(send) {
+		return errors.New("unexpected stage")
 	}
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	// Simulate per-file atomic replacement and update the ledger immediately.
-	// A later I/O error must still leave completed writes reconcilable.
-	if l.owned == nil {
-		l.owned = make(map[string]workspace.File)
-	}
-	for _, f := range changes.Send {
-		if err := l.root.MkdirAll(path.Dir(f.Path), 0700); err != nil {
+	for _, name := range send {
+		if err := l.root.MkdirAll(path.Dir(name), 0700); err != nil {
 			return err
 		}
-		if err := l.replace(f.Path, l.staged[f.Path]); err != nil {
+		if err := l.replace(name, l.staged[name]); err != nil {
 			return err
 		}
-		l.owned[f.Path] = f
 	}
-	for _, name := range changes.Delete {
-		if _, ok := inv.Owned[name]; !ok {
-			return errors.New("foreign deletion")
+	for _, name := range remove {
+		if err := l.root.Remove(name); err != nil {
+			return err
 		}
-		if _, ok := inv.Current[name]; ok {
-			if err := l.root.Remove(name); err != nil {
-				return err
-			}
-		}
-		delete(l.owned, name)
 	}
-	// An approved remote edit can already match the desired version.
-	for _, f := range changes.Files {
-		l.owned[f.Path] = f
-	}
+	l.owned = want
 	return nil
 }
 

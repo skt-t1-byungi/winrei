@@ -49,7 +49,7 @@ func (l lan) candidates(context.Context) ([]Candidate, error) {
 func repairFixture(t *testing.T) (s *Store, net lan, old, fresh *fakeHost, project string) {
 	s, old, fresh, project = testStore(t), host("old"), host("new"), t.TempDir()
 	enroll(t, s, old)
-	if s.SetDefault(old.ID) != nil || s.Map(project, old.ID) != nil {
+	if s.Map(project, old.ID) != nil {
 		t.Fatal("choices")
 	}
 	fresh.Address = old.Address
@@ -169,6 +169,9 @@ func TestReplacementRechecksChoicesAtSave(t *testing.T) {
 				t.Fatal(err)
 			}
 			before := stored(t, s)
+			if change == "default" {
+				before.Default = old.ID // where commands went already
+			}
 			fresh.Scope = "fresh"
 			got, err := s.remember(t.Context(), cfg.MacID, fresh.pairing, next, fresh.expires)
 			if err != nil || got.Replaced || got.ID != fresh.ID {
@@ -215,7 +218,7 @@ func TestOfflineRemovalFinishesLater(t *testing.T) {
 	if list, _ := s.List(); len(list) != 0 {
 		t.Fatal("still listed", list)
 	}
-	if _, err := s.Resolve("", ""); err != ErrNotFound {
+	if _, err := s.Resolve("", ""); err != ErrNoDevices {
 		t.Fatal(err)
 	}
 	s.Tidy(t.Context())
@@ -322,7 +325,7 @@ func TestPairAgain(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s, h, vault, pc, pair := pairFixture(t)
 			project, _ := projectRoot(t.TempDir())
-			if s.SetDefault(h.ID) != nil || s.Map(project, h.ID) != nil {
+			if s.Map(project, h.ID) != nil {
 				t.Fatal("choices")
 			}
 			first := stored(t, s).Paired[0]

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -20,7 +22,7 @@ func TestSelection(t *testing.T) {
 	expect := func(explicit, project, id string, want error) {
 		t.Helper()
 		d, err := s.Resolve(explicit, project)
-		if d.ID != id || err != want {
+		if d.ID != id || !errors.Is(err, want) {
 			t.Fatalf("selection got %q %v, want %q %v", d.ID, err, id, want)
 		}
 	}
@@ -29,8 +31,8 @@ func TestSelection(t *testing.T) {
 	enroll(t, s, a)
 	expect("", project, a.ID, nil)
 	enroll(t, s, b)
-	expect("", project, "", ErrAmbiguous)
-	if s.SetDefault(a.ID) != nil || s.Map(project, b.ID) != nil {
+	expect("", project, a.ID, nil) // a second PC changes nothing
+	if s.Map(project, b.ID) != nil {
 		t.Fatal("remembering selection failed")
 	}
 	if s.SetDefault("missing") != ErrNotFound || s.Map(project, "missing") != ErrNotFound {
@@ -46,7 +48,7 @@ func TestSelection(t *testing.T) {
 	}
 	expect("", t.TempDir(), a.ID, nil)
 	expect("", link, b.ID, nil)
-	expect(a.Alias, link, a.ID, nil)
+	expect(strings.ToUpper(a.Alias), link, a.ID, nil)
 	expect("missing", project, "", ErrNotFound)
 	s.host = b
 	b.connectErr = ErrOffline
@@ -57,7 +59,89 @@ func TestSelection(t *testing.T) {
 	if s.Map(link, "") != nil || s.SetDefault("") != nil {
 		t.Fatal("clearing choices failed")
 	}
-	expect("", project, "", ErrAmbiguous)
+	expect("", project, "", ErrNoDefault)
+}
+
+// A command without a PC says why and offers the ones that are connected.
+func TestChoices(t *testing.T) {
+	s, a, b, c := testStore(t), host("a"), host("b"), host("c")
+	b.Alias, c.Alias = "same", "Same"
+	project := t.TempDir()
+	expect := func(explicit, project string, reason error, ids ...string) {
+		t.Helper()
+		d, err := s.Resolve(explicit, project)
+		choice, ok := errors.AsType[Choice](err)
+		var got []string
+		for _, pc := range choice.PCs {
+			got = append(got, pc.ID)
+		}
+		if d.ID != "" || !ok || !errors.Is(err, reason) || !slices.Equal(got, ids) {
+			t.Fatal(d.ID, err, got)
+		}
+	}
+	for _, h := range []*fakeHost{a, b, c} {
+		enroll(t, s, h)
+	}
+	if id, err := s.Default(); err != nil || id != a.ID {
+		t.Fatal("the first PC is not the default", id, err)
+	}
+	expect("same", project, ErrAmbiguous, "b", "c")
+	expect("nobody", project, ErrNotFound, "a", "b", "c")
+	if err := s.Map(project, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	s.host = a
+	if err := s.Revoke(t.Context(), a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if id, err := s.Default(); err != nil || id != "" {
+		t.Fatal("another PC became the default", id, err)
+	}
+	expect("", "", ErrNoDefault, "b", "c")
+	expect("", project, ErrNotFound, "b", "c")
+	s.host = b
+	b.connectErr = ErrOffline
+	if err := s.Revoke(t.Context(), b.ID); !errors.Is(err, ErrPending) {
+		t.Fatal(err)
+	}
+	if d, err := s.Resolve("", ""); err != nil || d.ID != c.ID {
+		t.Fatal("the only PC left is not used", d, err)
+	}
+	expect("", project, ErrNotFound, "c")
+	// Commands went to c without a default, so they stay there.
+	enroll(t, s, host("d"))
+	if d, err := s.Resolve("", ""); err != nil || d.ID != c.ID {
+		t.Fatal("a new PC took over", d, err)
+	}
+	c.connectErr, c.Credential = errRefused, "new key"
+	s.host = c
+	if pc, err := s.Pair(t.Context(), c.Address, "003456", nil); pc.ID != c.ID || pc.Kept {
+		t.Fatal(pc, err)
+	}
+	if d, err := s.Resolve("", ""); err != nil || d.ID != c.ID {
+		t.Fatal("lost the default by pairing it again", d, err)
+	}
+}
+
+// Settings of an older version keep a default that is gone.
+func TestStaleDefault(t *testing.T) {
+	s := testStore(t)
+	for _, id := range []string{"a", "b"} {
+		enroll(t, s, host(id))
+	}
+	if err := s.update(func(c *settings) error { c.Default = "gone"; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if id, err := s.Default(); err != nil || id != "" {
+		t.Fatal(id, err)
+	}
+	if _, err := s.Resolve("", ""); !errors.Is(err, ErrNoDefault) {
+		t.Fatal(err)
+	}
+	enroll(t, s, host("c"))
+	if id, err := s.Default(); err != nil || id != "" {
+		t.Fatal("guessed", id, err)
+	}
 }
 
 func TestRevocationPendingAndStaleMappings(t *testing.T) {
@@ -65,21 +149,21 @@ func TestRevocationPendingAndStaleMappings(t *testing.T) {
 	a.Alias, b.Alias = "same", "same"
 	enroll(t, s, a)
 	enroll(t, s, b)
-	if _, err := s.Resolve("same", ""); err != ErrAmbiguous {
+	if _, err := s.Resolve("same", ""); !errors.Is(err, ErrAmbiguous) {
 		t.Fatal("duplicate aliases must not select a PC")
 	}
 	project := t.TempDir()
-	if s.Map(project, b.ID) != nil || s.SetDefault(a.ID) != nil {
+	if s.Map(project, b.ID) != nil {
 		t.Fatal("map failed")
 	}
 	b.connectErr = ErrOffline
 	if err := s.Revoke(t.Context(), b.ID); !errors.Is(err, ErrPending) || b.revokes != 0 {
 		t.Fatal("offline revocation claimed success")
 	}
-	if _, err := s.Resolve("", project); err != ErrNotFound {
+	if _, err := s.Resolve("", project); !errors.Is(err, ErrNotFound) {
 		t.Fatal("unpaired PC redirected")
 	}
-	if _, err := s.Resolve(b.ID, ""); err != ErrNotFound {
+	if _, err := s.Resolve(b.ID, ""); !errors.Is(err, ErrNotFound) {
 		t.Fatal("unpaired PC selected")
 	}
 	if list, err := s.List(); err != nil || len(list) != 1 || list[0].ID != a.ID {
@@ -108,7 +192,7 @@ func TestRevocationPendingAndStaleMappings(t *testing.T) {
 	if err := s.Revoke(t.Context(), b.ID); err != nil || b.lastKey != b.Credential || b.revokes != 2 {
 		t.Fatal("wrong credential revoked")
 	}
-	if _, err := s.Resolve("", project); err != ErrNotFound {
+	if _, err := s.Resolve("", project); !errors.Is(err, ErrNotFound) {
 		t.Fatal("missing mapped PC redirected")
 	}
 	if d, err := s.Resolve("", ""); err != nil || d.ID != a.ID {
@@ -193,7 +277,7 @@ func TestExplicitSelectionCannotShadowAlias(t *testing.T) {
 	a.Alias = b.ID
 	enroll(t, s, a)
 	enroll(t, s, b)
-	if _, err := s.Resolve("two", ""); err != ErrAmbiguous {
+	if _, err := s.Resolve("two", ""); !errors.Is(err, ErrAmbiguous) {
 		t.Fatal("ID silently shadowed another PC alias")
 	}
 	if s.SetDefault(b.ID) != nil {
