@@ -99,6 +99,7 @@ type Transfer struct {
 	sizes  map[string]int64
 	staged map[string]change
 	before *View
+	adopt  bool
 }
 
 // Stage consumes one EOF-delimited reader per supplied path in manifest order.

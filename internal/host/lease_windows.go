@@ -44,6 +44,7 @@ type Lease struct {
 	tree         *tree.Tree
 	replace      *v1.Replacement
 	incumbent    *Job
+	adopt        bool // negotiated by the control channel
 
 	proposal           v1.Inspect
 	view               *tree.View
@@ -300,7 +301,7 @@ func (l *Lease) Commit(ctx context.Context, q v1.Commit, uploads map[string]io.R
 	if err != nil {
 		return empty, errors.Join(ErrTransfer, err)
 	}
-	approved, err := tr.Match(l.view, q.UseMac)
+	approved, err := tr.Match(l.view, q.UseMac, l.adopt)
 	if err != nil {
 		return empty, errors.Join(ErrConflict, err, tr.Close())
 	}
