@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/skt-t1-byungi/winrei/internal/activity"
 	"github.com/skt-t1-byungi/winrei/internal/client"
@@ -187,7 +188,7 @@ func (s *streams) Write(b []byte) (int, error) {
 // whole drops the line that the limit of the PC may have cut, since half a
 // secret looks like nothing special.
 func (s streams) whole(err error) string {
-	const limit = 4 << 20 // per stream
+	const limit = 4<<20 - (utf8.UTFMax - 1) // per stream, which starts with a whole character
 	start, end := errors.Is(err, client.ErrLogStart), errors.Is(err, client.ErrLogEnd)
 	full := slices.ContainsFunc(s, func(b []byte) bool { return len(b) >= limit })
 	var text strings.Builder
@@ -234,6 +235,10 @@ func (c *console) logs(ctx context.Context, cli client.Client, id string) int {
 		}
 		return code
 	}
+	code := 0
+	if errors.Is(err, client.ErrLogStart) { // say it where the rest is missing
+		code, err = c.fail("logs", err), nil
+	}
 	if _, err := io.WriteString(c.out, text); err != nil {
 		return 1
 	}
@@ -241,9 +246,9 @@ func (c *console) logs(ctx context.Context, cli client.Client, id string) int {
 		notice{text: c.secrets(n, id, true)}.print(c.err)
 	}
 	if err != nil {
-		return c.fail("logs", err)
+		code = c.fail("logs", err)
 	}
-	return 0
+	return code
 }
 
 func (c *console) discover(ctx context.Context) int {
@@ -342,8 +347,10 @@ func jobState(e activity.Entry) string {
 		return verdict(*e.ExitCode)
 	}
 	switch contract.State(e.State) {
-	case contract.Unknown, "submitting":
+	case contract.Unknown:
 		return "result unknown"
+	case "submitting": // a command in the foreground, until its result is there
+		return label(string(contract.Running))
 	case contract.Cancelled:
 		return "canceled"
 	case contract.LaunchFailed, contract.TransferFailed, contract.TransportFailed, contract.Denied, contract.Unsupported:
@@ -474,16 +481,17 @@ func (c *console) save(ctx context.Context, cli client.Client, e activity.Entry,
 		return c.stop("usage", n)
 	}
 	id := fmt.Sprintf("%s:%d", e.RequestID, i+1)
+	var saved any = dest
 	var err error
 	if c.cmd == "diff" {
 		err = cli.Diff(ctx, id, dest)
 	} else {
-		_, err = cli.Conflict(ctx, id, dest)
+		saved, err = cli.Conflict(ctx, id, dest)
 	}
 	if err != nil {
 		return c.fail("operation", err)
 	}
-	return c.answer(dest, notice{text: fmt.Sprintf("Saved %s. It is not shown here because it may hold secrets.", label(dest))})
+	return c.answer(saved, notice{text: fmt.Sprintf("Saved %s. It is not shown here because it may hold secrets.", label(dest))})
 }
 
 func projectPath(name string) string { return path.Clean(strings.ReplaceAll(name, `\`, "/")) }

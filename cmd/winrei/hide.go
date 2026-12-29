@@ -67,6 +67,10 @@ var (
 		regexp.MustCompile(`(?i)<[^<>]*[ \t](?:key|name|id)=["'][\w.: -]*` + secretNames + `[\w.-]*["'][^<>]*>([^<]+)</`),
 		regexp.MustCompile(`(?i)<[^<>]*[ \t]value=["']([^"'<>]+)["'][^<>]*[ \t](?:key|name|id)=["'][\w.: -]*` + secretNames),
 	}
+	// An installer tells the password it made: "password for root: X".
+	told = regexp.MustCompile(`(?i)(?:\bpass(?:word|phrase|code)[ \t]+(?:[\w.-]+[ \t]+){0,3}?(?:for|of|to|is|was)\b|비밀번호[는가])[^:=]{0,80}[:=](?:[ \t]+(\S+))?[ \t]*$`)
+	// What may follow the quote at the end of a value.
+	closing = regexp.MustCompile(`^[,;)}\] \t]*$`)
 	// Prose, as in "token X is invalid". Words such as "is missing" stay.
 	mentioned = regexp.MustCompile(`(?i)` + secretNames + `[\w-]*[ \t]+(?:(?:is|was)[ \t]+)?["'` + "`" + `]?([\w+/=.~!@#$%^&*-]{6,})`)
 	pass      = regexp.MustCompile(`(?i)\bpass["']?[ \t]*[:=][ \t]*("[^"]+"|'[^']+')|:pass[ \t]*=[ \t]*(\S+)`)
@@ -101,12 +105,26 @@ func hide(text string) (string, int) {
 		if open == complete {
 			continue
 		}
+		if quote := string(rune(open)); open > announced {
+			// The first line with this quote ends the value, or it was never one.
+			for j := i + 1; j < min(len(lines), i+20); j++ {
+				if _, after, found := strings.Cut(lines[j], quote); found {
+					if closing.MatchString(after) {
+						out[len(out)-1] += after
+						i = j
+					}
+					break
+				}
+			}
+			continue
+		}
 		// The value starts on the next line with text.
 		from := i + 1
 		for from < len(lines) && strings.TrimSpace(lines[from]) == "" {
 			from++
 		}
-		if from == len(lines) || open == next && position.MatchString(lines[from]) {
+		if from == len(lines) || open != nested && position.MatchString(lines[from]) ||
+			open == announced && strings.ContainsAny(strings.TrimSpace(lines[from]), " \t") {
 			continue
 		}
 		// What is nested below a name on its own belongs to the value.
@@ -204,13 +222,15 @@ func keyData(line string, atLeast int) bool {
 	}) < 0
 }
 
-// remainder tells whether the last value of a line starts below it.
+// remainder tells whether the last value of a line starts below it, or gives
+// the quote that is still open.
 type remainder int
 
 const (
-	complete remainder = iota
-	nested             // the line only has a name, as in YAML, or opens a block
-	next               // text that ends like an assignment
+	complete  remainder = iota
+	nested              // the line only has a name, as in YAML, or opens a block
+	next                // text that ends like an assignment
+	announced           // text that announces a password, which is one word
 )
 
 type span struct{ from, to int }
@@ -264,6 +284,10 @@ func hideValues(line string) (string, int, remainder) {
 		}
 		groups(mentioned, random)
 		groups(pass, some)
+		groups(told, some)
+		if m := told.FindStringSubmatchIndex(line); m != nil && m[2] < 0 && open == complete {
+			open = announced
+		}
 	}
 	if has("login", "signtool", "sqlcmd", "bcp", "securestring") {
 		groups(flagged, some)
@@ -340,6 +364,10 @@ func assigned(line string) (spans []span, open remainder) {
 			pos = to // public by design, in every .NET assembly name
 			continue
 		}
+		if colon && strings.HasSuffix(strings.ToLower(text[max(0, start-11):start]), "unexpected ") {
+			pos = to // a parser quotes the source
+			continue
+		}
 		alone := start <= 256 && lineStart.MatchString(text[:start])
 		value := to + indent(text[to:])
 		rest := text[value:]
@@ -372,6 +400,9 @@ func assigned(line string) (spans []span, open remainder) {
 		}
 		if !harmless.MatchString(text[value:end]) {
 			spans = append(spans, span{value, end})
+			if q := text[value]; end == len(text) && isQuote(q) && q != '\\' && strings.Count(text[value:], string(rune(q))) == 1 {
+				return spans, remainder(q)
+			}
 		}
 		pos = max(end, to)
 	}

@@ -7,7 +7,7 @@ Claude Code, Codex, 터미널 사용자가 같은 CLI를 사용합니다.
 
 > **비공개 미리보기** 단계입니다. [실제 Mac과 Windows PC](docs/first-pair.md)에서
 > 여섯 자리 코드로 연결하고 Go 앱을 빌드해 수정 전후의 창을 캡처했습니다.
-> 페어링 보안은 AI만 검토했습니다. 사람의 보안 검토와 [출시 검증](docs/acceptance.md)이 남아 있습니다.
+> 연결 보안은 AI만 검토했습니다. 사람의 보안 검토와 [출시 검증](docs/acceptance.md)이 남아 있습니다.
 
 ## 처음 연결하기
 

@@ -94,7 +94,7 @@ func TestRowsStandStill(t *testing.T) {
 					click(t, tt, m.Disconnect+"… · Studio · one")
 					question := m.DisconnectAsk
 					if administrator {
-						question = m.AdminLimit
+						question = m.DisconnectAdmin
 					}
 					still("question", question)
 					click(t, tt, m.Cancel+" · Studio · one")

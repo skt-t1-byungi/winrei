@@ -108,7 +108,7 @@ func (a *app) mac(d screen, mac Mac) {
 					detail := func() string { return d.made(mac) }
 					switch {
 					case asks && d.Administrator:
-						detail = func() string { return m.AdminLimit }
+						detail = func() string { return m.DisconnectAdmin }
 					case asks:
 						detail = func() string { return m.DisconnectAsk }
 					case !mac.Waiting.IsZero():

@@ -20,7 +20,7 @@ type Text struct {
 	Expired, TooMany, NotAdded, NewCode                                                               string
 	NewMacIn, NewMacComing, NewMacGone, NewMacUnused, IsMine, StrangerHint, EndedDetail, UnusedDetail string
 
-	Macs, NoMacs, ConnectHint, Since, Undated, Connecting, TimeLeft, DisconnectAsk, AdminLimit, Alias, OnlyHere, BadName string
+	Macs, NoMacs, ConnectHint, Since, Undated, Connecting, TimeLeft, DisconnectAsk, DisconnectAdmin, AdminLimit, Alias, OnlyHere, BadName string
 
 	FromList, FromAddress, HideHint, AdminTitle, PublicTitle, PublicDetail, Unread string
 	MacRights, RunCommand, Authority, Transfer, FileScope, Capture, WindowScope    string
@@ -91,9 +91,10 @@ var english = Text{
 	Macs: "Connected Macs", NoMacs: "No Mac is connected yet.",
 	ConnectHint: "Press “Connect a Mac” to get a connection code. Then enter it in WinRei on your Mac.",
 	Since:       "Connected on %s", Undated: "Connected before dates were recorded", Connecting: "Connecting", TimeLeft: "left",
-	DisconnectAsk: "It needs a new code to connect again. Programs it already started may keep running.",
-	AdminLimit:    "This is an administrator account, so disconnecting may not stop a hostile Mac.",
-	Alias:         "Name on this PC", OnlyHere: "Only this PC shows it. Original name: %s",
+	DisconnectAsk:   "It needs a new code to connect again. Programs it already started may keep running.",
+	DisconnectAdmin: "It needs a new code to connect again. A hostile Mac may keep administrator access.",
+	AdminLimit:      "This is an administrator account, so disconnecting may not stop a hostile Mac.",
+	Alias:           "Name on this PC", OnlyHere: "Only this PC shows it. Original name: %s",
 	BadName: "Use 1 to 64 visible characters on one line.",
 
 	FromList:    "On your Mac, choose %s and enter this code.",
@@ -147,9 +148,10 @@ var korean = Text{
 	Macs: "연결한 Mac", NoMacs: "아직 연결한 Mac이 없습니다.",
 	ConnectHint: "‘Mac 연결’을 누르면 연결 코드가 나옵니다. 그 코드를 Mac의 WinRei에 입력하세요.",
 	Since:       "%s 연결", Undated: "날짜를 기록하기 전에 연결", Connecting: "연결 중", TimeLeft: "남음",
-	DisconnectAsk: "다시 연결하려면 새 코드가 필요합니다. 이미 실행한 프로그램은 계속 실행될 수 있습니다.",
-	AdminLimit:    "관리자 계정이라, 악의적인 Mac이면 연결을 해제해도 막지 못할 수 있습니다.",
-	Alias:         "이 PC에서 보이는 이름", OnlyHere: "이 PC에서만 보입니다. 원래 이름: %s",
+	DisconnectAsk:   "다시 연결하려면 새 코드가 필요합니다. 이미 실행한 프로그램은 계속 실행될 수 있습니다.",
+	DisconnectAdmin: "다시 연결하려면 새 코드가 필요합니다. 악의적인 Mac에는 관리자 권한이 남을 수 있습니다.",
+	AdminLimit:      "관리자 계정이라, 악의적인 Mac이면 연결을 해제해도 막지 못할 수 있습니다.",
+	Alias:           "이 PC에서 보이는 이름", OnlyHere: "이 PC에서만 보입니다. 원래 이름: %s",
 	BadName: "보이는 글자로 1~64자, 한 줄로 입력하세요.",
 
 	FromList:    "Mac에서 이 PC(%s)를 고르고 이 코드를 입력하세요.",

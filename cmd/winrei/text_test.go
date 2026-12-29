@@ -232,6 +232,9 @@ func TestJobNames(t *testing.T) {
 	if got := strings.Join(rows[0], "|"); got != now.Format("15:04")+"|demo|STUDIO-PC|failed (exit 1)|RUNRUN" {
 		t.Fatal(got)
 	}
+	if got := jobState(activity.Entry{State: "submitting"}); got != "running" {
+		t.Fatal(got)
+	}
 	if got := strings.Join(rows[1], "|"); got != now.AddDate(-1, 0, 0).Format("Jan 2 15:04")+`|"evil\nwinrei: x"|-|2 files in conflict|REQREQ` {
 		t.Fatal(got)
 	}
@@ -245,12 +248,12 @@ func TestLogText(t *testing.T) {
 		err       error
 		out, last string
 	}{
-		{client.ErrLogStart, "cret\n", "winrei: This is the end of the log. The PC did not keep the start.\n"},
+		{client.ErrLogStart, "cret\n", "winrei: The PC kept only the end of this log.\n"},
 		{client.ErrLogEnd, "se", "winrei: This is the start of the log. WinRei on STUDIO-PC is too old to keep the end. Update it there.\n"},
 	} {
 		r.f.log = func(w io.Writer) error {
 			w.Write([]byte("whole\n"))
-			full := append([]byte("cret\n"), long[:len(long)-5]...)
+			full := append([]byte("cret\n"), long[:len(long)-8]...) // the Host dropped half a character
 			if tc.err == client.ErrLogEnd {
 				full = append(bytes.Clone(long[:len(long)-2]), "se"...)
 			}
@@ -372,6 +375,10 @@ func TestConflictText(t *testing.T) {
 	r.call(2, "recover", "--out", filepath.Join(dir, "x"), id, "other.txt")
 	out, _ = r.call(0, "recover", "--out", filepath.Join(dir, "x"), id, "./b.txt")
 	says(t, out, "winrei: Saved "+filepath.Join(dir, "x")+". It is not shown here because it may hold secrets.")
+	out, _ = r.call(0, "recover", "--json", "--out", filepath.Join(dir, "y"), id, "b.txt")
+	if !strings.Contains(out, `"Path":"b.txt"`) {
+		t.Fatal(out)
+	}
 	workspacetest.Check(t, dir, "x", "PC")
 
 	before := len(r.f.starts)
@@ -527,8 +534,16 @@ func TestWithheld(t *testing.T) {
 	}
 	r.source(".env", "x")
 	r.f.reply = exited(1, "", "")
-	if _, stderr := r.call(1, "run", "--", "app"); !strings.Contains(stderr, "\n  Not sent, may hold secrets: .env\n") {
+	const reported = "\n  Not sent, may hold secrets: .env\n"
+	if _, stderr := r.call(1, "run", "--", "app"); !strings.Contains(stderr, reported) {
 		t.Fatal(stderr)
+	}
+	jobs, _ := activity.Recent() // a job in the background fails later
+	if _, stderr := r.call(1, "status", jobs[0].RequestID); !strings.Contains(stderr, reported) {
+		t.Fatal(stderr)
+	}
+	if out, _ := r.call(0, "jobs", "--json"); strings.Contains(out, ".env") {
+		t.Fatal(out)
 	}
 }
 

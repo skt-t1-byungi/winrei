@@ -399,15 +399,15 @@ CON-01/04 · [D-009](changes.md#subsequent-decisions). The Host announces the
 computer name only on a network that Windows labels Private, and only in ASCII
 letters, digits, spaces and hyphens. Otherwise it announces `Windows PC ` and the
 first four characters of its DeviceID. It decides whenever it opens the approved
-network, so a rename in Windows or another label takes effect without setup.
+network, so a rename in Windows takes effect without setup.
 An approved Mac asks for the computer name with `name` after a pairing and on
 each explicit check. A failure changes nothing.
 
 The rules of ValidName and of the [Mac name](#mac-name) apply in this direction
 too: a hint for display, never logged, refused while paused. A name typed by the
-user on the Mac wins. To find a PC after an address change, Mac compares the
-announced name, never the other two, and [the pinned key](#route-and-enrollment)
-decides. If no announced name fits, Mac may ask every PC of that architecture.
+user on the Mac wins. To find a PC after an address change, Mac first asks the
+PCs whose announced name fits a name that it knows, then every PC of that
+architecture. Only [the pinned key](#route-and-enrollment) decides.
 
 ## Workspace transaction
 

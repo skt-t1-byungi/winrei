@@ -212,7 +212,7 @@ func TestNoticeKeepsHeadline(t *testing.T) {
 		}
 		f = &pairTest{fake: &fake{Installed: true, Administrator: administrator, Pair: &access.PairView{}, Macs: []Mac{mac}}}
 		_, tt = render(t, f, width, height)
-		if tt.HasText(limit) || tt.Click("Disconnect… · Connected. Nothing to do · one") != nil || tt.HasText(limit) != administrator || tt.HasText("may keep running") == administrator {
+		if tt.HasText(limit) || tt.Click("Disconnect… · Connected. Nothing to do · one") != nil || !tt.HasText("needs a new code") || tt.HasText("A hostile Mac may keep") != administrator || tt.HasText("may keep running") == administrator {
 			t.Fatal("limit of a removal", tt.Texts())
 		}
 	}

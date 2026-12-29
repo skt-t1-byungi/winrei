@@ -26,6 +26,11 @@ func TestHide(t *testing.T) {
 		{"System.Runtime, Version=8.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a", ""},
 		{"password: ***", ""},
 		{"SyntaxError: Unexpected token: }", ""},
+		{"Unexpected token: name (total)", ""},
+		{"auth.go:12:5: password check failed: got nil", ""},
+		{"Enter the password for this PC:\nBuild finished in 3 s", ""},
+		{"password: \"\nuse \"quotes\" here", "password: \"\n[hidden]"},
+		{"token: \"abc\nuse \"quotes\" here", "token: [hidden]\nuse \"quotes\" here"},
 		{"token == null", ""},
 		{"http://localhost:5173/@vite/client", ""},
 		{"https://host.example:8443/a@b", ""},
@@ -45,6 +50,11 @@ func TestHide(t *testing.T) {
 		{"Failed MyApp.Tests.ParserTests.DecodesUTF8TextWithoutLosingTheLastCharacter [12 ms]", ""},
 		{"- name: HOME\n  value: /root", ""},
 
+		{"A temporary password is generated for root@localhost: a1", "A temporary password is generated for root@localhost: [hidden]"},
+		{"Password for user bob: a1", "Password for user bob: [hidden]"},
+		{"Use the following password to proceed to installation:\n\na1\n\nnext", "Use the following password to proceed to installation:\n\n[hidden]\n\nnext"},
+		{"password: \"a\nb\nc\",\nnext", "password: [hidden],\nnext"},
+		{"DB_PASSWORD='a\nb'\nnext", "DB_PASSWORD=[hidden]\nnext"},
 		{"API_TOKEN=abc123 next", "API_TOKEN=[hidden]"}, // a line of its own may be a value with spaces
 		{"run API_TOKEN=abc123 next", "run API_TOKEN=[hidden] next"},
 		{`{"password": "a b", "port": 1}`, `{"password": [hidden], "port": 1}`},
@@ -166,7 +176,7 @@ func TestHideIsLinear(t *testing.T) {
 		hide(printable([]byte(text)))
 		return time.Since(start)
 	}
-	for _, unit := range []string{"a", "\"", "token", "token ", "token=", "token:\n", "password: \"", "://a:", "=:", " --token ", begin + "\n", end + "\n", "secret:\n  a\n", "- ", "aB3", "\\\"", "bearer ", "<token>", "<password a=", "| password ", "setx token ", "signtool ", "docker login ", " /p ", "name: token\n", "TOKEN  ", "token a1b2c3 "} {
+	for _, unit := range []string{"password: \"a\n", "password for a:\n", "password for a ", "a", "\"", "token", "token ", "token=", "token:\n", "password: \"", "://a:", "=:", " --token ", begin + "\n", end + "\n", "secret:\n  a\n", "- ", "aB3", "\\\"", "bearer ", "<token>", "<password a=", "| password ", "setx token ", "signtool ", "docker login ", " /p ", "name: token\n", "TOKEN  ", "token a1b2c3 "} {
 		text := strings.Repeat(unit, size/len(unit))
 		var one, four time.Duration
 		for range 5 { // another program can take the processor at any time

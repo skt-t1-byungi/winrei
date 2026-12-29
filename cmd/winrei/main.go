@@ -27,7 +27,7 @@ const help = `winrei runs your project on a paired Windows PC.
 
 Everyday
   run --background -- PROGRAM ...      Start it and come back later
-  run --gui -- .\out\App.exe           Open an app on the PC
+  run --gui -- '.\out\App.exe'         Open an app on the PC
   screenshot --out FILE.png ID         Capture the window of that app
   pull --out FILE PATH                 Bring one file back
   status ID · logs ID · cancel ID      Check, read or stop a command

@@ -358,7 +358,7 @@ func (c *console) explain(code string, e error) (string, notice) {
 		code, n.text = "unsafe-replacement", "There is not exactly one running copy of this app to replace. Nothing was started."
 		n.hint("Look for it: winrei jobs")
 	case errors.Is(e, client.ErrLogStart):
-		n.text = "This is the end of the log. The PC did not keep the start."
+		n.text = "The PC kept only the end of this log."
 	case errors.Is(e, client.ErrLogEnd):
 		n.text = fmt.Sprintf("This is the start of the log. WinRei on %s is too old to keep the end. Update it there.", name)
 	case errors.Is(e, client.ErrNoForce):

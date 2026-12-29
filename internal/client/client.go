@@ -386,7 +386,7 @@ func (c Client) Run(ctx context.Context, opt Options) (out Outcome, _ error) {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		entry := activity.Entry{DeviceID: k.DeviceID, WorkspaceID: k.WorkspaceID, RequestID: k.RequestID, InputID: v.InputID, State: "submitting", GUI: opt.GUI, Background: opt.Background, ProjectRoot: root}
+		entry := activity.Entry{DeviceID: k.DeviceID, WorkspaceID: k.WorkspaceID, RequestID: k.RequestID, InputID: v.InputID, State: "submitting", GUI: opt.GUI, Background: opt.Background, ProjectRoot: root, Withheld: out.Withheld}
 		if opt.GUI {
 			entry.ProgramHash = programHash(opt.Dir, opt.Program)
 		}
@@ -543,6 +543,9 @@ func (c Client) Report(ctx context.Context, id string) (out Outcome, err error) 
 		host := &remote{open: base.open}
 		c.Host = host
 		defer func() { out.NoTail = host.noTail.Load() }()
+	}
+	if r, e := find(k, id); e == nil {
+		out.Withheld = r.Withheld
 	}
 	out.Result, err = c.status(ctx, k, id)
 	return out, err
