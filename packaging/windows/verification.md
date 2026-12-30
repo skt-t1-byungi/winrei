@@ -63,7 +63,7 @@ and a screen reader.
 The owner approves each run. Use a build from a clean checkout and compare its
 SHA-256 first. Note every error number.
 
-1. **Update.** With no command running, double-click `WinRei-Setup.exe`. The
+1. **Update.** As the selected account with a readable idle workspace, double-click `WinRei-Setup.exe`. The
    approval by Windows comes to the front and is the only question. Choose
    No: nothing appears, and the Host still runs.
 2. Repeat and choose Yes. The progress window says that it updates, can't be
@@ -71,8 +71,12 @@ SHA-256 first. Note every error number.
    The paired Mac, the pause state and the service registration are as before.
 3. Repeat step 2 with the same file. It ends the same way without a change.
 4. **Running command.** On the Mac run `winrei run -- ping -n 120 127.0.0.1`,
-   then open the setup file. The question comes before the approval, and
-   Enter cancels. Repeat and choose Update. WinRei Host opens, but the Mac
+   then open the setup file. After Windows approval, check that Setup
+   asks before updating. Enter cancels. Verify the command and the original
+   installation are intact. Have another administrator approve the prompt
+   on a test installation. Setup must report uncertainty and ask again
+   before updating. Decline and check the original job. Repeat from the
+   selected account and choose Update. WinRei Host opens, but the Mac
    can't connect. After the command has ended, open WinRei Host again. The Mac
    connects and `winrei status` shows the result.
 5. **Failure.** Run the setup file as administrator from the context menu. It

@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/skt-t1-byungi/winrei/internal/host"
 	"github.com/skt-t1-byungi/winrei/internal/host/access"
 	"github.com/skt-t1-byungi/winrei/internal/host/hostui"
 	"github.com/skt-t1-byungi/winrei/internal/host/setup"
@@ -41,8 +40,7 @@ func launchInstaller(s setup.Setup) error {
 	return finish(command, opened, err, ko, dialog, openHost)
 }
 
-// runInstaller has no question of its own except before an update that would
-// keep Macs out. The approval by Windows is the only other one.
+// The elevated process checks for running commands under the update lock.
 func runInstaller(s setup.Setup, ko bool) (command string, opened, err error) {
 	// A second copy would find a half-finished installation.
 	one, err := windows.CreateMutex(nil, false, windows.StringToUTF16Ptr(`Local\WinRei-Setup`))
@@ -60,10 +58,11 @@ func runInstaller(s setup.Setup, ko bool) (command string, opened, err error) {
 	if err != nil {
 		return "", nil, classify(err)
 	}
-	if command == updateCommand && host.InUse() && !updateAnyway(ko) {
-		return command, nil, setup.ErrDeclined
+	mode := quiet
+	if command == updateCommand && ko {
+		mode = quietKO
 	}
-	h, err := elevate(command, quiet)
+	h, err := elevate(command, mode)
 	if err != nil {
 		return command, nil, err
 	}
@@ -73,11 +72,4 @@ func runInstaller(s setup.Setup, ko bool) (command string, opened, err error) {
 		}
 	})
 	return command, opened, err
-}
-
-func updateAnyway(ko bool) bool {
-	return dialog(iconInfo, pick(ko, "A command is still running", "실행 중인 명령이 있습니다"),
-		pick(ko, "If you update now, the command keeps running, but Macs can’t use this PC until it ends and you open WinRei Host again.",
-			"지금 업데이트해도 그 명령은 계속 실행됩니다. 하지만 명령이 끝나고 WinRei Host를 다시 열 때까지 Mac이 이 PC를 쓸 수 없습니다."),
-		pick(ko, "Update", "업데이트"), pick(ko, "Cancel", "취소")) == 0
 }

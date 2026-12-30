@@ -22,8 +22,8 @@ Windows App handoff and settings. Closing it leaves the CLI usable.
 Deliver a self-contained EXE installer. Check OpenSSH, SFTP, PowerShell, Git
 availability, architecture and RDP independently. Opening the EXE asks for the
 approval of Windows, shows the progress and opens WinRei Host. That approval is
-the only question. A dialog follows only for a failure, an update while a command
-is running or a Host that did not open. It says in the user's language what to do
+normally the only question. A dialog follows only for a failure, a Host that
+did not open or an update where a command is running or Setup cannot tell. It says in the user's language what to do
 and gives a short error number. The Host warns about an administrator account and
 a public network [with each code](connection.md#con-02), where access is granted.
 

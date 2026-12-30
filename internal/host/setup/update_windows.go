@@ -52,8 +52,9 @@ func lockUpdate(root string) (*os.File, error) {
 }
 
 // Update preserves firewall rules, identity, approved Macs, pause state
-// and workspaces. Approval covers both digests and automatic startup.
-func Update(ctx context.Context, approve func(old, next service.Installation) bool) error {
+// and workspaces. Check activity under the update lock, after elevation,
+// against the account chosen at installation.
+func Update(ctx context.Context, approve func(old, next service.Installation, activity Activity) bool) error {
 	if !windows.GetCurrentProcessToken().IsElevated() {
 		return at(service.StepElevate, access.ErrDenied)
 	}
@@ -82,7 +83,7 @@ func Update(ctx context.Context, approve func(old, next service.Installation) bo
 	if next.Digest, err = digest(exe); err != nil {
 		return at(service.StepPlan, err)
 	}
-	if approve == nil || !approve(old, next) {
+	if approve == nil || !approve(old, next, workerActivity(m.SID)) {
 		return ErrDeclined
 	}
 	in := machineInstaller()

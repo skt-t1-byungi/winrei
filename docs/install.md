@@ -135,7 +135,9 @@ Update both sides together. An older Mac app may not find a newer PC again after
 its address changes.
 
 - **PC.** Open the new `WinRei-Setup.exe` and accept the prompt like the first
-  time. Let running commands finish first. Connected Macs, the pause state
+  time. Let running commands finish first. Setup asks before updating if
+  work is running or it cannot check, for example when another account
+  approves the update. Connected Macs, the pause state
   and your workspaces stay. If the new version fails to start, setup tries to
   restore the previous one. See [update recovery](../packaging/windows/README.md#machine-setup-for-the-first-trial)
   if setup reports a failure.

@@ -123,6 +123,11 @@ func machineFile(path, acl string, directory bool) (*os.File, error) {
 			share = 0
 		}
 	}
+	return openPinned(path, sd, mode, share, disposition, kind)
+}
+
+// Never follow a junction, including in a user-controlled worker path.
+func openPinned(path string, sd *windows.SECURITY_DESCRIPTOR, mode, share, disposition, kind uint32) (*os.File, error) {
 	name, err := windows.NewNTUnicodeString("\\??\\" + path)
 	if err != nil {
 		return nil, err
