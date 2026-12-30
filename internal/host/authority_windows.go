@@ -39,7 +39,44 @@ type GrantView struct {
 	Paused     bool
 	Generation string
 }
+
+// A remote disconnect normally closes the local grant pipe immediately.
+// Once the service confirms a suspended child's final start, both ends defer
+// that close until the worker has resumed or rejected it. The RPC handler
+// (or the serialized worker caller) alone reads and writes active.
+type launchGate struct {
+	mu     sync.Mutex
+	active bool
+}
+
+func (g *launchGate) begin(ctx context.Context) error {
+	if g.active {
+		return access.ErrDenied
+	}
+	g.mu.Lock()
+	if ctx.Err() != nil {
+		g.mu.Unlock()
+		return access.ErrDenied
+	}
+	g.active = true
+	return nil
+}
+
+func (g *launchGate) end() {
+	if g.active {
+		g.active = false
+		g.mu.Unlock()
+	}
+}
+
+func (g *launchGate) disconnect(pipe io.Closer) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	pipe.Close()
+}
+
 type grantSession struct {
+	start   launchGate
 	ctx     context.Context
 	policy  access.Policy
 	who     access.Principal
@@ -50,17 +87,17 @@ type grantSession struct {
 // ServeRequest dispatches serially. A broken local pipe always releases
 // any admission in progress. A remote peer cannot hold admission over I/O.
 func serveGrants(ctx context.Context, pipe io.ReadWriteCloser, p access.Policy, who access.Principal) error {
-	stop := context.AfterFunc(ctx, func() { pipe.Close() })
+	grants := &grantSession{ctx: ctx, policy: p, who: who}
+	stop := context.AfterFunc(ctx, func() { grants.start.disconnect(pipe) })
 	defer stop()
 	codec := jsonrpc.NewServerCodec(pipe)
 	defer codec.Close()
-	grants := &grantSession{ctx: ctx, policy: p, who: who}
 	defer grants.finish()
 	srv := rpc.NewServer()
 	if err := srv.RegisterName("Grant", grants); err != nil {
 		return err
 	}
-	for ctx.Err() == nil {
+	for ctx.Err() == nil || grants.start.active {
 		if err := srv.ServeRequest(codec); err != nil {
 			return err
 		}
@@ -126,7 +163,17 @@ func (s *grantSession) Enter(q Admission, _ *struct{}) error {
 	}
 }
 
+// ConfirmStart is local to the pinned worker pipe. It cannot create a
+// grant or authorize a second launch outside the current admission.
+func (s *grantSession) ConfirmStart(_ struct{}, _ *struct{}) error {
+	if s.release == nil {
+		return access.ErrDenied
+	}
+	return s.start.begin(s.ctx)
+}
+
 func (s *grantSession) finish() error {
+	s.start.end()
 	if s.release == nil {
 		return access.ErrDenied
 	}
@@ -138,6 +185,7 @@ func (s *grantSession) finish() error {
 func (s *grantSession) Leave(_ struct{}, _ *struct{}) error { return s.finish() }
 
 type delegated struct {
+	start  launchGate
 	mu     sync.Mutex
 	client *rpc.Client
 	ctx    context.Context
@@ -179,6 +227,15 @@ func (d *delegated) Admit(who access.Principal, op func() error) error { return 
 func (d *delegated) AdmitGeneration(who access.Principal, epoch string, op func() error) error {
 	return d.run(who, &epoch, op)
 }
+
+// Called only under run's mutex, immediately before ResumeThread.
+func (d *delegated) confirmStart() error {
+	if err := d.call("ConfirmStart", struct{}{}, &struct{}{}); err != nil {
+		return err
+	}
+	return d.start.begin(d.ctx)
+}
+
 func (d *delegated) run(who access.Principal, epoch *string, op func() error) (err error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -186,6 +243,7 @@ func (d *delegated) run(who access.Principal, epoch *string, op func() error) (e
 		return access.ErrDenied
 	}
 	defer func() {
+		d.start.end()
 		if e := d.call("Leave", struct{}{}, &struct{}{}); e != nil {
 			err = errors.Join(err, e)
 		}

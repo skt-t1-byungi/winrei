@@ -20,6 +20,7 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/contract"
 	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
 	"github.com/skt-t1-byungi/winrei/internal/host/access"
+	"github.com/skt-t1-byungi/winrei/internal/host/local"
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
 	"golang.org/x/sys/windows"
 )
@@ -333,5 +334,179 @@ func TestWorkerGrantDisconnectBoundary(t *testing.T) {
 				t.Fatal("worker did not return")
 			}
 		})
+	}
+}
+
+// The service observes the remote loss while the worker has an independent
+// lifetime, as it does on an installed Host.
+func TestLaunchAdmissionAtDisconnect(t *testing.T) {
+	for _, confirmed := range []bool{false, true} {
+		t.Run(fmt.Sprintf("confirmed=%t", confirmed), func(t *testing.T) {
+			h, who, _, _ := fixture(t, "stdout")
+			ctx, drop := context.WithCancel(t.Context())
+			defer drop()
+			broker, worker := memoryPipes()
+			defer worker.close()
+			control, client := net.Pipe()
+			defer client.Close()
+			objects, data := net.Pipe()
+			defer data.Close()
+			run := relay(h.Policy, func(local context.Context) (WorkerPipes, error) {
+				// Model the native pipe handles' attachment to the supplied context.
+				context.AfterFunc(local, broker.close)
+				return broker, nil
+			})
+			done := make(chan struct{})
+			go func() { defer close(done); run(ctx, who, control, objects) }()
+			d := &delegated{ctx: t.Context(), who: who, client: jsonrpc.NewClient(worker.Grants)}
+			defer d.client.Close()
+			if d.confirmStart() == nil {
+				t.Fatal("confirmed without admission")
+			}
+			if err := d.call("Enter", Admission{}, &struct{}{}); err != nil {
+				t.Fatal(err)
+			}
+			if confirmed {
+				if err := d.confirmStart(); err != nil {
+					t.Fatal(err)
+				}
+				if d.confirmStart() == nil {
+					t.Fatal("confirmed twice")
+				}
+			}
+			drop()
+			// Observe the broker shutdown before testing grant lifetime.
+			worker.Control.(net.Conn).SetReadDeadline(time.Now().Add(2 * time.Second))
+			if _, err := worker.Control.Read(make([]byte, 1)); !errors.Is(err, io.EOF) {
+				t.Fatal("control still open", err)
+			}
+			paused := make(chan error, 1)
+			go func() { paused <- h.Policy.Pause(true) }()
+			if confirmed {
+				select {
+				case <-done:
+					t.Fatal("released admission before worker settled start")
+				case <-paused:
+					t.Fatal("pause completed before the launch decision")
+				case <-time.After(100 * time.Millisecond):
+				}
+				d.start.end()
+				// Losing the reply is allowed once Leave reaches the peer.
+				d.call("Leave", struct{}{}, &struct{}{})
+			} else if d.confirmStart() == nil {
+				t.Fatal("late confirmation after remote disconnect")
+			}
+			select {
+			case err := <-paused:
+				if err != nil {
+					t.Fatal(err)
+				}
+			case <-time.After(2 * time.Second):
+				t.Fatal("pause stuck")
+			}
+			select {
+			case <-done:
+			case <-time.After(2 * time.Second):
+				t.Fatal("relay stuck")
+			}
+		})
+	}
+}
+
+// Lose the remote connection after durable intent but before process
+// creation. The worker has not yet observed cancellation of its own context.
+func TestLostGrantBeforeResume(t *testing.T) {
+	h, who, r, in := fixture(t, "stdout")
+	lease := acquireLease(t, h, who, r)
+	commitLease(t, lease, in)
+	server, worker := net.Pipe()
+	ctx, drop := context.WithCancel(t.Context())
+	defer drop()
+	done := make(chan struct{})
+	go func() { defer close(done); serveGrants(ctx, server, h.Policy, who) }()
+	d := &delegated{ctx: t.Context(), who: who, client: jsonrpc.NewClient(worker)}
+	defer d.client.Close()
+	h.authority = d
+	h.record = func(path string, value any) error {
+		if err := local.Write(path, value); err != nil {
+			return err
+		}
+		if filepath.Base(path) == "active" {
+			drop()
+			select {
+			case <-done:
+			case <-time.After(2 * time.Second):
+				t.Fatal("lost grant retained ledger before confirmation")
+			}
+			if err := h.Policy.Pause(true); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return nil
+	}
+	j, result, err := lease.Start(t.Context(), v1.Start{LeaseID: lease.ID, Request: r, Mode: "background"})
+	if j != nil {
+		j.Wait()
+		t.Fatal("started after confirmed pause")
+	}
+	if err == nil || result.State != contract.LaunchFailed {
+		t.Fatal("late launch", result, err)
+	}
+	if _, err := os.Stat(filepath.Join(lease.base, "work", r.Dir, "launches")); !os.IsNotExist(err) {
+		t.Fatal("unexpected side effect", err)
+	}
+	h.authority = nil
+	if err := h.Policy.Pause(false); err != nil {
+		t.Fatal(err)
+	}
+	got, live, err := h.Lookup(who, r.Key)
+	if err != nil || live != nil || got.State != contract.LaunchFailed || got.RunID != "" {
+		t.Fatal("wrong outcome after reconnect", got, err)
+	}
+}
+
+func TestResidentLossDuringConfirmedStart(t *testing.T) {
+	h, who, _, _ := fixture(t, "stdout")
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	broker, worker := memoryPipes()
+	defer broker.close()
+	pipes, err := attachLocal(ctx, func(local context.Context) (WorkerPipes, error) {
+		context.AfterFunc(local, worker.close)
+		return worker, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pipes.close()
+	go serveGrants(t.Context(), broker.Grants, h.Policy, who)
+	d := &delegated{ctx: ctx, who: who, client: jsonrpc.NewClient(pipes.Grants)}
+	defer d.client.Close()
+	stop := context.AfterFunc(ctx, func() { d.start.disconnect(pipes.Grants) })
+	defer stop()
+	paused := make(chan error, 1)
+	err = d.Admit(who, func() error {
+		if err := d.confirmStart(); err != nil {
+			t.Fatal(err)
+		}
+		cancel()
+		go func() { paused <- h.Policy.Pause(true) }()
+		select {
+		case <-paused:
+			t.Fatal("resident shutdown released an unfinished launch")
+		case <-time.After(100 * time.Millisecond):
+		}
+		return nil
+	})
+	if !errors.Is(err, access.ErrDenied) {
+		t.Fatal("lost acknowledgement", err)
+	}
+	select {
+	case err := <-paused:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("unfinished pause")
 	}
 }

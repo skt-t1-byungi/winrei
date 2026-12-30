@@ -319,8 +319,11 @@ account identifiers, registry data and ledger contents private.
   A blocked system call or a suspended worker can still delay the window.
   [#80](https://github.com/skt-t1-byungi/winrei/issues/80) tracks a timed
   check on the installed Host.
-- If the connection of a Mac drops while it starts a program, that program can
-  still start just after a pause that was already confirmed.
+- Just before resuming a suspended child, the worker confirms access with
+  the service. A lost Mac connection before confirmation blocks the start.
+  After confirmation, Pause waits for the worker's decision. Already running
+  jobs continue. See [#81](https://github.com/skt-t1-byungi/winrei/issues/81)
+  for the installed service check.
 - The Host follows the Windows text size within the space available.
   A small window can limit the increase so that the connection code and
   permissions stay visible together. Check display and text scale separately

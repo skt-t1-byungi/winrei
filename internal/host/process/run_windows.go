@@ -87,11 +87,10 @@ func (c *Child) MatchesLaunch(dir, program string) bool {
 // launch. The caller must arrange exactly one Wait followed by WaitFamily even
 // when the initiating client disconnects.
 //
-// Start calls release after CreateProcess and job assignment, immediately
-// before the suspended child can edit its inputs, to drop the caller's
-// verification handles. If setup fails before that point the caller must
-// release them.
-func Start(dir, program string, retain bool, release func(), args ...string) (*Child, error) {
+// beforeResume runs after job assignment, immediately before the suspended
+// child can edit its inputs. On refusal discard only that suspended child.
+// The caller releases its verification handles even on early failure.
+func Start(dir, program string, retain bool, beforeResume func() error, args ...string) (*Child, error) {
 	if !filepath.IsAbs(dir) {
 		return nil, errors.New("working directory must be absolute")
 	}
@@ -137,7 +136,7 @@ func Start(dir, program string, retain bool, release func(), args ...string) (*C
 
 	// Record the targets while the new process is still suspended.
 	image, cwd := fileIdentity(path), fileIdentity(dir)
-	group, err := track(cmd.Process, release)
+	group, err := track(cmd.Process, beforeResume)
 	if err != nil {
 		cmd.Process.Kill()
 		cmd.Wait()
