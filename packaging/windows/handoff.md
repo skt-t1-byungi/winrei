@@ -10,7 +10,7 @@
 | SHA-256 of the setup EXE and installed image | `F6DA42298CE3AF0335EADFC1F5441DFC1F5E2797C7FB88184A1CFF942F9BE9EC` |
 | Service | Automatic start verified on two restarts. |
 | Ports | TCP 49731 for the connection code, TCP 49732 for SSH |
-| Paired | One signed Mac after online removal and new code-only pairing (D-008). |
+| Paired | Only the original signed Mac remains. The owner [removed the second Mac](../../docs/first-pair.md#second-mac-on-the-same-pc) in Windows. The original still passed `inspect`. |
 
 Leave the installation, the pairing and the workspaces as they are. The owner
 approves every install, update and removal and starts every pairing. Never ask
@@ -71,7 +71,8 @@ Start every change from `origin/main`. Follow
    while the Host applies files. Time both and check recovery before reuse.
    See [#80](https://github.com/skt-t1-byungi/winrei/issues/80) and the
    [known gaps](README.md#known-gaps).
-12. Check revocation from a real Mac with the list visible. The window now
+12. Initiate revocation **from the Mac** with the Windows list visible.
+    The two-Mac check started the removal in Windows. The window now
     polls each second while it shows Macs. A blocked read can still delay it.
 13. Check the tray name with UI Automation while access is paused. Before
     pause and after resume it was `WinRei Host` in the expanded hidden icons.
