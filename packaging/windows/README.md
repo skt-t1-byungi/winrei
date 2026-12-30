@@ -296,9 +296,10 @@ account identifiers, registry data and ledger contents private.
   the worker and the window. See the [evidence](verification.md#on-the-real-pc).
 - The way back after a failed update has run only with real files in a
   temporary folder and a replaced service manager.
-- On the first PC, the service and worker started after reboot but the
-  panel failed before the first unlock. Verify the deferred tray launch
-  on the next approved build and repeat with a second account.
+- On the first PC the panel failed during locked sign-in on `f30f5a5`.
+  [First unlock on `8042231`](../../docs/first-pair.md#sign-in-after-the-update)
+  brought the tray icon back without opening a window. Sign-in with a
+  different account still needs a check.
 - The code is not hidden from screen capture. A program that runs as the same
   account, or somebody who watches a shared screen, can read it while it is
   open.
