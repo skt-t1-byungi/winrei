@@ -8,6 +8,8 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/host/locale"
 )
 
+const progressWidth, progressHeight = 460, 210
+
 // ShowProgress shows a small window while work waits for the elevated
 // installer, and returns after work. The window has no way out: closing it
 // could not stop the installer, whose result still has to be told. If the
@@ -20,8 +22,12 @@ func ShowProgress(update bool, work func()) {
 	if design.RegisterFont() == nil {
 		mygo.App.WhenReady(func() {
 			m := locale.For(mygo.App.Locale())
+			scale := mygo.Theme.Preferences().TextScale
+			area := mygo.Screen.PrimaryDisplay().WorkArea
 			mygo.NewWindow(mygo.WindowOptions{
-				Title: "WinRei Host", Width: 460, Height: 210, UseContentSize: true,
+				Title: "WinRei Host", UseContentSize: true,
+				Width:         windowExtent(progressWidth, progressWidth, area.Width, scale),
+				Height:        windowExtent(progressHeight, progressHeight, area.Height, scale),
 				DisableResize: true, DisableMaximize: true, DisableClose: true,
 				Content: ui.View(func() { progressPage(m, update) }),
 			})
@@ -38,6 +44,7 @@ func progressPage(m *locale.Text, update bool) {
 		title = m.Updating
 	}
 	design.Theme(14)
+	followTextSize(func() (float32, float32) { return progressWidth, progressHeight })
 	ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(24, 28), s.Gap(14)).Children(func() {
 		ui.Row().Style(design.Row).Children(func() { design.Lockup(16, 54, 16) })
 		design.Seam(design.Ink)

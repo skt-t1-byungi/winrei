@@ -311,13 +311,14 @@ func TestRetryCannotAuthorizeNextAction(t *testing.T) {
 
 func TestScrollAndTabAtScale(t *testing.T) {
 	for _, lang := range []string{"en", "ko"} {
-		for _, scale := range []float32{1, 1.5} {
+		for _, scale := range []float32{1, 1.5, 2.25} {
 			f := &pairTest{fake: &fake{Installed: true, Pair: &access.PairView{}}}
 			for i := range 6 {
 				f.Macs = append(f.Macs, registered(fmt.Sprintf("lab-%d", i), fmt.Sprint("Mac ", i), strings.Repeat("mac", 20)))
 			}
 			a, tt := renderIn(t, lang, f, 484, 411)
 			tt.SetScale(scale)
+			tt.SetPreferences(ui.Preferences{TextScale: scale})
 			m := a.data.Peek().words
 			last := fmt.Sprintf("%s… · %s · lab-5", m.Disconnect, f.Macs[5].title())
 			assertVisible := func(method string) {

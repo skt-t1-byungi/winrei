@@ -75,6 +75,9 @@ func (a *app) mac(d screen, mac Mac) {
 	confirm := ui.NewSignal(false)
 	size := ui.Current().Size()
 	narrow := func() bool { return size.Get().Width < 560 }
+	// Reserve the first line for the name and details. Neither edit nor
+	// confirmation moves the actions below them.
+	info := s.Of(design.Grow, s.Gap(4), s.When(compact, s.MinWidth(s.Percent(85)), s.Height(84)))
 	still := true // nothing fades while the page itself appears
 	soft := func() s.Attr {
 		if still {
@@ -82,7 +85,7 @@ func (a *app) mac(d screen, mac Mac) {
 		}
 		return fade()
 	}
-	ui.Row().Style(design.Row, design.Bottom, s.Height(68), s.When(narrow, s.Height(96))).OnKey(func(e ui.KeyEvent) bool {
+	ui.Row().Style(design.Row, design.Bottom, s.Height(68), s.When(narrow, s.Height(96)), s.When(compact, s.Height(144), s.Wrap(true), s.Justify(s.End))).OnKey(func(e ui.KeyEvent) bool {
 		switch {
 		case e.Key != ui.KeyEscape:
 			return false
@@ -99,10 +102,10 @@ func (a *app) mac(d screen, mac Mac) {
 		design.Icon("mac", 16)
 		ui.DynamicOn(func() bool { return a.opened.Get() == mac.ID }, func(open bool) {
 			if open {
-				a.rename(d, mac, label, narrow, soft())
+				a.rename(d, mac, label, narrow, info, soft())
 				return
 			}
-			ui.Column().Style(design.Grow, s.Gap(4)).Children(func() {
+			ui.Column().Style(info).Children(func() {
 				ui.Row().Style(s.Width(s.Fill)).Children(func() { names(mac) })
 				ui.DynamicOn(confirm.Get, func(asks bool) {
 					detail := func() string { return d.made(mac) }
@@ -154,7 +157,7 @@ func (a *app) closeRename() {
 
 // rename edits the name where it stands. The line below it tells who sees the
 // name, or why it can't be used.
-func (a *app) rename(d screen, mac Mac, label func(string) string, narrow func() bool, soft s.Attr) {
+func (a *app) rename(d screen, mac Mac, label func(string) string, narrow func() bool, info, soft s.Attr) {
 	m, b := d.words, a.backend.(namingBackend)
 	name := func() string { return strings.TrimSpace(a.draft.Get()) }
 	wrong := func() bool { return name() != "" && !v1.ValidName(name()) }
@@ -165,7 +168,7 @@ func (a *app) rename(d screen, mac Mac, label func(string) string, narrow func()
 			a.perform(or(m.RenameFailure, func() error { return b.Rename(mac, alias) }), func(screen) { a.closeRename() })
 		}
 	}
-	ui.Column().Style(design.Grow, s.Gap(4), soft).Children(func() {
+	ui.Column().Style(info, soft).Children(func() {
 		ui.TextInputBase(a.draft).Placeholder(cmp.Or(mac.Label, mac.Name)).MaxLength(64).OnSubmit(save).Label(m.Alias).AutoFocus().
 			Style(s.Width(s.Fill), s.Height(32), s.PaddingX(5), s.MarginLeft(-6), s.Background(design.Paper), s.BorderWidth(1), s.BorderColor(design.Faint), s.Radius(2), s.Focused(s.BorderColor(design.Ink), s.BorderWidth(2)))
 		ui.Text(func() string {
