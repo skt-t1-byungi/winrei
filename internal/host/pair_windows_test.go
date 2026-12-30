@@ -9,7 +9,6 @@ import (
 	"net"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,6 +20,7 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/contract"
 	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
 	"github.com/skt-t1-byungi/winrei/internal/host/access"
+	"github.com/skt-t1-byungi/winrei/internal/host/ledgertest"
 	"github.com/skt-t1-byungi/winrei/internal/host/sshhost"
 	"github.com/skt-t1-byungi/winrei/internal/platform/windows/service"
 	"github.com/skt-t1-byungi/winrei/internal/transport/enroll"
@@ -243,28 +243,19 @@ func TestPairedRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sid := user.User.Sid
-	sd, err := windows.SecurityDescriptorFromString("O:" + sid.String() + "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;" + sid.String() + ")")
-	if err != nil {
-		t.Fatal(err)
-	}
-	dir := filepath.Join(t.TempDir(), "ledger")
-	attributes := windows.SecurityAttributes{Length: 24, SecurityDescriptor: sd}
-	if err := windows.CreateDirectory(windows.StringToUTF16Ptr(dir), &attributes); err != nil {
-		t.Fatal(err)
-	}
+	dir, owner := ledgertest.Dir(t)
 	if err := (access.Policy{Dir: dir}).Initialize(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := openLedger(dir, sid, true); err != nil {
+	if _, err := openLedger(dir, owner, true); err != nil {
 		t.Fatal(err)
 	}
-	ledger, err := openLedger(dir, sid, false)
+	ledger, err := openLedger(dir, owner, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer ledger.Close()
-	account, err := ledger.Policy.BindAccount(sid)
+	account, err := ledger.Policy.BindAccount(user.User.Sid)
 	if err != nil {
 		t.Fatal(err)
 	}

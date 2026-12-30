@@ -214,8 +214,7 @@ func TestPairingBudget(t *testing.T) {
 
 // The ledger as the service opens it, with nothing replaced.
 func TestOpenedLedgerCodes(t *testing.T) {
-	sid := testOwner(t)
-	dir := testLedger(t, sid)
+	dir, sid := testLedger(t)
 	if _, err := serviceLedger(dir, sid, true); err != nil {
 		t.Fatal(err)
 	}

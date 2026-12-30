@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/skt-t1-byungi/winrei/internal/host/access"
+	"github.com/skt-t1-byungi/winrei/internal/host/ledgertest"
 	"github.com/skt-t1-byungi/winrei/internal/platform/windows/service"
 	"github.com/skt-t1-byungi/winrei/internal/transport/enroll"
 	"golang.org/x/sys/windows"
@@ -26,28 +27,19 @@ func panelLedger(t *testing.T) (*access.ServiceLedger, *access.Consent, *PanelSe
 	if err != nil {
 		t.Fatal(err)
 	}
-	sid := user.User.Sid
-	sd, err := windows.SecurityDescriptorFromString("O:" + sid.String() + "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;" + sid.String() + ")")
-	if err != nil {
-		t.Fatal(err)
-	}
-	dir := filepath.Join(t.TempDir(), "ledger")
-	attributes := windows.SecurityAttributes{Length: 24, SecurityDescriptor: sd}
-	if err := windows.CreateDirectory(windows.StringToUTF16Ptr(dir), &attributes); err != nil {
-		t.Fatal(err)
-	}
+	dir, owner := ledgertest.Dir(t)
 	if err := (access.Policy{Dir: dir}).Initialize(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := openLedger(dir, sid, true); err != nil {
+	if _, err := openLedger(dir, owner, true); err != nil {
 		t.Fatal(err)
 	}
-	l, err := openLedger(dir, sid, false)
+	l, err := openLedger(dir, owner, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { l.Close() })
-	if _, err := l.Policy.BindAccount(sid); err != nil {
+	if _, err := l.Policy.BindAccount(user.User.Sid); err != nil {
 		t.Fatal(err)
 	}
 	c, err := access.NewConsent(l)
