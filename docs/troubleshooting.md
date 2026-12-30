@@ -104,7 +104,7 @@ export PATH="$HOME/.local/bin:$PATH"
 1. Open WinRei on the Mac and check under **Install tools** that the skill for
    your agent is installed.
 2. Ask the agent to use WinRei. If the skill hasn't appeared, it can
-   [read the installed skill](agent-setup.md#install-only-the-missing-tools)
+   [read the installed skill](../site/install.md#install-only-the-missing-tools)
    and continue in the same conversation. For automatic discovery, try a
    new session with user skills enabled.
 3. If the agent could install only the command, select just its missing

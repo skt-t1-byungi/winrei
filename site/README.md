@@ -13,10 +13,13 @@ Then open <http://localhost:4173/>.
 
 - **Build links:** until installers are available, both languages link to
   the Mac and Windows build sections of `CONTRIBUTING.md` on `main`.
-- **AI setup:** keep each prompt identical to the copyable block in its
-  [English](../README.md#set-up-with-ai) or [Korean](../README.ko.md#ai로-설치하기)
-  README. Keep the [setup guide](../docs/agent-setup.md) URL in the prompt so
-  it works outside this checkout. Test copying with clipboard access denied.
+- **AI setup:** [install.md](install.md) is the agent guide. Serve it as
+  Markdown at `/install.md` from the site root. Keep links inside it absolute.
+  The [English](../README.md#set-up-with-ai) and [Korean](../README.ko.md#ai로-설치하기)
+  READMEs and the static pages use one sentence followed on the next line
+  by `https://winrei.byungi.dev/install.md`. With JavaScript, the prompt uses
+  the current site's guide link. Check both languages, including a preview
+  on a local port, with clipboard access allowed and denied.
 - **Text:** the two pages are written separately, not translated line by line.
   Change a fact in both.
 - **A title:** build the title font again, because it holds only the characters
@@ -84,7 +87,8 @@ Then open <http://localhost:4173/>.
 - When the installers are available, verify the actual `WinRei.dmg` and
   `WinRei-Setup.exe` links. Update both pages, both READMEs and the installation
   guide together. Include the signing status and any required notices.
-- Add the final address: `canonical`, absolute `hreflang` links and an image for
-  link previews.
+- Verify the canonical and language links on `https://winrei.byungi.dev`.
+  Check that `/install.md` returns the guide without signing in. Add an image
+  for link previews.
 - Compare the setup steps, requirements and access section with the installation
   guide and `SECURITY.md`.

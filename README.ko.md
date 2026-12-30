@@ -53,7 +53,7 @@ Mac에서 Claude Code나 Codex로 프로젝트를 열고 아래 내용을 채팅
 
 ```text
 WinRei를 설치하고 이 앱을 Windows에서 실행해 줘.
-https://github.com/skt-t1-byungi/winrei/blob/main/docs/agent-setup.md
+https://winrei.byungi.dev/install.md
 ```
 
 현재는 소스 코드로만 설치할 수 있습니다. [설치 안내](docs/install.md)에서

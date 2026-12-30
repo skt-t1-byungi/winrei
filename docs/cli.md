@@ -45,7 +45,7 @@ the command was typed wrong. Everything else that fails returns 1.
 
 - `list` and `jobs` read saved state, `setup` checks tool links and `discover`
   looks for PCs on the network.
-- From the [Mac app's bundled command](agent-setup.md#install-only-the-missing-tools),
+- From the [Mac app's bundled command](../site/install.md#install-only-the-missing-tools),
   `link --cli --codex` installs the command and Codex skill. Use `--claude`
   for Claude Code. Select any combination. This can repair or replace the
   selected managed tools with the app's copies. Check `setup` first and

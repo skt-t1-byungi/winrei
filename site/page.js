@@ -1,16 +1,24 @@
 const $ = (selector) => document.querySelector(selector);
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 
+// Keep the public URL for static copies. Resolve the guide on the current site.
+const setupPrompt = $("#prompt");
+const guide = $("#agent-guide");
+if (guide.protocol === "https:" || guide.protocol === "http:") {
+  const [request] = setupPrompt.value.split("\n");
+  setupPrompt.value = request + "\n" + guide.href;
+}
+
 const copy = $(".agent-setup button");
 copy.hidden = false;
 copy.addEventListener("click", async () => {
-  const prompt = $("#prompt"), status = $(".agent-setup output");
+  const status = $(".agent-setup output");
   try {
-    await navigator.clipboard.writeText(prompt.value);
+    await navigator.clipboard.writeText(setupPrompt.value);
     status.value = copy.dataset.done;
   } catch {
-    prompt.focus({preventScroll: true});
-    prompt.select();
+    setupPrompt.focus({preventScroll: true});
+    setupPrompt.select();
     status.value = copy.dataset.manual;
   }
   status.scrollIntoView({block: "nearest"});

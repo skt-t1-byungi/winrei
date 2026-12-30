@@ -12,7 +12,7 @@ that connection from your agent, follow the [Mac signing guide](../packaging/mac
 With the default ad hoc build, pair in your own terminal in [step 3](#3-connect-them).
 
 You can [ask Codex or Claude Code to set up WinRei](../README.md#set-up-with-ai)
-and keep working in the same chat. The [agent guide](agent-setup.md) also
+and keep working in the same chat. The [agent guide](../site/install.md) also
 shows how to install individual Mac tools from a terminal. Approve Windows
 setup yourself and enter the code privately on the Mac.
 

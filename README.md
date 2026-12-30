@@ -49,7 +49,7 @@ Open your project in Claude Code or Codex on your Mac and paste this into the ch
 
 ```text
 Set up WinRei and run this app on Windows.
-https://github.com/skt-t1-byungi/winrei/blob/main/docs/agent-setup.md
+https://winrei.byungi.dev/install.md
 ```
 
 WinRei is currently available as source code only.

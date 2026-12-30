@@ -8,7 +8,7 @@ ask for a code in chat.
 
 Once connected, build and run the project. For a GUI, show a screenshot
 of the actual app window. If the user asked only for setup, stop after
-checking the connection. See [Install WinRei](install.md) for manual setup.
+checking the connection. See [Install WinRei](https://github.com/skt-t1-byungi/winrei/blob/main/docs/install.md) for manual setup.
 
 ## Start with what is there
 
@@ -17,7 +17,7 @@ Use a trusted copy of WinRei. Check for the Mac app, usually
 called `winrei`. If the user already has a working CLI, keep it and its PCs.
 
 **No download is available yet.** For a missing app or Host, use the
-[WinRei source build instructions](../CONTRIBUTING.md#build). Build both apps
+[WinRei source build instructions](https://github.com/skt-t1-byungi/winrei/blob/main/CONTRIBUTING.md#build). Build both apps
 from the same commit on their respective systems. If you lack repository or
 Windows access, give the user the exact remaining step. Don't ask for a token,
 fetch a third-party installer or run a script from a web page. Explain any
@@ -27,7 +27,7 @@ handle system prompts. Never bypass a protection.
 For a new Mac install, verify the locally built DMG, open it and copy
 WinRei.app to Applications without replacing an existing app. Use the copy
 outside the mounted image. Keep the original app and CLI for an existing
-[ad hoc pairing](../packaging/macos/README.md#existing-ad-hoc-pairings).
+[ad hoc pairing](https://github.com/skt-t1-byungi/winrei/blob/main/packaging/macos/README.md#existing-ad-hoc-pairings).
 
 ## Install only the missing tools
 
@@ -75,7 +75,7 @@ of these commands.
 ## Connect once
 
 A restricted session may need permission to reach the PC on the local
-network and [save WinRei state](troubleshooting.md#the-agent-cant-save-a-job-record).
+network and [save WinRei state](https://github.com/skt-t1-byungi/winrei/blob/main/docs/troubleshooting.md#the-agent-cant-save-a-job-record).
 Use the agent's normal approval flow for the specific command.
 
 Run `winrei list --json`. Use the intended connected PC. If the choice is
@@ -89,10 +89,10 @@ in a command or collect it in a log.
 
 1. On a trusted network shared with the Mac, sign in to Windows 11 x64 as
    the intended user. If Host is missing, [open the unsigned setup file and
-   approve the Windows prompt](install.md#1-set-up-the-pc).
+   approve the Windows prompt](https://github.com/skt-t1-byungi/winrei/blob/main/docs/install.md#1-set-up-the-pc).
 2. Choose **Connect a Mac** in WinRei Host. Keep the window open. Enter the
    code directly in the Mac app for a matching Developer ID build. For an
-   ad hoc build, use the [private terminal steps](install.md#3-connect-them)
+   ad hoc build, use the [private terminal steps](https://github.com/skt-t1-byungi/winrei/blob/main/docs/install.md#3-connect-them)
    with the installed CLI instead. Verify the Mac name on the PC.
 
 Ask only for confirmation that the connection is complete. Resume in this
@@ -117,5 +117,5 @@ locked after launch, retry just that capture after unlock while the same
 window exists. For a console project, report its actual output and exit code.
 
 Name the PC and architecture, what ran, what was verified and what remains.
-Report build, launch and capture separately. See [troubleshooting](troubleshooting.md)
-for a blocked step and [CLI help](cli.md) for details.
+Report build, launch and capture separately. See [troubleshooting](https://github.com/skt-t1-byungi/winrei/blob/main/docs/troubleshooting.md)
+for a blocked step and [CLI help](https://github.com/skt-t1-byungi/winrei/blob/main/docs/cli.md) for details.

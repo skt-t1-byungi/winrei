@@ -57,7 +57,7 @@ the mounted DMG.
 | Claude Code | `~/.claude/skills/winrei/` |
 
 Support natural requests about Windows builds, tests, executables and screenshots.
-Offer an [agent setup guide](../agent-setup.md) that continues to the first
+Offer an [agent setup guide](../../site/install.md) that continues to the first
 project in the same conversation. Leave system approvals and private code
 entry to the user. Support reading the trusted skill directly when automatic
 discovery is unavailable. Distinguish this from a persistent link. Keep rare
