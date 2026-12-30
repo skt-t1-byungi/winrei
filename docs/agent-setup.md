@@ -55,9 +55,12 @@ of these commands.
   check. Report what worked. Use normal permission prompts or have the user
   select just the missing tools under **Install tools** in WinRei.app.
   Never disable a sandbox or try another write path.
-- When `OnPath` is false and the managed CLI is installed, use
-  `"$HOME/.local/bin/winrei"` for each command below, including in any
-  instructions for the user. Leave shell profiles and project files alone.
+- Use the short command below only when `OnPath` is true. If the managed
+  CLI is installed but off PATH, use `"$HOME/.local/bin/winrei"` instead,
+  including in instructions for the user. If `CLIState` is `blocked`,
+  proceed only with an independently verified existing CLI by absolute
+  path. Without a trusted working CLI, stop before connecting. Leave shell
+  profiles and project files alone.
 - If the agent hasn't picked up its installed skill, read the managed file
   in the table and continue here. If only the skill link failed, read
   `Contents/Resources/skill/SKILL.md` in the trusted app when permitted.

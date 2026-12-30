@@ -321,7 +321,7 @@ h1 span { display: block }
 .agent-setup label { font-size: 22px; font-weight: 600; color: var(--ink) }
 .agent-setup p { margin: 6px 0 18px; font-size: 17px; text-wrap: pretty }
 .agent-setup button { border: 0; font-family: inherit; cursor: pointer }
-.agent-setup output { display: block; margin-top: 6px; font-size: 15px }
+.agent-setup output { display: block; min-height: 1lh; margin-top: 6px; scroll-margin-block: 80px; font-size: 15px }
 #prompt { field-sizing: content; width: 100%; resize: vertical; padding: 16px; border: 1px solid var(--rule); border-radius: 0; background: var(--panel); color: var(--ink); font: 16px/1.55 var(--sans); overflow-wrap: anywhere }
 .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: clamp(24px, 3vw, 42px); border-block: 1px solid var(--line) }
 .two > div { display: flex; flex-direction: column; align-items: flex-start; padding: clamp(24px, 2.6vw, 36px) 0 clamp(26px, 3vw, 40px) }

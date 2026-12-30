@@ -73,8 +73,8 @@ of the actual window in this chat.
 [Build both apps from the same commit](CONTRIBUTING.md#build).
 
 1. **On the PC**, open `WinRei-Setup.exe` and accept the Windows admin prompt.
-2. **On the Mac**, open `WinRei.dmg`, start WinRei and install the `winrei`
-   command and the skill for your agent.
+2. **On the Mac**, open `WinRei.dmg`, drag WinRei to Applications and open
+   it from there. Install the `winrei` command and the skill for your agent.
 3. **Connect them.** Press **Connect a Mac** on the PC. Enter the six-digit
    code in the Developer ID signed app or, for the default ad hoc build,
    [pair with the CLI](docs/install.md#3-connect-them) so your agent can use it.

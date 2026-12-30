@@ -9,10 +9,11 @@ copy.addEventListener("click", async () => {
     await navigator.clipboard.writeText(prompt.value);
     status.value = copy.dataset.done;
   } catch {
-    prompt.focus();
+    prompt.focus({preventScroll: true});
     prompt.select();
     status.value = copy.dataset.manual;
   }
+  status.scrollIntoView({block: "nearest"});
 });
 
 // The shortcut to setup comes into the bar when the buttons of the first scene have left.
