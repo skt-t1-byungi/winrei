@@ -13,6 +13,9 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
+	_ "github.com/egoist/mygo/locales/ja" // the words of its own controls
+	_ "github.com/egoist/mygo/locales/zh-Hans"
+	_ "github.com/egoist/mygo/locales/zh-Hant"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -82,7 +85,15 @@ func asset(name string) []byte {
 	return b
 }
 
-func RegisterFont() error { return ui.RegisterFont(asset("display.ttf"), Face) }
+// RegisterFont loads the face for the texts of a language. The same character
+// has other forms in Japan, China, Taiwan and Korea.
+func RegisterFont(lang string) error {
+	name := "display.ttf"
+	if lang == "ja" || strings.HasPrefix(lang, "zh-") {
+		name = "display-" + lang + ".ttf"
+	}
+	return ui.RegisterFont(asset(name), Face)
+}
 
 // Glyph draws the mark with a state in its last pane as a PNG for a menu bar
 // or taskbar. To stay visible, its panes are darker on a light bar and its ring

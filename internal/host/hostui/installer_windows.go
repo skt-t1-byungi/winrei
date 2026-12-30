@@ -19,7 +19,7 @@ func ShowProgress(update bool, work func()) {
 	go func() { defer close(done); work() }()
 	mygo.App.SetName("WinRei Setup")
 	mygo.App.SetLanguages(locale.Tags()...)
-	if design.RegisterFont() == nil {
+	if design.RegisterFont(mygo.App.Locale()) == nil {
 		mygo.App.WhenReady(func() {
 			m := locale.For(mygo.App.Locale())
 			scale := mygo.Theme.Preferences().TextScale

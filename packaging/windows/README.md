@@ -1,6 +1,6 @@
 # Windows Host · private preview
 
-[Continue here](handoff.md#current-state) · [Evidence](verification.md) · [English and Korean quick start](guide.txt) · [View QA](../../internal/host/hostui/README.md) · [First physical connection](../../docs/first-pair.md)
+[Continue here](handoff.md#current-state) · [Evidence](verification.md) · [Quick start in five languages](guide.txt) · [View QA](../../internal/host/hostui/README.md) · [First physical connection](../../docs/first-pair.md)
 
 Double-click `WinRei-Setup.exe` as a normal user for
 [machine setup](#machine-setup-for-the-first-trial). It installs on a new PC

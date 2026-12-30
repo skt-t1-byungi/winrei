@@ -188,10 +188,8 @@ func scene(name, lang string) (*app, func(), error) {
 	}
 	exit := func(code uint32) *uint32 { return &code }
 	first := pc("lab-pc", "ready", "locked", "ready", time.Minute)
-	first.Alias, first.Account = "작업용 PC", v1.Account{Name: "demo"}
-	if lang != "ko" {
-		first.Alias = "Work PC"
-	}
+	names := map[string]string{"ko": "작업용 PC", "ja": "仕事用PC", "zh-Hans": "工作 PC", "zh-Hant": "工作 PC"}
+	first.Alias, first.Account = cmp.Or(names[lang], "Work PC"), v1.Account{Name: "demo"}
 	switch name {
 	case "setup", "repair", "local", "pick", "pick-empty", "pick-blocked", "code", "menu-empty", "menu-local":
 	case "ready", "conflict-one":
@@ -245,7 +243,7 @@ func scene(name, lang string) (*app, func(), error) {
 		d.jobs[1] = activity.Entry{DeviceID: first.ID, RequestID: "request-04", ProjectRoot: "/demo/winrei-demo", State: "conflict", Updated: now.Add(-time.Hour)}
 		d.jobs[2] = activity.Entry{DeviceID: "demo-last-pc", RequestID: "request-05", ProjectRoot: "/demo/a-project-with-a-long-name", State: "unknown", Updated: now.Add(-50 * time.Hour)}
 	}
-	a := newApp(lang == "ko", f.data)
+	a := newApp(lang, f.data)
 	a.store, a.load = f, f.load
 	a.macName.Set("Mac DEMO")
 	a.reviewFor = func(activity.Entry) reviewer { return f }
@@ -297,7 +295,7 @@ func Preview(name, lang string) error {
 	if !strings.HasPrefix(name, "menu") {
 		return a.launch()
 	}
-	if err := design.RegisterFont(); err != nil {
+	if err := design.RegisterFont(lang); err != nil {
 		return err
 	}
 	mygo.App.WhenReady(func() {

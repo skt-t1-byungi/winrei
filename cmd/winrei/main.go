@@ -34,7 +34,7 @@ Everyday
   status ID · logs ID · cancel ID      Check, read or stop a command
 
 When something is in the way
-  preview                              See which files are sent
+  preview                              See what is sent and what is left out
   conflict ID · resolve ID             Settle files that changed on the PC
   list · default NAME                  See your PCs and choose one
 

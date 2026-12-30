@@ -22,7 +22,7 @@ case $1 in
     {
       echo "$source_line"
       echo 'Windows setup (unsigned)'
-      sed -e "s/Private preview/$WINREI_VERSION/g" -e "s/비공개 미리보기/$WINREI_VERSION/g" "$win/README.txt"
+      sed -E "s/Private preview|비공개 미리보기|非公開プレビュー|非公开预览版|非公開預覽版/$WINREI_VERSION/g" "$win/README.txt"
       echo
       cat "$win/BUILD.txt" "$win/NOTICES.txt"
       echo 'Mac app and CLI'

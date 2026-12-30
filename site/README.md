@@ -1,39 +1,64 @@
 # WinRei website
 
-One static page in English (`index.html`) and Korean (`ko/index.html`). There is
-no build step and nothing is loaded from other servers.
+A landing page and six documentation pages, each in English, Korean, Japanese,
+Simplified Chinese and Traditional Chinese (Taiwan). A small Go program puts
+them together. The result is plain HTML that loads nothing from other servers.
 
 ```sh
-python3 -m http.server -d site 4173
+go run ./packaging/release v0.1.0-alpha.1 /tmp/winrei-site
+python3 -m http.server -d /tmp/winrei-site 4173
 ```
 
-Then open <http://localhost:4173/>.
+Run this from the repository root with a new output directory, then open
+<http://localhost:4173/>. `go test ./packaging/release` renders the same site
+and fails for a broken link or anchor, a missing text, or a language whose
+documentation has other steps, commands or pictures than the English one.
+
+| Path | Contents |
+|---|---|
+| `landing.html` | The landing page for all languages, and the parts it shares with the docs |
+| `words/` | The texts of the landing page and the menus, one file per language |
+| `docs.html`, `docs.css` | The frame of a documentation page. It is calmer than the landing page: same colors, title font and cut corners, but nothing moves |
+| `docs/LANGUAGE/` | The text of each documentation page |
+| `img/docs/LANGUAGE/` | Pictures of both apps in that language |
+| `install.md` | The guide for agents, served as Markdown |
+
+The order of the languages and pages is in [pages.go](../packaging/release/pages.go).
 
 ## Change something
 
-- **Download links:** the source preview points to the two build sections
-  of `CONTRIBUTING.md`. The [release workflow](../packaging/README.md)
-  replaces both pairs of links and the text between the distribution markers
-  in both pages and the agent guide. Preview a candidate with
-  `go run ./packaging/release v0.1.0-alpha.1 /tmp/winrei-site` from the
-  repository root. Choose a new output directory.
+- **Text:** every language is written for its readers, not translated line by
+  line. Change a fact in all five. Use the words of the apps for buttons and
+  menus: [Mac](../internal/macui/words.json),
+  [Windows](../internal/host/locale/catalog_windows.go) and the terms of macOS
+  and Windows in that language. The [install](../docs/install.md),
+  [command](../docs/cli.md) and [troubleshooting](../docs/troubleshooting.md)
+  guides on GitHub have more detail, in English. Change a fact there too.
+- **Pictures of the apps:** draw them with the UI code of the apps and made-up
+  names, never from a real device. Take all languages again, so that a picture and the
+  text next to it show the same words. The English file name and size are the
+  same in every language.
+- **Download links:** the [release workflow](../packaging/README.md) sets the
+  version and both links. Until then `install.md` points to the build steps in
+  `CONTRIBUTING.md`, between its distribution markers.
 - **AI setup:** [install.md](install.md) is the agent guide. Serve it as
   Markdown at `/install.md` from the site root. Keep links inside it absolute.
-  The [English](../README.md#set-up-with-ai) and [Korean](../README.ko.md#ai로-설치하기)
-  READMEs and the static pages use a short request followed on the next line
+  The READMEs and the landing pages use a short request followed on the next line
   by `https://winrei.byungi.dev/install.md`. With JavaScript, the prompt uses
-  the current site's guide link. Check both languages, including a preview
+  the current site's guide link. Check the languages, including a preview
   on a local port, with clipboard access allowed and denied.
-- **Text:** the two pages are written separately, not translated line by line.
-  Change a fact in both.
-- **A title:** build the title font again, because it holds only the characters
-  that the titles use. The script says where to get the source font.
+- **A title:** build the title fonts again after a change of a title in any
+  language, on the site or in an app. They hold only the characters that the
+  titles use. A test fails for a missing one, except in the English and Korean
+  font of the apps, `display.ttf`. [Where to get the four
+  source fonts](../docs/design/README.md#artwork-and-attribution).
 
   ```sh
-  uv run site/fonts/build.py PATH_TO_SOURCE_FONT
+  uv run site/fonts/build.py PATH_TO_SOURCE_FONTS/NotoSerif*.ttf
   ```
 
-- **Tone:** the page introduces the product. Say what the reader gets, in plain
+- **Tone:** the landing page introduces the product. The docs tell what to do, in the order
+  in which it is done. Say what the reader gets, in plain
   sentences.
 - **Pictures:** the agent on the Mac is ink and the sample app on the PC is white,
   in every scene, with one cut corner. Red is only for small marks.
@@ -45,7 +70,7 @@ Then open <http://localhost:4173/>.
 - **`img/machines*.webp`, `img/joint-*.webp` and `img/cable-*.webp`** were drawn
   with Codex image generation, then cut out of their white background. The text on
   the screens is live HTML. With a new drawing, change `--box` in `style.css`,
-  which says where each screen is, and the `.pulse` paths in both pages, which
+  which says where each screen is, and the `.pulse` paths in `landing.html`, which
   follow the cable.
 - **The connector** has no separate picture of its closed state. Its two halves and
   its hook, used twice, are the whole drawing, so moving and closed always match.
@@ -89,7 +114,7 @@ Then open <http://localhost:4173/>.
 - Wait for the owner's publication decision in [#24](https://github.com/skt-t1-byungi/winrei/issues/24).
   Check the repository and guide links from a signed-out browser before publishing.
 - When the installers are available, verify the actual `WinRei.dmg` and
-  `WinRei-Setup.exe` links. Update both pages, both READMEs and the installation
+  `WinRei-Setup.exe` links. Update the site, all READMEs and the installation
   guide together. Include the signing status and any required notices.
 - Verify the canonical and language links on `https://winrei.byungi.dev`.
   Check that `/install.md` returns the guide without signing in. Add an image

@@ -1,0 +1,77 @@
+<h1>疑难解答</h1>
+<p class="intro">找到与你的情况相符的一项。WinRei 通常也会给出能解决问题的命令，并附上需要的 <code>ID</code>。</p>
+
+<h2 id="setup">PC 上的安装中断了</h2>
+<p>提示里会写明该怎么做，最后附有错误编号，例如 <code>25-10048</code>。前一个数字表示停在了哪一步。</p>
+<table>
+  <tr><th scope="row">23</th><td>把 PC 接入 Mac 所在的网络。如果用不到 VPN，请关闭它。</td></tr>
+  <tr><th scope="row">25</th><td>有其他程序占用了端口 49731 或 49732。关闭它，然后重试。</td></tr>
+  <tr><th scope="row">26</th><td>Windows 防火墙阻止了所有传入连接。更改之前，请先询问 PC 的管理员。</td></tr>
+  <tr><th scope="row">27</th><td>受 PC 上的策略限制，新的防火墙规则不会生效，只有管理员可以更改。</td></tr>
+  <tr><th scope="row">36</th><td>安装期间，账户、网络或安装文件发生了变化。请重新开始安装。</td></tr>
+  <tr><th scope="row">38</th><td>请直接双击打开安装文件，不要使用“以管理员身份运行”。</td></tr>
+</table>
+<p>如果是其他编号，请按提示操作。如果仍未解决，请重启 PC，用同一个账户登录，再重新打开安装文件。如果提示查看 README.txt，请先不要重新安装，先阅读 <a href="{{file "NOTICES.txt"}}">NOTICES.txt</a> 中的“无法继续安装时”。不要手动删除残留文件，请用安装文件<a href="{{page "manage"}}#remove">卸载 WinRei Host</a>。</p>
+
+<h2 id="not-found">Mac 找不到 PC</h2>
+<ol class="steps">
+  <li>在 PC 的 WinRei Host 中点击<b>连接 Mac</b>。如果之前连接过 Mac，而且访问已暂停，请先点击<b>恢复访问</b>。已暂停的 PC 不会显示在列表中。</li>
+  <li>确认两台电脑都接入了安装 WinRei Host 时使用的网络。</li>
+  <li>在 Mac 上打开“系统设置”>“隐私与安全性”>“本地网络”，允许 WinRei。</li>
+  <li>还是找不到？请把 PC 上和连接码一起显示的地址输入到 Mac 中。有些网络会让设备之间互相看不到。</li>
+</ol>
+
+<h2 id="code">连接码无效</h2>
+<p>连接码两分钟内有效，只能用一次，最多可以试五次。隐藏窗口、锁定 PC 或暂停访问都会让它失效。请再次点击<b>连接 Mac</b>，并在连上之前保持窗口打开。</p>
+
+<h2 id="unreachable">PC 拒绝连接或没有响应</h2>
+<table>
+  <tr><th scope="row">访问已暂停<br><code>Access is paused</code></th><td>在 PC 上点击<b>恢复访问</b>。</td></tr>
+  <tr><th scope="row">PC 没有响应<br><code>did not answer</code></th><td>确认 PC 已开机、没有睡眠，并且在同一网络中。</td></tr>
+  <tr><th scope="row">WinRei 无法使用密钥<br><code>cannot use its key</code></th><td>在 PC 上打开 WinRei Host，断开这台 Mac，再用新的连接码<a href="{{page "install"}}#connect">重新连接</a>。</td></tr>
+  <tr><th scope="row">PC 不接受这台 Mac<br><code>does not accept this Mac</code></th><td>PC 上已断开这台 Mac。请<a href="{{page "install"}}#connect">重新连接</a>。</td></tr>
+  <tr><th scope="row">响应的是另一台 PC<br><code>Another PC answered</code></th><td>没有发送任何内容。如果你重装过 WinRei Host，请用新的连接码连接；如果没有，请查一下现在是哪台 PC 在用这个地址。</td></tr>
+  <tr><th scope="row">PC 上的 WinRei 版本太旧<br><code>is too old</code></th><td>把 <a href="{{page "manage"}}#update">PC 更新</a>到与 Mac 相同的版本。</td></tr>
+  <tr><th scope="row">另一条命令正在使用这个项目<br><code>Another command still uses this project</code></th><td>应用、后台命令或它们启动的程序还在运行。请关闭它，或用 <code>winrei cancel ID</code> 请求关闭。如果没有反应，或者命令本身已经结束，请加上 <code>--force</code>，但未保存的内容会丢失。如果命令运行到一半时 PC 重启过，这样也没有用，请在 Mac 上<a href="{{page "manage"}}#disconnect">断开这台 PC</a>，再重新连接。</td></tr>
+</table>
+<p>如果锁定 PC 之后 WinRei Host 的窗口不见了，点击系统托盘中的图标即可。如果图标也不见了，请打开 <code>C:\Program Files\WinRei\WinReiHost.exe</code>。没有窗口时，已连接的 Mac 仍然可以使用。</p>
+
+<h2 id="tools">终端或 Agent 找不到 WinRei</h2>
+<ul>
+  <li>如果终端找不到 <code>winrei</code>，把下面这行加到 <code>~/.zshrc</code>，再打开新的终端窗口。
+<pre><code>export PATH="$HOME/.local/bin:$PATH"</code></pre></li>
+  <li>如果 Agent 没有使用 WinRei，请打开应用，在<b>安装工具</b>中确认技能已经安装。然后新开一个对话，或者直接告诉 Agent 使用 WinRei。</li>
+</ul>
+
+<h2 id="missing">PC 上缺少文件</h2>
+<p>WinRei 不会发送被忽略的文件、依赖和疑似机密的文件。<code>appsettings.json</code> 这样的普通文件，如果里面有疑似密码的内容，也可能不会发送。用 <code>winrei preview</code> 可以查看哪些文件不会发送，其中被 Git 忽略的大多只显示数量。依赖请直接在 PC 上安装。<code>.env</code> 之类的文件可以在某一次运行时单独发送，但被 Git 忽略的文件不行（可以用 <code>git check-ignore .env</code> 确认），只能直接在 PC 的项目文件夹里创建。运行过一次之后，用 <code>winrei exec -- cmd /c cd</code> 可以查到这个文件夹的位置。</p>
+<pre><code>winrei run -- cmd /c npm ci
+winrei run --allow-once .env -- dotnet test</code></pre>
+
+<h2 id="hidden">输出不完整，或显示 <code>[hidden]</code></h2>
+<p>输出很长时，<code>winrei run</code> 只显示最后一部分，用 <code>winrei logs ID</code> 可以看到 PC 上保留的全部输出，标准输出和错误输出最多各保留 4 MiB。<code>[hidden]</code> 代表可能是机密的值。<code>winrei logs --raw ID</code> 会显示原值，所以不要把它贴到聊天或问题报告里。</p>
+
+<h2 id="lost">命令运行时连接断开</h2>
+<p>命令可能还在 PC 上运行。重新运行之前，先查看一下。</p>
+<pre><code>winrei status ID</code></pre>
+
+<h2 id="stuck">命令停不下来</h2>
+<p><code>winrei cancel ID</code> 相当于关闭程序的窗口，请它自己退出。没有窗口的程序不会响应。下面的命令会强制结束它以及它启动的所有程序，未保存的内容会丢失。</p>
+<pre><code>winrei cancel --force ID</code></pre>
+
+<h2 id="screenshot">无法截图</h2>
+<ul>
+  <li><strong>PC 已锁定。</strong>解锁后再截一次。应用仍在运行。</li>
+  <li><strong>应用已经退出。</strong>WinRei 会给出它的退出码，<code>winrei logs ID</code> 里可能有原因。</li>
+  <li><strong>启动应用时没有加 <code>--gui</code>。</strong>WinRei 只能截取用 <code>winrei run --gui</code> 启动的应用。</li>
+</ul>
+
+<h2 id="password">Windows App 不接受密码</h2>
+<p>远程桌面需要的是 Windows 账户的密码，不是 PIN。在 Mac 的 WinRei 中，从<b>设备</b>里选择 PC，点击 Windows App 一行的<b>打开</b>，之后同一行会出现<b>设置密码…</b>。工作账户或域账户的密码不能通过 WinRei 设置。</p>
+<ul>
+  <li><strong>Microsoft 账户。</strong>在打开的网页中更改密码，然后在 PC 上用新密码（而不是 PIN）登录一次。如果 PC 上没有输入密码的选项，请在“登录选项”中找到仅允许使用 Windows Hello 登录的那一项，把它关闭。</li>
+  <li><strong>本地账户。</strong>请先解锁 PC。PC 的屏幕上会打开“登录选项”。没有密码的账户无法远程登录。</li>
+</ul>
+
+<h2 id="report">问题仍未解决？</h2>
+<p>请在 GitHub 上<a href="https://github.com/skt-t1-byungi/winrei/issues/new/choose">报告问题</a>。不要附上连接码、密钥、地址和原始日志。</p>

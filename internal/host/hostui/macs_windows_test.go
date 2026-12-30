@@ -2,6 +2,7 @@ package hostui
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/skt-t1-byungi/winrei/internal/host/access"
+	"github.com/skt-t1-byungi/winrei/internal/host/locale"
 )
 
 func (p *pairTest) Rename(mac Mac, name string) error {
@@ -44,7 +46,7 @@ func inside(r ui.Rect, w float32) bool { return r.X >= 0 && r.X+r.W <= w && r.W 
 // The name that a Mac claims can be long. The short one that never changes
 // stays readable next to it, in the list and in a notice.
 func TestLongNameKeepsGeneratedName(t *testing.T) {
-	for _, lang := range []string{"en", "ko"} {
+	for _, lang := range locale.Tags() {
 		for _, size := range [][2]float32{{width, 900}, {484, 900}} {
 			for _, label := range []string{"Studio", strings.Repeat("W", 64), strings.Repeat("맥", 64)} {
 				f := &pairTest{fake: &fake{Installed: true, Pair: &access.PairView{}}}
@@ -64,7 +66,7 @@ func TestLongNameKeepsGeneratedName(t *testing.T) {
 
 // A row keeps its place while it asks, is edited or waits.
 func TestRowsStandStill(t *testing.T) {
-	for _, lang := range []string{"en", "ko"} {
+	for _, lang := range locale.Tags() {
 		for _, administrator := range []bool{false, true} {
 			for _, size := range [][2]float32{{width, height}, {484, 700}} {
 				synctest.Test(t, func(t *testing.T) {
@@ -90,7 +92,7 @@ func TestRowsStandStill(t *testing.T) {
 							t.Error(lang, size, administrator, step, text, r, want, tt.Texts())
 						}
 					}
-					still("list", m.Connecting+" · 1:00")
+					still("list", m.Connecting+" · "+fmt.Sprintf(m.TimeLeft, "1:00"))
 					click(t, tt, m.Disconnect+"… · Studio · one")
 					question := m.DisconnectAsk
 					if administrator {
@@ -99,7 +101,7 @@ func TestRowsStandStill(t *testing.T) {
 					still("question", question)
 					click(t, tt, m.Cancel+" · Studio · one")
 					click(t, tt, m.Rename+" · Studio · one")
-					still("rename", ": Studio")
+					still("rename", fmt.Sprintf(m.OnlyHere, "Studio"))
 				})
 			}
 		}

@@ -1,0 +1,31 @@
+<h1>安全性</h1>
+<p class="intro">WinRei 讓一台電腦可以在另一台電腦上執行指令。以下說明這會帶來哪些影響，以及連線如何受到保護。</p>
+
+<h2 id="rights">連線後的 Mac 能做什麼</h2>
+<ul>
+  <li><strong>執行任何指令。</strong>指令以安裝 WinRei Host 時的 Windows 帳戶執行，也能存取專案以外的檔案。</li>
+  <li><strong>可能控制整台 PC。</strong>如果安裝時用的是系統管理員帳戶，就有這種風險。WinRei 以一般權限執行指令，但 Windows 無法保證惡意程式拿不到系統管理員權限。一旦被拿到，暫停或中斷連線都擋不住那台 Mac。</li>
+  <li><strong>擷取視窗。</strong>WinRei 內建的截圖功能只能擷取這台 Mac 啟動的 App 視窗。但這台 Mac 在 PC 上啟動的程式有可能看到整個螢幕，所以別把這項限制當成安全防線。</li>
+</ul>
+<p>只連接你信任的 Mac。想限制 Mac 的權限，可以用「標準使用者」類型的 Windows 帳戶安裝 WinRei Host。</p>
+
+<h2 id="connection">如何保護連線</h2>
+<ul>
+  <li>連線碼兩分鐘內有效，只能用一次，最多可以試五次。連線碼本身不會透過網路傳送。但如果同一個網路裡有人在這段時間內看到它，就可能搶先連線，或冒充你的 PC。</li>
+  <li>連線之後，每台 Mac 都有自己的金鑰，存放在鑰匙圈裡，和你平常用的 SSH 金鑰無關。如果 PC 用不同的金鑰回應，Mac 會拒絕連線。</li>
+  <li>檔案和指令透過 SSH 在兩台電腦之間直接傳輸，沒有 WinRei 伺服器。</li>
+  <li>PC 只在安裝時所在的網路接受連線。有新的 Mac 連上時，會顯示它的名稱。</li>
+</ul>
+
+<h2 id="limits">已知的限制</h2>
+<ul>
+  <li><strong>沒有經過外部稽核。</strong>到目前為止，連線和安裝部分只由 AI 審查過。負責核對連線碼的程式庫 <a href="https://github.com/backkem/spake2-go"><code>spake2-go</code></a> 也從未經過稽核。</li>
+  <li><strong>Windows 安裝檔未經簽署。</strong>檢查碼一致，代表檔案完好無缺，但無法證明是誰製作的。</li>
+  <li><strong>機密內容靠特徵判斷。</strong>WinRei 不會傳送 <code>.env</code> 之類的檔案，也會隱藏疑似機密的值，但難免有遺漏。第一次執行某個專案之前，請先用 <code>winrei preview --json</code> 檢查會傳送哪些檔案。</li>
+  <li><strong>PC 的名稱會出現在網路上。</strong>在私人網路上，只要沒有暫停存取，其他裝置就能看到電腦名稱。在公用網路上，WinRei 會改用通用名稱，不會透露電腦名稱。</li>
+  <li><strong>WinRei 信任 PC 上的程式。</strong>以同一個 Windows 帳戶執行的程式，可以從畫面讀取連線碼，也可以關掉新 Mac 的通知。</li>
+  <li><strong>Agent 看得到結果。</strong>它讀取的輸出和截圖會傳送到對應的 AI 服務。</li>
+</ul>
+
+<h2 id="report">回報漏洞</h2>
+<p>請不要公開提出 Issue。請到 <a href="https://github.com/skt-t1-byungi/winrei/security">GitHub 的 Security 分頁</a>選擇「Report a vulnerability」，只有維護者看得到。完整的政策請見 <a href="{{repo "SECURITY.md"}}">SECURITY.md</a>（英文）。</p>

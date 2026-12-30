@@ -1,0 +1,77 @@
+<h1>문제 해결</h1>
+<p class="intro">지금 보이는 증상을 찾아보세요. 도움이 되는 명령은 대개 필요한 <code>ID</code>까지 넣어 WinRei가 함께 알려 줍니다.</p>
+
+<h2 id="setup">PC에서 설치가 멈춥니다</h2>
+<p>메시지에 할 일이 나오고, 끝에 <code>25-10048</code> 같은 오류 번호가 붙습니다. 앞의 숫자가 멈춘 곳을 뜻합니다.</p>
+<table>
+  <tr><th scope="row">23</th><td>PC를 Mac과 같은 네트워크에 연결하세요. VPN이 필요 없으면 끄세요.</td></tr>
+  <tr><th scope="row">25</th><td>다른 프로그램이 포트 49731이나 49732를 쓰고 있습니다. 그 프로그램을 끄고 다시 시도하세요.</td></tr>
+  <tr><th scope="row">26</th><td>Windows 방화벽이 들어오는 연결을 모두 막고 있습니다. 설정을 바꾸기 전에 PC 관리자에게 물어보세요.</td></tr>
+  <tr><th scope="row">27</th><td>PC의 정책이 새 방화벽 규칙을 무시합니다. 관리자만 바꿀 수 있습니다.</td></tr>
+  <tr><th scope="row">36</th><td>설치하는 사이에 계정이나 네트워크, 설치 파일이 바뀌었습니다. 처음부터 다시 설치하세요.</td></tr>
+  <tr><th scope="row">38</th><td>‘관리자 권한으로 실행’하지 말고 더블클릭으로 여세요.</td></tr>
+</table>
+<p>다른 번호면 메시지에 나온 대로 하세요. 그래도 안 되면 PC를 다시 시작하고 같은 계정으로 로그인해 다시 설치하세요. README.txt를 보라고 하면 다시 설치하기 전에 <a href="{{file "NOTICES.txt"}}">NOTICES.txt</a>의 ‘설치할 수 없을 때’를 읽으세요. 남은 파일을 직접 지우지 말고, 설치 파일로 <a href="{{page "manage"}}#remove">WinRei Host를 제거</a>하세요.</p>
+
+<h2 id="not-found">Mac에서 PC를 찾지 못합니다</h2>
+<ol class="steps">
+  <li>PC의 WinRei Host에서 <b>Mac 연결</b>을 누르세요. 이미 연결한 Mac이 있고 일시 중지 상태라면 <b>접근 재개</b>부터 누르세요. 일시 중지된 PC는 보이지 않습니다.</li>
+  <li>두 기기가 WinRei Host를 설치할 때 쓴 네트워크에 연결돼 있는지 확인하세요.</li>
+  <li>Mac의 시스템 설정 &gt; 개인정보 보호 및 보안 &gt; 로컬 네트워크에서 WinRei를 켜세요.</li>
+  <li>그래도 안 보이면 PC에 코드와 함께 나온 주소를 입력하세요. 기기끼리 서로 찾지 못하게 막는 네트워크도 있습니다.</li>
+</ol>
+
+<h2 id="code">코드로 연결되지 않습니다</h2>
+<p>코드는 2분 동안 한 번만 쓸 수 있고, 다섯 번 틀리면 닫힙니다. 창을 숨기거나 PC를 잠그거나 접근을 일시 중지해도 취소됩니다. <b>Mac 연결</b>을 다시 누르고, 연결될 때까지 창을 열어 두세요.</p>
+
+<h2 id="unreachable">PC가 거부하거나 응답하지 않습니다</h2>
+<table>
+  <tr><th scope="row">접근이 일시 중지됨<br><code>Access is paused</code></th><td>PC에서 <b>접근 재개</b>를 누르세요.</td></tr>
+  <tr><th scope="row">PC가 응답하지 않음<br><code>did not answer</code></th><td>PC가 켜져 있는지, 절전 상태는 아닌지, 같은 네트워크인지 확인하세요.</td></tr>
+  <tr><th scope="row">WinRei가 키를 쓸 수 없음<br><code>cannot use its key</code></th><td>PC의 WinRei Host에서 이 Mac의 연결을 해제하고 새 코드로 <a href="{{page "install"}}#connect">다시 연결</a>하세요.</td></tr>
+  <tr><th scope="row">PC가 이 Mac을 받아 주지 않음<br><code>does not accept this Mac</code></th><td>PC에서 연결을 해제한 상태입니다. <a href="{{page "install"}}#connect">다시 연결</a>하세요.</td></tr>
+  <tr><th scope="row">다른 PC가 응답함<br><code>Another PC answered</code></th><td>아무것도 보내지 않았습니다. WinRei Host를 다시 설치했다면 새 코드로 연결하세요. 그런 적이 없다면 지금 그 주소를 쓰는 PC가 무엇인지 확인하세요.</td></tr>
+  <tr><th scope="row">PC의 WinRei가 너무 오래됨<br><code>is too old</code></th><td>Mac과 같은 버전으로 <a href="{{page "manage"}}#update">PC를 업데이트</a>하세요.</td></tr>
+  <tr><th scope="row">다른 명령이 이 프로젝트를 쓰는 중<br><code>Another command still uses this project</code></th><td>앱이나 백그라운드 명령, 또는 거기서 띄운 프로그램이 아직 실행 중입니다. 직접 닫거나 <code>winrei cancel ID</code>로 종료를 요청하세요. 반응이 없거나 명령 자체는 이미 끝났다면 <code>--force</code>를 붙이세요. 이때 저장하지 않은 내용은 사라집니다. 명령을 실행하던 중에 PC가 다시 시작돼 이 방법도 통하지 않으면, Mac에서 <a href="{{page "manage"}}#disconnect">PC의 연결을 해제</a>하고 다시 연결하세요.</td></tr>
+</table>
+<p>PC를 잠갔다 풀었더니 WinRei Host 창이 없다면 알림 영역의 아이콘을 누르세요. 아이콘도 없으면 <code>C:\Program Files\WinRei\WinReiHost.exe</code>를 여세요. 창이 없어도 연결한 Mac은 계속 쓸 수 있습니다.</p>
+
+<h2 id="tools">터미널이나 에이전트가 WinRei를 찾지 못합니다</h2>
+<ul>
+  <li>터미널에서 <code>winrei</code>를 찾지 못하면 <code>~/.zshrc</code>에 아래 줄을 넣고 새 터미널을 여세요.
+<pre><code>export PATH="$HOME/.local/bin:$PATH"</code></pre></li>
+  <li>에이전트가 WinRei를 쓰지 않으면 앱의 <b>도구 설치</b>에서 스킬이 설치돼 있는지 보세요. 그다음 새 채팅을 열거나 WinRei를 쓰라고 말하세요.</li>
+</ul>
+
+<h2 id="missing">PC에 없는 파일이 있습니다</h2>
+<p>무시하는 파일, 의존성, 비밀 정보로 보이는 파일은 보내지 않습니다. <code>appsettings.json</code> 같은 일반 파일도 안에 비밀번호로 보이는 값이 있으면 빠질 수 있습니다. 빠진 파일은 <code>winrei preview</code>로 확인하세요. Git이 무시하는 파일은 대부분 개수만 나옵니다. 의존성은 PC에서 직접 설치하세요. <code>.env</code> 같은 파일은 한 번만 보낼 수도 있지만, Git이 무시하는 파일은 보낼 수 없습니다. <code>git check-ignore .env</code>로 확인할 수 있습니다. 무시하는 파일이면 PC의 프로젝트 폴더에 직접 만드세요. 한 번 실행한 뒤 <code>winrei exec -- cmd /c cd</code>를 실행하면 폴더 위치가 나옵니다.</p>
+<pre><code>winrei run -- cmd /c npm ci
+winrei run --allow-once .env -- dotnet test</code></pre>
+
+<h2 id="hidden">출력이 잘리거나 <code>[hidden]</code>이라고 나옵니다</h2>
+<p><code>winrei run</code>은 긴 출력의 끝부분만 보여 줍니다. <code>winrei logs ID</code>는 PC에 남은 출력을 모두 보여 줍니다. 일반 출력과 오류를 각각 4MiB까지 보관합니다. <code>[hidden]</code>은 비밀 정보일 수 있어 가린 값입니다. <code>winrei logs --raw ID</code>로 볼 수 있지만, 그 내용을 채팅이나 문제 신고에 붙여 넣지는 마세요.</p>
+
+<h2 id="lost">실행하다가 연결이 끊겼습니다</h2>
+<p>PC에서 아직 돌고 있을 수 있습니다. 다시 실행하기 전에 상태부터 확인하세요.</p>
+<pre><code>winrei status ID</code></pre>
+
+<h2 id="stuck">명령이 끝나지 않습니다</h2>
+<p><code>winrei cancel ID</code>는 창을 닫을 때처럼 프로그램에 끝내 달라고 요청합니다. 창이 없는 프로그램은 반응하지 않습니다. 아래 명령은 그 프로그램과 거기서 띄운 것까지 모두 끝냅니다. 저장하지 않은 내용은 사라집니다.</p>
+<pre><code>winrei cancel --force ID</code></pre>
+
+<h2 id="screenshot">화면이 찍히지 않습니다</h2>
+<ul>
+  <li><strong>PC가 잠겨 있습니다.</strong> 잠금을 풀고 다시 찍으세요. 앱은 계속 실행 중입니다.</li>
+  <li><strong>앱이 이미 꺼졌습니다.</strong> WinRei가 종료 코드를 알려 줍니다. <code>winrei logs ID</code>에 이유가 있을 수 있습니다.</li>
+  <li><strong><code>--gui</code> 없이 실행했습니다.</strong> <code>winrei run --gui</code>로 실행한 앱만 찍을 수 있습니다.</li>
+</ul>
+
+<h2 id="password">Windows App이 비밀번호를 받지 않습니다</h2>
+<p>원격 데스크톱에는 PIN이 아니라 Windows 계정의 비밀번호가 필요합니다. Mac의 WinRei <b>기기</b>에서 PC를 고르고 Windows App 줄의 <b>열기</b>를 누르면, 그다음부터 같은 줄에 <b>비밀번호 설정…</b>이 나옵니다. 회사나 도메인 계정의 비밀번호는 WinRei가 도와줄 수 없습니다.</p>
+<ul>
+  <li><strong>Microsoft 계정.</strong> 열리는 페이지에서 비밀번호를 바꾸세요. 그다음 PC에서 PIN 대신 새 비밀번호로 한 번 로그인하세요. PC에 비밀번호를 입력하는 곳이 없으면, 로그인 옵션에서 Windows Hello 로그인만 허용하는 설정을 끄세요.</li>
+  <li><strong>로컬 계정.</strong> 먼저 PC 잠금을 푸세요. PC 화면에 로그인 옵션이 열립니다. 비밀번호가 없는 계정으로는 원격으로 로그인할 수 없습니다.</li>
+</ul>
+
+<h2 id="report">그래도 안 되면</h2>
+<p>GitHub에 <a href="https://github.com/skt-t1-byungi/winrei/issues/new/choose">문제를 신고</a>해 주세요. 연결 코드, 키, 주소, 로그 원본은 넣지 마세요.</p>

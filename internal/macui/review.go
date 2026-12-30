@@ -110,7 +110,7 @@ func (a *app) reviewReceipt(entry activity.Entry, pc string) {
 	r.current = ui.NewSignal(r.pending[0])
 	r.retry = ui.NewSignal(0)
 	r.checking = ui.NewSignal(true)
-	title := t(fmt.Sprintf("파일 %d개 충돌", len(r.pending)), plural(len(r.pending), "file conflict"))
+	title := a.count(len(r.pending), "파일 %d개 충돌", "1 file conflict", "%d file conflicts")
 	sub := t("PC에서 바뀐 파일이 있어 멈췄습니다. 파일마다 남길 버전을 고르세요.", "Files changed on the PC, so WinRei stopped. Choose the version to keep for each file.")
 	if len(r.pending) == 1 {
 		sub = t("PC에서 바뀐 파일이 있어 멈췄습니다. 남길 버전을 고르세요.", "A file changed on the PC, so WinRei stopped. Choose the version to keep.")

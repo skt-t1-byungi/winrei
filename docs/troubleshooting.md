@@ -259,8 +259,8 @@ winrei run --target STUDIO-PC -- dotnet test  # use it once
   winrei screenshot --window WINDOW --out app.png ID
   ```
 
-- **You started it with `winrei run` alone.** Only apps started with
-  `winrei run --gui` open on the desktop.
+- **You started it with `winrei run` alone.** WinRei captures only apps
+  started with `winrei run --gui`.
 
 ## Windows App doesn't accept the password
 

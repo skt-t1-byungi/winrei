@@ -1,6 +1,7 @@
 package macui
 
 import (
+	"fmt"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -199,7 +200,7 @@ func (a *app) menuPC(pc devices.Device, d snapshot) {
 				mutedText(role)
 				ui.Spacer()
 				ui.Show(func() bool { return a.age(pc) != "" }, func() {
-					ui.Text(func() string { return a.age(pc) + t(" 확인", "") }).Style(design.Small, s.Background(design.Paper), s.PaddingX(4))
+					ui.Text(func() string { return fmt.Sprintf(t("%s 확인", "%s"), a.age(pc)) }).Style(design.Small, s.Background(design.Paper), s.PaddingX(4))
 				})
 			})
 		}
@@ -309,7 +310,7 @@ func (a *app) menu() {
 				}
 				design.Section(sectionNumber, t("최근 작업", "Recent jobs"), 14)
 				var marks float32 = 74 // keeps the marks below each other
-				if !a.ko {
+				if a.lang == "en" {
 					marks = 88
 				}
 				for _, j := range d.jobs[:min(3, len(d.jobs))] {

@@ -69,14 +69,61 @@ func printable(b []byte) string {
 // What may stand between a name and its value, as in "password": or ['TOKEN'] =.
 const closers = "[\"'`\\\\)\\]}]{0,4}[ \\t]*(?:(?:is|was|value)[ \\t]*)?"
 
-const secretNames = `(?:pass(?:word|wd|phrase|code)|pwd|secret|token|credential|cookie|authorization|` +
-	`(?:api|access|private|secret|account|encryption|signing|shared|license)[-_ .]?key|비밀번호|패스워드|암호|토큰|인증키)`
+const (
+	secretNames = `(?:pass(?:word|wd|phrase|code)|pwd|secret|token|credential|cookie|authorization|` +
+		`(?:api|access|private|secret|account|encryption|signing|shared|license)[-_ .]?key|비밀번호|패스워드|암호|토큰|인증키)`
+	easternNames = `[\p{Han}\p{Hiragana}\p{Katakana}ー]*(?:パスワード|パスフレーズ|トークン|シークレット(?:キー)?|(?:api|アクセス|秘密|認証)[ \t]?キー|秘密鍵|暗証番号|認証情報|` +
+		`密码|密碼|口令|令牌|权杖|權杖|密钥|密鑰|金鑰|私钥|私鑰|凭证|凭据)(?:は|是|为|為)?`
+)
+
+// rules are the patterns that depend on the names of secrets.
+type rules struct {
+	signs string // one of these is in every line with an assignment
+	words []string
+
+	assignment, option, mentioned, dotted, namedAbove *regexp.Regexp
+
+	unassigned []*regexp.Regexp
+}
+
+// Japanese, Chinese and full-width signs come second, in a text without the
+// secrets that the first rules found. So they can only hide more.
+var (
+	western = newRules(secretNames, ":=", `\S+`, []string{"pass", "pwd", "secret", "token", "key", "credential", "cookie", "auth", "sig", "비밀번호", "패스워드", "암호", "토큰", "인증키"},
+		// After a colon, name.go:12 is a position. Only = accepts dots in the name.
+		`(?i)(?:`+secretNames+`[\w-]*|[_-]pass|_auth|[?&]sig)`+closers+`:=?|`+
+			`(?i)(?:`+secretNames+`[\w.-]*|[_-]pass|_auth|[?&]sig)`+closers+`(?:=>|={1,3})`)
+	eastern = newRules(easternNames, ":=：＝", `\S*[!-~]\S*`, []string{"パス", "トークン", "シークレット", "キー", "秘密鍵", "暗証番号", "認証情報", "密码", "密碼", "口令", "令牌", "权杖", "權杖", "密钥", "密鑰", "金鑰", "私钥", "私鑰", "凭证", "凭据", "：", "＝"},
+		`(?i)`+easternNames+`[\w-]*[」』”]?`+closers+`:=?|`+
+			`(?i)`+easternNames+`[\w.-]*[」』”]?`+closers+`(?:：=?|=>|={1,3}|＝)|`+
+			`(?i)(?:`+secretNames+`[\w-]*|[_-]pass|_auth)`+closers+`[：＝]`)
+)
+
+// Help in Chinese has no spaces, so a word next to a name can be a sentence.
+func newRules(names, signs, word string, words []string, assignment string) *rules {
+	return &rules{
+		signs: signs, words: words, assignment: regexp.MustCompile(assignment),
+		option: regexp.MustCompile(`(?i)(?:^|[\s"'\[(,])--?[\w-]*` + names + `[\w-]*(?:["']?[ \t]+|["'],[ \t]*)`),
+		// Prose, as in "token X is invalid". Words such as "is missing" stay.
+		mentioned: regexp.MustCompile(`(?i)` + names + `[\w-]*[ \t]+(?:(?:is|was)[ \t]+)?["'` + "`" + `]?([\w+/=.~!@#$%^&*-]{6,})`),
+		dotted:    regexp.MustCompile(`(?i)` + names + `[\w-]*\.[\w.-]*["']?[ \t]*:[ \t]*`),
+		// Kubernetes, Azure and others put name and value on lines of their own.
+		namedAbove: regexp.MustCompile(`(?i)^[ \t-]*["']?name["']?[ \t]*[:=][ \t]*["']?[\w.: -]*` + names + `[\w.-]*["']?,?[ \t]*$`),
+		// Values without = or : after the name. Every group is one of them.
+		unassigned: []*regexp.Regexp{
+			regexp.MustCompile(`^[ \t]*(?:[A-Z0-9]+_)*(?:PASS(?:WORD|WD|PHRASE)|PWD|SECRET|TOKEN|CREDENTIALS?|[A-Z0-9]+_(?:KEY|PASS))(?:_[A-Z0-9]+)*(?:[ \t]{2,}|\t)(\S.*?)[ \t]*$`), // a list of variables
+			regexp.MustCompile(`(?i)^[ \t]*[\w.-]*` + names + `[\w.-]*(?:[ \t]{2,}|\t)(` + word + `)[ \t]*$`),                                                                        // a row of a table
+			regexp.MustCompile(`(?i)^[ \t]*\|[^|]*` + names + `[^|]*\|[ \t]*([^| \t](?:[^|]*[^| \t])?)[ \t]*\|[ \t]*$`),                                                              // … in Markdown
+			regexp.MustCompile(`(?i)^[ \t]*[\w.-]*` + names + `[\w-]*[ \t]+("[^"]+"|'[^']+')[ \t]*$`),                                                                                // Gradle
+			regexp.MustCompile(`(?:\b(?:ENV|ARG)|(?i:\bsetx(?:\.exe)?))[ \t]+"?(?i:[\w-]*` + names + `[\w-]*)"?[ \t]+("[^"]+"|'[^']+'|\S+)`),
+			regexp.MustCompile(`(?i)<[\w:.-]*` + names + `[\w.-]*(?:[ \t][^<>]*)?>([^<]+)</`),
+			regexp.MustCompile(`(?i)<[^<>]*[ \t](?:key|name|id)=["'][\w.: -]*` + names + `[\w.-]*["'][^<>]*>([^<]+)</`),
+			regexp.MustCompile(`(?i)<[^<>]*[ \t]value=["']([^"'<>]+)["'][^<>]*[ \t](?:key|name|id)=["'][\w.: -]*` + names),
+		},
+	}
+}
 
 var (
-	// After a colon, name.go:12 is a position. Only = accepts dots in the name.
-	assignment = regexp.MustCompile(`(?i)(?:` + secretNames + `[\w-]*|[_-]pass|_auth|[?&]sig)` + closers + `:=?|` +
-		`(?i)(?:` + secretNames + `[\w.-]*|[_-]pass|_auth|[?&]sig)` + closers + `(?:=>|={1,3})`)
-	option = regexp.MustCompile(`(?i)(?:^|[\s"'\[(,])--?[\w-]*` + secretNames + `[\w-]*(?:["']?[ \t]+|["'],[ \t]*)`)
 	// Where an unquoted value gives way to the next name.
 	nextName  = regexp.MustCompile(`[;&,][ \t]*["']?[\w.-]+["']?[ \t]*[:=]`)
 	scheme    = regexp.MustCompile(`(?i)^(?:bearer|basic|digest|negotiate|ntlm|token|apikey)[ \t]+`)
@@ -94,41 +141,38 @@ var (
 	longRun     = regexp.MustCompile(`[[:alnum:]_/+=-]{36,}`)
 	guid        = regexp.MustCompile(`(?i)^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
 
-	// Values without = or : after the name. Every group is one of them.
-	unassigned = []*regexp.Regexp{
-		regexp.MustCompile(`^[ \t]*(?:[A-Z0-9]+_)*(?:PASS(?:WORD|WD|PHRASE)|PWD|SECRET|TOKEN|CREDENTIALS?|[A-Z0-9]+_(?:KEY|PASS))(?:_[A-Z0-9]+)*(?:[ \t]{2,}|\t)(\S.*?)[ \t]*$`), // a list of variables
-		regexp.MustCompile(`(?i)^[ \t]*[\w.-]*` + secretNames + `[\w.-]*(?:[ \t]{2,}|\t)(\S+)[ \t]*$`),                                                                           // a row of a table
-		regexp.MustCompile(`(?i)^[ \t]*\|[^|]*` + secretNames + `[^|]*\|[ \t]*([^| \t](?:[^|]*[^| \t])?)[ \t]*\|[ \t]*$`),                                                        // … in Markdown
-		regexp.MustCompile(`(?i)^[ \t]*[\w.-]*` + secretNames + `[\w-]*[ \t]+("[^"]+"|'[^']+')[ \t]*$`),                                                                          // Gradle
-		regexp.MustCompile(`(?:\b(?:ENV|ARG)|(?i:\bsetx(?:\.exe)?))[ \t]+"?(?i:[\w-]*` + secretNames + `[\w-]*)"?[ \t]+("[^"]+"|'[^']+'|\S+)`),
-		regexp.MustCompile(`(?i)<[\w:.-]*` + secretNames + `[\w.-]*(?:[ \t][^<>]*)?>([^<]+)</`),
-		regexp.MustCompile(`(?i)<[^<>]*[ \t](?:key|name|id)=["'][\w.: -]*` + secretNames + `[\w.-]*["'][^<>]*>([^<]+)</`),
-		regexp.MustCompile(`(?i)<[^<>]*[ \t]value=["']([^"'<>]+)["'][^<>]*[ \t](?:key|name|id)=["'][\w.: -]*` + secretNames),
-	}
 	// An installer tells the password it made: "password for root: X".
 	told = regexp.MustCompile(`(?i)(?:\bpass(?:word|phrase|code)[ \t]+(?:[\w.-]+[ \t]+){0,3}?(?:for|of|to|is|was)\b|비밀번호[는가])[^:=]{0,80}[:=](?:[ \t]+(\S+))?[ \t]*$`)
 	// What may follow the quote at the end of a value.
 	closing = regexp.MustCompile(`^[,;)}\] \t]*$`)
-	// Prose, as in "token X is invalid". Words such as "is missing" stay.
-	mentioned = regexp.MustCompile(`(?i)` + secretNames + `[\w-]*[ \t]+(?:(?:is|was)[ \t]+)?["'` + "`" + `]?([\w+/=.~!@#$%^&*-]{6,})`)
-	dotted    = regexp.MustCompile(`(?i)` + secretNames + `[\w-]*\.[\w.-]*["']?[ \t]*:[ \t]*`)
-	amount    = regexp.MustCompile(`(?i)^(?:[a-z]+\()?\d{1,6}(?:\.\d{1,6})?[a-zµ%]{1,3}$`) // 12ms or 4KB
-	follows   = regexp.MustCompile(`^[)}\] \t]*(?:$|#|[;&,][ \t{\[]*(?:$|["']?[\w.-]+["']?[ \t]*[:=]))`)
-	piped     = regexp.MustCompile(`(?i)\becho(?:[ \t]+-\w+)*[ \t]+("[^"]+"|'[^']+'|[^\s|]+)[ \t]*\|[^|]*[ \t]login\b[^|]*--password-stdin`)
-	pass      = regexp.MustCompile(`(?i)\bpass["']?[ \t]*[:=][ \t]*("[^"]+"|'[^']+')|:pass[ \t]*=[ \t]*(\S+)`)
+	amount  = regexp.MustCompile(`(?i)^(?:[a-z]+\()?\d{1,6}(?:\.\d{1,6})?[a-zµ%]{1,3}$`) // 12ms or 4KB
+	follows = regexp.MustCompile(`^[)}\] \t]*(?:$|#|[;&,][ \t{\[]*(?:$|["']?[\w.-]+["']?[ \t]*[:=]))`)
+	piped   = regexp.MustCompile(`(?i)\becho(?:[ \t]+-\w+)*[ \t]+("[^"]+"|'[^']+'|[^\s|]+)[ \t]*\|[^|]*[ \t]login\b[^|]*--password-stdin`)
+	pass    = regexp.MustCompile(`(?i)\bpass["']?[ \t]*[:=][ \t]*("[^"]+"|'[^']+')|:pass[ \t]*=[ \t]*(\S+)`)
 	// Commands whose password has no such name. -p is one in only a few.
 	flagged = regexp.MustCompile(`(?i:\b(?:docker|podman)(?:\.exe)?[ \t]+login\b|\bsigntool\b).*?[ \t][-/]p[ \t]+("[^"]+"|\S+)|(?i:\b(?:sqlcmd|bcp)\b).*?[ \t]-P[ \t]*("[^"]+"|\S+)|` +
 		`(?i:\bConvertTo-SecureString(?:[ \t]+-String)?)[ \t]+("[^"]+"|'[^']+')`)
 
-	// Kubernetes, Azure and others put name and value on lines of their own.
-	namedAbove = regexp.MustCompile(`(?i)^[ \t-]*["']?name["']?[ \t]*[:=][ \t]*["']?[\w.: -]*` + secretNames + `[\w.-]*["']?,?[ \t]*$`)
 	valueBelow = regexp.MustCompile(`(?i)^[ \t]*["']?value["']?[ \t]*[:=][ \t]*(\S.*?),?[ \t]*$`)
 )
 
 // hide replaces the values of likely secrets and counts them. It leaves the
 // rest of a line and the lines around it. When in doubt, it hides the value.
 func hide(text string) (string, int) {
-	text, n := hideKeys(text)
+	text, keys := hideKeys(text)
+	text, n := western.hide(text)
+	if !slices.ContainsFunc(eastern.words, func(w string) bool { return strings.Contains(text, w) }) {
+		return text, keys + n
+	}
+	more, found := eastern.hide(text)
+	if found > 0 { // a value can hold others
+		n = max(1, n+strings.Count(more, hidden)-strings.Count(text, hidden))
+	}
+	return more, keys + n
+}
+
+func (r *rules) hide(text string) (string, int) {
+	n := 0
 	lines := strings.Split(text, "\n")
 	out := lines[:0]
 	for i, named := 0, 0; i < len(lines); i++ {
@@ -139,10 +183,10 @@ func hide(text string) (string, int) {
 				n, named = n+1, 0
 			}
 		}
-		if namedAbove.MatchString(lines[i]) {
+		if r.namedAbove.MatchString(lines[i]) {
 			named = 2 // Azure has a setting in between
 		}
-		line, count, open := hideValues(lines[i])
+		line, count, open := r.hideValues(lines[i])
 		out, n = append(out, line), n+count
 		if open == complete {
 			continue
@@ -277,7 +321,7 @@ const (
 
 type span struct{ from, to int }
 
-func hideValues(line string) (string, int, remainder) {
+func (r *rules) hideValues(line string) (string, int, remainder) {
 	var spans []span
 	open := complete
 	// Most lines hold none of these. Looking for them is far cheaper than the
@@ -286,9 +330,9 @@ func hideValues(line string) (string, int, remainder) {
 	has := func(words ...string) bool {
 		return slices.ContainsFunc(words, func(w string) bool { return strings.Contains(lower, w) })
 	}
-	named := has("pass", "pwd", "secret", "token", "key", "credential", "cookie", "auth", "sig", "비밀번호", "패스워드", "암호", "토큰", "인증키")
-	if named && strings.ContainsAny(line, ":=") {
-		spans, open = assigned(line)
+	named := has(r.words...)
+	if named && strings.ContainsAny(line, r.signs) {
+		spans, open = r.assignments(line)
 	}
 	add := func(from, to int) {
 		if from >= 0 && from < to && line[from:to] != hidden {
@@ -297,7 +341,7 @@ func hideValues(line string) (string, int, remainder) {
 	}
 	if strings.Contains(line, "-") {
 		for pos := 0; named && pos < len(line); {
-			m := option.FindStringIndex(line[pos:])
+			m := r.option.FindStringIndex(line[pos:])
 			if m == nil {
 				break
 			}
@@ -321,13 +365,13 @@ func hideValues(line string) (string, int, remainder) {
 	}
 	some := func(value string) bool { return !harmless.MatchString(value) }
 	if named {
-		for _, re := range unassigned {
+		for _, re := range r.unassigned {
 			groups(re, some)
 		}
-		groups(mentioned, random)
+		groups(r.mentioned, random)
 		groups(pass, some)
 		if strings.Contains(line, ":") {
-			for _, s := range underDotted(line) {
+			for _, s := range r.underDotted(line) {
 				add(s.from, s.to)
 			}
 		}
@@ -388,18 +432,18 @@ func hideValues(line string) (string, int, remainder) {
 	return out.String() + line[end:], n, open
 }
 
-// assigned finds the values that a line gives to secret names. The search
+// assignments finds the values that a line gives to secret names. The search
 // continues after each value, so a line costs linear time.
-func assigned(line string) (spans []span, open remainder) {
+func (r *rules) assignments(line string) (spans []span, open remainder) {
 	text := strings.TrimRight(line, " \t")
 	for pos := 0; pos < len(text); {
-		m := assignment.FindStringIndex(text[pos:])
+		m := r.assignment.FindStringIndex(text[pos:])
 		if m == nil {
 			break
 		}
 		from, to := pos+m[0], pos+m[1]
 		match := strings.ToLower(text[from:to])
-		colon := strings.HasSuffix(match, ":")
+		colon := strings.HasSuffix(match, ":") || strings.HasSuffix(match, "：")
 		if colon && strings.HasPrefix(text[to:], ":") {
 			pos = to + 1 // a scope such as Token::None
 			continue
@@ -460,8 +504,8 @@ func assigned(line string) (spans []span, open remainder) {
 // underDotted finds the values of names such as secrets.API. Such a name can
 // also be a file or a test, as in token.go:12 or TokenTests.Parse: FAILED, so
 // a value is in quotes or looks random, and only another name can follow it.
-func underDotted(line string) (spans []span) {
-	names := dotted.FindAllStringIndex(line, -1)
+func (r *rules) underDotted(line string) (spans []span) {
+	names := r.dotted.FindAllStringIndex(line, -1)
 	for i, m := range names {
 		from, end := m[1], len(line)
 		if from == end || strings.IndexByte(":/", line[from]) >= 0 {

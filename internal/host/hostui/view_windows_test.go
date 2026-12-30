@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/skt-t1-byungi/winrei/internal/host/access"
+	"github.com/skt-t1-byungi/winrei/internal/host/locale"
 )
 
 type fake struct {
@@ -205,7 +206,7 @@ func TestFailedPause(t *testing.T) {
 }
 
 func TestFooterAndLongNames(t *testing.T) {
-	for _, lang := range []string{"ko", "en"} {
+	for _, lang := range locale.Tags() {
 		f := &pairTest{fake: &fake{Pair: &access.PairView{}}}
 		a, tt := renderIn(t, lang, f, 484, 411)
 		check := func(name string) ui.Rect {
@@ -310,7 +311,7 @@ func TestRetryCannotAuthorizeNextAction(t *testing.T) {
 }
 
 func TestScrollAndTabAtScale(t *testing.T) {
-	for _, lang := range []string{"en", "ko"} {
+	for _, lang := range locale.Tags() {
 		for _, scale := range []float32{1, 1.5, 2.25} {
 			f := &pairTest{fake: &fake{Installed: true, Pair: &access.PairView{}}}
 			for i := range 6 {
@@ -347,7 +348,7 @@ func TestScrollAndTabAtScale(t *testing.T) {
 }
 
 func TestCompletion(t *testing.T) {
-	for _, lang := range []string{"en", "ko"} {
+	for _, lang := range locale.Tags() {
 		synctest.Test(t, func(t *testing.T) {
 			f := &fake{}
 			a, tt := renderIn(t, lang, f, width-16, setupHeight-9)
@@ -455,7 +456,7 @@ func TestRepairOnly(t *testing.T) {
 }
 
 func TestSmallSetupShowsScopeBeforeApproval(t *testing.T) {
-	for _, lang := range []string{"ko", "en"} {
+	for _, lang := range locale.Tags() {
 		a, tt := renderIn(t, lang, &fake{}, 484, 411)
 		m := a.data.Peek().words
 		for _, scale := range []float32{1, 1.5} {

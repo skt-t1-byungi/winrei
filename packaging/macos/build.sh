@@ -21,7 +21,7 @@ trap 'find "$stage" -depth -delete' EXIT
 app="$stage/image/WinRei.app"
 resources="$app/Contents/Resources"
 icons="$out/WinRei.iconset"
-mkdir -p "$app/Contents/MacOS" "$resources/skill" "$resources/ko.lproj" "$icons"
+mkdir -p "$app/Contents/MacOS" "$resources/skill" "$icons"
 cp packaging/macos/Info.plist "$app/Contents/"
 if [[ -n ${WINREI_VERSION:-} ]]; then
   plutil -replace CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
@@ -29,7 +29,15 @@ if [[ -n ${WINREI_VERSION:-} ]]; then
   plutil -insert WinReiVersion -string "$WINREI_VERSION" "$app/Contents/Info.plist"
 fi
 plutil -lint "$app/Contents/Info.plist"
-printf '%s\n' '"NSLocalNetworkUsageDescription" = "연결할 WinRei Host가 실행 중인 주변 Windows PC를 찾습니다.";' > "$resources/ko.lproj/InfoPlist.strings"
+while IFS='|' read -r language text; do
+  mkdir "$resources/$language.lproj"
+  printf '"NSLocalNetworkUsageDescription" = "%s";\n' "$text" > "$resources/$language.lproj/InfoPlist.strings"
+done <<'END'
+ko|연결할 WinRei Host가 실행 중인 주변 Windows PC를 찾습니다.
+ja|WinRei Hostが動いている近くのWindows PCを探して接続します。
+zh-Hans|查找附近运行 WinRei Host 的 Windows PC 并进行连接。
+zh-Hant|尋找附近執行 WinRei Host 的 Windows PC 並進行連線。
+END
 cp skills/winrei/SKILL.md "$resources/skill/"
 for size in 16 32 128 256 512; do
   for scale in 1 2; do

@@ -3,7 +3,7 @@
 [Release](../.github/workflows/release.yml) builds both installers from one
 reviewed commit and saves a **draft**. The owner publishes it after testing.
 [Pages](../.github/workflows/pages.yml) then checks the public files and
-updates the English and Korean website and `/install.md`. A push or pull
+updates the [website](../site/README.md) in its five languages and `/install.md`. A push or pull
 request can test these steps but cannot publish a release or site.
 
 ## Configure once

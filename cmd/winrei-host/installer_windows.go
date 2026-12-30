@@ -35,13 +35,13 @@ func installerAction(preview setup.Setup, dir string, present func() (bool, erro
 
 // launchInstaller is what opening the setup file does.
 func launchInstaller(s setup.Setup) error {
-	ko := korean()
-	command, opened, err := runInstaller(s, ko)
-	return finish(command, opened, err, ko, dialog, openHost)
+	lang := language()
+	command, opened, err := runInstaller(s, lang)
+	return finish(command, opened, err, lang, dialog, openHost)
 }
 
 // The elevated process checks for running commands under the update lock.
-func runInstaller(s setup.Setup, ko bool) (command string, opened, err error) {
+func runInstaller(s setup.Setup, lang string) (command string, opened, err error) {
 	// A second copy would find a half-finished installation.
 	one, err := windows.CreateMutex(nil, false, windows.StringToUTF16Ptr(`Local\WinRei-Setup`))
 	defer windows.CloseHandle(one)
@@ -59,8 +59,8 @@ func runInstaller(s setup.Setup, ko bool) (command string, opened, err error) {
 		return "", nil, classify(err)
 	}
 	mode := quiet
-	if command == updateCommand && ko {
-		mode = quietKO
+	if command == updateCommand {
+		mode = quietIn + lang
 	}
 	h, err := elevate(command, mode)
 	if err != nil {

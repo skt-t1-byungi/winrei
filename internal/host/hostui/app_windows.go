@@ -543,7 +543,7 @@ func Run(b Backend, id, title string) error {
 		return nil
 	}
 	mygo.App.SetName(title)
-	if err := design.RegisterFont(); err != nil {
+	if err := design.RegisterFont(mygo.App.Locale()); err != nil {
 		return err
 	}
 	a := newApp(b, mygo.App.Locale())

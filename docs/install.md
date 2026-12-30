@@ -120,8 +120,8 @@ PC becomes the default. Use `winrei list` to see your PCs.
 
 ## 4. Try it
 
-Go to a project on the Mac. See which files would be sent, without sending
-anything:
+Go to a project on the Mac. See how many files would be sent and which
+are left out, without sending anything. Add `--json` to list them all:
 
 ```sh
 winrei preview
