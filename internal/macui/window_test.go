@@ -874,6 +874,9 @@ func TestSignIn(t *testing.T) {
 			fail = nil
 			click(t, tt, "Windows App · Open")
 			settle(tt)
+			if !tt.HasText("Set password…") {
+				t.Fatal("no way on", tt.Texts())
+			}
 			for _, fail = range []error{devices.ErrOffline, devices.ErrPaused, devices.ErrSettings, devices.ErrScreen} {
 				click(t, tt, "Set password…")
 				settle(tt)
@@ -881,13 +884,20 @@ func TestSignIn(t *testing.T) {
 					t.Fatal(fail, a.note.Peek(), tt.Texts())
 				}
 			}
-			// Another account appears without leaving the page.
-			d.pcs = slices.Clone(d.pcs)
-			d.pcs[0].Account = v1.Account{Name: "demo@example.com", Microsoft: true}
-			a.refresh(d)
-			settle(tt)
-			if !tt.HasText("Microsoft password, not the PIN") || tt.HasText("Set password…") || tt.HasText("Unlock the Windows PC and try again.") {
-				t.Fatal("advice for another account", tt.Texts())
+			// Another account appears without leaving the page, the last one
+			// while Windows App opens for the one before.
+			for i, login := range []v1.Account{{Name: "demo", Microsoft: true}, {Name: "demo2"}} {
+				d.pcs = slices.Clone(d.pcs)
+				d.pcs[0].Account = login
+				if fail = nil; i == 0 {
+					a.refresh(d)
+				} else {
+					click(t, tt, "Windows App · Open")
+				}
+				settle(tt)
+				if a.data.Peek().pcs[0].Account != login || tt.HasText("Microsoft password, not the PIN") != login.Microsoft || tt.HasText("Set password…") || tt.HasText("Unlock the Windows PC and try again.") {
+					t.Fatal("advice for another account", tt.Texts())
+				}
 			}
 		})
 	})

@@ -96,16 +96,22 @@ func (s *Store) OpenDesktop(ctx context.Context, d Device) error {
 	})
 }
 
-// prove lets the account go only to a PC that answers as itself right now.
-// Another machine may have its address by then. The address alone tells nothing.
+// prove lets the account go only to a PC that answers as itself right now, and
+// only as it is stored by then. Another machine may have the address. That alone
+// tells nothing.
 func (s *Store) prove(ctx context.Context, d Device) (Device, error) {
 	if d.Account.Name == "" {
 		return d, nil
 	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
 	now, err := s.live(ctx, d.ID, d.Enrollment)
 	switch {
 	case err == nil, errors.Is(err, ErrPaused):
-		d.Address = cmp.Or(now.Address, d.Address)
+		d.Address, d.Account = cmp.Or(now.Address, d.Address), now.Account
+		if now.RDP == "disabled" || now.RDP == "unsupported" {
+			d.RDP = now.RDP
+		}
 	case errors.Is(err, ErrIdentity), errors.Is(err, ErrPending):
 		return d, err
 	default:
@@ -115,19 +121,19 @@ func (s *Store) prove(ctx context.Context, d Device) (Device, error) {
 }
 
 func openDesktop(ctx context.Context, d Device, answers func(context.Context, string) bool, prove func(context.Context, Device) (Device, error), open func(string) error) error {
-	if _, err := desktopURI(d); err != nil {
-		return err
+	_, err := desktopURI(d) // no need to ask a PC without Remote Desktop
+	if err == nil {
+		d, err = prove(ctx, d)
 	}
-	if !answers(ctx, d.Address) {
-		return cmp.Or(ctx.Err(), ErrRDPNoAnswer)
-	}
-	d, err := prove(ctx, d)
 	if err != nil {
 		return err
 	}
 	uri, err := desktopURI(d)
 	if err != nil {
 		return err
+	}
+	if !answers(ctx, d.Address) {
+		return cmp.Or(ctx.Err(), ErrRDPNoAnswer)
 	}
 	if open(uri) != nil {
 		return cmp.Or(ctx.Err(), ErrDesktop)

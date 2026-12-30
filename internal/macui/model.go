@@ -614,7 +614,7 @@ func (a *app) handOff(pc devices.Device, failed func()) {
 		if err := a.desktop(ctx, pc); err != nil {
 			return failed, err
 		}
-		return func() { a.next.Set(""); a.tried.Set(attempt(a.data.Peek().find(pc.ID))) }, nil
+		return func() { a.next.Set(""); a.tried.Set(attempt(pc)) }, nil
 	})
 }
 

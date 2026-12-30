@@ -74,7 +74,7 @@ the command was typed wrong. Everything else that fails returns 1.
 - `desktop` opens the PC in Windows App if Remote Desktop is turned on and
   answers this Mac. Otherwise it says which of the two is missing. If the PC
   has reported its user name to a check and answers as itself, the name is filled
-  in. The output doesn't show it.
+  in. The output tells nothing about the account.
 - `unlink --codex`, `--claude` or `--cli`, alone or combined, removes selected
   managed links. Version caches, shell profiles and device data stay. If
   another tool comes first on PATH, use the CLI by its absolute path.

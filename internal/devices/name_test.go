@@ -196,13 +196,17 @@ func TestCheckToleratesARename(t *testing.T) {
 func TestLearnBesideAnotherCheck(t *testing.T) {
 	s, h := testStore(t), host("one")
 	d := enroll(t, s, h)
-	first, second := d, d
+	first, second, third := d, d, d
 	login := v1.Account{Name: "demo"}
 	s.learn(&second, "", &login)
 	s.learn(&first, "STUDIO-PC", nil)
 	s.learn(&second, "", nil)
 	if got := stored(t, s).Paired[0]; got.Login != login || got.PCName != "STUDIO-PC" || first.Account != login {
 		t.Fatal(got.Login, got.PCName, first)
+	}
+	s.learn(&third, "", &v1.Account{}) // which it already believed
+	if got := stored(t, s).Paired[0].Login; got.Name != "" {
+		t.Fatal("kept", got)
 	}
 }
 
@@ -235,6 +239,7 @@ func TestCallNames(t *testing.T) {
 		{"check without accounts", "", "STUDIO-PC", []string{"label", "name"}, []string{"name"}, ""},
 		{"old Host", "작업용 Mac", "", []string{"label"}, []string{"label"}, ""},
 		{"check of an old Host", "", "", []string{"label"}, nil, ""},
+		{"old Host that goes away", "", "", []string{"label", "name"}, nil, "hello"},
 		{"paused", "", "", []string{"label", "name"}, []string{"name"}, "name"},
 		{"unusable Mac name", "\u202e", "STUDIO-PC", []string{"label", "name"}, []string{"name"}, ""},
 	} {
@@ -267,6 +272,8 @@ func TestCallNames(t *testing.T) {
 					case *v1.Hello:
 						if slices.ContainsFunc(q.Capabilities, func(c string) bool { return !slices.Contains(tc.knows, c) }) {
 							f.Body, f.Fault = &v1.Empty{}, "unsupported"
+						} else if tc.refuse == "hello" {
+							return
 						}
 					case *v1.Label:
 						if ops = append(ops, f.Op); q.Name != tc.mac {

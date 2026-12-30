@@ -299,9 +299,10 @@ func (c *control) dispatch(ctx context.Context, f v1.Frame) (any, error) {
 			if err := desktop.Ready(); err != nil {
 				return nil, err
 			}
-			// Again right before it opens. Windows may take its time then, and
-			// a pause must not wait for that, so it stays out of the lock.
-			if err := c.gate.host.grants().Admit(c.who, func() error { return nil }); err != nil {
+			// Again right before it opens, for the same access as this request.
+			// Windows may take its time then, and a pause must not wait for
+			// that, so it stays out of the lock.
+			if err := c.authorize(); err != nil {
 				return nil, err
 			}
 			return &v1.Empty{}, desktop.OpenSignInOptions()

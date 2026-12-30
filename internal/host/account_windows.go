@@ -18,11 +18,15 @@ func account() (*v1.Account, error) {
 	if err != nil {
 		return nil, err
 	}
-	name, domain, _, err := user.User.Sid.LookupAccount("")
+	name, _, _, err := user.User.Sid.LookupAccount("")
 	if err != nil {
 		return nil, err
 	}
 	pc, err := windows.ComputerName()
+	if err != nil {
+		return nil, err
+	}
+	machine, _, _, err := windows.LookupSID("", pc)
 	if err != nil {
 		return nil, err
 	}
@@ -40,17 +44,17 @@ func account() (*v1.Account, error) {
 			break
 		}
 	}
-	return login(name, domain, pc, address)
+	return login(name, user.User.Sid.String(), machine.String(), address)
 }
 
-// login wants a user of this PC in every case. The address only takes the place
-// of its name.
-func login(name, domain, pc, address string) (*v1.Account, error) {
+// login wants a user of this PC in every case, told by the SID because a domain
+// may be called like the PC. The address only takes the place of the name.
+func login(name, user, machine, address string) (*v1.Account, error) {
 	a := v1.Account{Name: name}
 	if address != "" {
 		a = v1.Account{Name: address, Microsoft: true}
 	}
-	if !strings.EqualFold(domain, pc) || !v1.ValidName(a.Name) {
+	if !strings.HasPrefix(user, machine+"-") || !v1.ValidName(a.Name) {
 		return nil, errors.New("no account of this PC that can be shown")
 	}
 	return &a, nil

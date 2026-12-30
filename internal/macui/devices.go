@@ -239,7 +239,7 @@ func (a *app) whereCommandsRun(pc devices.Device, d snapshot) {
 
 // attempt changes with the account, so advice never reaches another one.
 func attempt(pc devices.Device) string {
-	return strings.Join([]string{pc.ID, pc.Enrollment, pc.Account.Name}, "\n")
+	return fmt.Sprintln(pc.ID, pc.Enrollment, pc.Account)
 }
 
 // setPassword opens the place where the password is made or changed. WinRei

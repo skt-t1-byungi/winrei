@@ -83,7 +83,9 @@ func TestOpenDesktop(t *testing.T) {
 func TestAccountOnlyForTheSamePC(t *testing.T) {
 	s, h := testStore(t), host("one")
 	d := enroll(t, s, h)
-	d.RDP, d.Account = "ready", v1.Account{Name: "demo"}
+	d.RDP, h.facts.rdp = "ready", "ready"
+	s.learn(&d, "", &v1.Account{Name: "demo"})
+	now := d
 	for _, tc := range []struct {
 		name   string
 		change func()
@@ -93,15 +95,19 @@ func TestAccountOnlyForTheSamePC(t *testing.T) {
 		{"itself", func() {}, nil, "s%3Aone.local&username=s%3Ademo"},
 		{"paused", func() { h.facts.access = "paused" }, nil, "s%3Aone.local&username=s%3Ademo"},
 		{"moved", func() { h.facts.access, h.facts.address = "allowed", "192.0.2.7" }, nil, "s%3A192.0.2.7&username=s%3Ademo"},
-		{"no answer", func() { h.connectErr = ErrOffline }, nil, "s%3Aone.local"},
+		{"another user by now", func() { s.learn(&now, "", &v1.Account{Name: "demo2"}) }, nil, "s%3A192.0.2.7&username=s%3Ademo2"},
+		{"turned off by now", func() { h.facts.rdp = "disabled" }, ErrRDPOff, ""},
+		{"no account by now", func() { h.facts.rdp = "ready"; s.learn(&now, "", &v1.Account{}) }, nil, "s%3A192.0.2.7"},
+		{"no answer", func() { s.learn(&now, "", &v1.Account{Name: "demo"}); h.connectErr = ErrOffline }, nil, "s%3Aone.local"},
 		{"removed there", func() { h.connectErr = ErrDenied }, nil, "s%3Aone.local"},
 		{"another PC", func() { h.connectErr = ErrIdentity }, ErrIdentity, ""},
 	} {
 		tc.change()
-		got := ""
-		err := openDesktop(t.Context(), d, func(context.Context, string) bool { return true }, s.prove, func(uri string) error { got = uri; return nil })
-		if err != tc.want || strings.TrimPrefix(got, "rdp://full%20address=") != tc.uri {
-			t.Errorf("%s: %q %v", tc.name, got, err)
+		asked, got := "", ""
+		err := openDesktop(t.Context(), d, func(_ context.Context, address string) bool { asked = address; return true }, s.prove, func(uri string) error { got = uri; return nil })
+		got = strings.TrimPrefix(got, "rdp://full%20address=s%3A")
+		if address, _, _ := strings.Cut(got, "&"); err != tc.want || got != strings.TrimPrefix(tc.uri, "s%3A") || asked != address {
+			t.Errorf("%s: %q after %q %v", tc.name, got, asked, err)
 		}
 	}
 }

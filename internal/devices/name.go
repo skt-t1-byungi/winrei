@@ -32,9 +32,10 @@ func callNames(ctx context.Context, cfg sshwire.Config, mac string) (pc string, 
 		ops = slices.Insert(ops, 0, "label")
 	}
 	c, err := sshwire.Dial(ctx, cfg, ops)
-	for err == sshwire.Fault("unsupported") { // an older Host
+	for err == sshwire.Fault("unsupported") { // an older Host, so without the newest
+		login = &v1.Account{}
 		if ops = ops[:len(ops)-1]; len(ops) == 0 {
-			return "", &v1.Account{}
+			return "", login
 		}
 		c, err = sshwire.Dial(ctx, cfg, ops)
 	}
@@ -42,9 +43,6 @@ func callNames(ctx context.Context, cfg sshwire.Config, mac string) (pc string, 
 		return "", login
 	}
 	defer c.Close()
-	if !slices.Contains(ops, "account") {
-		login = &v1.Account{}
-	}
 	var name v1.Label
 	for _, op := range ops {
 		switch op {

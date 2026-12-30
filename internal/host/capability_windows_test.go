@@ -2,6 +2,7 @@ package host
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/skt-t1-byungi/winrei/internal/contract"
 	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
+	"github.com/skt-t1-byungi/winrei/internal/host/access"
 	"github.com/skt-t1-byungi/winrei/internal/host/local"
 	"github.com/skt-t1-byungi/winrei/internal/host/prereq"
 	"github.com/skt-t1-byungi/winrei/internal/host/process"
@@ -247,19 +249,37 @@ func TestV1Account(t *testing.T) {
 	p.receive(p.send("signin", &v1.Empty{}), "paused")
 }
 
+// Access that was paused and resumed since the request is another one, so
+// nothing may appear on the screen for the old one.
+func TestSignInAfterPause(t *testing.T) {
+	if err := desktop.Ready(); err != nil {
+		t.Skip("needs an unlocked desktop:", err)
+	}
+	l := newLoopback(t, "exit-7")
+	_, epoch, err := l.ledger.Access(l.who)
+	if err != nil || l.ledger.Pause(true) != nil || l.ledger.Pause(false) != nil {
+		t.Fatal(err)
+	}
+	c := control{gate: l.gate, who: l.who}
+	c.epoch.Store(&epoch)
+	if _, err := c.dispatch(t.Context(), v1.Frame{Op: "signin", Body: &v1.Empty{}}); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("opened for the access before the pause", err)
+	}
+}
+
 func TestLogin(t *testing.T) {
-	for _, tc := range []struct{ name, domain, address, want string }{
-		{"demo", "STUDIO-PC", "", "demo"},
-		{"demo", "studio-pc", "", "demo"},
-		{"demo_", "STUDIO-PC", "demo@example.com", "demo@example.com"},
-		{"demo", "EXAMPLE", "", ""},
-		{"demo", "AzureAD", "", ""},
-		{"demo", "EXAMPLE", "demo@example.com", ""},
-		{"SYSTEM", "NT AUTHORITY", "", ""},
-		{"a\nb", "STUDIO-PC", "", ""},
-		{"demo", "STUDIO-PC", strings.Repeat("x", 60) + "@example.com", ""},
+	const machine, here = "S-1-5-21-1-2-3", "S-1-5-21-1-2-3-1001"
+	for _, tc := range []struct{ name, user, address, want string }{
+		{"demo", here, "", "demo"},
+		{"demo_", here, "demo@example.com", "demo@example.com"},
+		{"demo", "S-1-5-21-1-2-30-1001", "", ""},                 // a domain
+		{"demo", "S-1-5-21-1-2-30-1001", "demo@example.com", ""}, // linked to an address
+		{"demo", "S-1-12-1-1-2-3-4", "", ""},                     // an organization
+		{"SYSTEM", "S-1-5-18", "", ""},
+		{"a\nb", here, "", ""},
+		{"demo", here, strings.Repeat("x", 60) + "@example.com", ""},
 	} {
-		a, err := login(tc.name, tc.domain, "STUDIO-PC", tc.address)
+		a, err := login(tc.name, tc.user, machine, tc.address)
 		if (err == nil) != (tc.want != "") || err == nil && (a.Name != tc.want || a.Microsoft != (tc.address != "")) {
 			t.Error(tc, a, err)
 		}

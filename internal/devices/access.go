@@ -604,28 +604,26 @@ func (s *Store) Check(ctx context.Context, id string) (Device, error) {
 }
 
 // learn stores what the PC calls itself and its account. Both are only hints for
-// people, so nothing depends on whether they arrive or can be saved. What is
-// missing stays as it is stored, because another check may have learned it.
+// people, so nothing depends on whether they arrive or can be saved. What wasn't
+// heard stays as it is stored, because another check may have learned it.
 func (s *Store) learn(d *Device, name string, login *v1.Account) {
-	if !v1.ValidName(name) {
-		name = ""
-	}
-	if login != nil && login.Name != "" && !v1.ValidName(login.Name) {
-		login = nil
-	}
-	if (name == "" || name == d.PCName) && (login == nil || *login == d.Account) {
-		return
-	}
 	_ = s.update(func(c *settings) error {
 		i := c.scope(d.Enrollment)
 		if i < 0 || c.Paired[i].pending() {
 			return ErrNotFound
 		}
 		p := &c.Paired[i]
-		if p.PCName = cmp.Or(name, p.PCName); login != nil {
+		old := *p
+		if v1.ValidName(name) {
+			p.PCName = name
+		}
+		if login != nil && (login.Name == "" || v1.ValidName(login.Name)) {
 			p.Login = *login
 		}
 		d.PCName, d.Account, d.Alias = p.PCName, p.Login, p.shown().Alias
+		if p.PCName == old.PCName && p.Login == old.Login {
+			return errors.New("nothing to save")
+		}
 		return nil
 	})
 }

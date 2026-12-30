@@ -130,8 +130,13 @@ func (c *console) desktop(ctx context.Context, cli client.Client, open func(cont
 		if !c.json {
 			notice{text: "The PC usually stays locked after the Remote Desktop session. Unlock it before capturing a window."}.print(c.err)
 		}
-		if err = open(ctx, d); errors.Is(err, devices.ErrRDPNoAnswer) {
+		switch err = open(ctx, d); {
+		case errors.Is(err, devices.ErrRDPNoAnswer):
 			d.RDP = "unavailable"
+		case errors.Is(err, devices.ErrRDPOff):
+			d.RDP = "disabled"
+		case errors.Is(err, devices.ErrRDPUnsupported):
+			d.RDP = "unsupported"
 		}
 	}
 	if d.RDP != "ready" {
@@ -154,13 +159,8 @@ func (c *console) desktop(ctx context.Context, cli client.Client, open func(cont
 		return c.fail("operation", err)
 	}
 	n := notice{text: fmt.Sprintf("Asked Windows App to open %s. Sign in there.", pcName(d))}
-	if d.Account.Name != "" { // agents read this, so it doesn't tell the name
-		kind := "Windows"
-		if d.Account.Microsoft {
-			kind = "Microsoft"
-		}
-		n.hint("Use the password of the %s account, not the PIN.", kind)
-	}
+	// Agents read this, so it tells nothing about the account.
+	n.hint("Use the password of the Windows account, not the PIN.")
 	return c.answer("Windows App handoff requested", n)
 }
 
