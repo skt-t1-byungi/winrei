@@ -55,8 +55,9 @@ your project's build tools installed on the PC.
 1. **On the PC**, open `WinRei-Setup.exe` and accept the Windows admin prompt.
 2. **On the Mac**, open `WinRei.dmg`, start WinRei and install the `winrei`
    command and the skill for your agent.
-3. **Connect them.** Press **Connect a Mac** on the PC and type its six-digit code
-   on the Mac.
+3. **Connect them.** Press **Connect a Mac** on the PC. Enter the six-digit
+   code in the Developer ID signed app or, for the default ad hoc build,
+   [pair with the CLI](docs/install.md#3-connect-them) so your agent can use it.
 
 The setup file isn't signed yet, so Windows may warn about it or block it. The
 [installation guide](docs/install.md) covers every step and how to remove WinRei.

@@ -60,7 +60,9 @@ macOS 14 이상을 쓰는 Apple Silicon Mac과 Windows 11 x64 PC가 필요합니
 1. **PC에서** `WinRei-Setup.exe`를 열고 Windows의 관리자 확인 창을 승인합니다.
 2. **Mac에서** `WinRei.dmg`를 열어 WinRei를 실행하고, `winrei` 명령과 에이전트용
    스킬을 설치합니다.
-3. **PC에서** **Mac 연결**을 누르고, 화면에 뜬 여섯 자리 숫자를 Mac에 입력합니다.
+3. **PC에서** **Mac 연결**을 누릅니다. Developer ID로 서명한 경우 Mac 앱에 여섯 자리
+   숫자를 입력합니다. 기본 임시 서명 빌드는 앱과 CLI가 키를 공유할 수 없습니다.
+   에이전트로 쓰려면 처음부터 [터미널에서 연결](docs/install.md#3-connect-them)하세요.
 
 Windows 설치 파일은 아직 서명되지 않아 경고가 뜨거나 차단될 수 있습니다. 자세한
 순서와 제거 방법은 [설치 안내](docs/install.md)(영어)에 있습니다.

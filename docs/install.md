@@ -3,8 +3,9 @@
 [README](../README.md) · [Troubleshooting](troubleshooting.md) · [Commands](cli.md) · [Security](../SECURITY.md)
 
 **There is no download yet.** [Build both files from source](../CONTRIBUTING.md#build)
-from the same commit, then follow the steps below. They stay the same once
-there is a release.
+from the same commit. To pair in the app and use that connection from your
+agent, follow the [Mac signing guide](../packaging/macos/README.md) before building.
+With the default ad hoc build, pair in the terminal in [step 3](#3-connect-them).
 
 ## What you need
 
@@ -75,8 +76,24 @@ projects. If the terminal can't find `winrei`, see
 1. **On the PC**, open WinRei Host from its tray icon and choose
    **Connect a Mac**. A six-digit connection code appears for two minutes. Leave
    the window open, because hiding it cancels the code.
-2. **On the Mac**, choose the PC under **Nearby PCs** or enter the address that
-   the PC shows, and continue. Type the code and choose **Connect**.
+2. **On the Mac**, use the method for your build.
+   - **Developer ID** — Choose the PC under **Nearby PCs** in the app or enter
+     its address. Type the code and choose **Connect**.
+   - **Ad hoc** — For agent or terminal use, skip pairing in the app. Run this
+     in your own zsh terminal. Enter the PC address and then the code at the
+     prompts. The code stays out of the command history.
+
+     ```zsh
+     (
+       read -r 'pc_address?PC address: ' || exit 1
+       read -rs 'pair_code?Connection code: ' || exit 1
+       printf '\n' >&2
+       printf '%s\n' "$pair_code" | winrei pair --code-stdin "$pc_address"
+     )
+     ```
+
+     Use that same CLI for agent commands, inspection and disconnection.
+     The ad hoc app cannot use the CLI's key.
 3. **On the PC**, check the name of the Mac that connected. Choose **Close** if it
    is yours. Choose **Disconnect** if you don't know it.
 
@@ -85,8 +102,8 @@ it out of chats and shared screens. Connect only your own Macs, because a
 connected Mac can [run any command](../SECURITY.md#what-a-connected-mac-can-do)
 as your Windows account.
 
-The first PC that you connect is the default for all commands. You can give each
-PC another name under **Devices** on the Mac and use that name in commands.
+Run `winrei inspect` from the paired CLI to check the connection. The first
+PC becomes the default. Use `winrei list` to see your PCs.
 
 ## 4. Try it
 
@@ -131,20 +148,26 @@ A new signature cannot read the original key.
 
 ## Remove
 
-Start on the Mac while the PC is on, so that both sides forget each other.
+For a full uninstall, start on the Mac with all paired PCs online.
 
-1. **On the Mac**, open **Devices**, select the PC and choose **Disconnect…**, then
-   **Disconnect**. Confirm that the Mac is gone from the PC's list.
-   If removal is pending, keep the original CLI and run `winrei inspect`
-   when the PC is back online, or remove the Mac on the PC.
+1. **Disconnect every PC.** In **Devices**, select a PC and choose
+   **Disconnect…**, then **Disconnect**. For CLI pairings use `winrei list`
+   and `winrei revoke NAME` with the original CLI. Check each PC's list too.
+   A PC can disappear from the Mac before the PC confirms removal.
+
+   If any removal is pending, keep the original binaries, tool links and
+   `~/Library/Application Support/WinRei`. When the PC is back, run
+   `winrei inspect` with the same build. If the original key is unavailable,
+   [remove that Mac on the PC](../packaging/macos/README.md#existing-ad-hoc-pairings).
+   Resolve outstanding removals before continuing.
 2. Remove the command and both skills:
 
    ```sh
    winrei unlink --cli --codex --claude
    ```
 
-3. Quit WinRei and move it to the Trash. Settings and the list of past jobs are
-   in `~/Library/Application Support/WinRei`. You can delete that folder too.
+3. Quit WinRei and move it to the Trash. The support folder retains settings,
+   cached tools and past jobs. Keep it if you might need those records.
 4. **On the PC**, quit WinRei Host from its tray icon. Then open PowerShell in
    the folder with the setup file, run this and confirm:
 
