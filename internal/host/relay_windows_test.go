@@ -335,3 +335,79 @@ func TestWorkerGrantDisconnectBoundary(t *testing.T) {
 		})
 	}
 }
+
+// The service observes the remote loss while the worker has an independent
+// lifetime, as it does on an installed Host.
+func TestLaunchAdmissionAtDisconnect(t *testing.T) {
+	for _, confirmed := range []bool{false, true} {
+		t.Run(fmt.Sprintf("confirmed=%t", confirmed), func(t *testing.T) {
+			h, who, _, _ := fixture(t, "stdout")
+			ctx, drop := context.WithCancel(t.Context())
+			defer drop()
+			broker, worker := memoryPipes()
+			defer worker.close()
+			control, client := net.Pipe()
+			defer client.Close()
+			objects, data := net.Pipe()
+			defer data.Close()
+			run := relay(h.Policy, func(local context.Context) (WorkerPipes, error) {
+				// Model the native pipe handles' attachment to the supplied context.
+				context.AfterFunc(local, broker.close)
+				return broker, nil
+			})
+			done := make(chan struct{})
+			go func() { defer close(done); run(ctx, who, control, objects) }()
+			d := &delegated{ctx: t.Context(), who: who, client: jsonrpc.NewClient(worker.Grants)}
+			defer d.client.Close()
+			if d.confirmStart() == nil {
+				t.Fatal("confirmed without admission")
+			}
+			if err := d.call("Enter", Admission{}, &struct{}{}); err != nil {
+				t.Fatal(err)
+			}
+			if confirmed {
+				if err := d.confirmStart(); err != nil {
+					t.Fatal(err)
+				}
+				if d.confirmStart() == nil {
+					t.Fatal("confirmed twice")
+				}
+			}
+			drop()
+			// Observe the broker shutdown before testing grant lifetime.
+			worker.Control.(net.Conn).SetReadDeadline(time.Now().Add(2 * time.Second))
+			if _, err := worker.Control.Read(make([]byte, 1)); !errors.Is(err, io.EOF) {
+				t.Fatal("control still open", err)
+			}
+			paused := make(chan error, 1)
+			go func() { paused <- h.Policy.Pause(true) }()
+			if confirmed {
+				select {
+				case <-done:
+					t.Fatal("released admission before worker settled start")
+				case <-paused:
+					t.Fatal("pause completed before the launch decision")
+				case <-time.After(100 * time.Millisecond):
+				}
+				d.start.end()
+				// Losing the reply is allowed once Leave reaches the peer.
+				d.call("Leave", struct{}{}, &struct{}{})
+			} else if d.confirmStart() == nil {
+				t.Fatal("late confirmation after remote disconnect")
+			}
+			select {
+			case err := <-paused:
+				if err != nil {
+					t.Fatal(err)
+				}
+			case <-time.After(2 * time.Second):
+				t.Fatal("pause stuck")
+			}
+			select {
+			case <-done:
+			case <-time.After(2 * time.Second):
+				t.Fatal("relay stuck")
+			}
+		})
+	}
+}

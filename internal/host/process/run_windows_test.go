@@ -229,3 +229,19 @@ func TestRunGoCommands(t *testing.T) {
 		t.Fatal("expected a failed build with compiler diagnostics on stderr")
 	}
 }
+
+func TestRefusedResumeNeverRuns(t *testing.T) {
+	dir := t.TempDir()
+	refused := errors.New("admission lost")
+	calls := 0
+	child, err := Start(dir, probePath(t), false, func() error {
+		calls++
+		return refused
+	}, "-test.run=^TestProbe$", "--", "failure")
+	if child != nil || !errors.Is(err, refused) || calls != 1 {
+		t.Fatal("unexpected launch", child, err, calls)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "launches")); !os.IsNotExist(err) {
+		t.Fatal("suspended child ran", err)
+	}
+}

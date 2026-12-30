@@ -335,9 +335,18 @@ func (h *Host) launch(ctx context.Context, who access.Principal, req contract.Re
 		if err := h.write(fence, record); err != nil {
 			return err
 		}
-		child, err := process.Start(dir, req.Program, !opts.NoRetain, func() {
+		child, err := process.Start(dir, req.Program, !opts.NoRetain, func() error {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if d, ok := h.authority.(*delegated); ok {
+				if err := d.confirmStart(); err != nil {
+					return err
+				}
+			}
 			release()
 			release = nil
+			return ctx.Err()
 		}, req.Args...)
 		if err != nil {
 			res.State, res.Reason = contract.LaunchFailed, launchReason(err)

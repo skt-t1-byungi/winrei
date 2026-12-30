@@ -40,14 +40,25 @@ func relay(policy access.Policy, attach Attach) Dispatch {
 	return func(parent context.Context, who access.Principal, control, objects io.ReadWriteCloser) error {
 		ctx, cancel := context.WithCancel(parent)
 		defer cancel()
-		pipes, err := attach(ctx)
-		if err != nil || !pipes.valid() {
+		// Keep cancellation during attach. Once connected, serveGrants
+		// owns the grant pipe until the final launch decision is settled.
+		local, closeLocal := context.WithCancel(context.WithoutCancel(ctx))
+		defer closeLocal()
+		abort := context.AfterFunc(ctx, closeLocal)
+		pipes, err := attach(local)
+		if !abort() || ctx.Err() != nil || err != nil || !pipes.valid() {
 			pipes.close()
 			return access.ErrDenied
 		}
 		// Service-side SSH Close cancels both subsystem streams. Flush the
 		// final control reply before closing even if the object pipe drains first.
-		shutdown := sync.OnceFunc(func() { cancel(); control.Close(); objects.Close(); pipes.close() })
+		shutdown := sync.OnceFunc(func() {
+			cancel()
+			control.Close()
+			objects.Close()
+			pipes.Control.Close()
+			pipes.Objects.Close()
+		})
 		stop := context.AfterFunc(ctx, shutdown)
 		var wg sync.WaitGroup
 		defer func() { stop(); shutdown(); wg.Wait() }()
@@ -71,8 +82,6 @@ func (g *Gateway) runPipes(parent context.Context, pipes WorkerPipes) error {
 	defer stopDeadline()
 	ctx, cancel := context.WithCancelCause(deadline)
 	defer cancel(nil)
-	stop := context.AfterFunc(ctx, pipes.close)
-	defer stop()
 	defer pipes.close()
 	select {
 	case g.connections <- struct{}{}:
@@ -82,6 +91,12 @@ func (g *Gateway) runPipes(parent context.Context, pipes WorkerPipes) error {
 	}
 	authority := &delegated{ctx: ctx, client: jsonrpc.NewClient(grantWatch{pipes.Grants, func() { cancel(errGrantDisconnect) }})}
 	defer authority.client.Close()
+	stop := context.AfterFunc(ctx, func() {
+		pipes.Control.Close()
+		pipes.Objects.Close()
+		authority.start.disconnect(pipes.Grants)
+	})
+	defer stop()
 	var view GrantView
 	if err := authority.call("Inspect", struct{}{}, &view); err != nil {
 		return err
