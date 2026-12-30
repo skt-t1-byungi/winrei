@@ -22,10 +22,16 @@ func TestHandoff(t *testing.T) {
 	}
 	for name, want := range map[string]string{
 		"demo": "demo", "demo+pc@example.com": "demo%2Bpc%40example.com", "김 데모": "%EA%B9%80%20%EB%8D%B0%EB%AA%A8",
-		"demo&full address=s:other": "demo%26full%20address%3Ds%3Aother",
+		"demo=full address;s:other": "demo%3Dfull%20address%3Bs%3Aother",
 	} {
 		d := Device{Address: "pc.local", RDP: "ready", Account: v1.Account{Name: name}}
 		if uri, err := desktopURI(d); err != nil || uri != "rdp://full%20address=s%3Apc.local&username=s%3A"+want {
+			t.Errorf("%q: %q %v", name, uri, err)
+		}
+	}
+	for _, name := range []string{"demo&full address=s:other", "demo%26full%20address=s:other", "a\nb", ""} {
+		d := Device{Address: "pc.local", RDP: "ready", Account: v1.Account{Name: name}}
+		if uri, err := desktopURI(d); err != nil || uri != "rdp://full%20address=s%3Apc.local" {
 			t.Errorf("%q: %q %v", name, uri, err)
 		}
 	}
@@ -101,6 +107,7 @@ func TestAccountOnlyForTheSamePC(t *testing.T) {
 		{"no answer", func() { s.learn(&now, "", &v1.Account{Name: "demo"}); h.connectErr = ErrOffline }, nil, "s%3Aone.local"},
 		{"removed there", func() { h.connectErr = ErrDenied }, nil, "s%3Aone.local"},
 		{"another PC", func() { h.connectErr = ErrIdentity }, ErrIdentity, ""},
+		{"removed here", func() { h.connectErr = ErrOffline; _ = s.Revoke(t.Context(), h.ID) }, ErrPending, ""},
 	} {
 		tc.change()
 		asked, got := "", ""

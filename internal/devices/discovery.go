@@ -169,7 +169,9 @@ func desktopURI(d Device) (string, error) {
 		address = "[" + address + "]"
 	}
 	uri := "rdp://full%20address=" + escape("s:"+address)
-	if v1.ValidName(d.Account.Name) {
+	// Windows App may split the text only after decoding it, so a name with one
+	// of these could add a property. The user types such a name.
+	if v1.ValidName(d.Account.Name) && !strings.ContainsAny(d.Account.Name, "&%") {
 		uri += "&username=" + escape("s:"+d.Account.Name)
 	}
 	return uri, nil

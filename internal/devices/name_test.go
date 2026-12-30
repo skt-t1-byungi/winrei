@@ -174,17 +174,18 @@ func TestPCName(t *testing.T) {
 // A rename or another check that ends first is not a changed pairing.
 func TestCheckToleratesARename(t *testing.T) {
 	s, h := testStore(t), host("one")
-	enroll(t, s, h)
+	other := enroll(t, s, h)
 	s.host = interrupted{h, func() {
 		if err := s.Rename(h.ID, "Studio"); err != nil {
 			t.Error(err)
 		}
+		s.learn(&other, "", &v1.Account{Name: "demo"})
 		if err := s.update(func(c *settings) error { c.Paired[0].Checked = time.Now().Add(-time.Hour); return nil }); err != nil {
 			t.Error(err)
 		}
 	}}
 	d, err := s.Check(t.Context(), h.ID)
-	if err != nil || d.Alias != "Studio" || time.Since(d.Checked) > time.Minute || d.Checked.IsZero() {
+	if err != nil || d.Alias != "Studio" || d.Account.Name != "demo" || time.Since(d.Checked) > time.Minute || d.Checked.IsZero() {
 		t.Fatal(d, err)
 	}
 	if list, _ := s.List(); list[0] != d {

@@ -963,8 +963,9 @@ func TestIDFindsProjectAndPC(t *testing.T) {
 
 func TestDesktopWarningBeforeHandoff(t *testing.T) {
 	said := map[string]bool{} // which must not depend on the account
-	for i, login := range []v1.Account{{}, {Name: "demo"}, {Name: "demo@example.com", Microsoft: true}, {Name: "demo"}} {
-		asJSON := i == 0
+	accounts := []v1.Account{{}, {Name: "demo"}, {Name: "demo@example.com", Microsoft: true}}
+	for i := range 2 * len(accounts) {
+		login, asJSON := accounts[i/2], i%2 == 0
 		var out, stderr bytes.Buffer
 		pc := devices.Device{Address: "studio.local", RDP: "ready", Account: login}
 		c := console{out: &out, err: &stderr, pc: pc, json: asJSON}
@@ -999,6 +1000,14 @@ func TestDesktopText(t *testing.T) {
 		_, stderr := r.call(1, "desktop")
 		if !strings.HasPrefix(stderr, "winrei: Remote Desktop on STUDIO-PC: "+want+".\n") || !strings.HasSuffix(stderr, "\n  Commands and file transfer work without it.\n") {
 			t.Fatal(stderr)
+		}
+	}
+	// It can turn out only when the PC is asked again.
+	for refused, want := range map[error]string{devices.ErrRDPOff: "turned off", devices.ErrRDPUnsupported: "not part of this Windows edition", devices.ErrRDPNoAnswer: "turned on, but it did not answer"} {
+		var stderr bytes.Buffer
+		c := console{out: io.Discard, err: &stderr, pc: devices.Device{RDP: "ready"}}
+		if code := c.desktop(t.Context(), client.Client{}, func(context.Context, devices.Device) error { return refused }); code != 1 || !strings.Contains(stderr.String(), ": "+want+".\n") {
+			t.Fatal(code, stderr.String())
 		}
 	}
 	r.f.device.RDP, r.f.device.Address = "unknown", "studio.local"

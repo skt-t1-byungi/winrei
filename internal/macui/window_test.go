@@ -878,11 +878,19 @@ func TestSignIn(t *testing.T) {
 				t.Fatal("no way on", tt.Texts())
 			}
 			for _, fail = range []error{devices.ErrOffline, devices.ErrPaused, devices.ErrSettings, devices.ErrScreen} {
+				// Nothing stays of a request that worked before.
+				a.next.Set("Settings is open on the Windows PC.")
 				click(t, tt, "Set password…")
 				settle(tt)
 				if locked := fail == devices.ErrScreen; tt.HasText("Settings is open on the Windows PC.") || tt.HasText("Unlock the Windows PC and try again.") != locked || (a.note.Peek() == a.message(fail)) == locked {
 					t.Fatal(fail, a.note.Peek(), tt.Texts())
 				}
+			}
+			fail = nil
+			click(t, tt, "Windows App · Open")
+			settle(tt)
+			if !tt.HasText("Windows password, not the PIN") {
+				t.Fatal("kept the last hint", tt.Texts())
 			}
 			// Another account appears without leaving the page, the last one
 			// while Windows App opens for the one before.

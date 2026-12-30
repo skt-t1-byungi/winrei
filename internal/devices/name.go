@@ -63,6 +63,8 @@ func callNames(ctx context.Context, cfg sshwire.Config, mac string) (pc string, 
 // OpenSignInOptions shows the page for the Windows password on the screen of
 // the PC. WinRei never sees the password.
 func (s *Store) OpenSignInOptions(ctx context.Context, d Device) error {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
 	cfg, err := s.SSHConfig(ctx, d.ID, d.Enrollment)
 	if err != nil {
 		return err

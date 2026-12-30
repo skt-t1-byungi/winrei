@@ -13,38 +13,42 @@ import (
 // It doesn't name an account of a domain or an organization, because nobody
 // has tested how to sign in with one.
 func account() (*v1.Account, error) {
-	token := windows.GetCurrentProcessToken()
-	user, err := token.GetTokenUser()
+	name, user, machine, address, err := identity()
 	if err != nil {
-		return nil, err
+		return nil, ErrLookup // the Mac keeps what it knows
 	}
-	name, _, _, err := user.User.Sid.LookupAccount("")
+	return login(name, user, machine, address)
+}
+
+func identity() (name, user, machine, address string, err error) {
+	token := windows.GetCurrentProcessToken()
+	who, err := token.GetTokenUser()
 	if err != nil {
-		return nil, err
+		return
+	}
+	if name, _, _, err = who.User.Sid.LookupAccount(""); err != nil {
+		return
 	}
 	pc, err := windows.ComputerName()
 	if err != nil {
-		return nil, err
+		return
 	}
-	machine, _, _, err := windows.LookupSID("", pc)
+	sid, _, _, err := windows.LookupSID("", pc)
 	if err != nil {
-		return nil, err
+		return
 	}
 	groups, err := token.GetTokenGroups()
 	if err != nil {
-		return nil, err
+		return
 	}
-	address := ""
 	microsoft := windows.SidIdentifierAuthority{Value: [6]byte{5: 11}} // S-1-11
 	for _, g := range groups.AllGroups() {
 		if g.Sid.IdentifierAuthority() == microsoft {
-			if address, _, _, err = g.Sid.LookupAccount(""); err != nil {
-				return nil, err
-			}
+			address, _, _, err = g.Sid.LookupAccount("")
 			break
 		}
 	}
-	return login(name, user.User.Sid.String(), machine.String(), address)
+	return name, who.User.Sid.String(), sid.String(), address, err
 }
 
 // login wants a user of this PC in every case, told by the SID because a domain

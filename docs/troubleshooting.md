@@ -21,7 +21,8 @@ that it needs. `winrei jobs` lists recent commands with their IDs.
   [Lost connection](#the-connection-dropped-during-a-command) ·
   [A command doesn't stop](#a-command-doesnt-stop) ·
   [Several PCs](#winrei-asks-which-pc-to-use)
-- **Windows on the screen:** [No screenshot](#there-is-no-screenshot-of-the-window)
+- **Windows on the screen:** [No screenshot](#there-is-no-screenshot-of-the-window) ·
+  [Windows App password](#windows-app-doesnt-accept-the-password)
 
 ## Windows blocks the setup file
 
@@ -254,7 +255,8 @@ After **Open**, choose **Set password…** in the same row:
 
 - **Microsoft account.** The page to change it opens in the browser of the Mac.
   Then sign in once at the PC with the new password instead of the PIN. Until
-  then the PC may accept only the old one.
+  then the PC may accept only the old one. If it offers no password there, first
+  turn off **only allow Windows Hello sign-in** in its sign-in options.
 - **Account of that PC.** The sign-in options open on the screen of the PC.
   Unlock it first. An account without a password can't sign in remotely.
 
