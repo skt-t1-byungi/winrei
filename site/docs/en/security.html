@@ -1,0 +1,31 @@
+<h1>Security</h1>
+<p class="intro">WinRei lets one computer run commands on another. Here is what that means, and how the connection is protected.</p>
+
+<h2 id="rights">What a connected Mac can do</h2>
+<ul>
+  <li><strong>Run any command</strong> as the Windows account that WinRei Host was installed with. It can also reach files outside the project.</li>
+  <li><strong>Possibly control the whole PC</strong> if that is an administrator account. WinRei runs commands with the account’s ordinary rights, but Windows doesn’t guarantee that a hostile program can’t get more. Pausing or disconnecting can’t stop a Mac that has already done so.</li>
+  <li><strong>Capture windows.</strong> WinRei itself captures only windows of apps that the Mac started. Don’t take that as a barrier. A program that the Mac runs may see the whole screen.</li>
+</ul>
+<p>Connect only Macs that you trust. To limit what a Mac can reach, install WinRei Host with a standard Windows account.</p>
+
+<h2 id="connection">How the connection is protected</h2>
+<ul>
+  <li>The code is valid for two minutes, works once and allows five tries. The code itself is never sent. Someone on your network who sees it in that time could connect first or pose as your PC.</li>
+  <li>After that, each Mac has a key of its own in its Keychain, separate from your SSH keys. The Mac refuses a PC that answers with a different key.</li>
+  <li>Files and commands travel over SSH, straight from one computer to the other. There is no WinRei server.</li>
+  <li>The PC accepts connections only on the network you installed it on, and it names every new Mac that connects.</li>
+</ul>
+
+<h2 id="limits">Known limits</h2>
+<ul>
+  <li><strong>No outside audit.</strong> So far only AI has reviewed the connection and the setup. The library behind the code exchange, <a href="https://github.com/backkem/spake2-go"><code>spake2-go</code></a>, has never been audited either.</li>
+  <li><strong>The Windows setup file isn’t signed.</strong> A matching checksum shows that the file is intact. It doesn’t prove who made it.</li>
+  <li><strong>Secrets are recognized by pattern.</strong> WinRei leaves out files such as <code>.env</code> and hides values that look like secrets, but it will miss some. Before the first run of a project, look through the files that <code>winrei preview --json</code> lists.</li>
+  <li><strong>The PC has a name on the network.</strong> On a private network, other devices can see the computer name while access isn’t paused. On a public one, WinRei uses a neutral name.</li>
+  <li><strong>Programs on the PC are trusted.</strong> One that runs as the same Windows account can read the code from the screen or close the notice about a new Mac.</li>
+  <li><strong>Your agent sees the results.</strong> Output and screenshots it reads go to its AI service.</li>
+</ul>
+
+<h2 id="report">Report a vulnerability</h2>
+<p>Don’t open a public issue. Go to the <a href="https://github.com/skt-t1-byungi/winrei/security">Security tab on GitHub</a> and choose “Report a vulnerability”. Only the maintainers can read it. The full policy is in <a href="{{repo "SECURITY.md"}}">SECURITY.md</a>.</p>

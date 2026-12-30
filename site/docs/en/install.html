@@ -1,0 +1,68 @@
+<h1>Install and connect</h1>
+<p class="intro">Install WinRei on your Mac and your Windows PC, then type a six-digit code. You do this once for each PC.</p>
+
+<p class="note">Prefer to leave it to your agent? <a href="{{home}}#get-started">Paste one request into Claude Code or Codex</a>. It sets up the Mac and tells you what to do on the PC.</p>
+
+<h2 id="need">What you need</h2>
+<ul>
+  <li><strong>Mac</strong> with Apple Silicon and macOS 14 or later</li>
+  <li><strong>PC</strong> with Windows 11 x64 and the tools your project needs to build, such as the .NET SDK. Windows Home has not been tested yet.</li>
+  <li><strong>The same network</strong> for both, where you trust everyone else</li>
+</ul>
+
+<h2 id="pc">1. Set up the PC</h2>
+<p class="note"><strong>The setup file isn’t signed.</strong> Windows may warn you or block it. If your organization blocks unsigned programs, follow its rules.</p>
+<div class="with">
+<ol class="steps">
+  <li>Connect the PC to the network of your Mac, then sign in to Windows with the account that should run your commands. WinRei Host works only with this account and this network. <a href="{{file "WinRei-Setup.exe"}}">{{word "windows"}}</a></li>
+  <li>Open PowerShell in the download folder and run this command. The hash must match the <a href="{{file "SHA256SUMS"}}">published checksum</a>. Upper and lower case don’t matter.
+    <pre><code>Get-FileHash .\WinRei-Setup.exe</code></pre></li>
+  <li>Double-click <code>WinRei-Setup.exe</code> and approve the change when Windows asks.</li>
+  <li>WinRei Host opens when setup is done. The PC is ready.</li>
+</ol>
+<figure>{{shot "pc-first" "WinRei Host right after setup. No Mac is connected yet, and the Connect a Mac button is ready."}}<figcaption>WinRei Host on the PC, right after setup</figcaption></figure>
+</div>
+<details>
+<summary>What setup changes on the PC</summary>
+<table>
+  <tr><th scope="row"><code>C:\Program Files\WinRei</code></th><td>The program</td></tr>
+  <tr><th scope="row">Service <code>WinReiHost</code></th><td>Starts with Windows and accepts your Macs</td></tr>
+  <tr><th scope="row">Startup entry</th><td>Shows the tray icon when you sign in</td></tr>
+  <tr><th scope="row">Two firewall rules, TCP 49731 and 49732</th><td>Let in connections from this network only</td></tr>
+</table>
+<p>OpenSSH, your own SSH keys and the Remote Desktop settings stay as they are. To read the full list first, run this in PowerShell. It changes nothing.</p>
+<pre><code>.\WinRei-Setup.exe --machine-plan | Out-String</code></pre>
+</details>
+
+<h2 id="mac">2. Set up the Mac</h2>
+<div class="with">
+<ol class="steps">
+  <li>Open <code>WinRei.dmg</code>, drag WinRei to Applications and open it there. <a href="{{file "WinRei.dmg"}}">{{word "mac"}}</a></li>
+  <li>Keep the <code>winrei</code> command and the agents you use selected, then choose <b>Install selected</b> and <b>Continue</b>.</li>
+  <li>When macOS asks, allow WinRei to find devices on your local network. That is how it finds your PC.</li>
+</ol>
+<figure>{{shot "mac-tools" "The first step in WinRei on the Mac, with checkboxes for the winrei command, Claude Code and Codex."}}<figcaption>WinRei on the Mac, first step</figcaption></figure>
+</div>
+<p>Your agents get a short skill that tells them how to use WinRei. Your shell profile and your projects’ instruction files stay untouched.</p>
+
+<h2 id="connect">3. Connect them</h2>
+<div class="both">
+<figure><figcaption><strong>On the PC</strong>The code appears here</figcaption>{{shot "pc-code" "WinRei Host shows a six-digit connection code, the time left and what a Mac with the code can do."}}</figure>
+<figure><figcaption><strong>On the Mac</strong>Type it here</figcaption>{{shot "mac-code" "WinRei on the Mac with the six digits typed in."}}</figure>
+</div>
+<p class="note"><strong>Treat the code like a password.</strong> Whoever types it first gets in, and a connected Mac can <a href="{{page "security"}}#rights">run any command</a> as your Windows account. Keep it out of chats and shared screens.</p>
+<ol class="steps">
+  <li>On the PC, choose <b>Connect a Mac</b>. The code is valid for two minutes. Leave the window open, because hiding it cancels the code.</li>
+  <li>On the Mac, pick the PC under <b>Nearby PCs</b> and choose <b>Continue</b>.</li>
+  <li>Type the six digits and choose <b>Connect</b>.</li>
+  <li>The PC now shows the name of the Mac. Choose <b>Close</b> if it’s yours, or <b>Disconnect</b> if you don’t recognize it.</li>
+</ol>
+<figure>{{shot "pc-notice" "WinRei Host names the Mac that just connected and offers Disconnect and Close."}}<figcaption>The PC tells you which Mac connected</figcaption></figure>
+
+<h2 id="try">4. Try it</h2>
+<p>The first run sends your project without ignored files and possible secrets, and later runs send only what changed. To see the files first, run <code>winrei preview --json</code> in the project folder. It lists them and sends nothing.</p>
+<p>Open a project in Claude Code or Codex on the Mac and ask.</p>
+<blockquote>Build this app on my Windows PC and show me its first window.</blockquote>
+<p>Or run a command you already use from the project folder.</p>
+<pre><code>winrei run -- dotnet test</code></pre>
+<p>If the terminal can’t find <code>winrei</code>, <a href="{{page "troubleshooting"}}#tools">add its folder to your PATH</a> first.</p>

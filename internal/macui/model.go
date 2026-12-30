@@ -70,7 +70,7 @@ type app struct {
 	// ask records which of these jobs have ended on their PC.
 	ask func(context.Context, devices.Device, []activity.Entry) error
 
-	ko                       bool
+	lang                     string
 	screen                   *ui.Signal[page]
 	selected                 *ui.Signal[string]
 	data                     *ui.Signal[snapshot]
@@ -98,9 +98,9 @@ type app struct {
 	within     func(func()) // runs in the window, which outlives the menu
 }
 
-func newApp(ko bool, data snapshot) *app {
+func newApp(lang string, data snapshot) *app {
 	data = data.current(nil)
-	a := &app{ko: ko, screen: ui.NewSignal(tools), selected: ui.NewSignal(data.target().ID),
+	a := &app{lang: lang, screen: ui.NewSignal(tools), selected: ui.NewSignal(data.target().ID),
 		// Times read from a file differ in ==, because each has its own zone.
 		data:    ui.NewSignalFunc(data, func(x, y snapshot) bool { return reflect.DeepEqual(x, y) }),
 		clock:   ui.NewSignal(time.Now()),
@@ -125,18 +125,24 @@ func (a *app) tick(now time.Time) {
 }
 
 func (a *app) t(ko, en string) string {
-	if a.ko {
+	switch a.lang {
+	case "en":
+		return en
+	case "ko":
 		return ko
+	}
+	if text, ok := words()[en][a.lang]; ok {
+		return text
 	}
 	return en
 }
 
-// plural is for English. Korean counts need no other form.
-func plural(n int, noun string) string {
-	if n != 1 {
-		noun += "s"
+// count is t for a number. Only English has a form of its own for one.
+func (a *app) count(n int, ko, one, more string) string {
+	if n == 1 && a.lang == "en" {
+		return one
 	}
-	return fmt.Sprintf("%d %s", n, noun)
+	return fmt.Sprintf(a.t(ko, more), n)
 }
 
 func (a *app) working() bool { return a.busy.Get() != "" }
@@ -259,13 +265,13 @@ func (a *app) age(pc devices.Device) string {
 		return ""
 	case d < time.Hour:
 		n := int(d / time.Minute)
-		return a.t(fmt.Sprintf("%d분 전", n), plural(n, "minute")+" ago")
+		return a.count(n, "%d분 전", "1 minute ago", "%d minutes ago")
 	case d < 24*time.Hour:
 		n := int(d / time.Hour)
-		return a.t(fmt.Sprintf("%d시간 전", n), plural(n, "hour")+" ago")
+		return a.count(n, "%d시간 전", "1 hour ago", "%d hours ago")
 	default:
 		n := int(d / (24 * time.Hour))
-		return a.t(fmt.Sprintf("%d일 전", n), plural(n, "day")+" ago")
+		return a.count(n, "%d일 전", "1 day ago", "%d days ago")
 	}
 }
 
@@ -384,7 +390,7 @@ func (a *app) runFor(limit time.Duration, label string, work func(context.Contex
 				err = loadErr
 			}
 			if err != nil {
-				a.note.Set(strings.TrimSpace(a.note.Peek() + " " + a.message(err)))
+				a.note.Set(strings.TrimSpace(a.note.Peek() + a.t(" ", " ") + a.message(err)))
 			}
 		})
 	}()
@@ -504,7 +510,7 @@ func (a *app) moves(old *devices.Former) string {
 		list = append(list, a.t("기본 PC 설정", "the default"))
 	}
 	if n := len(old.Projects); n > 0 {
-		list = append(list, a.t(fmt.Sprintf("프로젝트 %d개", n), plural(n, "project")))
+		list = append(list, a.count(n, "프로젝트 %d개", "1 project", "%d projects"))
 	}
 	return strings.Join(list, a.t("과 ", " and "))
 }

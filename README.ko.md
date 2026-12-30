@@ -1,7 +1,9 @@
 # WinRei · 윈레이
 
-[English](README.md) · 영어 문서: [설치](docs/install.md) ·
-[명령어](docs/cli.md) · [문제 해결](docs/troubleshooting.md) · [보안](SECURITY.md)
+[English](README.md) · **한국어** · [日本語](README.ja.md) · [简体中文](README.zh-Hans.md) · [繁體中文](README.zh-Hant.md)
+
+[설치와 연결](https://winrei.byungi.dev/ko/docs/) · [명령어](https://winrei.byungi.dev/ko/docs/commands/) ·
+[문제 해결](https://winrei.byungi.dev/ko/docs/troubleshooting/) · [보안](https://winrei.byungi.dev/ko/docs/security/)
 
 **Claude Code나 Codex로 Windows 원격 개발을 할 때, 설치하고 숫자 여섯 자리만
 입력하면 준비가 끝납니다.**
@@ -30,7 +32,7 @@ WinRei를 쓰면 Mac의 에이전트가 같은 네트워크에 있는 내 Window
 에이전트가 방금 고친 코드를 PC에서 빌드하고, 실제로 뜬 창을 캡처해 확인합니다.
 버튼이 잘려 있으면 코드를 고치고 다시 띄워 봅니다.
 
-[AI로 설치하기](#ai로-설치하기) · [직접 설치하기](docs/install.md)
+[AI로 설치하기](#ai로-설치하기) · [직접 설치하기](https://winrei.byungi.dev/ko/docs/)
 
 ## 이제 하지 않아도 되는 일
 
@@ -58,7 +60,7 @@ https://winrei.byungi.dev/install.md
 
 [릴리스](https://github.com/skt-t1-byungi/winrei/releases)에서 같은 버전의 Mac과
 Windows 설치 파일을 받으세요. 첫 알파 공개 전에는 [소스 코드로 빌드](CONTRIBUTING.md#build)할 수 있습니다.
-[설치 안내](docs/install.md)에서 지원 환경과 파일 검증 방법을 확인하세요.
+[설치 안내](https://winrei.byungi.dev/ko/docs/)에서 지원 환경과 파일 검증 방법을 확인하세요.
 
 ## 참여하기
 

@@ -17,7 +17,7 @@ this loop. Q96–Q99 define the cut.
 
 | Include for v0.1 | Keep for later |
 |---|---|
-| DMG, EXE, English and Korean UI, one user skill for both agents | Coordinated cross-device updater |
+| DMG, EXE, UI and website in five languages (PKG-04), one user skill for both agents | Coordinated cross-device updater |
 | Automatic discovery, manual address, pairing code, device list, reconnect | Wake-on-LAN and parallel runs on multiple PCs |
 | Mac original, verified on-demand transfer, conflict handling | Live watch and Windows-original projects |
 | Commands, durable jobs, cancellation, logs and artifact retrieval | Additional remote operating systems are outside the current plan |

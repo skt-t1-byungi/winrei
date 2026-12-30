@@ -1,6 +1,8 @@
 # WinRei
 
-[한국어](README.ko.md) · [Install](docs/install.md) · [Commands](docs/cli.md) · [Troubleshooting](docs/troubleshooting.md) · [Security](SECURITY.md)
+**English** · [한국어](README.ko.md) · [日本語](README.ja.md) · [简体中文](README.zh-Hans.md) · [繁體中文](README.zh-Hant.md)
+
+[Install](docs/install.md) · [Commands](docs/cli.md) · [Troubleshooting](docs/troubleshooting.md) · [Security](SECURITY.md)
 
 **Remote Windows development from Claude Code or Codex, without the usual setup.**
 

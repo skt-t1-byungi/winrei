@@ -118,7 +118,7 @@ The GUI framework is selected. Verify the following on the target platforms.
 
 | Evaluation | Evidence needed |
 |---|---|
-| MyGo Native UI (PKG-01, PKG-02, PKG-04) | Check first run, menu bar and tray, window closure, Korean IME, English and Korean labels, keyboard navigation and screen readers on each OS. Verify installation and startup on clean profiles (AT-03). |
+| MyGo Native UI (PKG-01, PKG-02, PKG-04) | Check first run, menu bar and tray, window closure, Korean, Japanese and Chinese IMEs, labels in all five languages, keyboard navigation and screen readers on each OS. Verify installation and startup on clean profiles (AT-03). |
 | Pairing implementation | Independent review of the established enrollment method, device binding, limited attempts, expiry, revocation and least privilege. Never use the six digits as a permanent credential. |
 | Transfer on real networks | Rapid rewrites, spaces and Unicode, links, path collisions, interruption and preservation of remote-only files across an actual link failure. |
 | Windows worker and session bridge | Demonstrate keep-running, cancellation and safe replacement with two same-name processes. Test locked and disconnected sessions separately. |

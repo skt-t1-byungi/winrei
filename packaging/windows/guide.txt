@@ -16,9 +16,10 @@ Expect NotSigned. A matching checksum alone cannot identify a publisher.
    connection code only on that Mac. The code gives access without another
    question. Keep the window open until it is done.
 
-Setup adds a service that starts with Windows, a startup entry for your
-account and two firewall rules for this network. To see every detail first,
-run in PowerShell from the folder with the setup file
+Setup adds a service that starts with Windows, a startup entry that shows the
+WinRei icon in the tray when you sign in and two firewall rules for this
+network. To see every detail first, run in PowerShell from the folder with the
+setup file
    .\WinRei-Setup.exe --machine-plan | Out-String
 
 To remove the Host, quit it from the tray icon, then run this from the same
@@ -56,9 +57,9 @@ WinRei Host · Windows 11 x64 · 비공개 미리보기
    연결 코드는 그 Mac에만 입력하세요. 코드를 입력하면 추가 확인 없이
    접근할 수 있습니다. 연결할 때까지 창을 열어 두세요.
 
-설치하면 Windows와 함께 시작하는 서비스, 이 계정의 로그인 시 자동 실행 항목,
-이 네트워크의 방화벽 규칙 두 개가 추가됩니다. 자세한 내용을 먼저 보려면 설치
-파일이 있는 폴더에서 PowerShell로 실행하세요.
+설치하면 Windows와 함께 시작하는 서비스, 이 계정으로 로그인하면 알림 영역에
+WinRei 아이콘을 띄우는 시작 항목, 이 네트워크의 방화벽 규칙 두 개가 추가됩니다.
+자세한 내용을 먼저 보려면 설치 파일이 있는 폴더에서 PowerShell로 실행하세요.
    .\WinRei-Setup.exe --machine-plan | Out-String
 
 제거하려면 알림 영역에서 WinRei Host를 종료한 뒤 같은 폴더에서 실행하세요.
@@ -77,3 +78,122 @@ PC를 다시 시작하고 설치할 때 쓴 계정으로 로그인한 뒤 위의
 설치하거나 Mac과 통신하지 않고 로컬 작업 실행을 점검하려면 실행하세요.
    .\WinRei-Setup.exe --self-check | Out-String
 성공하면 local-only와 종료 코드 0이 표시됩니다.
+
+WinRei Host · Windows 11 x64 · 非公開プレビュー
+
+このビルドには署名がありません。ブロックされた場合は、Windowsと組織の
+セキュリティポリシーに従ってください。発行元の署名の状態を確認するには、
+このフォルダーでPowerShellを開き、次のコマンドを実行します。
+   Get-AuthenticodeSignature -LiteralPath .\WinRei-Setup.exe
+このバージョンではNotSignedと表示されます。チェックサムが一致しても、
+発行元の証明にはなりません。
+
+1. Macから送るコマンドを実行するアカウントでサインインし、Macと同じ
+   ネットワークに接続します。ほかの利用者も信頼できるネットワークでだけ
+   続けてください。
+2. エクスプローラーでWinRei-Setup.exeをダブルクリックし、Windowsの確認画面で
+   許可します。終わるとWinRei Hostが開きます。更新しても、接続済みのMac、
+   一時停止の状態、プロジェクトのコピーは残ります。実行中のコマンドがある
+   ときや、あるかどうかを確認できないときは、続けるかどうかを尋ねます。
+3. 信頼できるMacを追加するには、WinRei Hostで「Macを接続」を押します。
+   接続コードは、そのMacにだけ入力してください。コードを入力すると、
+   それ以上の確認なしに接続されます。つながるまでウィンドウを開いておいて
+   ください。
+
+セットアップでは、Windowsの起動時に自動で起動するサービス、このアカウントで
+サインインすると通知領域にWinReiのアイコンを表示するスタートアップ項目、
+このネットワーク用のファイアウォール規則2つを追加します。先に内容をすべて確認するには、
+セットアップファイルのあるフォルダーでPowerShellを開き、次のコマンドを実行して
+ください。
+   .\WinRei-Setup.exe --machine-plan | Out-String
+
+削除するには、通知領域のアイコンからWinRei Hostを終了し、同じフォルダーで
+次のコマンドを実行します。すべてのMacの接続が解除されます。
+   .\WinRei-Setup.exe --machine-remove
+
+セットアップを続行できないとき
+エラー番号を控えてください。C:\Program Files\WinReiフォルダーなどを手作業で
+削除しないでください。セットアップが、自分で作成したものかどうかを確認でき
+なくなります。PCを再起動し、インストールしたときのアカウントでサインインして、
+上の削除コマンドを実行してください。それでも失敗する場合は、このファイルの
+配布元にエラー番号を伝えてください。
+
+以前のWinReiプレビュー版（ユーザー別にインストールするもの）を使っている
+場合は、先に終了し、そのときのセットアップファイルを--uninstallオプション
+付きで実行して削除してください。以前のプレビュー版ではMacと接続できません。
+今のセットアップファイルに--previewオプションを付けると、引き続き開けます。
+インストールもMacとの通信もせずに、このPCでの実行だけを確かめるには、
+次のコマンドを使います。
+   .\WinRei-Setup.exe --self-check | Out-String
+成功すると、local-onlyと終了コード0が表示されます。
+
+WinRei Host · Windows 11 x64 · 非公开预览版
+
+此版本没有签名。如果被阻止，请遵守 Windows 和所在组织的安全策略。
+在此文件夹中打开 PowerShell，可以查看发布者签名的状态。
+   Get-AuthenticodeSignature -LiteralPath .\WinRei-Setup.exe
+此版本会显示 NotSigned。仅凭校验和一致，无法确认发布者是谁。
+
+1. 登录要用来运行命令的 Windows 账户，并接入 Mac 所在的网络。请仅在信任此网络
+   中的所有人时继续。
+2. 在文件资源管理器中双击 WinRei-Setup.exe，在 Windows 弹出提示时点击“是”。
+   完成后 WinRei Host 会自动打开。更新会保留已连接的 Mac、暂停状态和项目副本。
+   如果有命令正在运行，或者无法确认，安装程序会先询问你。
+3. 要添加你信任的 Mac，请在 WinRei Host 中点击“连接 Mac”。连接码请只在那台 Mac
+   上输入。输入后无需再次确认，那台 Mac 就能访问这台 PC。连上之前请保持窗口
+   打开。
+
+安装会添加一个随 Windows 启动的服务、一个在此账户登录时于系统托盘显示
+WinRei 图标的启动项，以及适用于此网络的两条防火墙规则。想先查看全部细节，
+请在安装文件所在的文件夹中打开 PowerShell 并运行：
+   .\WinRei-Setup.exe --machine-plan | Out-String
+
+要卸载，请先通过系统托盘图标退出 WinRei Host，再在同一文件夹中运行下面的命令。
+所有 Mac 的连接都会断开。
+   .\WinRei-Setup.exe --machine-remove
+
+无法继续安装时
+请记下错误编号。不要手动删除 C:\Program Files\WinRei 文件夹或其他内容，否则
+安装程序无法确认哪些是它自己创建的。重启 PC，用安装时的账户登录，然后运行
+上面的卸载命令。如果仍然失败，请把错误编号发给向你提供此文件的人。
+
+如果安装过仅限当前用户的早期预览版，请先退出它，再用当时的安装文件加
+--uninstall 选项卸载。那个预览版无法连接 Mac，但仍可用 --preview 选项打开。
+如果只想检查本机能否执行任务，不安装也不与 Mac 通信，请运行：
+   .\WinRei-Setup.exe --self-check | Out-String
+成功时会显示 local-only 和退出码 0。
+
+WinRei Host · Windows 11 x64 · 非公開預覽版
+
+這個版本未經簽署。如果遭到封鎖，請遵守 Windows 和所屬組織的安全性原則。
+在這個資料夾開啟 PowerShell，可以查看發行者簽章的狀態。
+   Get-AuthenticodeSignature -LiteralPath .\WinRei-Setup.exe
+這個版本會顯示 NotSigned。只憑檢查碼一致，無法確認發行者是誰。
+
+1. 登入要用來執行指令的 Windows 帳戶，並連上 Mac 所在的網路。請先確定你信任
+   這個網路上的所有人，再繼續。
+2. 在檔案總管中按兩下 WinRei-Setup.exe，Windows 詢問是否允許變更時，選擇「是」。
+   完成後 WinRei Host 會自動開啟。更新會保留已連線的 Mac、暫停狀態和專案副本。
+   如果有指令正在執行，或者無法確認，安裝程式會先詢問你。
+3. 要新增你信任的 Mac，請在 WinRei Host 按一下「連接 Mac」。連線碼請只在那台 Mac
+   上輸入。輸入後，那台 Mac 會直接取得存取權，不會再次確認。連上之前別關閉視窗。
+
+安裝會新增一個隨 Windows 啟動的服務、一個在此帳戶登入時於通知區域顯示
+WinRei 圖示的啟動項目，以及適用於這個網路的兩條防火牆規則。想先查看所有細節，
+請在安裝檔所在的資料夾開啟 PowerShell 並執行：
+   .\WinRei-Setup.exe --machine-plan | Out-String
+
+要移除，請先從通知區域圖示結束 WinRei Host，再在同一個資料夾執行下面的指令。
+所有 Mac 的連線都會中斷。
+   .\WinRei-Setup.exe --machine-remove
+
+無法繼續安裝時
+請記下錯誤代碼。不要手動刪除 C:\Program Files\WinRei 資料夾或其他內容，否則
+安裝程式無法確認哪些是它自己建立的。重新啟動 PC，用安裝時的帳戶登入，然後
+執行上面的移除指令。如果還是失敗，請把錯誤代碼回報給提供這個檔案的人。
+
+如果裝過較早的預覽版（僅限目前使用者），請先結束它，再用當時的安裝檔加上
+--uninstall 選項移除。那個預覽版無法連接 Mac，但仍可用 --preview 選項開啟。
+如果只想檢查本機能否執行工作，不安裝也不和 Mac 通訊，請執行：
+   .\WinRei-Setup.exe --self-check | Out-String
+成功時會顯示 local-only 和結束代碼 0。

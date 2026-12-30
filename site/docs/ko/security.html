@@ -1,0 +1,31 @@
+<h1>보안</h1>
+<p class="intro">WinRei를 쓰면 한 컴퓨터가 다른 컴퓨터에서 명령을 실행하게 됩니다. 그게 어떤 뜻인지, 연결은 어떻게 보호하는지 정리했습니다.</p>
+
+<h2 id="rights">연결한 Mac이 할 수 있는 일</h2>
+<ul>
+  <li><strong>어떤 명령이든 실행합니다.</strong> WinRei Host를 설치한 Windows 계정으로 실행하므로 프로젝트 밖의 파일에도 접근할 수 있습니다.</li>
+  <li><strong>관리자 계정이면 PC 전체를 제어할 수도 있습니다.</strong> WinRei는 명령을 일반 권한으로 실행하지만, 악의적인 프로그램이 관리자 권한을 얻는 것까지 Windows가 막아 준다는 보장은 없습니다. 이미 권한을 얻은 Mac은 일시 중지하거나 연결을 해제해도 막지 못합니다.</li>
+  <li><strong>앱 창을 캡처합니다.</strong> WinRei의 캡처 기능은 그 Mac이 실행한 앱의 창만 찍습니다. 다만 Mac이 실행한 프로그램은 PC 화면 전체를 볼 수도 있으니, 보안 장치로 여기지는 마세요.</li>
+</ul>
+<p>믿을 수 있는 Mac만 연결하세요. Mac이 접근할 범위를 줄이고 싶다면 관리자가 아닌 일반 Windows 계정으로 WinRei Host를 설치하세요.</p>
+
+<h2 id="connection">연결을 보호하는 방법</h2>
+<ul>
+  <li>코드는 2분이 지나거나 한 번 쓰면 무효가 됩니다. 다섯 번 틀려도 무효가 됩니다. 코드 자체는 네트워크로 보내지 않습니다. 하지만 그사이 같은 네트워크에서 코드를 본 사람은 먼저 연결하거나 내 PC인 척할 수 있습니다.</li>
+  <li>연결한 뒤에는 Mac마다 다른 키를 씁니다. 키는 그 Mac의 키체인에 있고 내 SSH 키와는 별개입니다. PC의 키가 달라지면 Mac이 연결을 거부합니다.</li>
+  <li>파일과 명령은 SSH로 두 기기 사이를 바로 오갑니다. WinRei 서버는 없습니다.</li>
+  <li>PC는 설치할 때 쓴 네트워크에서 오는 연결만 받고, 새로 연결된 Mac의 이름을 알려 줍니다.</li>
+</ul>
+
+<h2 id="limits">알아 둘 한계</h2>
+<ul>
+  <li><strong>외부 보안 감사를 받지 않았습니다.</strong> 연결과 설치 과정은 지금까지 AI만 검토했습니다. 코드 교환에 쓰는 라이브러리 <a href="https://github.com/backkem/spake2-go"><code>spake2-go</code></a>도 감사를 받은 적이 없습니다.</li>
+  <li><strong>Windows 설치 파일에 서명이 없습니다.</strong> 체크섬이 같으면 파일이 온전하다는 뜻이지, 누가 만들었는지까지 알려 주지는 않습니다.</li>
+  <li><strong>비밀 정보는 패턴으로 찾습니다.</strong> <code>.env</code> 같은 파일은 빼고 비밀 정보로 보이는 값은 가리지만, 놓치는 것이 있습니다. 프로젝트를 처음 실행하기 전에 <code>winrei preview --json</code>으로 보낼 파일을 확인하세요.</li>
+  <li><strong>네트워크에 PC 이름이 보입니다.</strong> 개인 네트워크에서는 일시 중지하지 않은 동안 다른 기기에도 컴퓨터 이름이 보입니다. 공용 네트워크에서는 컴퓨터 이름이 드러나지 않는 이름을 씁니다.</li>
+  <li><strong>PC에서 돌아가는 프로그램은 막지 못합니다.</strong> 같은 Windows 계정으로 실행한 프로그램은 화면의 코드를 읽거나 새 Mac 알림을 닫을 수 있습니다.</li>
+  <li><strong>결과는 에이전트도 봅니다.</strong> 에이전트가 읽은 출력과 화면은 그 AI 서비스로 전송됩니다.</li>
+</ul>
+
+<h2 id="report">취약점 신고</h2>
+<p>공개 이슈로 올리지 마세요. <a href="https://github.com/skt-t1-byungi/winrei/security">GitHub의 Security 탭</a>에서 ‘Report a vulnerability’를 눌러 신고하세요. 내용은 WinRei 개발자만 볼 수 있습니다. 전체 정책은 <a href="{{repo "SECURITY.md"}}">SECURITY.md</a>(영어)에 있습니다.</p>

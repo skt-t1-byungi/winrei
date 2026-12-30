@@ -27,7 +27,7 @@ attached=true
 app="$mount/WinRei.app"
 resources="$app/Contents/Resources"
 [[ $(readlink "$mount/Applications") == /Applications ]] || exit 1
-plutil -lint "$app/Contents/Info.plist" "$resources/ko.lproj/InfoPlist.strings"
+plutil -lint "$app/Contents/Info.plist" "$resources"/{ko,ja,zh-Hans,zh-Hant}.lproj/InfoPlist.strings
 if [[ -n ${WINREI_VERSION:-} ]]; then
   [[ $(plutil -extract WinReiVersion raw "$app/Contents/Info.plist") == "$WINREI_VERSION" ]] || exit 1
   cmp "$resources/Notices.txt" "$(dirname "$image")/NOTICES.txt"

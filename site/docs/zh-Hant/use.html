@@ -1,0 +1,46 @@
+<h1>日常使用</h1>
+<p class="intro">程式碼照常在 Mac 上寫。需要在 Windows 上建置和執行時，交給 Agent，在同一個對話裡看結果。</p>
+
+<h2 id="ask">交給 Agent</h2>
+<p>不用解釋怎麼連上 PC，安裝好的技能裡都寫了。只要說你想看到什麼就好。</p>
+<ul class="says">
+  <li>在 Windows 上跑一次測試。</li>
+  <li>在 PC 上開啟 App，看看設定視窗有沒有被切掉的地方。</li>
+  <li>在 Windows 上建置正式版，把安裝檔拿回 Mac。</li>
+</ul>
+<p>還沒 commit 的修改也會一起傳送。Git 忽略的檔案、<code>node_modules</code> 之類的相依套件，以及 <code>.env</code> 這類看起來像機密的檔案不會傳送。</p>
+
+<h2 id="menu">查看 PC 的狀態</h2>
+<div class="with">
+<div>
+<p>按一下選單列上的 WinRei 圖示，就能看到 PC 現在能不能用，以及最近幾次執行的結果。</p>
+<p>按一下<b>所有執行記錄</b>可以查看過去的記錄，也可以在那裡拷貝查看記錄檔的指令。</p>
+</div>
+<figure class="narrow">{{shot "mac-menu" "Mac 上的 WinRei 選單，顯示 PC 的狀態、最近三次執行，以及執行記錄和設定的入口。"}}<figcaption>Mac 上的選單</figcaption></figure>
+</div>
+
+<h2 id="conflicts">檔案在 PC 上被改過</h2>
+<p>WinRei 不會擅自覆寫你在 PC 上的修改。如果傳送過的檔案在 PC 上被修改或刪除，即使你沒有在 Mac 上改過它，WinRei 也會先停下來，不傳送檔案，也不執行指令。</p>
+<figure>{{shot "mac-conflict" "Settings.cs 的 Mac 版本和 PC 版本左右並排，可以選擇要保留哪一個。"}}<figcaption>比較兩個版本，選擇要保留哪一個</figcaption></figure>
+<ol class="steps">
+  <li>在 Mac 上打開 WinRei，前往<b>執行記錄</b>，在該筆記錄按一下<b>解決衝突</b>。</li>
+  <li>為每個檔案選擇<b>使用 Mac 版本</b>或<b>使用 PC 版本</b>，然後套用。</li>
+  <li>重新執行指令。WinRei 不會自動重跑。</li>
+</ol>
+<p>被取代的版本會先放進 Mac 的垃圾桶，需要時還能拿回來。在終端機裡，用 <a href="{{page "commands"}}#files"><code>winrei resolve</code></a> 也能做到。</p>
+<p>WinRei 不傳送的檔案不能選擇版本，例如用 <code>--allow-once</code> 臨時傳送過的 <code>.env</code>。這種檔案只能刪除 PC 上的那一份，Mac 上的不受影響。</p>
+
+<h2 id="screen">自己操作 PC 的畫面</h2>
+<p>如果 PC 已開啟遠端桌面，Mac 上也裝有 Windows App，按選單裡的<b>以 Windows App 打開</b>就能進入 PC。關閉後 PC 通常仍是鎖定狀態，所以在 Agent 下次截圖之前，請先解鎖 PC。鎖定時仍然可以建置和傳輸檔案。</p>
+<p>WinRei 可以開啟 App 並擷取它的視窗，但目前還不能點按或輸入文字。</p>
+
+<h2 id="several">有多台 PC 時</h2>
+<div class="with">
+<div>
+<p>第一台連上的 PC 會成為預設 PC。想換一台，就在<b>裝置</b>裡選取它，按一下<b>使用這台 PC</b>。</p>
+<p>也可以為個別專案指定 PC。在專案資料夾裡執行：</p>
+<pre><code>winrei map STUDIO-PC</code></pre>
+<p>如果連不上 PC，WinRei 會停下來，絕不會自己換到另一台。</p>
+</div>
+<figure>{{shot "mac-devices" "Mac 上的裝置頁面，顯示兩台已連線的 PC、它們的狀態以及這台 Mac 的連線。"}}<figcaption>「裝置」裡已連線的 PC</figcaption></figure>
+</div>

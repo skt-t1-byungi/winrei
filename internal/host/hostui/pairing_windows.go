@@ -3,6 +3,7 @@ package hostui
 import (
 	"cmp"
 	"fmt"
+	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -78,7 +79,7 @@ func warning(d screen, small func() bool) {
 	case !d.Administrator:
 		title, detail = m.PublicTitle, m.PublicDetail
 	case d.Public:
-		detail += "\n" + m.PublicTitle + ". " + m.PublicDetail
+		detail += "\n" + m.PublicTitle + m.End + m.PublicDetail
 	}
 	ui.Row().Style(design.Row, s.Background(design.Panel), s.BorderWidth(0, 0, 0, 4), s.BorderColor(design.Ink), s.Padding(14, 14, 14, 12), s.Gap(12), s.MarginTop(16), s.When(small, s.Padding(5, 12), s.MarginTop(4))).Children(func() {
 		attention(20)
@@ -112,13 +113,19 @@ func codePanel(p access.PairView, m *locale.Text, small bool) {
 	digits := func(size float32) ui.Element {
 		return ui.Text(p.Code[:3]+" "+p.Code[3:]).Style(design.Display, s.FontSize(size), s.LetterSpacing(1.2), s.SingleLine(true))
 	}
+	before, after, _ := strings.Cut(m.TimeLeft, "%s")
 	timer := func() {
 		ui.Row().Style(design.Row, s.MarginTop(6), s.When(func() bool { return small }, design.Grow, s.MarginTop(0))).Children(func() {
+			if before != "" {
+				ui.Text(strings.TrimSpace(before)).Style(design.Small)
+			}
 			ui.Text(func() string {
 				n := remaining.Get()
 				return fmt.Sprintf("%d:%02d", n/60, n%60)
 			}).Style(design.Display, s.FontSize(22), s.MinWidth(50))
-			ui.Text(m.TimeLeft).Style(design.Small)
+			if after != "" {
+				ui.Text(strings.TrimSpace(after)).Style(design.Small)
+			}
 			ruler := ui.Box().Style(design.Grow, s.Height(10)).Draw(func(p *ui.Painter, r ui.Rect) {
 				var ticks, base, fill ui.Path
 				y := r.Y + r.H - 1

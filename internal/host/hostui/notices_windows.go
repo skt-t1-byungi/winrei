@@ -3,6 +3,7 @@ package hostui
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -30,7 +31,7 @@ func (a *app) notice(d screen, n Notice) {
 		title, text = m.NewMacComing, m.StrangerHint
 	}
 	if d.Administrator && n.Live {
-		text += " " + m.AdminLimit
+		text = strings.TrimRight(text, ".。") + m.End + m.AdminLimit
 	}
 	size := ui.Current().Size()
 	small := func() bool { return size.Get().Height < 480 }
@@ -68,7 +69,7 @@ func remaining(d screen, end time.Time) func() string {
 	left := countdown(end)
 	return func() string {
 		n := left.Get()
-		return fmt.Sprintf("%d:%02d %s", n/60, n%60, d.words.TimeLeft)
+		return fmt.Sprintf(d.words.TimeLeft, fmt.Sprintf("%d:%02d", n/60, n%60))
 	}
 }
 

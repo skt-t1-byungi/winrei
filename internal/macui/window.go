@@ -65,7 +65,7 @@ func (a *app) progress(step int, pc devices.Device) {
 		end = a.goal.Peek().name
 	}
 	ui.Row().Style(design.Row, s.Align(s.Start)).Children(func() {
-		ui.Column().Style(s.Align(s.Center), s.Gap(5)).Children(func() { design.Icon("mac", 18); mutedText(a.t("이 Mac", "This Mac")) })
+		ui.Column().Style(s.Align(s.Center), s.Gap(5), s.NoShrink(true)).Children(func() { design.Icon("mac", 18); mutedText(a.t("이 Mac", "This Mac")) })
 		ui.Box().Style(design.Grow, s.Height(20)).Draw(func(p *ui.Painter, r ui.Rect) {
 			if step == 3 && pc.State == "ready" {
 				p.Fill(ui.Rect{X: r.X, Y: r.Y + 9, W: r.W, H: 1}, design.Ink, 0)
@@ -399,7 +399,7 @@ func (a *app) pick() {
 			if a.blocked.Get() {
 				item("lock", t("이 Mac에서 주변 PC를 찾을 권한이 없습니다.", "WinRei may not look for PCs on this network."), t("설정에서 WinRei의 로컬 네트워크 접근을 켠 뒤 다시 찾으세요.", "Allow Local Network access for WinRei in Settings, then search again."), nil)
 			} else {
-				item("display", t("주변에서 찾은 PC가 없습니다.", "No PCs found nearby."), t("일시 중지된 PC는 보이지 않습니다. PC에서 ‘Mac 연결’을 누른 뒤 다시 찾으세요.", "A paused PC doesn’t appear. Choose Connect a Mac there, then search again."), nil)
+				item("display", t("주변에서 찾은 PC가 없습니다.", "No PCs found nearby."), t("일시 중지된 PC는 보이지 않습니다. PC에서 ‘접근 재개’나 ‘Mac 연결’을 누른 뒤 다시 찾으세요.", "A paused PC doesn’t appear. Choose Resume access or Connect a Mac there, then search again."), nil)
 			}
 		})
 		ui.Row().Style(design.Row, s.MarginTop(10)).Children(func() {
@@ -444,7 +444,7 @@ func (a *app) code() {
 		right := func(icon, name, scope string) {
 			ui.Row().Style(design.Row, design.Bottom, s.MinHeight(34), s.When(small, s.MinHeight(27))).Children(func() {
 				design.Icon(icon, 16)
-				ui.Text(name).Style(s.Width(70))
+				ui.Text(name).Style(s.SingleLine(true), s.NoShrink(true))
 				ui.Text(scope).Style(design.Small, design.Grow, s.TextAlign(s.End))
 			})
 		}

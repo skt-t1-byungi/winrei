@@ -27,7 +27,7 @@ func watch(t *testing.T, state string, reply func(*activity.Entry) error) *watch
 	w := &watched{reply: reply, look: make(chan struct{}, 1), saved: snapshot{defaultID: "pc",
 		pcs:  []devices.Device{{ID: "pc", State: state, Checked: now.Add(-time.Hour)}},
 		jobs: []activity.Entry{{DeviceID: "pc", RequestID: "job", Background: true, State: "running", Updated: now.Add(-time.Hour)}}}}
-	w.app = newApp(false, w.saved)
+	w.app = newApp("en", w.saved)
 	w.load = func() (snapshot, error) {
 		w.mu.Lock()
 		defer w.mu.Unlock()
@@ -164,7 +164,7 @@ func TestPausedPCIsNotAsked(t *testing.T) {
 }
 
 func TestJobOfARemovedPC(t *testing.T) {
-	a := newApp(false, snapshot{jobs: []activity.Entry{{DeviceID: "gone", RequestID: "job", State: "running"}}})
+	a := newApp("en", snapshot{jobs: []activity.Entry{{DeviceID: "gone", RequestID: "job", State: "running"}}})
 	if glyph, _ := a.glyph(a.data.Peek()); glyph == "running" {
 		t.Fatal("nobody can ask about this job")
 	}

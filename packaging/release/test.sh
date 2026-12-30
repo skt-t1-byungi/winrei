@@ -17,7 +17,7 @@ cp packaging/windows/guide.txt "$tmp/windows/README.txt"
 assets=packaging/release/assets.sh
 "$assets" assemble "$tmp" "$tmp/out"
 "$assets" check "$tmp/out"
-if grep -Eq 'Private preview|비공개 미리보기' "$tmp/out/NOTICES.txt"; then exit 1; fi
+test "$(grep -c "^WinRei Host · Windows 11 x64 · $WINREI_VERSION\$" "$tmp/out/NOTICES.txt")" = 5
 reject() {
   if "$@" >/dev/null 2>&1; then echo "Expected rejection of $*" >&2; exit 1; fi
 }
