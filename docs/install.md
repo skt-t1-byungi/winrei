@@ -2,10 +2,14 @@
 
 [README](../README.md) · [Troubleshooting](troubleshooting.md) · [Commands](cli.md) · [Security](../SECURITY.md)
 
-**There is no download yet.** [Build both files from source](../CONTRIBUTING.md#build)
-from the same commit. To pair in the app and use that connection from your
-agent, follow the [Mac signing guide](../packaging/macos/README.md) before building.
-With the default ad hoc build, pair in the terminal in [step 3](#3-connect-them).
+WinRei is in early alpha. The first download will follow a human
+[security review](../SECURITY.md#known-limits). Until then, you need access to
+the WinRei repository. [Build both apps from source](../CONTRIBUTING.md#build)
+at the same commit.
+
+Decide how to connect before you build. To pair in the Mac app and use
+that connection from your agent, follow the [Mac signing guide](../packaging/macos/README.md).
+With the default ad hoc build, pair in your own terminal in [step 3](#3-connect-them).
 
 You can [ask Codex or Claude Code to set up WinRei](../README.md#set-up-with-ai)
 and keep working in the same chat. The [agent guide](agent-setup.md) also

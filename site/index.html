@@ -35,10 +35,10 @@
   <div class="lead wrap">
     <h1><span>Build Windows apps</span> <span>from your Mac</span></h1>
     <div>
-      <p><span>Claude Code or Codex builds and runs your app on your own Windows&nbsp;PC, then checks the real window.</span> <span>A six‑digit code replaces the remote setup.</span></p>
+      <p><span>Claude Code or Codex builds and runs your app on your own Windows&nbsp;PC, then checks the real window.</span> <span>Connect your Mac and PC with a six-digit code.</span></p>
       <div class="buttons">
         <a class="btn" href="#get-started">Set up with AI</a>
-        <a class="btn alt" href="https://github.com/skt-t1-byungi/winrei/blob/main/CONTRIBUTING.md#build">Build from source</a>
+        <a class="btn alt" href="https://github.com/skt-t1-byungi/winrei/blob/main/docs/install.md">Manual setup</a>
       </div>
     </div>
   </div>
@@ -195,28 +195,22 @@
 <section class="part get wrap" id="get-started">
   <div class="glyph"><b>Install</b><span lang="ja" aria-hidden="true" data-display>導入</span></div>
   <div>
-    <h2>One app for each machine</h2>
-    <p>There’s no download yet. New installs require building both apps from the same commit. You may need repository access.</p>
+    <h2>Start on your Mac</h2>
+    <p>Open your project in Claude Code or Codex and paste this into the chat.</p>
     <div class="agent-setup">
       <div>
-        <label for="prompt">Set up with AI</label>
-        <p>Open your project in Claude Code or Codex on your Mac and paste this prompt.</p>
-        <button class="btn" type="button" data-done="Copied." data-manual="Copy the selected text manually." hidden>Copy prompt</button>
-        <output></output>
+        <button class="btn" type="button" aria-controls="prompt" data-done="Copied." data-manual="Copy the selected text manually." hidden>Copy prompt</button>
+        <textarea id="prompt" aria-label="Setup prompt" rows="2" readonly>Set up WinRei and run this app on Windows.
+https://github.com/skt-t1-byungi/winrei/blob/main/docs/agent-setup.md</textarea>
       </div>
-      <textarea id="prompt" rows="9" readonly>Set up WinRei on this Mac for my current agent. Keep existing installs.
-Follow the official guide below or docs/agent-setup.md in the WinRei checkout.
-https://github.com/skt-t1-byungi/winrei/blob/main/docs/agent-setup.md
-Guide me through Windows setup. I’ll approve installation on the PC and
-enter the pairing code on my Mac. Keep the code out of chat.
-Then build and run this project on my Windows PC. Show me a screenshot
-of the actual window in this chat.</textarea>
+      <output></output>
     </div>
+    <p>WinRei is currently available as source code only.</p>
     <div class="two">
       <div><h3>Mac</h3><p>Apple Silicon, macOS 14 or later</p><a class="btn" href="https://github.com/skt-t1-byungi/winrei/blob/main/CONTRIBUTING.md#mac-app-cli-and-skill">Build for Mac</a></div>
       <div><h3>Windows</h3><p>Windows 11 x64, on the same network as the Mac</p><a class="btn alt" href="https://github.com/skt-t1-byungi/winrei/blob/main/CONTRIBUTING.md#windows-host">Build for Windows</a></div>
     </div>
-    <div class="mores"><a class="more" href="https://github.com/skt-t1-byungi/winrei/blob/main/docs/agent-setup.md"><span>AI setup guide</span><i aria-hidden="true"></i></a><a class="more" href="https://github.com/skt-t1-byungi/winrei/blob/main/docs/install.md"><span>How to install</span><i aria-hidden="true"></i></a><a class="more" href="https://github.com/skt-t1-byungi/winrei/blob/main/packaging/macos/README.md"><span>Mac signing for shared pairing</span><i aria-hidden="true"></i></a></div>
+    <div class="mores"><a class="more" href="https://github.com/skt-t1-byungi/winrei/blob/main/docs/install.md"><span>Installation guide</span><i aria-hidden="true"></i></a><a class="more" href="https://github.com/skt-t1-byungi/winrei/blob/main/docs/agent-setup.md"><span>Guide for agents</span><i aria-hidden="true"></i></a></div>
   </div>
 </section>
 

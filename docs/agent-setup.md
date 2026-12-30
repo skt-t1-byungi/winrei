@@ -1,8 +1,14 @@
 # Set up WinRei with Codex or Claude Code
 
 Work from the user's project on an Apple Silicon Mac (macOS 14 or later).
-Keep the project and the requested Windows task in this conversation. For a
-manual walkthrough, see [Install WinRei](install.md).
+When the user asks to set up WinRei and run this app on Windows, keep
+working in the same chat. Reuse working tools and connections. Guide the
+user through Windows approval and private code entry only if needed. Never
+ask for a code in chat.
+
+Once connected, build and run the project. For a GUI, show a screenshot
+of the actual app window. If the user asked only for setup, stop after
+checking the connection. See [Install WinRei](install.md) for manual setup.
 
 ## Start with what is there
 

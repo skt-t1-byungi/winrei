@@ -14,7 +14,7 @@ Then open <http://localhost:4173/>.
 - **Build links:** until installers are available, both languages link to
   the Mac and Windows build sections of `CONTRIBUTING.md` on `main`.
 - **AI setup:** keep each prompt identical to the copyable block in its
-  [English](../README.md#set-up-with-ai) or [Korean](../README.ko.md#ai에게-설치-맡기기)
+  [English](../README.md#set-up-with-ai) or [Korean](../README.ko.md#ai로-설치하기)
   README. Keep the [setup guide](../docs/agent-setup.md) URL in the prompt so
   it works outside this checkout. Test copying with clipboard access denied.
 - **Text:** the two pages are written separately, not translated line by line.

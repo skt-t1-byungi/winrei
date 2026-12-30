@@ -35,10 +35,10 @@
   <div class="lead wrap">
     <h1><span>Windows 앱도</span> <span>Mac에서 개발하세요</span></h1>
     <div>
-      <p><span>Claude Code나 Codex에 맡기면 내&nbsp;Windows&nbsp;PC에서 앱을 빌드하고 실행해 화면까지 확인합니다.</span> <span>복잡한 원격 설정은 여섯 자리 코드로 끝납니다.</span></p>
+      <p><span>Claude Code나 Codex가 내&nbsp;Windows&nbsp;PC에서 앱을 빌드하고 실행한 뒤 화면까지 확인합니다.</span> <span>Mac과 PC는 여섯 자리 코드로 연결합니다.</span></p>
       <div class="buttons">
-        <a class="btn" href="#get-started">AI에게 설치 맡기기</a>
-        <a class="btn alt" href="https://github.com/skt-t1-byungi/winrei/blob/main/CONTRIBUTING.md#build">직접 빌드하기</a>
+        <a class="btn" href="#get-started">AI로 설치하기</a>
+        <a class="btn alt" href="https://github.com/skt-t1-byungi/winrei/blob/main/docs/install.md">직접 설치하기</a>
       </div>
     </div>
   </div>
@@ -195,28 +195,22 @@
 <section class="part get wrap" id="get-started">
   <div class="glyph"><b>설치</b><span lang="ja" aria-hidden="true" data-display>導入</span></div>
   <div>
-    <h2>Mac과 PC에 하나씩 설치하세요</h2>
-    <p>아직 내려받을 설치 파일은 없습니다. 새로 설치하려면 같은 커밋에서 두 앱을 빌드해야 합니다. 저장소 접근 권한이 필요할 수 있습니다.</p>
+    <h2>Mac에서 시작하세요</h2>
+    <p>Claude Code나 Codex에서 프로젝트를 열고 아래 내용을 채팅에 붙여 넣으세요.</p>
     <div class="agent-setup">
       <div>
-        <label for="prompt">AI에게 설치 맡기기</label>
-        <p>Mac에서 프로젝트를 열고 Claude Code나 Codex에 이 요청문을 붙여 넣으세요.</p>
-        <button class="btn" type="button" data-done="복사했습니다." data-manual="선택한 내용을 직접 복사하세요." hidden>요청문 복사</button>
-        <output></output>
+        <button class="btn" type="button" aria-controls="prompt" data-done="복사했습니다." data-manual="선택한 내용을 직접 복사하세요." hidden>프롬프트 복사</button>
+        <textarea id="prompt" aria-label="설치 프롬프트" rows="2" readonly>WinRei를 설치하고 이 앱을 Windows에서 실행해 줘.
+https://github.com/skt-t1-byungi/winrei/blob/main/docs/agent-setup.md</textarea>
       </div>
-      <textarea id="prompt" rows="9" readonly>이 Mac에서 지금 쓰는 에이전트에 맞게 WinRei를 설정해 줘. 기존 설치는 유지해 줘.
-WinRei 소스의 docs/agent-setup.md 또는 아래 공식 안내를 따라 줘.
-https://github.com/skt-t1-byungi/winrei/blob/main/docs/agent-setup.md
-Windows에서 내가 할 일을 알려 줘. 설치는 내가 승인하고 연결 코드는 Mac에 직접 입력할게.
-코드는 채팅으로 받지 마.
-이어서 이 프로젝트를 내 Windows PC에서 빌드하고 실행해 줘.
-실제로 뜬 창을 캡처해서 이 대화에 보여 줘.</textarea>
+      <output></output>
     </div>
+    <p>현재는 소스 코드로만 설치할 수 있습니다.</p>
     <div class="two">
       <div><h3>Mac</h3><p>Apple Silicon, macOS 14 이상</p><a class="btn" href="https://github.com/skt-t1-byungi/winrei/blob/main/CONTRIBUTING.md#mac-app-cli-and-skill">Mac 앱 빌드</a></div>
       <div><h3>Windows</h3><p>Windows 11 x64, Mac과 같은 네트워크</p><a class="btn alt" href="https://github.com/skt-t1-byungi/winrei/blob/main/CONTRIBUTING.md#windows-host">Windows 앱 빌드</a></div>
     </div>
-    <div class="mores"><a class="more" href="https://github.com/skt-t1-byungi/winrei/blob/main/docs/agent-setup.md"><span>AI 설치 안내</span><i aria-hidden="true"></i></a><a class="more" href="https://github.com/skt-t1-byungi/winrei/blob/main/docs/install.md"><span>설치 방법 보기</span><i aria-hidden="true"></i></a><a class="more" href="https://github.com/skt-t1-byungi/winrei/blob/main/packaging/macos/README.md"><span>연결 공유를 위한 Mac 서명</span><i aria-hidden="true"></i></a></div>
+    <div class="mores"><a class="more" href="https://github.com/skt-t1-byungi/winrei/blob/main/docs/install.md"><span>설치 방법 보기</span><i aria-hidden="true"></i></a><a class="more" href="https://github.com/skt-t1-byungi/winrei/blob/main/docs/agent-setup.md"><span>에이전트용 설치 가이드</span><i aria-hidden="true"></i></a></div>
   </div>
 </section>
 

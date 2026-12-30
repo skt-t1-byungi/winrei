@@ -27,8 +27,7 @@ You do this once per PC. After that, you ask in the chat you already have open:
 The agent sends your latest edits, builds on the PC and looks at a screenshot of
 the window. If a button is cut off, it fixes the code and checks again.
 
-WinRei is an early alpha. [Ask your agent to set it up](#set-up-with-ai)
-or [build it yourself](#manual-setup).
+[Set up with AI](#set-up-with-ai) · [Manual setup](docs/install.md)
 
 ## What you no longer do
 
@@ -44,43 +43,17 @@ a screenshot of it back to the Mac. It can't click or type in the window yet.
 **Teach the agent.** The Mac app installs a short skill for Claude Code and
 Codex. You add nothing to CLAUDE.md.
 
-## Get started
+## Set up with AI
 
-The first release comes after a human [security review](SECURITY.md#known-limits).
-There’s no download yet. New installs require a source build and may need access
-to the WinRei repository.
-
-You need an Apple Silicon Mac with macOS 14 or later and a Windows 11 x64 PC on
-the same network. Your project may need additional build tools on the PC.
-
-### Set up with AI
-
-Open your project in Claude Code or Codex on your Mac. Copy this prompt into
-the chat to follow the [official setup guide](docs/agent-setup.md).
+Open your project in Claude Code or Codex on your Mac and paste this into the chat.
 
 ```text
-Set up WinRei on this Mac for my current agent. Keep existing installs.
-Follow the official guide below or docs/agent-setup.md in the WinRei checkout.
+Set up WinRei and run this app on Windows.
 https://github.com/skt-t1-byungi/winrei/blob/main/docs/agent-setup.md
-Guide me through Windows setup. I’ll approve installation on the PC and
-enter the pairing code on my Mac. Keep the code out of chat.
-Then build and run this project on my Windows PC. Show me a screenshot
-of the actual window in this chat.
 ```
 
-### Manual setup
-
-[Build both apps from the same commit](CONTRIBUTING.md#build).
-
-1. **On the PC**, open `WinRei-Setup.exe` and accept the Windows admin prompt.
-2. **On the Mac**, open `WinRei.dmg`, drag WinRei to Applications and open
-   it from there. Install the `winrei` command and the skill for your agent.
-3. **Connect them.** Press **Connect a Mac** on the PC. Enter the six-digit
-   code in the Developer ID signed app or, for the default ad hoc build,
-   [pair with the CLI](docs/install.md#3-connect-them) so your agent can use it.
-
-The setup file isn't signed yet, so Windows may warn about it or block it. The
-[installation guide](docs/install.md) covers every step and how to remove WinRei.
+WinRei is currently available as source code only.
+See the [installation guide](docs/install.md) for requirements and manual setup.
 
 ## Contribute
 
