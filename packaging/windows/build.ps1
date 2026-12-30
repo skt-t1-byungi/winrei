@@ -36,6 +36,7 @@ try {
         if (Test-Path -LiteralPath "$dir/NOTICE" -PathType Leaf) { $licenses["$label NOTICE"] = "$dir/NOTICE" }
         if ($label -like 'github.com/go-text/typesetting *') { $licenses['HarfBuzz'] = "$dir/harfbuzz/LICENSE" }
         if ($label -like 'github.com/egoist/mygo *') { $licenses['MyGo shader'] = "$dir/internal/shader/LICENSE" }
+        if ($label -like 'go.dedis.ch/fixbuf *') { $licenses['fixbuf notice and GPL-3.0'] = "$repo/packaging/licenses/fixbuf.txt" }
     }
     foreach ($entry in $licenses.GetEnumerator()) {
         $text = Get-Content -Raw -Encoding utf8 -LiteralPath $entry.Value

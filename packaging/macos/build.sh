@@ -41,6 +41,7 @@ go list -mod=readonly -tags mygo_noinspector -deps -f '{{with .Module}}{{if not 
     printf '\n%s %s\n' "$name" "$ver"
     if [[ -f "$dir/LICENSE" ]]; then cat "$dir/LICENSE"; else cat "$dir/LICENSE.txt"; fi
     if [[ -f "$dir/NOTICE" ]]; then cat "$dir/NOTICE"; fi
+    if [[ "$name" == go.dedis.ch/fixbuf ]]; then cat packaging/licenses/fixbuf.txt; fi
   done < "$out/modules.txt"
 } > "$resources/Notices.txt"
 sign_component "$resources/winrei" "$app_id.cli"

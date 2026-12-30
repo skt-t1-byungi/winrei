@@ -15,7 +15,7 @@ require (
 	github.com/cloudflare/circl v1.6.2 // indirect
 	github.com/ebitengine/purego v0.11.1 // indirect
 	github.com/go-text/typesetting v0.3.5 // indirect
-	go.dedis.ch/fixbuf v1.0.3 // indirect
+	go.dedis.ch/fixbuf v1.0.4-0.20191126063533-53d3ec056561 // indirect
 	go.dedis.ch/kyber/v4 v4.0.0-pre2 // indirect
 	golang.org/x/image v0.46.0 // indirect
 	golang.org/x/net v0.59.0 // indirect
