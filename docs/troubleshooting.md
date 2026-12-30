@@ -12,7 +12,8 @@ that it needs. `winrei jobs` lists recent commands with their IDs.
   [WinRei Host is gone](#the-winrei-host-window-is-gone) ·
   [The PC refuses or doesn't answer](#the-pc-refuses-or-doesnt-answer)
 - **Mac tools:** [No `winrei` in the terminal](#the-terminal-cant-find-winrei) ·
-  [The agent doesn't use WinRei](#the-agent-doesnt-use-winrei)
+  [The agent doesn't use WinRei](#the-agent-doesnt-use-winrei) ·
+  [Job record error](#the-agent-cant-save-a-job-record)
 - **Commands:** [npm and yarn](#npm-npx-yarn-or-pnpm-doesnt-start) ·
   [A file is missing](#a-file-is-missing-on-the-pc) ·
   [File conflict](#winrei-reports-a-conflict) ·
@@ -91,8 +92,8 @@ Click it to open the window. If there is no icon, double-click
 
 ## The terminal can't find `winrei`
 
-The command is at `~/.local/bin/winrei`. If your shell doesn't look there, add
-this line to `~/.zshrc` and open a new terminal:
+Use `"$HOME/.local/bin/winrei"` in this session. To use the shorter name in
+future terminals, you can add this line to `~/.zshrc` and open a new terminal:
 
 ```sh
 export PATH="$HOME/.local/bin:$PATH"
@@ -102,8 +103,25 @@ export PATH="$HOME/.local/bin:$PATH"
 
 1. Open WinRei on the Mac and check under **Install tools** that the skill for
    your agent is installed.
-2. Start a new session, so that the agent reads the skill.
-3. Name the tool once: "Use WinRei to run the tests on my Windows PC."
+2. Ask the agent to use WinRei. If the skill hasn't appeared, it can
+   [read the installed skill](../site/install.md#install-only-the-missing-tools)
+   and continue in the same conversation. For automatic discovery, try a
+   new session with user skills enabled.
+3. If the agent could install only the command, select just its missing
+   skill in the app. Leave any conflicting files in place.
+
+## The agent can't save a job record
+
+An agent may need approval to save state outside the project. Keep its
+sandbox enabled and check the specific command and path.
+
+- If `inspect` reports a permission error for `devices.lock`, it couldn't
+  save the check in `~/Library/Application Support/WinRei/`. This alone
+  is no reason to pair again.
+- If WinRei couldn't save a job record **and nothing ran**, check disk
+  space and write access to the `activity` folder inside that directory.
+- If a command may have started, check `winrei jobs` and `winrei status ID`
+  before doing anything else.
 
 ## npm, npx, yarn or pnpm doesn't start
 

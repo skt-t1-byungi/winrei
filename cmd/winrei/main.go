@@ -85,7 +85,8 @@ PCs
 
 This Mac
   setup                                           State of the command and the agent skills
-  unlink [--cli] [--codex] [--claude]             Remove them
+  link [--cli] [--codex] [--claude]               Install from WinRei.app/Contents/Resources/winrei
+  unlink [--cli] [--codex] [--claude]             Remove selected tools
 
 Options come before other arguments.
   --target NAME    Use this PC
@@ -127,11 +128,11 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 	var dest, window string
 	var rect client.Rect
 	var codeIn, force bool
-	var unlinkCLI, unlinkCodex, unlinkClaude bool
+	var toolCLI, toolCodex, toolClaude bool
 	choices := map[client.Side][]string{}
 	least, most := 0, 0 // arguments
 	switch cmd {
-	case "list", "discover", "jobs", "setup", "unlink", "pair", "default", "revoke":
+	case "list", "discover", "jobs", "setup", "link", "unlink", "pair", "default", "revoke":
 	case "map":
 		fs.StringVar(&cli.Root, "project", cli.Root, "Mac source directory")
 	default:
@@ -158,10 +159,10 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 			fs.BoolVar(&opt.Replace, "replace", false, "replace an identified managed instance")
 			fs.Func("allow-once", "allow one specific sensitive file", func(s string) error { opt.Allow = append(opt.Allow, s); return nil })
 		}
-	case "unlink":
-		fs.BoolVar(&unlinkCLI, "cli", false, "unlink the CLI")
-		fs.BoolVar(&unlinkCodex, "codex", false, "unlink the Codex skill")
-		fs.BoolVar(&unlinkClaude, "claude", false, "unlink the Claude Code skill")
+	case "link", "unlink":
+		fs.BoolVar(&toolCLI, "cli", false, "select the CLI")
+		fs.BoolVar(&toolCodex, "codex", false, "select the Codex skill")
+		fs.BoolVar(&toolClaude, "claude", false, "select the Claude Code skill")
 	case "cancel":
 		least, most = 1, 1
 		fs.BoolVar(&force, "force", false, "end the run and its children if it does not close")
@@ -229,8 +230,8 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 		return c.usage("Choose --mac or --pc for each file.")
 	case cmd == "place" && (window == "" || rect.Width <= 0 || rect.Height <= 0):
 		return c.usage("Give --window and a positive --width and --height.")
-	case cmd == "unlink" && !unlinkCLI && !unlinkCodex && !unlinkClaude:
-		return c.usage("Choose what to remove.")
+	case (cmd == "link" || cmd == "unlink") && !toolCLI && !toolCodex && !toolClaude:
+		return c.usage("Choose at least one of --cli, --codex or --claude.")
 	case (cmd == "allow" || cmd == "forget") && c.target == "":
 		return c.stop("operation", notice{text: "Name the PC with --target. The choice is saved for that PC alone."})
 	case fs.Lookup("out") != nil:
@@ -246,8 +247,10 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 		opt.Program, opt.Args = c.argv[0], c.argv[1:]
 	}
 	switch cmd {
+	case "link":
+		return c.tools(setup.Install(toolCLI, toolCodex, toolClaude))
 	case "unlink":
-		return c.tools(setup.Uninstall(unlinkCLI, unlinkCodex, unlinkClaude))
+		return c.tools(setup.Uninstall(toolCLI, toolCodex, toolClaude))
 	case "setup":
 		return c.tools(setup.Inspect())
 	case "jobs":

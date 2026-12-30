@@ -8,7 +8,9 @@
 <meta name="color-scheme" content="light">
 <meta name="theme-color" content="#ffffff">
 <link rel="icon" href="../img/mark.svg" type="image/svg+xml">
-<link rel="alternate" hreflang="en" href="../">
+<link rel="canonical" href="https://winrei.byungi.dev/ko/">
+<link rel="alternate" hreflang="en" href="https://winrei.byungi.dev/">
+<link rel="alternate" hreflang="ko" href="https://winrei.byungi.dev/ko/">
 <link rel="preload" href="../fonts/display-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../fonts/display-cjk.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="../img/machines.webp" as="image" type="image/webp" media="(min-width: 1024px)" fetchpriority="high">
@@ -35,10 +37,10 @@
   <div class="lead wrap">
     <h1><span>Windows 앱도</span> <span>Mac에서 개발하세요</span></h1>
     <div>
-      <p><span>Claude Code나 Codex에 맡기면 내&nbsp;Windows&nbsp;PC에서 앱을 빌드하고 실행해 화면까지 확인합니다.</span> <span>복잡한 원격 설정은 여섯 자리 코드로 끝납니다.</span></p>
+      <p><span>Claude Code나 Codex가 내&nbsp;Windows&nbsp;PC에서 앱을 빌드하고 실행한 뒤 화면까지 확인합니다.</span> <span>Mac과 PC는 여섯 자리 코드로 연결합니다.</span></p>
       <div class="buttons">
-        <a class="btn" href="https://github.com/skt-t1-byungi/winrei/blob/main/CONTRIBUTING.md#mac-app-cli-and-skill">Mac 앱 빌드</a>
-        <a class="btn alt" href="https://github.com/skt-t1-byungi/winrei/blob/main/CONTRIBUTING.md#windows-host">Windows 앱 빌드</a>
+        <a class="btn" href="#get-started">AI로 설치하기</a>
+        <a class="btn alt" href="https://github.com/skt-t1-byungi/winrei/blob/main/docs/install.md">직접 설치하기</a>
       </div>
     </div>
   </div>
@@ -195,13 +197,22 @@
 <section class="part get wrap" id="get-started">
   <div class="glyph"><b>설치</b><span lang="ja" aria-hidden="true" data-display>導入</span></div>
   <div>
-    <h2>Mac과 PC에 하나씩 설치하세요</h2>
-    <p>첫 출시를 준비하고 있습니다. 두 앱을 같은 버전의 소스에서 빌드하세요. Mac 앱과 CLI의 연결을 공유하려면 서명 안내를 확인하세요.</p>
+    <h2>Mac에서 시작하세요</h2>
+    <p>Claude Code나 Codex에서 프로젝트를 열고 아래 내용을 채팅에 붙여 넣으세요.</p>
+    <div class="agent-setup">
+      <div>
+        <button class="btn" type="button" aria-controls="prompt" data-done="복사했습니다." data-manual="선택한 내용을 직접 복사하세요." hidden>프롬프트 복사</button>
+        <textarea id="prompt" aria-label="설치 프롬프트" rows="2" readonly>WinRei를 설치해 줘. Windows 쪽은 내가 뭘 하면 되는지 알려 줘.
+https://winrei.byungi.dev/install.md</textarea>
+      </div>
+      <output></output>
+    </div>
+    <p>현재는 소스 코드로만 설치할 수 있습니다.</p>
     <div class="two">
       <div><h3>Mac</h3><p>Apple Silicon, macOS 14 이상</p><a class="btn" href="https://github.com/skt-t1-byungi/winrei/blob/main/CONTRIBUTING.md#mac-app-cli-and-skill">Mac 앱 빌드</a></div>
       <div><h3>Windows</h3><p>Windows 11 x64, Mac과 같은 네트워크</p><a class="btn alt" href="https://github.com/skt-t1-byungi/winrei/blob/main/CONTRIBUTING.md#windows-host">Windows 앱 빌드</a></div>
     </div>
-    <div class="mores"><a class="more" href="https://github.com/skt-t1-byungi/winrei/blob/main/docs/install.md"><span>설치 방법 보기</span><i aria-hidden="true"></i></a><a class="more" href="https://github.com/skt-t1-byungi/winrei/blob/main/packaging/macos/README.md"><span>Mac 서명 안내</span><i aria-hidden="true"></i></a></div>
+    <div class="mores"><a class="more" href="https://github.com/skt-t1-byungi/winrei/blob/main/docs/install.md"><span>설치 방법 보기</span><i aria-hidden="true"></i></a><a class="more" id="agent-guide" href="/install.md"><span>에이전트용 설치 가이드</span><i aria-hidden="true"></i></a></div>
   </div>
 </section>
 

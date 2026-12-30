@@ -20,6 +20,7 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/contract"
 	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
 	"github.com/skt-t1-byungi/winrei/internal/devices"
+	"github.com/skt-t1-byungi/winrei/internal/setup"
 	"github.com/skt-t1-byungi/winrei/internal/transport/sshwire"
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
 	"github.com/skt-t1-byungi/winrei/internal/workspace/workspacetest"
@@ -53,6 +54,39 @@ func refused(reason string) func(*contract.Result) {
 	}
 }
 
+func TestLinkPermissionError(t *testing.T) {
+	st := setup.Status{CLIState: setup.Installed, CLI: true, CodexState: setup.Missing, ClaudeState: setup.Missing}
+	var out, stderr bytes.Buffer
+	c := console{cmd: "link", out: &out, err: &stderr}
+	if c.tools(st, os.ErrPermission) != 1 || !strings.Contains(stderr.String(), "Skill for Codex") || !strings.Contains(stderr.String(), "Install tools") {
+		t.Fatal(stderr.String())
+	}
+	c.json = true
+	var result struct {
+		Error   string
+		Message string
+		Setup   setup.Status
+	}
+	if c.tools(st, os.ErrPermission) != 1 || json.Unmarshal(out.Bytes(), &result) != nil ||
+		result.Error != "operation" || !strings.Contains(result.Message, "Install tools") || result.Setup != st {
+		t.Fatal(out.String())
+	}
+}
+
+func TestCannotSaveBeforeRun(t *testing.T) {
+	r := newRig(t)
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	workspacetest.Write(t, dir, "WinRei/activity", "in use")
+	out, _ := r.call(1, "run", "--json", "--", "probe")
+	if !strings.Contains(out, "Nothing ran.") || !strings.Contains(out, "WinRei/activity") ||
+		!strings.Contains(out, `"error":"transfer-failed"`) || len(r.f.starts) != 0 {
+		t.Fatal(out, r.f.starts)
+	}
+}
+
 func TestHelp(t *testing.T) {
 	r := newRig(t)
 	for _, args := range [][]string{{}, {"help"}, {"--help"}} {
@@ -62,7 +96,7 @@ func TestHelp(t *testing.T) {
 		}
 	}
 	all, _ := r.call(0, "help", "all")
-	for _, cmd := range []string{"run", "exec", "status", "logs", "cancel", "jobs", "windows", "screenshot", "place", "preview", "pull", "allow", "forget", "conflict", "resolve", "diff", "recover", "list", "inspect", "default", "map", "desktop", "discover", "pair", "revoke", "setup", "unlink"} {
+	for _, cmd := range []string{"run", "exec", "status", "logs", "cancel", "jobs", "windows", "screenshot", "place", "preview", "pull", "allow", "forget", "conflict", "resolve", "diff", "recover", "list", "inspect", "default", "map", "desktop", "discover", "pair", "revoke", "setup", "link", "unlink"} {
 		if strings.Count(all, "\n  "+cmd+" ") != 1 {
 			t.Errorf("help all lacks %s", cmd)
 		}

@@ -1,6 +1,29 @@
 const $ = (selector) => document.querySelector(selector);
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 
+// Keep the public URL for static copies. Resolve the guide on the current site.
+const setupPrompt = $("#prompt");
+const guide = $("#agent-guide");
+if (guide.protocol === "https:" || guide.protocol === "http:") {
+  const [request] = setupPrompt.value.split("\n");
+  setupPrompt.value = request + "\n" + guide.href;
+}
+
+const copy = $(".agent-setup button");
+copy.hidden = false;
+copy.addEventListener("click", async () => {
+  const status = $(".agent-setup output");
+  try {
+    await navigator.clipboard.writeText(setupPrompt.value);
+    status.value = copy.dataset.done;
+  } catch {
+    setupPrompt.focus({preventScroll: true});
+    setupPrompt.select();
+    status.value = copy.dataset.manual;
+  }
+  status.scrollIntoView({block: "nearest"});
+});
+
 // The shortcut to setup comes into the bar when the buttons of the first scene have left.
 new IntersectionObserver(([{ isIntersecting, boundingClientRect }]) => {
   document.body.classList.toggle("past", !isIntersecting && boundingClientRect.top < 200);

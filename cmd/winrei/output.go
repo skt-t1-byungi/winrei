@@ -371,6 +371,9 @@ func (c *console) explain(code string, e error) (string, notice) {
 	case errors.Is(e, client.ErrUnknown):
 		n.text = fmt.Sprintf("Lost the connection to %s. The result is not known.", name)
 		n.hint("Do not run the command again yet. Check: winrei jobs")
+	case starts && errors.Is(e, client.ErrReceipt):
+		say("This Mac could not save the job record.")
+		n.hint("Check write access to ~/Library/Application Support/WinRei/activity.")
 	case errors.Is(e, sshwire.Fault("busy")):
 		say("Another command still uses this project on %s.", name)
 		n.hint("Wait for it, or find and cancel it: winrei jobs")

@@ -10,6 +10,9 @@ project instructions to configure WinRei.
 
 - `winrei run -- PROGRAM ARG...` sends the current edits and runs the command
   in one call. `winrei exec -- PROGRAM ARG...` runs it without sending edits.
+- If a project tool seems missing, check the version the project needs on
+  the PC. Use `winrei exec` for a focused check in an existing workspace.
+  Explain any install and get approval before using the PC's own tools.
 - npm, npx, pnpm, yarn and other `.cmd` or `.bat` files need cmd:
   `winrei run -- cmd /c npm test`.
 - Lines that start with `winrei:` name the PC and the result. Everything else
@@ -29,8 +32,9 @@ project instructions to configure WinRei.
   `all`, and run the command again.
 - For an app with windows, use `winrei run --gui -- PROGRAM`, then
   `winrei screenshot --out NEW.png ID`. With several windows it lists them for
-  `--window`. A locked PC blocks only the capture: report that apart from the
-  build. Replace a running copy with `--gui --replace` only on request.
+  `--window`. If the PC locks after launch, report the build and capture
+  separately. After unlock, capture the same run and window again. Replace
+  a running copy with `--gui --replace` only on request.
 - `winrei pull --out NEW_FILE PATH` brings back one file.
 - After `winrei cancel ID` the command may still run. Unsaved work is lost with
   `--force`, so ask first.
@@ -38,6 +42,6 @@ project instructions to configure WinRei.
 Tell the user the name of the PC, its architecture, the result and where the
 evidence is. A started app or a passing build proves nothing about its windows.
 
-If no PC is connected, the user connects one in WinRei.app on the Mac and
-WinRei Host on Windows. Never ask for a connection code in chat. `winrei help
-all` lists every command, and `--json` answers with full IDs and details.
+If no PC is connected, have the user connect through WinRei Host and the
+Mac app (their own terminal for an ad hoc build). Never ask for a code in
+chat. `winrei help all` lists every command. `--json` gives full IDs and details.

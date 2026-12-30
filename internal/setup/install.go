@@ -46,14 +46,31 @@ func paths() (layout, error) {
 	if err != nil {
 		return layout{}, err
 	}
-	// The standalone CLI is installed outside the bundle. Do not mistake
-	// an unrelated neighboring Resources directory for an available upgrade.
-	dir := filepath.Dir(exe)
-	var resources string
-	if filepath.Base(dir) == "MacOS" && filepath.Base(filepath.Dir(dir)) == "Contents" {
-		resources = filepath.Join(filepath.Dir(dir), "Resources")
+	return layout{home, bundleResources(exe)}, nil
+}
+
+// Only the app and its bundled CLI have installation payloads. Resolve links
+// first so an alias to the standalone CLI cannot supply its own Resources.
+func bundleResources(exe string) string {
+	exe, err := filepath.EvalSymlinks(exe)
+	if err != nil {
+		return ""
 	}
-	return layout{home, resources}, nil
+	contents := filepath.Dir(filepath.Dir(exe))
+	if filepath.Base(contents) != "Contents" || filepath.Ext(filepath.Dir(contents)) != ".app" {
+		return ""
+	}
+	resources := filepath.Join(contents, "Resources")
+	gui := filepath.Join(contents, "MacOS", "WinRei")
+	if exe == gui {
+		return resources
+	}
+	if exe == filepath.Join(resources, "winrei") {
+		if info, err := os.Lstat(gui); err == nil && info.Mode().IsRegular() {
+			return resources
+		}
+	}
+	return ""
 }
 
 func Inspect() (Status, error) {
@@ -274,7 +291,7 @@ func (l layout) unlink(x item) error {
 
 func (l layout) install(cli, codex, claude bool) error {
 	if l.resources == "" {
-		return errors.New("run setup from the installed WinRei app")
+		return errors.New("use Install tools in WinRei or run link with WinRei.app/Contents/Resources/winrei")
 	}
 	selected, err := l.selection(l.inspect(), cli, codex, claude)
 	if err != nil {

@@ -30,8 +30,7 @@ WinRei를 쓰면 Mac의 에이전트가 같은 네트워크에 있는 내 Window
 에이전트가 방금 고친 코드를 PC에서 빌드하고, 실제로 뜬 창을 캡처해 확인합니다.
 버튼이 잘려 있으면 코드를 고치고 다시 띄워 봅니다.
 
-아직 초기 알파라서 내려받을 파일이 없습니다. 지금 써 보려면
-[소스에서 빌드](#시작하기)해야 합니다.
+[AI로 설치하기](#ai로-설치하기) · [직접 설치하기](docs/install.md)
 
 ## 이제 하지 않아도 되는 일
 
@@ -48,24 +47,17 @@ Windows에서만 빌드되는 프로젝트도 코드는 Mac에 두고 작업할 
 **에이전트에게 접속 방법 적어 주기.** Mac 앱이 Claude Code와 Codex에 짧은 스킬을
 설치합니다. CLAUDE.md에는 아무것도 적지 않아도 됩니다.
 
-## 시작하기
+## AI로 설치하기
 
-첫 버전은 사람이 직접 하는 [보안 검토](SECURITY.md#known-limits)(영어)를 마친 뒤에
-내놓습니다. 그 전에는 [소스에서 빌드](CONTRIBUTING.md#build)(영어)해 써 볼 수
-있습니다.
+Mac에서 Claude Code나 Codex로 프로젝트를 열고 아래 내용을 채팅에 붙여 넣으세요.
 
-macOS 14 이상을 쓰는 Apple Silicon Mac과 Windows 11 x64 PC가 필요합니다.
-프로젝트에 필요한 개발 도구는 PC에 설치해 두세요.
+```text
+WinRei를 설치해 줘. Windows 쪽은 내가 뭘 하면 되는지 알려 줘.
+https://winrei.byungi.dev/install.md
+```
 
-1. **PC에서** `WinRei-Setup.exe`를 열고 Windows의 관리자 확인 창을 승인합니다.
-2. **Mac에서** `WinRei.dmg`를 열어 WinRei를 실행하고, `winrei` 명령과 에이전트용
-   스킬을 설치합니다.
-3. **PC에서** **Mac 연결**을 누릅니다. Developer ID로 서명한 경우 Mac 앱에 여섯 자리
-   숫자를 입력합니다. 기본 임시 서명 빌드는 앱과 CLI가 키를 공유할 수 없습니다.
-   에이전트로 쓰려면 처음부터 [터미널에서 연결](docs/install.md#3-connect-them)하세요.
-
-Windows 설치 파일은 아직 서명되지 않아 경고가 뜨거나 차단될 수 있습니다. 자세한
-순서와 제거 방법은 [설치 안내](docs/install.md)(영어)에 있습니다.
+현재는 소스 코드로만 설치할 수 있습니다. [설치 안내](docs/install.md)에서
+지원 환경과 빌드 방법을 확인하세요.
 
 ## 참여하기
 
