@@ -27,7 +27,8 @@ function startMotion() {
   const stage = $(".stage"), again = $(".again"), ground = lattice($(".scene"));
   // The recorder counts on, except in the picture on the Mac, which shows the moment when the sight closed.
   const clocks = document.querySelectorAll(":is(.desktop, .view) .time");
-  let seconds, ticking;
+  const animations = () => stage.getAnimations({ subtree: true }).filter((part) => part.effect.getTiming().iterations === 1);
+  let seconds, ticking, score;
   const tick = () => {
     if (document.hidden || still()) return;
     seconds++;
@@ -44,7 +45,11 @@ function startMotion() {
     // Changing the system motion preference can cancel CSS animations.
     Promise.allSettled(score.map((part) => part.finished)).then(() => (again.hidden = false));
   };
-  scene(stage, $(".screen.pc"), 0.6, 900, run);
+  scene(stage, $(".screen.pc"), 0.6, 900, () => {
+    // WebKit may not have built the animation list when the stylesheet first applies.
+    score = animations();
+    run();
+  });
   again.addEventListener("click", () => {
     again.hidden = true;
     for (const part of score) { part.cancel(); part.play(); }
@@ -82,13 +87,14 @@ function startMotion() {
   meet($("footer"), 0.4);
 
   // The static page stays visible until the scenes have their observers.
-  const animations = () => stage.getAnimations({ subtree: true }).filter((part) => part.effect.getTiming().iterations === 1);
   document.documentElement.classList.add("js");
-  let score = animations();
   reduced.addEventListener("change", () => {
-    if (reduced.matches) return;
-    score = animations();
-    if (stage.classList.contains("play")) again.hidden = false;
+    if (reduced.matches || !stage.classList.contains("play")) return;
+    requestAnimationFrame(() => {
+      if (reduced.matches) return;
+      score = animations();
+      again.hidden = false;
+    });
   });
 }
 
