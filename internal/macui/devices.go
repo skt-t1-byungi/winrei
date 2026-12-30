@@ -250,7 +250,7 @@ func (a *app) setPassword(pc devices.Device) {
 		a.openURL("https://account.live.com/password/Change")
 		// The PC goes on accepting the old password, and doesn't know one that
 		// was never used there, until somebody signs in at the PC with it.
-		a.next.Set(t("Windows PC에서 비밀번호로 한 번 로그인하세요.", "Then sign in once on the Windows PC with it."))
+		a.next.Set(t("Windows PC에서 비밀번호로 한 번 로그인하세요.", "Use the password once on the Windows PC."))
 		return
 	}
 	a.next.Set("")

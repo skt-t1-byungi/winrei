@@ -63,8 +63,9 @@ checks belong to parts of UI-03 and AT-17.
 | User name in Windows App on a second Mac | Pass with a synthetic short name. The login window showed it |
 
 **Not tested here:** a login window filled in with the address of a Microsoft
-account, a PC with a local account, the request on a locked PC, and the button in
-the installed apps.
+account, a PC with a local account or one of a domain or an organization, the
+request on a locked PC, and the button in the installed apps. Only a table of
+synthetic names tests which accounts are named.
 
 ## Opening the setup file
 

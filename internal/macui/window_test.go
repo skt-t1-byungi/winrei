@@ -10,9 +10,11 @@ import (
 	"testing/synctest"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/skt-t1-byungi/winrei/internal/activity"
 	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
+	"github.com/skt-t1-byungi/winrei/internal/design"
 	"github.com/skt-t1-byungi/winrei/internal/devices"
 	"github.com/skt-t1-byungi/winrei/internal/setup"
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
@@ -818,7 +820,7 @@ func TestSignIn(t *testing.T) {
 	}{
 		{"local", v1.Account{Name: "demo"}, nil, "Windows password, not the PIN", "demo", "Settings is open on the Windows PC.", ""},
 		{"locked", v1.Account{Name: "demo"}, devices.ErrScreen, "Windows password, not the PIN", "demo", "Unlock the Windows PC and try again.", ""},
-		{"Microsoft", v1.Account{Name: "demo@example.com", Microsoft: true}, nil, "Microsoft password, not the PIN", "demo@example.com", "Then sign in once on the Windows PC with it.", "https://account.live.com/password/Change"},
+		{"Microsoft", v1.Account{Name: "demo@example.com", Microsoft: true}, nil, "Microsoft password, not the PIN", "demo@example.com", "Use the password once on the Windows PC.", "https://account.live.com/password/Change"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -900,6 +902,37 @@ func TestSignIn(t *testing.T) {
 		set, found := tt.AccessNamed(a.t("비밀번호 설정…", "Set password…"))
 		if !ok || !found || how.X+how.W > set.Bounds.X {
 			t.Error("cut off", ko, how, set.Bounds)
+		}
+	}
+	// So does every hint, which has the same place.
+	for _, ko := range []bool{true, false} {
+		for _, microsoft := range []bool{true, false} {
+			for _, locked := range []bool{true, false} {
+				synctest.Test(t, func(t *testing.T) {
+					d := snapshot{pcs: []devices.Device{{ID: "pc", Alias: "desk", State: "ready", RDP: "ready", Account: v1.Account{Name: "demo", Microsoft: microsoft}}}}
+					a := newApp(ko, d)
+					a.load = func() (snapshot, error) { return d, nil }
+					a.openURL = func(string) {}
+					a.signInOptions = func(context.Context, devices.Device) error {
+						if locked {
+							return devices.ErrScreen
+						}
+						return nil
+					}
+					a.tried.Set(attempt(d.pcs[0]))
+					tt := renderAt(t, a.window, minWidth, minHeight)
+					click(t, tt, a.t("비밀번호 설정…", "Set password…"))
+					settle(tt)
+					hint := a.next.Peek()
+					got, _ := tt.Find(hint)
+					whole, ok := renderAt(t, func() {
+						ui.Row().Children(func() { ui.Text(hint).Style(design.Small, s.SingleLine(true), s.NoShrink(true)) })
+					}, 1200, minHeight).Find(hint)
+					if !ok || got.W < whole.W {
+						t.Error("cut off", hint, got.W, whole.W)
+					}
+				})
+			}
 		}
 	}
 }
