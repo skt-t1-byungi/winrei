@@ -72,10 +72,12 @@ its pins needs a new review.
    the update lock and wait for the stopped process, and removal with
    protected files and unrelated startup entries.
 2. **Real devices** ([#21](https://github.com/skt-t1-byungi/winrei/issues/21)).
-   Cover network loss, a Mac restart, Windows App handoff, multiple devices
-   and the remaining [acceptance checks](acceptance.md) on the appropriate
-   systems. Verify the replacement notice and saved choices after reinstalling
-   a PC. With owner approval, unpair an offline test PC. When it returns, use
+   Test a lost initial acknowledgement. Repeat the outage across a reboot. See the
+   [Wi-Fi checks](#one-wi-fi-interruption) for the cases already covered.
+   A Mac restart, Windows App handoff, multiple devices and the remaining
+   [acceptance checks](acceptance.md) still need the appropriate systems.
+   Verify the replacement notice and saved choices after reinstalling a PC.
+   With owner approval, unpair an offline test PC. When it returns, use
    `inspect` from the same build and check removal on Windows (AT-05, AT-06).
    An unconfirmed removal remains pending.
 3. **Public alpha readiness** ([#24](https://github.com/skt-t1-byungi/winrei/issues/24)).
@@ -288,8 +290,8 @@ wire v1 / D-016. The installed Host still matched the
 - **Interrupted command (RUN-03, AT-14).** One background command recorded
   its start and waited. After the restart, two status checks on the original
   run returned exit code `1073807364`. The file had one start and no end.
-  The command was never resubmitted. Network loss before acknowledgement
-  and during execution remain open in [#21](https://github.com/skt-t1-byungi/winrei/issues/21).
+  The command was never resubmitted. A [later Wi-Fi interruption](#one-wi-fi-interruption)
+  tested network loss separately.
 - **Paused restart (CON-05, AT-07).** The Mac received `paused` before the
   restart and again after the PC returned. The owner saw **Resume access**.
   After the owner resumed access the same Mac passed `inspect` and ran a
@@ -300,3 +302,46 @@ wire v1 / D-016. The installed Host still matched the
 These checks cover one Windows account. See
 [#19](https://github.com/skt-t1-byungi/winrei/issues/19) for the remaining
 account, update and removal checks.
+
+## One Wi-Fi interruption
+
+On 2026-12-30 the same unlocked pair used Host `8042231` and signed Mac CLI
+`39f7538` (wire v1 / D-016). Windows disconnected from Wi-Fi once with
+owner approval and rejoined the same saved network. The Mac found the
+paired PC before and after the interruption.
+
+| Check | Observation |
+|---|---|
+| Transfer (AT-08, AT-12) | A 512-file, 24 MiB transfer failed. No input files or launch marker appeared in the empty workspace. A fresh submission verified all files. A pulled sample matched byte for byte. |
+| Background command (AT-14) | The same run was still running after reconnection. It eventually returned the expected exit 7. The marker file contained one start and one end. |
+| Foreground request (AT-14) | The Mac was still waiting after reconnection. Interrupting the local wait returned `unknown` with no exit or run ID. Looking up the original request recovered the run ID and exit 0. A second lookup by run ID agreed. No resubmission. |
+
+In a separate transfer, the Mac changed one of 96 edited files while
+preserving its length and modification time. WinRei refused to launch and
+preserved the previous tree. A competing command for that workspace was
+refused while an independent workspace ran. A fresh submission sent 96 files
+and verified all 512. The edited file matched when pulled.
+
+### Process and window checks
+
+- **AT-15.** A console test kept running after a normal cancel. With owner
+  approval, forced cancellation by run ID ended that test and freed its
+  workspace. Two other `cmd.exe` instances started outside WinRei kept
+  their original process IDs and creation times. The delayed child marker
+  was absent after its deadline.
+- **AT-17.** The Mac moved a directly launched test window and resized it
+  from 420×190 to 540×230. Its window ID stayed the same. Fresh captures
+  showed the window before and after the change. It closed on a normal
+  cancel. RDP was ready. Before Windows App was installed, `winrei desktop`
+  returned installation guidance.
+
+After Windows App was installed, macOS rejected the address format sent by
+the installed CLI. A separate request with the address value URL-encoded
+passed the macOS URL check. Local policy prevented Windows App from
+starting even when opened on its own. The connection, sign-in and lock
+after disconnect remain unverified. Retest the CLI and the Mac app on a
+Mac where Windows App can run.
+
+[#21](https://github.com/skt-t1-byungi/winrei/issues/21) remains open.
+These runs did not isolate loss of the initial background acknowledgement
+or combine an outage with a restart.
