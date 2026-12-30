@@ -195,7 +195,9 @@ func resident(ctx context.Context, pipe io.ReadWriteCloser, broker service.Peer,
 		}
 		wg.Go(func() {
 			defer func() { <-slots }()
-			p, err := ConnectService(ctx, names, broker)
+			p, err := attachLocal(ctx, func(local context.Context) (WorkerPipes, error) {
+				return ConnectService(local, names, broker)
+			})
 			if err == nil {
 				gate.runPipes(ctx, p)
 			}

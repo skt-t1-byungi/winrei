@@ -464,3 +464,49 @@ func TestLostGrantBeforeResume(t *testing.T) {
 		t.Fatal("wrong outcome after reconnect", got, err)
 	}
 }
+
+func TestResidentLossDuringConfirmedStart(t *testing.T) {
+	h, who, _, _ := fixture(t, "stdout")
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	broker, worker := memoryPipes()
+	defer broker.close()
+	pipes, err := attachLocal(ctx, func(local context.Context) (WorkerPipes, error) {
+		context.AfterFunc(local, worker.close)
+		return worker, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pipes.close()
+	go serveGrants(t.Context(), broker.Grants, h.Policy, who)
+	d := &delegated{ctx: ctx, who: who, client: jsonrpc.NewClient(pipes.Grants)}
+	defer d.client.Close()
+	stop := context.AfterFunc(ctx, func() { d.start.disconnect(pipes.Grants) })
+	defer stop()
+	paused := make(chan error, 1)
+	err = d.Admit(who, func() error {
+		if err := d.confirmStart(); err != nil {
+			t.Fatal(err)
+		}
+		cancel()
+		go func() { paused <- h.Policy.Pause(true) }()
+		select {
+		case <-paused:
+			t.Fatal("resident shutdown released an unfinished launch")
+		case <-time.After(100 * time.Millisecond):
+		}
+		return nil
+	})
+	if !errors.Is(err, access.ErrDenied) {
+		t.Fatal("lost acknowledgement", err)
+	}
+	select {
+	case err := <-paused:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("unfinished pause")
+	}
+}

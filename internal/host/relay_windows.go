@@ -32,6 +32,22 @@ func (p WorkerPipes) valid() bool { return p.Control != nil && p.Objects != nil 
 // named by the pinned launcher while that launcher holds the original handle.
 type Attach func(context.Context) (WorkerPipes, error)
 
+// Both ends of a native pipe follow the context supplied at creation.
+// Forward cancellation until connected, then let the session close the
+// grant pipe through its launch gate. Peer death still closes the pipe.
+func attachLocal(ctx context.Context, attach Attach) (WorkerPipes, error) {
+	local, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	abort := context.AfterFunc(ctx, cancel)
+	pipes, err := attach(local)
+	if !abort() || ctx.Err() != nil || err != nil || !pipes.valid() {
+		cancel()
+		pipes.close()
+		return WorkerPipes{}, access.ErrDenied
+	}
+	pipes.Grants = &attachedGrant{pipes.Grants, cancel}
+	return pipes, nil
+}
+
 // Dispatch takes one authenticated connection. The two streams carry only
 // the agreed subsystems. Closing either must interrupt both pending reads.
 type Dispatch func(context.Context, access.Principal, io.ReadWriteCloser, io.ReadWriteCloser) error
@@ -40,15 +56,9 @@ func relay(policy access.Policy, attach Attach) Dispatch {
 	return func(parent context.Context, who access.Principal, control, objects io.ReadWriteCloser) error {
 		ctx, cancel := context.WithCancel(parent)
 		defer cancel()
-		// Keep cancellation during attach. Once connected, serveGrants
-		// owns the grant pipe until the final launch decision is settled.
-		local, closeLocal := context.WithCancel(context.WithoutCancel(ctx))
-		defer closeLocal()
-		abort := context.AfterFunc(ctx, closeLocal)
-		pipes, err := attach(local)
-		if !abort() || ctx.Err() != nil || err != nil || !pipes.valid() {
-			pipes.close()
-			return access.ErrDenied
+		pipes, err := attachLocal(ctx, attach)
+		if err != nil {
+			return err
 		}
 		// Service-side SSH Close cancels both subsystem streams. Flush the
 		// final control reply before closing even if the object pipe drains first.
