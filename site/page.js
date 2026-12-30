@@ -104,7 +104,11 @@ function scene(el, subject, share, rest, begin) {
     since ??= time; // the first frame of the page
     if (intersectionRatio < share && intersectionRect.height < rootBounds.height * 0.6) return;
     watch.disconnect();
-    setTimeout(() => { if (!reduced.matches) begin(); el.classList.add("play"); }, Math.max(100, rest - (time - since)));
+    const play = () => { begin(); el.classList.add("play"); };
+    setTimeout(() => {
+      if (reduced.matches) reduced.addEventListener("change", play, { once: true });
+      else play();
+    }, Math.max(100, rest - (time - since)));
   }, { rootMargin: "-56px 0px -10% 0px", threshold: [0.1, 0.2, 0.3, 0.4, share] });
   watch.observe(subject);
 }
