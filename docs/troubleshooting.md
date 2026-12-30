@@ -20,6 +20,7 @@ that it needs. `winrei jobs` lists recent commands with their IDs.
   [Output is cut off](#the-output-is-cut-off-or-says-hidden) ·
   [Lost connection](#the-connection-dropped-during-a-command) ·
   [A command doesn't stop](#a-command-doesnt-stop) ·
+  [The project stays in use](#another-command-still-uses-this-project) ·
   [Several PCs](#winrei-asks-which-pc-to-use)
 - **Windows on the screen:** [No screenshot](#there-is-no-screenshot-of-the-window) ·
   [Windows App password](#windows-app-doesnt-accept-the-password)
@@ -214,8 +215,26 @@ Unsaved work in it is lost:
 winrei cancel --force ID
 ```
 
-Do the same if WinRei says that another command still uses the project, although
-yours has returned. Something that it started is then still running.
+## Another command still uses this project
+
+A project runs one command at a time. Find the other one with `winrei jobs`, then
+wait for it or cancel it. If your command has already returned, something that it
+started is still running. `winrei cancel --force ID` ends that too.
+
+**The PC restarted or lost power during a command.** Run your next command as
+usual. After a restart nothing of the old command can still be running, so
+WinRei frees the project. It doesn't repeat the old command, whose result stays
+unknown.
+
+**WinRei Host failed during a command.** Programs of that command may still be
+running, and `cancel` can't find out. Only a restart of the PC frees the project.
+Save open work there first and choose **Restart**. **Shut down** may not be
+enough, because Windows can bring back part of its earlier state.
+
+If the project is still in use after a restart, update WinRei Host. As a last
+resort, disconnect the PC on the Mac and connect it again. The project then goes
+to a new folder on the PC. Dependencies and files that exist only on the PC stay
+in the old one.
 
 ## WinRei asks which PC to use
 

@@ -1,6 +1,7 @@
 package host
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"sync"
@@ -64,18 +65,52 @@ func (h *Host) PendingRecoveryID(who access.Principal, k contract.Key) (string, 
 }
 
 // ReconcileAfterRestart is an explicit local operation. It never launches a
-// command, changes the old receipt or infers an exit. A Host crash can leave
-// descendants running even after all named job handles are gone. Require both
-// a later Windows boot and a reset uptime counter. Otherwise use a separate
-// workspace for independent work and keep this one fenced.
+// command, changes the old receipt or infers an exit.
 func (h *Host) ReconcileAfterRestart(who access.Principal, k contract.Key, id string) error {
 	return h.withFence(who, k, func(path string, f executionFence) error {
-		now := windows.DurationSinceBoot()
-		if f.RunID != id || f.Boot == 0 || bootSequence() <= f.Boot || now <= 0 || now >= f.Uptime {
+		if f.RunID != id || !f.restarted(path) {
 			return ErrBusy
 		}
 		return os.Remove(path)
 	})
+}
+
+// restarted reports whether Windows has started again since the command did.
+// A Host crash can leave descendants running even after all named job handles
+// are gone, and only a restart proves that they ended. Require a later boot
+// number and one sign that this boot is younger than the fence: a lower uptime,
+// or a start after the fence was written. The uptime alone would miss a restart
+// once the PC has run for longer than it had when the command started.
+func (f executionFence) restarted(path string) bool {
+	up := windows.DurationSinceBoot()
+	if f.Boot == 0 || bootSequence() <= f.Boot || up <= 0 {
+		return false
+	}
+	if up < f.Uptime {
+		return true
+	}
+	written, err := os.Lstat(path)
+	return err == nil && time.Now().Add(-up).After(written.ModTime())
+}
+
+// takeWorkspace locks a workspace for its next user. It refuses while a command
+// may still run there, and clears what a command left behind that a restart of
+// Windows has ended. The caller has checked the current policy.
+func (h *Host) takeWorkspace(who access.Principal, base string) (*os.File, error) {
+	lock, err := local.Lock(filepath.Join(base, "workspace.lock"), false)
+	if err != nil {
+		return nil, ErrBusy
+	}
+	path := filepath.Join(base, "active")
+	if _, err = os.Lstat(path); errors.Is(err, os.ErrNotExist) {
+		return lock, nil
+	}
+	f, err := readFence(base)
+	if err != nil || h.base(who, f.Key) != base || !f.restarted(path) || os.Remove(path) != nil {
+		lock.Close()
+		return nil, ErrBusy
+	}
+	return lock, nil
 }
 
 func (h *Host) withFence(who access.Principal, k contract.Key, fn func(string, executionFence) error) error {
@@ -91,37 +126,46 @@ func (h *Host) withFence(who access.Principal, k contract.Key, fn func(string, e
 			return ErrBusy
 		}
 		defer lease.Close()
-		path := filepath.Join(base, "active")
-		var f executionFence
-		if local.Read(path, &f) != nil || f.Key != k || f.RunID == "" || f.InputID == "" {
+		f, err := readFence(base)
+		if err != nil || f.Key != k {
 			return ErrBusy
 		}
-		var saved pendingReceipt
-		if local.Read(receipt(base, k), &saved) != nil || saved.Key != k || saved.VerifiedInputID != f.InputID {
-			return ErrBusy
-		}
-		// Pre-reservation builds persisted the ID only in the fence before
-		// launch and on failure. Never replace a contradictory recorded ID.
-		if saved.RunID == "" {
-			if f.Reserved && saved.Reservation != f.RunID || !f.Reserved && saved.Reservation != "" {
-				return ErrBusy
-			}
-		} else if saved.RunID != f.RunID || saved.Reservation != "" {
-			return ErrBusy
-		}
-		switch saved.State {
-		case contract.Unknown, contract.LaunchFailed:
-			if saved.Exit != nil || saved.Reason == "" || saved.State == contract.LaunchFailed && saved.RunID != "" {
-				return ErrBusy
-			}
-		case contract.Exited:
-			// Keep the observed exit even if descendants held the lease.
-			if saved.RunID == "" || saved.Exit == nil || saved.Exit.Elapsed < 0 {
-				return ErrBusy
-			}
-		default:
-			return ErrBusy
-		}
-		return fn(path, f)
+		return fn(filepath.Join(base, "active"), f)
 	})
+}
+
+// readFence returns the fence of a workspace only if the receipt of the same
+// command agrees with it. The caller holds the workspace lock.
+func readFence(base string) (executionFence, error) {
+	var f executionFence
+	if local.Read(filepath.Join(base, "active"), &f) != nil || f.RunID == "" || f.InputID == "" {
+		return f, ErrBusy
+	}
+	var saved pendingReceipt
+	if local.Read(receipt(base, f.Key), &saved) != nil || saved.Key != f.Key || saved.VerifiedInputID != f.InputID {
+		return f, ErrBusy
+	}
+	// Pre-reservation builds persisted the ID only in the fence before
+	// launch and on failure. Never replace a contradictory recorded ID.
+	if saved.RunID == "" {
+		if f.Reserved && saved.Reservation != f.RunID || !f.Reserved && saved.Reservation != "" {
+			return f, ErrBusy
+		}
+	} else if saved.RunID != f.RunID || saved.Reservation != "" {
+		return f, ErrBusy
+	}
+	switch saved.State {
+	case contract.Unknown, contract.LaunchFailed:
+		if saved.Exit != nil || saved.Reason == "" || saved.State == contract.LaunchFailed && saved.RunID != "" {
+			return f, ErrBusy
+		}
+	case contract.Exited:
+		// Keep the observed exit even if descendants held the lease.
+		if saved.RunID == "" || saved.Exit == nil || saved.Exit.Elapsed < 0 {
+			return f, ErrBusy
+		}
+	default:
+		return f, ErrBusy
+	}
+	return f, nil
 }

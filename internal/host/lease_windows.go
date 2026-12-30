@@ -110,13 +110,9 @@ func (l *Lease) intent() contract.Request {
 }
 
 func (l *Lease) takeLock() error {
-	f, err := local.Lock(filepath.Join(l.base, "workspace.lock"), false)
+	f, err := l.h.takeWorkspace(l.who, l.base)
 	if err != nil {
-		return ErrBusy
-	}
-	if _, err = os.Lstat(filepath.Join(l.base, "active")); !errors.Is(err, os.ErrNotExist) {
-		f.Close()
-		return ErrBusy
+		return err
 	}
 	l.lock = f
 	return nil

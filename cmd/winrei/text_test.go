@@ -873,6 +873,7 @@ func TestProblems(t *testing.T) {
 		{devices.ErrOffline, "offline", "", []string{"studio did not answer. Nothing ran.", "Check that it is on and on the same network as this Mac."}},
 		{devices.ErrPaused, "paused", "", []string{"Access is paused on studio. Nothing ran.", "Press ‘Resume access’ in WinRei Host on that PC."}},
 		{devices.ErrIdentity, "identity-changed", "", []string{"Another PC answered instead of studio. Nothing was sent.", "If you reinstalled that PC, reconnect it in the WinRei app."}},
+		{sshwire.Fault("busy"), "device", "", []string{"Another command still uses this project on studio. Nothing ran.", "Wait for it, or find and cancel it: winrei jobs", "If its result stays unknown, only a restart of the PC frees the project. Save open work there first."}},
 		{devices.ErrDenied, "denied", "", []string{"studio does not accept this Mac. Nothing ran.", "Connect it again in the WinRei app."}},
 		{devices.Choice{Reason: devices.ErrNoDefault, PCs: pcs}, "ambiguous", "", []string{"Several PCs are connected and none is the default. Nothing ran.", "STUDIO-PC   ready", "LAPTOP      offline", "Use one now: winrei run --target NAME --dir x -- dotnet test", "Always use one: winrei default NAME"}},
 		{devices.Choice{Reason: devices.ErrAmbiguous, PCs: same}, "ambiguous", "PC", []string{"Several PCs are named PC. Nothing ran.", "PC   ready     wr-1", "PC   offline   wr-2", "Use the ID instead, or give one another name in the WinRei app."}},

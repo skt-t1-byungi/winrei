@@ -32,7 +32,7 @@
   <tr><th scope="row">PC 不接受這台 Mac<br><code>does not accept this Mac</code></th><td>PC 上已中斷這台 Mac 的連線。請<a href="{{page "install"}}#connect">重新連線</a>。</td></tr>
   <tr><th scope="row">回應的是另一台 PC<br><code>Another PC answered</code></th><td>沒有傳送任何內容。如果你重新安裝過 WinRei Host，請用新的連線碼連線；如果沒有，請查一下現在是哪台 PC 在用這個位址。</td></tr>
   <tr><th scope="row">PC 上的 WinRei 版本太舊<br><code>is too old</code></th><td>把 <a href="{{page "manage"}}#update">PC 更新</a>到和 Mac 相同的版本。</td></tr>
-  <tr><th scope="row">另一個指令正在使用這個專案<br><code>Another command still uses this project</code></th><td>App、背景指令或它們啟動的程式還在執行。請關閉它，或用 <code>winrei cancel ID</code> 要求關閉。如果沒有反應，或指令本身已經結束，請加上 <code>--force</code>，但未儲存的內容會遺失。如果指令執行到一半時 PC 重新啟動過，這樣也沒有用，請在 Mac 上<a href="{{page "manage"}}#disconnect">中斷與這台 PC 的連線</a>，再重新連線。</td></tr>
+  <tr><th scope="row">另一個指令正在使用這個專案<br><code>Another command still uses this project</code></th><td>App、背景指令或它們啟動的程式還在執行。請關閉它，或用 <code>winrei cancel ID</code> 要求關閉。如果沒有反應，或指令本身已經結束，請加上 <code>--force</code>，但未儲存的內容會遺失。如果指令執行到一半時 PC 重新啟動過，直接執行下一個指令即可。如果某個指令結果不明，專案又一直被占用，請先儲存 PC 上的工作，再重新啟動 PC。</td></tr>
 </table>
 <p>如果鎖定 PC 之後 WinRei Host 的視窗不見了，按一下通知區域的圖示即可。如果圖示也不見了，請開啟 <code>C:\Program Files\WinRei\WinReiHost.exe</code>。沒有視窗時，已連線的 Mac 仍然可以使用。</p>
 

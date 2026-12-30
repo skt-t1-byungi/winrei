@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/skt-t1-byungi/winrei/internal/contract"
+	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
 	"github.com/skt-t1-byungi/winrei/internal/host/access"
 	"github.com/skt-t1-byungi/winrei/internal/host/local"
 	"github.com/skt-t1-byungi/winrei/internal/host/tree"
@@ -481,5 +482,139 @@ func TestReconcileSyntheticPriorBoot(t *testing.T) {
 	}
 	if got, err := j.Wait(); err != nil || got.Exit == nil || got.Exit.Code != 0 {
 		t.Fatal("new request did not run", err)
+	}
+}
+
+// afterRestart makes a fence look as it does once Windows has restarted: the
+// boot has a later number and began after the fence was written. By then the PC
+// can have run for longer than it had when the command started.
+func afterRestart(t *testing.T, fence string) {
+	t.Helper()
+	boot := bootSequence
+	if boot() == 0 {
+		t.Fatal("Windows does not number this boot")
+	}
+	bootSequence = func() uint32 { return boot() + 1 }
+	t.Cleanup(func() { bootSequence = boot })
+	age(t, fence)
+}
+
+// age dates a fence before the current boot.
+func age(t *testing.T, fence string) {
+	t.Helper()
+	before := time.Now().Add(-windows.DurationSinceBoot() - time.Minute)
+	if err := os.Chtimes(fence, before, before); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Lose the Host process during a command, then let Windows restart. The next
+// command may use the project. The lost one is not repeated and stays unknown.
+func TestNextCommandAfterRestart(t *testing.T) {
+	h := &Host{Policy: access.Policy{Dir: t.TempDir()}}
+	if err := h.Policy.Initialize(); err != nil {
+		t.Fatal(err)
+	}
+	who := approve(t, h, "crash-test")
+	id, err := exec.Command(os.Args[0], "-test.run=^TestCrashAfterStart$", "--", h.Policy.Dir).Output()
+	if err != nil || len(id) == 0 {
+		t.Fatal("helper did not acknowledge the run", err)
+	}
+	r := crashRequest(who.Device)
+	base := h.base(who, r.Key)
+	work := filepath.Join(base, "work")
+	if err := os.WriteFile(filepath.Join(work, "release"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	for until := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if _, err := os.Stat(filepath.Join(work, "completed")); err == nil {
+			break
+		}
+		if time.Now().After(until) {
+			t.Fatal("worker did not complete after Host exit")
+		}
+	}
+	q := v1.Acquire{DeviceID: who.Device, WorkspaceID: r.WorkspaceID}
+	if _, err := h.Acquire(who, q); !errors.Is(err, ErrBusy) {
+		t.Fatal("released without a restart", err)
+	}
+	afterRestart(t, filepath.Join(base, "active"))
+	l, err := h.Acquire(who, q)
+	if err != nil {
+		t.Fatal("still blocked after a restart: ", err)
+	}
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if res, live, err := h.Lookup(who, r.Key); err != nil || live != nil || res.State != contract.Unknown || res.RunID != string(id) || res.Exit != nil {
+		t.Fatal("changed the lost result", res, err)
+	}
+	if _, _, err := h.Start(who, r, Input{}, Options{}); !errors.Is(err, ErrLookup) {
+		t.Fatal("repeated the lost command", err)
+	}
+	if b, err := os.ReadFile(filepath.Join(work, "launches")); err != nil || string(b) != "once\n" {
+		t.Fatal("wrong launch count", string(b), err)
+	}
+	r.RequestID = "next"
+	r.Args[2] = "exit-7"
+	j, _, err := h.Start(who, r, Input{}, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err := j.Wait(); err != nil || out.Exit == nil || out.Exit.Code != 7 {
+		t.Fatal("next command failed", err)
+	}
+}
+
+// A project stays blocked until both the boot number and the time show that
+// Windows has restarted. Either of them alone can mislead.
+func TestRestartEvidence(t *testing.T) {
+	boot := bootSequence
+	bootSequence = func() uint32 { return 8 }
+	t.Cleanup(func() { bootSequence = boot })
+	up := windows.DurationSinceBoot()
+	for _, tc := range []struct {
+		name   string
+		boot   uint32
+		uptime time.Duration
+		old    bool // written before the current boot
+		run    string
+		free   bool
+	}{
+		{"soon after the restart", 7, up + time.Hour, false, "run", true},
+		{"long after the restart", 7, time.Minute, true, "run", true},
+		{"same boot", 8, time.Minute, true, "run", false},
+		{"later number, same boot", 7, time.Millisecond, false, "run", false},
+		{"no number", 0, up + time.Hour, true, "run", false},
+		{"receipt of another run", 7, up + time.Hour, true, "other", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, who, r, in := fixture(t, "exit-7")
+			base := h.base(who, r.Key)
+			path := filepath.Join(base, "active")
+			if err := os.MkdirAll(base, 0700); err != nil {
+				t.Fatal(err)
+			}
+			lost := contract.Result{Key: r.Key, RunID: "run", State: contract.Unknown, VerifiedInputID: r.InputID, Reason: "unconfirmed"}
+			fence := executionFence{Key: r.Key, InputID: r.InputID, RunID: tc.run, Reserved: true, Boot: tc.boot, Uptime: tc.uptime}
+			if err := errors.Join(local.Write(receipt(base, r.Key), lost), local.Write(path, fence)); err != nil {
+				t.Fatal(err)
+			}
+			if tc.old {
+				age(t, path)
+			}
+			r.RequestID = "next"
+			j, _, err := h.Start(who, r, in, Options{})
+			if tc.free {
+				if err != nil {
+					t.Fatal(err)
+				}
+				if out, err := j.Wait(); err != nil || out.Exit == nil || out.Exit.Code != 7 {
+					t.Fatal("next command failed", err)
+				}
+			} else if _, e := os.Lstat(path); !errors.Is(err, ErrBusy) || e != nil {
+				t.Fatal("released", err, e)
+			}
+		})
 	}
 }
