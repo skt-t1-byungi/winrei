@@ -6,6 +6,10 @@ import (
 	"testing"
 )
 
+func apply(root *os.File, changes []change) error {
+	return applyBatch(root, changes, func(op func() error) error { return op() })
+}
+
 func pendingChange(t *testing.T) (*Tree, *os.File, state) {
 	t.Helper()
 	tree, _ := workspace(t)

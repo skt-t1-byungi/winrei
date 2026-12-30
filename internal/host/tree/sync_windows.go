@@ -303,7 +303,7 @@ func (tr *Transfer) resolve(check bool, admit func(func() error) error, approved
 	// Never hold the service ledger for the entire upload or for the
 	// subsequent full readback. A rejected batch rolls back prior moves.
 	for batch := range slices.Chunk(changes, 32) {
-		if err = admit(func() error { return apply(root, batch) }); err != nil {
+		if err = applyBatch(root, batch, admit); err != nil {
 			return errors.Join(err, t.rollback(root, s))
 		}
 	}

@@ -312,21 +312,47 @@ func (t *Tree) removeVerified(name string, want digest, id uint64) error {
 	return local.DeletePinned(f)
 }
 
-func apply(root *os.File, changes []change) error {
+// Hash before admission, then move those exact handles. They deny writes
+// and renames until this batch ends, including while awaiting the ledger.
+func applyBatch(root *os.File, changes []change, admit func(func() error) error) error {
+	type moveFile struct {
+		source      *os.File
+		destination string
+	}
+	var moves []moveFile
+	defer func() {
+		for _, m := range moves {
+			m.source.Close()
+		}
+	}()
+	pin := func(src, dst string, want digest, id uint64) error {
+		f, err := verifiedMove(root, src, want, id)
+		if err == nil {
+			moves = append(moves, moveFile{f, dst})
+		}
+		return err
+	}
 	for _, c := range changes {
 		name := workPath(c.Name)
 		if c.Before.Present {
-			if err := relocate(root, name, c.backup(), c.Before.Digest, c.BeforeID); err != nil {
+			if err := pin(name, c.backup(), c.Before.Digest, c.BeforeID); err != nil {
 				return err
 			}
 		}
 		if c.After.Present {
-			if err := relocate(root, c.incoming(), name, c.After.Digest, c.StagedID); err != nil {
+			if err := pin(c.incoming(), name, c.After.Digest, c.StagedID); err != nil {
 				return err
 			}
 		}
 	}
-	return nil
+	return admit(func() error {
+		for _, m := range moves {
+			if err := renamePinned(root, m.source, m.destination); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // Only after saving the preparation record can staged bytes outlive
@@ -435,14 +461,26 @@ func verifySource(f *os.File, want digest, id uint64) error {
 // Move the checked handle, with ReplaceIfExists disabled. A competing
 // Windows write or newly created destination must stop the update.
 func relocate(root *os.File, src, dst string, want digest, id uint64) error {
-	f, err := at(root, src, move, false)
+	f, err := verifiedMove(root, src, want, id)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	if err := verifySource(f, want, id); err != nil {
-		return err
+	return renamePinned(root, f, dst)
+}
+
+func verifiedMove(root *os.File, src string, want digest, id uint64) (*os.File, error) {
+	f, err := at(root, src, move, false)
+	if err != nil {
+		return nil, err
 	}
+	if err := verifySource(f, want, id); err != nil {
+		return nil, errors.Join(err, f.Close())
+	}
+	return f, nil
+}
+
+func renamePinned(root, f *os.File, dst string) error {
 	parent := root
 	if dir := path.Dir(dst); dir != "." {
 		for p := range strings.SplitSeq(dir, "/") {
