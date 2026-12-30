@@ -9,7 +9,7 @@ approval by Windows is normally the only question. A small window shows the prog
 then it closes and WinRei Host opens. Setup leaves OpenSSH, personal
 credentials and RDP policy untouched.
 
-Other windows appear only for a [failure](#failures-and-error-numbers), an
+Other windows appear only for a [failure](#failures-and-error-numbers), a
 busy or uncertain update, or a Host that did not open.
 The [command line](#machine-setup-for-the-first-trial) shows every detail and
 asks before it changes anything.
@@ -28,6 +28,7 @@ $out = Join-Path $env:TEMP ([guid]::NewGuid().ToString("N"))
 ./packaging/windows/build.ps1 $out
 $exe = Join-Path $out 'WinRei-Setup.exe'
 Get-FileHash -LiteralPath $exe -Algorithm SHA256
+Get-AuthenticodeSignature -LiteralPath $exe | Select-Object Status, SignerCertificate
 & $exe --inspect | Out-String
 & $exe --self-check | Out-String
 & $exe --pair-check | Out-String
@@ -47,7 +48,11 @@ It makes no network connection.
 suggested next checks. It neither starts a service nor authorizes access.
 
 Keep the EXE with `NOTICES.txt`, `BUILD.txt`, `README.txt` and `SHA256SUMS`.
-The checksum detects changes but cannot authenticate a publisher.
+The checksum detects changes but cannot authenticate a publisher. The private
+preview build checks the EXE before running it and records
+`Authenticode=NotSigned` in `BUILD.txt`. A different result stops packaging.
+Verify the EXE again before distribution and review the notices in
+[#84](https://github.com/skt-t1-byungi/winrei/issues/84).
 **Unsigned**. Windows may warn or block execution. Follow device policy.
 
 After a change of `cmd/winrei-host/app.manifest`, run `go run manifest_gen.go`

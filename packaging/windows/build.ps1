@@ -18,10 +18,17 @@ try {
     $exe = Join-Path $out 'WinRei-Setup.exe'
     go build -mod=readonly -buildvcs=true -trimpath -tags mygo_noinspector -ldflags '-H windowsgui -s -w' -o $exe ./cmd/winrei-host
     if ($LASTEXITCODE) { throw 'Build failed.' }
+    # The preview's two guides describe an unsigned executable. Check the
+    # produced file before running it and keep the observation with the build.
+    $signature = Get-AuthenticodeSignature -LiteralPath $exe -ErrorAction Stop
+    if ($signature.Status -ne 'NotSigned' -or $null -ne $signature.SignerCertificate) {
+        throw 'Unexpected signature status. Review the installer and its publisher disclosure.'
+    }
     $info = go version -m $exe
     if ($LASTEXITCODE -or -not ($info -match 'vcs.modified=false')) { throw 'Missing clean build provenance.' }
     $info[0] = $info[0].Replace($exe,'WinRei-Setup.exe')
     $info | Set-Content -Encoding utf8 "$out/BUILD.txt"
+    "Authenticode=$($signature.Status)" | Add-Content -Encoding utf8 "$out/BUILD.txt"
     $licenses = [ordered]@{
         'WinRei' = "$repo/LICENSE"
         'Go' = "$(go env GOROOT)/LICENSE"
