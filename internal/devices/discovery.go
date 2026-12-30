@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"net/url"
 	"os/exec"
 	"runtime"
 	"slices"
@@ -126,5 +127,6 @@ func desktopURI(d Device) (string, error) {
 	if ip, err := netip.ParseAddr(address); err == nil && ip.Is6() {
 		address = "[" + address + "]"
 	}
-	return "rdp://full%20address=s:" + address, nil
+	// macOS open treats an unescaped colon here as a port separator.
+	return "rdp://full%20address=" + url.QueryEscape("s:"+address), nil
 }
