@@ -4,6 +4,11 @@
 
 ## On the real PC
 
+The [two-Mac check](../../docs/first-pair.md#second-mac-on-the-same-pc)
+on 2026-12-30 used installed Host `8042231`. The owner signed in through
+Windows App and saw the PC lock after disconnect. Removing the second Mac
+in WinRei Host left the first Mac's access intact.
+
 On 2026-12-22, Windows 11 Pro 26300 x64, signed in and unlocked. The Host came
 from the trial branch, with enrollment on. These checks belong to parts of
 PKG-02, PKG-05, CON-02, CON-03, CON-05 and RUN-05.
@@ -134,7 +139,7 @@ loopback connections. No row closes a paired acceptance check. The dated
 reports, their screenshots of earlier interfaces and the measurements stay in
 [the tree at `96cff9c`](https://github.com/skt-t1-byungi/winrei/tree/96cff9c/packaging/windows).
 
-| IDs | Shown locally | Still open |
+| IDs | Shown locally | Open before the first pair |
 |---|---|---|
 | CON-01–06 · AT-04–08 | Consent, refusal, expiry, five attempts, pinned identity, revocation on a reused channel, persisted pause. Record creation and withdrawal with injected registration | A changed identity and a second Mac on real devices |
 | WS-01–06 · AT-09–12 | Byte round trip, same-size edits, conflict review, aliases, junctions, alternate streams, hard links. Forced exits during upload, copy, ownership, commit and fence | Real network cuts, slow or full disks, other filesystems, power loss |

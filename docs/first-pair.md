@@ -11,6 +11,11 @@ holds the history up to that point.
 
 ## Current state
 
+**Two Macs used the same PC on 2026-12-30.** The [second Mac](#second-mac-on-the-same-pc)
+opened Windows App from the CLI and kept its pairing across a restart.
+The owner then disconnected only that Mac in WinRei Host. The original
+Mac still passed `inspect` and is the only Mac left in the Windows list.
+
 **Code-only pairing and the Go sample loop worked on the first pair.**
 On 2026-12-29 the [signed Mac app and CLI](../packaging/macos/README.md)
 and Windows Host used [`e8f62f6`](https://github.com/skt-t1-byungi/winrei/commit/e8f62f69125fbdff6677ee17d43deb16455e0f37)
@@ -74,8 +79,10 @@ its pins needs a new review.
 2. **Real devices** ([#21](https://github.com/skt-t1-byungi/winrei/issues/21)).
    Test a lost initial acknowledgement. Repeat the outage across a reboot. See the
    [Wi-Fi checks](#one-wi-fi-interruption) for the cases already covered.
-   A Mac restart, Windows App handoff, multiple devices and the remaining
-   [acceptance checks](acceptance.md) still need the appropriate systems.
+   Restart the original Mac with its signed app and CLI. Test the **Mac app**
+   handoff on a Mac allowed to run Windows App. The [second Mac](#second-mac-on-the-same-pc)
+   covered the CLI path only. Use a second PC for target selection and
+   address changes (AT-06) and Windows Home for the edition comparison (AT-02).
    Verify the replacement notice and saved choices after reinstalling a PC.
    With owner approval, unpair an offline test PC. When it returns, use
    `inspect` from the same build and check removal on Windows (AT-05, AT-06).
@@ -338,10 +345,50 @@ and verified all 512. The edited file matched when pulled.
 After Windows App was installed, macOS rejected the address format sent by
 the installed CLI. A separate request with the address value URL-encoded
 passed the macOS URL check. Local policy prevented Windows App from
-starting even when opened on its own. The connection, sign-in and lock
-after disconnect remain unverified. Retest the CLI and the Mac app on a
-Mac where Windows App can run.
+starting even when opened on its own. This Mac never reached sign-in.
+The [second Mac](#second-mac-on-the-same-pc) exercised the CLI fix in
+[#78](https://github.com/skt-t1-byungi/winrei/pull/78).
 
 [#21](https://github.com/skt-t1-byungi/winrei/issues/21) remains open.
 These runs did not isolate loss of the initial background acknowledgement
 or combine an outage with a restart.
+
+## Second Mac on the same PC
+
+On 2026-12-30, Mac B (Apple M3, macOS 27.3.1 arm64) used the ad hoc CLI
+from [`c1fae9b`](https://github.com/skt-t1-byungi/winrei/commit/c1fae9bf42d9103c30b8688d2fa422fd51ff79b1)
+(tree `2eb23b2`, Go 1.27.5, wire v1 / D-016). The installed Host on Windows
+11 Pro x64 build 26300 matched the [recorded hash](../packaging/windows/handoff.md#current-state)
+for `8042231`. Mac A is the original signed Mac, last recorded at `39f7538`.
+The owner reported A's results. Its build was not rechecked.
+
+| Check | Observation on these builds |
+|---|---|
+| Discovery and direct entry (AT-04) | B had no saved PC. `discover` found one candidate on the shared network. The owner typed the matching address and paired once through the CLI. Windows listed both Macs separately. B passed `inspect`. Discovery remained available. |
+| Transfer and result (AT-12, AT-13) | `run` sent two synthetic inputs. Windows verified the file hash and returned the intended exit 7. `status` agreed and `pull` returned all 65,547 bytes unchanged. |
+| Window capture (AT-16, AT-17) | Windows built and ran a Go dialog. Only the selected 133 × 140 window was captured. After a normal cancel by run ID, `status` showed exit 0 and capture returned `closed` with no image. |
+| B restart (CON-03) | B restarted after the session checks below. The CLI hash and saved target were unchanged. `inspect` passed without another code. A did not restart. |
+| Selective revocation (AT-06) | A passed `inspect` before and after the owner removed only B in Windows. B's original CLI returned `denied` (exit 1). Its local entry remained. Windows listed only A. |
+
+### Windows App from the CLI
+
+1. **Before installation (AT-02, UI-03).** With RDP ready, `winrei desktop`
+   printed a lock warning and App Store guidance and exited 1. The owner
+   installed Windows App 11.4.6 and confirmed that it opened on its own.
+2. **Handoff and sign-in (AT-17, UI-03).** Both requests after installation warned about
+   locking and returned 0. The owner reported a timeout on the first attempt.
+   Before retrying, B showed no RDP connection to the PC and Windows
+   reported a console session. On the second attempt the owner confirmed
+   sign-in to the intended PC and the session changed to RDP.
+3. **Disconnect and unlock (AT-16, UI-01, UI-02).** A new test dialog was
+   captured during the session. After disconnect the owner saw the PC lock.
+   `inspect` reported `ready` with desktop `unavailable`. The run stayed
+   active. Capture returned `desktop-unavailable` and wrote no file. After
+   the owner unlocked the PC, a fresh capture of the same run showed the
+   test text again. The dialog closed normally by run ID with exit 0.
+   The synthetic files and images were removed.
+
+The [ad hoc CLI](install.md#3-connect-them) kept its own key. The WinRei
+app path remains unverified. This one-PC check also leaves offline removal,
+two-PC routing and the later Host changes in [#80](https://github.com/skt-t1-byungi/winrei/issues/80)
+and [#81](https://github.com/skt-t1-byungi/winrei/issues/81) open.
