@@ -76,7 +76,8 @@ func Run() error {
 		return client.Refresh(ctx, store, pc, jobs)
 	}
 	a.browse = devices.Browse
-	a.desktop = devices.OpenDesktop
+	a.desktop, a.signInOptions = store.OpenDesktop, store.OpenSignInOptions
+	a.openURL = func(url string) { ui.Current().OpenURL(url) }
 	a.note.Set(a.message(loadErr))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

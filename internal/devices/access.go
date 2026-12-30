@@ -377,7 +377,7 @@ func (s *Store) remember(ctx context.Context, macID string, a pairing, next succ
 		p, shown := cfg.onlyAt(a.Address), next.replaces
 		if shown != nil && p != nil && p.Scope == shown.Enrollment && p.ID == shown.ID &&
 			(cfg.Default == p.ID) == shown.Default && slices.Equal(cfg.projectsFor(p.ID), shown.Projects) {
-			p.State, pc.Replaced = "revocation-pending", true
+			p.State, p.Login, pc.Replaced = "revocation-pending", v1.Account{}, true
 			a.Name = p.Name
 			if cfg.Default == p.ID {
 				cfg.Default = a.ID
@@ -597,24 +597,34 @@ func (s *Store) Check(ctx context.Context, id string) (Device, error) {
 		return d, err
 	}
 	if cfg, err := s.SSHConfig(ctx, d.ID, d.Enrollment); err == nil {
-		s.learn(&d, s.names(ctx, cfg, false))
+		name, login := s.names(ctx, cfg, false)
+		s.learn(&d, name, login)
 	}
 	return d, nil
 }
 
-// learn stores what the PC calls itself. The name is only a hint for people,
-// so nothing depends on whether it arrives or can be saved.
-func (s *Store) learn(d *Device, name string) {
-	if !v1.ValidName(name) || name == d.PCName {
-		return
-	}
+// learn stores what the PC calls itself and its account. Both are only hints for
+// people, so nothing depends on whether they arrive or can be saved. What wasn't
+// heard stays as it is stored, because another check may have learned it. Either
+// way d gets what is stored then.
+func (s *Store) learn(d *Device, name string, login *v1.Account) {
 	_ = s.update(func(c *settings) error {
 		i := c.scope(d.Enrollment)
 		if i < 0 || c.Paired[i].pending() {
 			return ErrNotFound
 		}
-		c.Paired[i].PCName = name
-		d.PCName, d.Alias = name, c.Paired[i].shown().Alias
+		p := &c.Paired[i]
+		old := *p
+		if v1.ValidName(name) {
+			p.PCName = name
+		}
+		if login != nil && (login.Name == "" || v1.ValidName(login.Name)) {
+			p.Login = *login
+		}
+		d.PCName, d.Account, d.Alias = p.PCName, p.Login, p.shown().Alias
+		if p.PCName == old.PCName && p.Login == old.Login {
+			return errors.New("nothing to save")
+		}
 		return nil
 	})
 }
@@ -646,8 +656,8 @@ func (s *Store) check(ctx context.Context, id, scope string) (Device, error) {
 			return ErrPending
 		}
 		// A new name or the time of another check is no reason for doubt.
-		p.Name, p.PCName = current.Name, current.PCName
-		before.Name, before.PCName, before.Checked = current.Name, current.PCName, current.Checked
+		p.Name, p.PCName, p.Login = current.Name, current.PCName, current.Login
+		before.Name, before.PCName, before.Login, before.Checked = current.Name, current.PCName, current.Login, current.Checked
 		if *current != before || c.MacID != cfg.MacID {
 			return ErrUnknown
 		}
@@ -670,7 +680,7 @@ func (s *Store) Revoke(ctx context.Context, id string) error {
 		if err != nil {
 			return err
 		}
-		p.State = "revocation-pending"
+		p.State, p.Login = "revocation-pending", v1.Account{}
 		if c.Default == id {
 			c.Default = ""
 		}

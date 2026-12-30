@@ -14,6 +14,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
 	"github.com/skt-t1-byungi/winrei/internal/transport/sshwire"
 )
 
@@ -328,6 +329,8 @@ func TestPairAgain(t *testing.T) {
 			if s.Map(project, h.ID) != nil {
 				t.Fatal("choices")
 			}
+			known := stored(t, s).Paired[0].shown()
+			s.learn(&known, "", &v1.Account{Name: "demo"})
 			first := stored(t, s).Paired[0]
 			tc.before(s, h, pc)
 			was := stored(t, s)
@@ -335,7 +338,7 @@ func TestPairAgain(t *testing.T) {
 			if !errors.Is(err, tc.want) {
 				t.Fatal(err)
 			}
-			want := &Former{Device: first.Device, Default: true, Projects: []string{project}, NoKey: tc.noKey}
+			want := &Former{Device: first.shown(), Default: true, Projects: []string{project}, NoKey: tc.noKey}
 			if tc.hidden {
 				want = nil
 			}
@@ -345,6 +348,11 @@ func TestPairAgain(t *testing.T) {
 			after := stored(t, s)
 			if len(vault) != tc.keys || len(after.Paired) != tc.rows || h.revokes != tc.revokes {
 				t.Fatal("left", len(vault), after.Paired, h.revokes)
+			}
+			for _, p := range after.Paired {
+				if (p.Login.Name != "") != (p.Scope == first.Scope && !p.pending()) {
+					t.Fatal("wrong account", p.Login, p.State)
+				}
 			}
 			if tc.want != nil && !slices.Equal(after.Paired, was.Paired) {
 				t.Fatal("a failed attempt changed a stored PC")

@@ -85,7 +85,7 @@ func (h Hello) Accept(peer Hello) error {
 			return ErrFrame
 		}
 		switch c {
-		case "workspace", "foreground", "logs", "label", "name", "console":
+		case "workspace", "foreground", "logs", "label", "name", "console", "account":
 		case "tail":
 			if !h.has("foreground") && !h.has("logs") {
 				return ErrFrame
@@ -303,6 +303,8 @@ func (f Frame) Match(response Frame) bool {
 		return ValidName(r.Name)
 	case *Console:
 		return r.CodePage > 0 && r.CodePage <= math.MaxUint16
+	case *Account:
+		return ValidName(r.Name)
 	case *Inventory:
 		return f.Body.(*Inspect).accepts(r)
 	case *Slot:

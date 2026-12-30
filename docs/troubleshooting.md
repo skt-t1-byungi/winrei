@@ -21,7 +21,8 @@ that it needs. `winrei jobs` lists recent commands with their IDs.
   [Lost connection](#the-connection-dropped-during-a-command) ·
   [A command doesn't stop](#a-command-doesnt-stop) ·
   [Several PCs](#winrei-asks-which-pc-to-use)
-- **Windows on the screen:** [No screenshot](#there-is-no-screenshot-of-the-window)
+- **Windows on the screen:** [No screenshot](#there-is-no-screenshot-of-the-window) ·
+  [Windows App password](#windows-app-doesnt-accept-the-password)
 
 ## Windows blocks the setup file
 
@@ -241,6 +242,25 @@ winrei run --target STUDIO-PC -- dotnet test  # use it once
 
 - **You started it with `winrei run` alone.** Only apps started with
   `winrei run --gui` open on the desktop.
+
+## Windows App doesn't accept the password
+
+Remote Desktop takes the password of the Windows account, never the PIN. WinRei
+fills in the user name and says which password it is. If the name is missing,
+update both apps and choose **Check again** in WinRei on the Mac. WinRei doesn't
+name an account of a domain or an organization. Sign in to such a PC the way
+your administrator tells you. Type a name that contains `&` or `%` yourself.
+
+After **Open**, choose **Set password…** in the same row:
+
+- **Microsoft account.** The page to change it opens in the browser of the Mac.
+  Then sign in once at the PC with the new password instead of the PIN. Until
+  then the PC may accept only the old one. If it offers no password there, first
+  turn off **only allow Windows Hello sign-in** in its sign-in options.
+- **Account of that PC.** The sign-in options open on the screen of the PC.
+  Unlock it first. An account without a password can't sign in remotely.
+
+WinRei never asks for this password. Windows App can remember it.
 
 ## Still stuck?
 

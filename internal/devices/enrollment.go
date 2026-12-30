@@ -143,7 +143,8 @@ func (s *Store) register(ctx context.Context, macID, address, code string, shown
 	// A failed readiness probe keeps the approved identity for inspect.
 	err = s.first(ctx, &paired)
 	if err == nil && s.names != nil {
-		s.learn(&paired.Device, s.names(ctx, cfg, true))
+		name, login := s.names(ctx, cfg, true)
+		s.learn(&paired.Device, name, login)
 	}
 	return paired, err
 }
