@@ -10,6 +10,7 @@ import (
 
 	"github.com/skt-t1-byungi/winrei/internal/contract"
 	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
+	"github.com/skt-t1-byungi/winrei/internal/host/locale"
 )
 
 // Exercise the real MyGo preview via the same pinned connection as the
@@ -29,7 +30,7 @@ func TestV1DesktopLoopback(t *testing.T) {
 	caps := []string{"workspace", "foreground", "live", "desktop", "replace"}
 	p := l.connect(caps...)
 	var last *v1.Selection
-	for _, lang := range []string{"en", "ko"} {
+	for _, lang := range locale.Tags() {
 		l.req.RequestID = "gui-" + lang
 		l.req.Args = []string{"setup", lang}
 		var lease *v1.Lease

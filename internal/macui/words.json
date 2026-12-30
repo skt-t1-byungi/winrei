@@ -1,0 +1,1482 @@
+{
+  "Install tools": {
+    "ja": "ツールを導入",
+    "zh-Hans": "安装工具",
+    "zh-Hant": "安裝工具"
+  },
+  "Choose a PC": {
+    "ja": "PCを選択",
+    "zh-Hans": "选择 PC",
+    "zh-Hant": "選擇 PC"
+  },
+  "Enter code": {
+    "ja": "コードを入力",
+    "zh-Hans": "输入连接码",
+    "zh-Hant": "輸入連線碼"
+  },
+  "Check access": {
+    "ja": "接続を確認",
+    "zh-Hans": "确认连接",
+    "zh-Hant": "確認連線"
+  },
+  "Connect a PC": {
+    "ja": "PCを接続",
+    "zh-Hans": "连接 PC",
+    "zh-Hant": "連接 PC"
+  },
+  "This Mac": {
+    "ja": "このMac",
+    "zh-Hans": "这台 Mac",
+    "zh-Hant": "這台 Mac"
+  },
+  "Back": {
+    "ja": "戻る",
+    "zh-Hans": "返回",
+    "zh-Hant": "返回"
+  },
+  "Cancel": {
+    "ja": "キャンセル",
+    "zh-Hans": "取消",
+    "zh-Hant": "取消"
+  },
+  "Continue": {
+    "ja": "続ける",
+    "zh-Hans": "继续",
+    "zh-Hant": "繼續"
+  },
+  "Connect": {
+    "ja": "接続",
+    "zh-Hans": "连接",
+    "zh-Hant": "連線"
+  },
+  "Close": {
+    "ja": "閉じる",
+    "zh-Hans": "关闭",
+    "zh-Hant": "關閉"
+  },
+  "Check again": {
+    "ja": "もう一度確認",
+    "zh-Hans": "重新检查",
+    "zh-Hant": "重新檢查"
+  },
+  "Done": {
+    "ja": "完了",
+    "zh-Hans": "完成",
+    "zh-Hant": "完成"
+  },
+  "Checked %s.": {
+    "ja": "%sに確認した状態です。",
+    "zh-Hans": "上次检查：%s",
+    "zh-Hant": "上次檢查：%s"
+  },
+  "Resolve": {
+    "ja": "競合を解決",
+    "zh-Hans": "解决冲突",
+    "zh-Hant": "解決衝突"
+  },
+  "Choose what to install on this Mac.": {
+    "ja": "このMacにインストールする項目を選んでください。",
+    "zh-Hans": "选择要在这台 Mac 上安装的内容。",
+    "zh-Hant": "選擇要安裝到這台 Mac 的項目。"
+  },
+  "Everything is installed.": {
+    "ja": "すべてインストール済みです。",
+    "zh-Hans": "已全部安装。",
+    "zh-Hant": "已全部安裝。"
+  },
+  "Terminal and agents": {
+    "ja": "ターミナルとエージェント",
+    "zh-Hans": "终端与 Agent",
+    "zh-Hant": "終端機與 Agent"
+  },
+  "Install": {
+    "ja": "インストール",
+    "zh-Hans": "安装",
+    "zh-Hant": "安裝"
+  },
+  "Reinstall": {
+    "ja": "再インストール",
+    "zh-Hans": "重新安装",
+    "zh-Hant": "重新安裝"
+  },
+  "The command is missing or can’t be executed.": {
+    "ja": "コマンドが見つからないか、実行できません。",
+    "zh-Hans": "命令文件缺失或无法执行。",
+    "zh-Hant": "找不到指令檔，或無法執行。"
+  },
+  "The skill file is missing.": {
+    "ja": "スキルのファイルが見つかりません。",
+    "zh-Hans": "找不到技能文件。",
+    "zh-Hant": "找不到技能檔案。"
+  },
+  "Update": {
+    "ja": "アップデート",
+    "zh-Hans": "更新",
+    "zh-Hant": "更新"
+  },
+  "The app includes a different version.": {
+    "ja": "このアプリに含まれるバージョンと異なります。",
+    "zh-Hans": "与此应用附带的版本不同。",
+    "zh-Hant": "與這個 App 內附的版本不同。"
+  },
+  "This skill was edited or isn’t WinRei’s, so it was left alone. To use the new version, move or delete it, then install.": {
+    "ja": "編集されたスキル、またはWinRei以外のスキルなので、そのまま残しました。新しいバージョンを使うには、移動または削除してからインストールしてください。",
+    "zh-Hans": "这个技能已被修改，或不是由 WinRei 安装的，因此保持原样。如需使用新版本，请先移走或删除它，再安装。",
+    "zh-Hant": "這個技能已被修改，或不是由 WinRei 安裝的，因此維持原樣。若要使用新版本，請先移走或刪除它，再安裝。"
+  },
+  "The file was changed or there is another winrei command, so it was left alone.": {
+    "ja": "ファイルが変更されているか、別のwinreiコマンドがあるため、そのまま残しました。",
+    "zh-Hans": "文件已被修改，或已有其他 winrei 命令，因此保持原样。",
+    "zh-Hant": "檔案已被修改，或已有其他 winrei 指令，因此維持原樣。"
+  },
+  "✓  Installed": {
+    "ja": "✓  インストール済み",
+    "zh-Hans": "✓  已安装",
+    "zh-Hant": "✓  已安裝"
+  },
+  "Show in Finder": {
+    "ja": "Finderに表示",
+    "zh-Hans": "在访达中显示",
+    "zh-Hant": "在 Finder 中顯示"
+  },
+  "Couldn’t find this path in Finder. ": {
+    "ja": "Finderでこのパスが見つかりませんでした。",
+    "zh-Hans": "在访达中找不到此路径。",
+    "zh-Hant": "在 Finder 中找不到這個路徑。"
+  },
+  "Terminal": {
+    "ja": "ターミナル",
+    "zh-Hans": "终端",
+    "zh-Hant": "終端機"
+  },
+  "winrei command": {
+    "ja": "winreiコマンド",
+    "zh-Hans": "winrei 命令",
+    "zh-Hant": "winrei 指令"
+  },
+  "If your terminal can’t find winrei, run ~/.local/bin/winrei.": {
+    "ja": "ターミナルでwinreiが見つからない場合は、~/.local/bin/winreiを実行してください。",
+    "zh-Hans": "如果终端找不到 winrei，请运行 ~/.local/bin/winrei。",
+    "zh-Hant": "如果終端機找不到 winrei，請執行 ~/.local/bin/winrei。"
+  },
+  "WinRei skill for agents": {
+    "ja": "エージェント用のWinReiスキル",
+    "zh-Hans": "供 Agent 使用的 WinRei 技能",
+    "zh-Hant": "供 Agent 使用的 WinRei 技能"
+  },
+  "The agents share this skill. Reinstalling it restores access for both.": {
+    "ja": "2つのエージェントが同じスキルを使っています。再インストールすると、どちらでも使えるようになります。",
+    "zh-Hans": "两个 Agent 共用这个技能。重新安装后，两边都能恢复使用。",
+    "zh-Hant": "兩個 Agent 共用這個技能。重新安裝後，兩邊都能恢復使用。"
+  },
+  "Once a PC is connected, ask your agent to build and test on Windows.": {
+    "ja": "PCを接続したら、Windowsでのビルドやテストをエージェントに任せられます。",
+    "zh-Hans": "连接 PC 后，就可以让 Agent 在 Windows 上构建和测试。",
+    "zh-Hant": "連接 PC 後，就能請 Agent 在 Windows 上建置和測試。"
+  },
+  "This version can’t connect a new PC. You can still install the tools on this Mac.": {
+    "ja": "このバージョンでは新しいPCを接続できません。このMacへのツールのインストールはできます。",
+    "zh-Hans": "此版本无法连接新的 PC。你仍然可以在这台 Mac 上安装工具。",
+    "zh-Hant": "這個版本無法連接新的 PC。你還是可以在這台 Mac 上安裝工具。"
+  },
+  "Later": {
+    "ja": "あとで",
+    "zh-Hans": "稍后",
+    "zh-Hant": "稍後"
+  },
+  "Skip": {
+    "ja": "スキップ",
+    "zh-Hans": "跳过",
+    "zh-Hant": "略過"
+  },
+  "Install selected": {
+    "ja": "選択した項目をインストール",
+    "zh-Hans": "安装所选内容",
+    "zh-Hant": "安裝所選項目"
+  },
+  "Apply changes": {
+    "ja": "変更を適用",
+    "zh-Hans": "应用更改",
+    "zh-Hant": "套用變更"
+  },
+  "Installing…": {
+    "ja": "インストール中…",
+    "zh-Hans": "正在安装…",
+    "zh-Hant": "正在安裝…"
+  },
+  "Couldn’t finish installation. Check existing files and write permissions.": {
+    "ja": "インストールを完了できませんでした。インストール先にあるファイルと書き込み権限を確認してください。",
+    "zh-Hans": "安装未完成。请检查目标位置的现有文件和写入权限。",
+    "zh-Hant": "安裝未完成。請檢查目標位置的現有檔案和寫入權限。"
+  },
+  "In WinRei Host on the PC, choose Connect a Mac.": {
+    "ja": "PCのWinRei Hostで「Macを接続」を押してください。",
+    "zh-Hans": "请在 PC 上的 WinRei Host 中点击“连接 Mac”。",
+    "zh-Hant": "請在 PC 上的 WinRei Host 按一下「連接 Mac」。"
+  },
+  "Nearby PCs": {
+    "ja": "近くのPC",
+    "zh-Hans": "附近的 PC",
+    "zh-Hant": "附近的 PC"
+  },
+  "WinRei may not look for PCs on this network.": {
+    "ja": "このネットワークでPCを探す許可がありません。",
+    "zh-Hans": "WinRei 没有权限在此网络中查找 PC。",
+    "zh-Hant": "WinRei 沒有權限在這個網路上尋找 PC。"
+  },
+  "Allow Local Network access for WinRei in Settings, then search again.": {
+    "ja": "システム設定の「ローカルネットワーク」でWinReiをオンにしてから、もう一度探してください。",
+    "zh-Hans": "请在系统设置中允许 WinRei 访问本地网络，然后重新查找。",
+    "zh-Hant": "請在「系統設定」中允許 WinRei 取用區域網路，然後重新搜尋。"
+  },
+  "No PCs found nearby.": {
+    "ja": "近くにPCが見つかりません。",
+    "zh-Hans": "附近没有找到 PC。",
+    "zh-Hant": "附近找不到 PC。"
+  },
+  "A paused PC doesn’t appear. Choose Connect a Mac there, then search again.": {
+    "ja": "一時停止中のPCは表示されません。PCで「Macを接続」を押してから、もう一度探してください。",
+    "zh-Hans": "已暂停的 PC 不会显示。请在 PC 上点击“连接 Mac”，然后重新查找。",
+    "zh-Hant": "已暫停的 PC 不會顯示。請在 PC 上按一下「連接 Mac」，然後重新搜尋。"
+  },
+  "Search again": {
+    "ja": "もう一度探す",
+    "zh-Hans": "重新查找",
+    "zh-Hant": "重新搜尋"
+  },
+  "Local Network settings": {
+    "ja": "ローカルネットワークの設定",
+    "zh-Hans": "本地网络设置",
+    "zh-Hant": "區域網路設定"
+  },
+  "Not in the list?": {
+    "ja": "一覧にない場合",
+    "zh-Hans": "列表中没有？",
+    "zh-Hant": "清單裡沒有？"
+  },
+  "Address shown on the PC": {
+    "ja": "PCに表示されたアドレス",
+    "zh-Hans": "PC 上显示的地址",
+    "zh-Hant": "PC 上顯示的位址"
+  },
+  "PC address": {
+    "ja": "PCのアドレス",
+    "zh-Hans": "PC 地址",
+    "zh-Hant": "PC 位址"
+  },
+  "Enter the connection code": {
+    "ja": "接続コードを入力",
+    "zh-Hans": "输入连接码",
+    "zh-Hant": "輸入連線碼"
+  },
+  "Type the six digits shown on “%s”.": {
+    "ja": "「%s」に表示された6桁の数字を入力してください。",
+    "zh-Hans": "请输入“%s”上显示的六位数字。",
+    "zh-Hant": "請輸入「%s」上顯示的六位數字。"
+  },
+  "Connection code": {
+    "ja": "接続コード",
+    "zh-Hans": "连接码",
+    "zh-Hant": "連線碼"
+  },
+  "Name of this Mac on the PC: %s": {
+    "ja": "PCに表示されるこのMacの名前: %s",
+    "zh-Hans": "这台 Mac 在 PC 上显示的名称：%s",
+    "zh-Hant": "這台 Mac 在 PC 上顯示的名稱：%s"
+  },
+  "What this Mac can do then": {
+    "ja": "接続すると、このMacからできること",
+    "zh-Hans": "连接后，这台 Mac 可以",
+    "zh-Hant": "連線後，這台 Mac 可以"
+  },
+  "Commands": {
+    "ja": "コマンドの実行",
+    "zh-Hans": "运行命令",
+    "zh-Hant": "執行指令"
+  },
+  "As the Windows account, also outside the project folder": {
+    "ja": "Windowsアカウントの権限（プロジェクト外も可）",
+    "zh-Hans": "以 Windows 账户的身份，不限于项目文件夹",
+    "zh-Hant": "以 Windows 帳戶執行，不限專案資料夾"
+  },
+  "Files": {
+    "ja": "ファイル転送",
+    "zh-Hans": "传输文件",
+    "zh-Hant": "傳輸檔案"
+  },
+  "The project and its results": {
+    "ja": "プロジェクトとその成果物",
+    "zh-Hans": "项目文件和构建产物",
+    "zh-Hant": "專案檔案和建置結果"
+  },
+  "Capture": {
+    "ja": "スクリーンショット",
+    "zh-Hans": "截取窗口",
+    "zh-Hant": "擷取視窗"
+  },
+  "Only windows of apps that this Mac started": {
+    "ja": "このMacから起動したアプリのウィンドウのみ",
+    "zh-Hans": "仅限这台 Mac 启动的应用",
+    "zh-Hant": "僅限這台 Mac 啟動的 App"
+  },
+  "With an administrator account, that is the whole PC.": {
+    "ja": "管理者アカウントなら、PC全体を操作できます。",
+    "zh-Hans": "如果是管理员账户，就能控制整台 PC。",
+    "zh-Hant": "如果是系統管理員帳戶，就能控制整台 PC。"
+  },
+  "This connects the stored PC “%s” again.": {
+    "ja": "保存済みのPC「%s」にもう一度接続します。",
+    "zh-Hans": "将重新连接已保存的 PC“%s”。",
+    "zh-Hant": "將重新連接已儲存的 PC「%s」。"
+  },
+  " It takes over %s.": {
+    "ja": "%sも引き継がれます。",
+    "zh-Hans": "将沿用%s。",
+    "zh-Hant": "會沿用%s。"
+  },
+  " This Mac can’t tell whether it is the same PC. Continue only if it is.": {
+    "ja": "同じPCかどうかは確認できません。そのPCに間違いない場合だけ続けてください。",
+    "zh-Hans": "无法确认是否为同一台 PC，请仅在确定是同一台时继续。",
+    "zh-Hant": "無法確認是否為同一台 PC。請確定是同一台再繼續。"
+  },
+  " Cancel if it is a different PC.": {
+    "ja": "別のPCなら、キャンセルしてください。",
+    "zh-Hans": "如果不是同一台 PC，请取消。",
+    "zh-Hant": "如果不是同一台 PC，請取消。"
+  },
+  "Ready": {
+    "ja": "準備完了",
+    "zh-Hans": "就绪",
+    "zh-Hant": "就緒"
+  },
+  "PC locked": {
+    "ja": "PCがロック中",
+    "zh-Hans": "PC 已锁定",
+    "zh-Hant": "PC 已鎖定"
+  },
+  "Paused": {
+    "ja": "一時停止中",
+    "zh-Hans": "已暂停",
+    "zh-Hant": "已暫停"
+  },
+  "Offline": {
+    "ja": "オフライン",
+    "zh-Hans": "离线",
+    "zh-Hant": "離線"
+  },
+  "Different PC": {
+    "ja": "別のPCが応答",
+    "zh-Hans": "PC 不匹配",
+    "zh-Hant": "PC 不符"
+  },
+  "Disconnected": {
+    "ja": "接続解除済み",
+    "zh-Hans": "已断开",
+    "zh-Hant": "已中斷連線"
+  },
+  "Off": {
+    "ja": "オフ",
+    "zh-Hans": "未开启",
+    "zh-Hant": "未開啟"
+  },
+  "Not supported": {
+    "ja": "非対応",
+    "zh-Hans": "不支持",
+    "zh-Hant": "不支援"
+  },
+  "Unavailable": {
+    "ja": "利用不可",
+    "zh-Hans": "不可用",
+    "zh-Hant": "無法使用"
+  },
+  "Not checked": {
+    "ja": "未確認",
+    "zh-Hans": "未检查",
+    "zh-Hant": "尚未檢查"
+  },
+  "Disconnected PC": {
+    "ja": "接続を解除したPC",
+    "zh-Hans": "已断开的 PC",
+    "zh-Hant": "已中斷連線的 PC"
+  },
+  "Devices": {
+    "ja": "デバイス",
+    "zh-Hans": "设备",
+    "zh-Hant": "裝置"
+  },
+  "Activity": {
+    "ja": "実行履歴",
+    "zh-Hans": "运行记录",
+    "zh-Hant": "執行記錄"
+  },
+  "Default PC": {
+    "ja": "デフォルトのPC",
+    "zh-Hans": "默认 PC",
+    "zh-Hant": "預設 PC"
+  },
+  "Unlock the PC.": {
+    "ja": "ロックを解除してください。",
+    "zh-Hans": "请解锁 PC。",
+    "zh-Hant": "請解鎖 PC。"
+  },
+  "Commands and files": {
+    "ja": "コマンドとファイル転送",
+    "zh-Hans": "命令和文件传输",
+    "zh-Hant": "指令和檔案傳輸"
+  },
+  "Couldn’t check the connection": {
+    "ja": "接続を確認できませんでした",
+    "zh-Hans": "无法检查连接",
+    "zh-Hant": "無法檢查連線"
+  },
+  "Try again.": {
+    "ja": "もう一度お試しください。",
+    "zh-Hans": "请重试。",
+    "zh-Hant": "請再試一次。"
+  },
+  "The PC is paused": {
+    "ja": "PCは一時停止中です",
+    "zh-Hans": "PC 已暂停访问",
+    "zh-Hant": "PC 已暫停存取"
+  },
+  "Choose Resume access in WinRei Host on the PC.": {
+    "ja": "PCのWinRei Hostで「アクセスを再開」を押してください。",
+    "zh-Hans": "请在 PC 上的 WinRei Host 中点击“恢复访问”。",
+    "zh-Hant": "請在 PC 上的 WinRei Host 按一下「恢復存取」。"
+  },
+  "The PC isn’t responding": {
+    "ja": "PCが応答しません",
+    "zh-Hans": "PC 没有响应",
+    "zh-Hant": "PC 沒有回應"
+  },
+  "Check the PC’s power and network.": {
+    "ja": "PCの電源とネットワークを確認してください。",
+    "zh-Hans": "请检查 PC 的电源和网络。",
+    "zh-Hant": "請檢查 PC 的電源和網路。"
+  },
+  "A different PC responded": {
+    "ja": "別のPCが応答しました",
+    "zh-Hans": "响应的是另一台 PC",
+    "zh-Hant": "回應的是另一台 PC"
+  },
+  "If you reinstalled the PC, connect it with a new code. Its projects stay set up.": {
+    "ja": "WindowsやWinRei Hostを入れ直した場合は、新しいコードで接続してください。プロジェクトの設定はそのまま使えます。",
+    "zh-Hans": "如果重装过系统或 WinRei Host，请用新的连接码连接。项目设置会保留。",
+    "zh-Hant": "如果重新安裝過 Windows 或 WinRei Host，請用新的連線碼連線。專案設定會保留。"
+  },
+  "The PC disconnected this Mac": {
+    "ja": "PC側でこのMacの接続が解除されました",
+    "zh-Hans": "PC 已断开这台 Mac",
+    "zh-Hant": "PC 已中斷這台 Mac 的連線"
+  },
+  "To keep using it, connect with a new code. Its projects stay set up.": {
+    "ja": "引き続き使うには、新しいコードで接続してください。プロジェクトの設定はそのまま使えます。",
+    "zh-Hans": "如需继续使用，请用新的连接码连接。项目设置会保留。",
+    "zh-Hant": "若要繼續使用，請用新的連線碼連線。專案設定會保留。"
+  },
+  "Reconnect…": {
+    "ja": "再接続…",
+    "zh-Hans": "重新连接…",
+    "zh-Hant": "重新連線…"
+  },
+  "There is no default PC yet.": {
+    "ja": "デフォルトのPCはまだありません。",
+    "zh-Hans": "还没有默认 PC。",
+    "zh-Hant": "還沒有預設 PC。"
+  },
+  "They run on “%s” now.": {
+    "ja": "今は「%s」で実行されます。",
+    "zh-Hans": "目前在“%s”上运行。",
+    "zh-Hant": "目前在「%s」上執行。"
+  },
+  "Default PC for commands": {
+    "ja": "コマンドを実行するデフォルトのPC",
+    "zh-Hans": "运行命令的默认 PC",
+    "zh-Hant": "執行指令的預設 PC"
+  },
+  "Use this PC": {
+    "ja": "このPCを使う",
+    "zh-Hans": "使用这台 PC",
+    "zh-Hant": "使用這台 PC"
+  },
+  "Use the password once on the Windows PC.": {
+    "ja": "PCで一度、パスワードでサインインしてください。",
+    "zh-Hans": "请先在 Windows PC 上用密码登录一次。",
+    "zh-Hant": "請先在 Windows PC 上用密碼登入一次。"
+  },
+  "Opening Settings on the Windows PC…": {
+    "ja": "Windows PCで設定を開いています…",
+    "zh-Hans": "正在 Windows PC 上打开设置…",
+    "zh-Hant": "正在 Windows PC 上開啟設定…"
+  },
+  "Settings is open on the Windows PC.": {
+    "ja": "Windows PCの画面に設定を開きました。",
+    "zh-Hans": "已在 Windows PC 上打开设置。",
+    "zh-Hant": "已在 Windows PC 上開啟設定。"
+  },
+  "Unlock the Windows PC and try again.": {
+    "ja": "PCのロックを解除して、もう一度お試しください。",
+    "zh-Hans": "请解锁 Windows PC 后重试。",
+    "zh-Hant": "請解鎖 Windows PC，然後再試一次。"
+  },
+  ": Windows password, not the PIN": {
+    "ja": "のWindowsパスワードを使用（PINは不可）",
+    "zh-Hans": " 的 Windows 密码，不是 PIN",
+    "zh-Hant": " 的 Windows 密碼，不是 PIN"
+  },
+  ": Microsoft password, not the PIN": {
+    "ja": "のMicrosoftパスワードを使用（PINは不可）",
+    "zh-Hans": " 的 Microsoft 密码，不是 PIN",
+    "zh-Hant": " 的 Microsoft 密碼，不是 PIN"
+  },
+  "Closing it locks the Windows PC.": {
+    "ja": "閉じるとWindows PCはロックされます。",
+    "zh-Hans": "关闭后 Windows PC 会锁定。",
+    "zh-Hant": "關閉後 Windows PC 會鎖定。"
+  },
+  "Set password…": {
+    "ja": "パスワードを設定…",
+    "zh-Hans": "设置密码…",
+    "zh-Hant": "設定密碼…"
+  },
+  "Open": {
+    "ja": "開く",
+    "zh-Hans": "打开",
+    "zh-Hant": "打開"
+  },
+  "Choose Check again to find out.": {
+    "ja": "「もう一度確認」を押すと確認できます。",
+    "zh-Hans": "点击“重新检查”查看状态。",
+    "zh-Hant": "按一下「重新檢查」即可查看狀態。"
+  },
+  "Closing it leaves the PC locked. Unlock the PC before a capture.": {
+    "ja": "閉じるとPCはロックされます。撮影する前に解除してください。",
+    "zh-Hans": "关闭后 PC 会锁定，截图前请先解锁。",
+    "zh-Hant": "關閉後 PC 會鎖定，截圖前請先解鎖。"
+  },
+  "On the PC, turn it on in Settings > System > Remote Desktop.": {
+    "ja": "PCの「設定」>「システム」>「リモート デスクトップ」でオンにしてください。",
+    "zh-Hans": "请在 PC 的“设置 > 系统 > 远程桌面”中开启。",
+    "zh-Hant": "請在 PC 的「設定 > 系統 > 遠端桌面」中開啟。"
+  },
+  "Windows Home doesn’t support it.": {
+    "ja": "Windows Homeでは使えません。",
+    "zh-Hans": "Windows 家庭版不支持此功能。",
+    "zh-Hant": "Windows 家用版不支援這項功能。"
+  },
+  "It’s on but doesn’t answer. Check the PC’s firewall and network.": {
+    "ja": "オンになっていますが、応答がありません。PCのファイアウォールとネットワークを確認してください。",
+    "zh-Hans": "已开启但没有响应。请检查 PC 的防火墙和网络。",
+    "zh-Hant": "已開啟但沒有回應。請檢查 PC 的防火牆和網路。"
+  },
+  "No answer": {
+    "ja": "応答なし",
+    "zh-Hans": "无响应",
+    "zh-Hant": "沒有回應"
+  },
+  "Ready to develop": {
+    "ja": "開発の準備ができました",
+    "zh-Hans": "可以开始开发了",
+    "zh-Hant": "可以開始開發了"
+  },
+  "Not ready yet": {
+    "ja": "まだ準備ができていません",
+    "zh-Hans": "尚未就绪",
+    "zh-Hant": "尚未就緒"
+  },
+  "Commands and file transfers work while the PC is locked. Unlock it to capture a window.": {
+    "ja": "PCがロック中でも、コマンドの実行とファイル転送はできます。スクリーンショットを撮るには、ロックを解除してください。",
+    "zh-Hans": "PC 锁定时也能运行命令和传输文件。如需截图，请先解锁。",
+    "zh-Hant": "PC 鎖定時也能執行指令和傳輸檔案。若要截圖，請先解鎖。"
+  },
+  "Connected PC": {
+    "ja": "接続済みのPC",
+    "zh-Hans": "已连接的 PC",
+    "zh-Hant": "已連線的 PC"
+  },
+  "Select a PC in the list on the left.": {
+    "ja": "左の一覧からPCを選んでください。",
+    "zh-Hans": "请在左侧列表中选择一台 PC。",
+    "zh-Hant": "請在左側清單中選擇一台 PC。"
+  },
+  "Rename": {
+    "ja": "名前を変更",
+    "zh-Hans": "重命名",
+    "zh-Hant": "重新命名"
+  },
+  "Named %s on the PC · ": {
+    "ja": "PCでの名前は%s · ",
+    "zh-Hans": "PC 上的名称：%s · ",
+    "zh-Hant": "PC 上的名稱：%s · "
+  },
+  "PC name": {
+    "ja": "PCの名前",
+    "zh-Hans": "PC 名称",
+    "zh-Hant": "PC 名稱"
+  },
+  "Save": {
+    "ja": "保存",
+    "zh-Hans": "保存",
+    "zh-Hant": "儲存"
+  },
+  "Changes the name on this Mac only. Leave it empty to use the PC’s own.": {
+    "ja": "このMacでの表示名だけが変わります。空欄にするとPC本来の名前を使います。",
+    "zh-Hans": "仅更改在这台 Mac 上显示的名称。留空则使用 PC 自身的名称。",
+    "zh-Hant": "只會變更在這台 Mac 上顯示的名稱。留空則使用 PC 本身的名稱。"
+  },
+  "Shown on the PC as %s": {
+    "ja": "PCでの表示名: %s",
+    "zh-Hans": "在 PC 上显示为 %s",
+    "zh-Hant": "在 PC 上顯示為 %s"
+  },
+  "Disconnect this Mac from the PC?": {
+    "ja": "このPCとの接続を解除しますか？",
+    "zh-Hans": "要断开与这台 PC 的连接吗？",
+    "zh-Hant": "要中斷與這台 PC 的連線嗎？"
+  },
+  "No more commands, file transfers or captures. Returning needs a new code.": {
+    "ja": "コマンド、ファイル転送、スクリーンショットが使えなくなります。再接続には新しいコードが必要です。",
+    "zh-Hans": "这台 Mac 将无法再运行命令、传输文件或截图。再次连接需要新的连接码。",
+    "zh-Hant": "這台 Mac 將無法再執行指令、傳輸檔案或截圖。若要再次使用，需要新的連線碼。"
+  },
+  "This Mac’s connection": {
+    "ja": "このMacの接続",
+    "zh-Hans": "这台 Mac 的连接",
+    "zh-Hant": "這台 Mac 的連線"
+  },
+  "Disconnect": {
+    "ja": "接続を解除",
+    "zh-Hans": "断开连接",
+    "zh-Hant": "中斷連線"
+  },
+  "Disconnect…": {
+    "ja": "接続を解除…",
+    "zh-Hans": "断开连接…",
+    "zh-Hant": "中斷連線…"
+  },
+  "Disconnecting…": {
+    "ja": "接続を解除中…",
+    "zh-Hans": "正在断开连接…",
+    "zh-Hant": "正在中斷連線…"
+  },
+  "Disconnected.": {
+    "ja": "接続を解除しました。",
+    "zh-Hans": "已断开连接。",
+    "zh-Hant": "已中斷連線。"
+  },
+  "Succeeded": {
+    "ja": "成功",
+    "zh-Hans": "成功",
+    "zh-Hant": "成功"
+  },
+  "Failed": {
+    "ja": "失敗",
+    "zh-Hans": "失败",
+    "zh-Hant": "失敗"
+  },
+  "Running": {
+    "ja": "実行中",
+    "zh-Hans": "运行中",
+    "zh-Hant": "執行中"
+  },
+  "Conflict": {
+    "ja": "競合",
+    "zh-Hans": "冲突",
+    "zh-Hant": "衝突"
+  },
+  "Resolved": {
+    "ja": "解決済み",
+    "zh-Hans": "已解决",
+    "zh-Hant": "已解決"
+  },
+  "Interrupted": {
+    "ja": "中断",
+    "zh-Hans": "已中断",
+    "zh-Hant": "已中斷"
+  },
+  "Canceled": {
+    "ja": "中止",
+    "zh-Hans": "已取消",
+    "zh-Hant": "已取消"
+  },
+  "No connection": {
+    "ja": "接続失敗",
+    "zh-Hans": "连接失败",
+    "zh-Hant": "連線失敗"
+  },
+  "Not transferred": {
+    "ja": "転送失敗",
+    "zh-Hans": "传输失败",
+    "zh-Hant": "傳輸失敗"
+  },
+  "Not started": {
+    "ja": "起動失敗",
+    "zh-Hans": "启动失败",
+    "zh-Hant": "啟動失敗"
+  },
+  "Unknown": {
+    "ja": "結果不明",
+    "zh-Hans": "结果未知",
+    "zh-Hant": "結果不明"
+  },
+  "Earlier job": {
+    "ja": "以前の実行",
+    "zh-Hans": "更早的任务",
+    "zh-Hant": "較早的工作"
+  },
+  "Today": {
+    "ja": "今日",
+    "zh-Hans": "今天",
+    "zh-Hant": "今天"
+  },
+  "Yesterday": {
+    "ja": "昨日",
+    "zh-Hans": "昨天",
+    "zh-Hant": "昨天"
+  },
+  "Jan 2, 2006": {
+    "ja": "2006年1月2日",
+    "zh-Hans": "2006年1月2日",
+    "zh-Hant": "2006年1月2日"
+  },
+  "Jan 2": {
+    "ja": "1月2日",
+    "zh-Hans": "1月2日",
+    "zh-Hant": "1月2日"
+  },
+  "No jobs yet": {
+    "ja": "実行履歴はありません",
+    "zh-Hans": "还没有运行记录",
+    "zh-Hant": "還沒有執行記錄"
+  },
+  "Jobs you or an agent run from the terminal appear here.": {
+    "ja": "ターミナルやエージェントから実行した結果がここに表示されます。",
+    "zh-Hans": "从终端或由 Agent 运行的任务会显示在这里。",
+    "zh-Hant": "從終端機或由 Agent 執行的工作會顯示在這裡。"
+  },
+  "File conflict": {
+    "ja": "ファイルの競合",
+    "zh-Hans": "文件冲突",
+    "zh-Hant": "檔案衝突"
+  },
+  "Files changed on the PC, so WinRei stopped before overwriting them. The command didn’t run.": {
+    "ja": "PC側で変更されたファイルがあるため、上書きせずに停止しました。コマンドは実行していません。",
+    "zh-Hans": "PC 上有文件被更改，WinRei 已在覆盖前停止，命令未运行。",
+    "zh-Hant": "PC 上有檔案變更，WinRei 已停止，沒有覆寫檔案，也沒有執行指令。"
+  },
+  "Waiting for the result. If you closed the terminal, check the status before you run the command again.": {
+    "ja": "結果を待っています。ターミナルを閉じてしまった場合は、コマンドを再実行する前に現在の状態を確認してください。",
+    "zh-Hans": "正在等待结果。如果你已关闭终端，请先查看当前状态，再决定是否重新运行命令。",
+    "zh-Hant": "正在等待結果。如果你已關閉終端機，請先查看目前狀態，再決定是否重新執行指令。"
+  },
+  "Outcome unknown": {
+    "ja": "結果が不明です",
+    "zh-Hans": "结果未知",
+    "zh-Hant": "結果不明"
+  },
+  "It isn’t known whether the job finished. Check the status before you run the command again.": {
+    "ja": "終わったかどうか確認できていません。コマンドを再実行する前に、現在の状態を確認してください。",
+    "zh-Hans": "无法确定任务是否已结束。请先查看当前状态，再决定是否重新运行命令。",
+    "zh-Hant": "無法確定工作是否已結束。請先查看目前狀態，再決定是否重新執行指令。"
+  },
+  "The job stopped before it finished.": {
+    "ja": "終わる前に停止しました。",
+    "zh-Hans": "任务未完成就已停止。",
+    "zh-Hant": "工作還沒完成就停止了。"
+  },
+  "Conflicts resolved": {
+    "ja": "競合を解決しました",
+    "zh-Hans": "冲突已解决",
+    "zh-Hant": "衝突已解決"
+  },
+  "Exit code": {
+    "ja": "終了コード",
+    "zh-Hans": "退出码",
+    "zh-Hant": "結束代碼"
+  },
+  "The record is damaged, so there is no command to copy.": {
+    "ja": "履歴が破損しているため、コピーできるコマンドがありません。",
+    "zh-Hans": "记录已损坏，没有可复制的命令。",
+    "zh-Hant": "記錄已損毀，沒有可拷貝的指令。"
+  },
+  "Copy command": {
+    "ja": "コマンドをコピー",
+    "zh-Hans": "复制命令",
+    "zh-Hant": "拷貝指令"
+  },
+  "Copied. Paste it into a terminal.": {
+    "ja": "コピーしました。ターミナルに貼り付けてください。",
+    "zh-Hans": "已复制。请粘贴到终端。",
+    "zh-Hant": "已拷貝。請貼到終端機。"
+  },
+  "Copied. Paste it into a terminal in the project folder.": {
+    "ja": "コピーしました。ターミナルでプロジェクトのフォルダに移動してから貼り付けてください。",
+    "zh-Hans": "已复制。请在终端中进入项目文件夹后粘贴。",
+    "zh-Hant": "已拷貝。請在終端機中切換到專案資料夾後貼上。"
+  },
+  "Check current status": {
+    "ja": "現在の状態を確認",
+    "zh-Hans": "查看当前状态",
+    "zh-Hant": "查看目前狀態"
+  },
+  "Read logs": {
+    "ja": "ログを表示",
+    "zh-Hans": "查看日志",
+    "zh-Hant": "查看記錄檔"
+  },
+  "No PCs yet": {
+    "ja": "接続したPCなし",
+    "zh-Hans": "尚未连接 PC",
+    "zh-Hant": "尚未連接 PC"
+  },
+  "%s": {
+    "ja": "%sに確認",
+    "zh-Hans": "%s检查过",
+    "zh-Hant": "%s檢查"
+  },
+  "Choose the default PC for commands.": {
+    "ja": "コマンドを実行するデフォルトのPCを選んでください。",
+    "zh-Hans": "请选择运行命令的默认 PC。",
+    "zh-Hant": "請選擇執行指令的預設 PC。"
+  },
+  "On the PC, choose Connect a Mac to get a code.": {
+    "ja": "PCで「Macを接続」を押すとコードが表示されます。",
+    "zh-Hans": "在 PC 上点击“连接 Mac”获取连接码。",
+    "zh-Hant": "在 PC 上按一下「連接 Mac」取得連線碼。"
+  },
+  "This version can’t connect a new PC.": {
+    "ja": "このバージョンでは新しいPCを接続できません。",
+    "zh-Hans": "此版本无法连接新的 PC。",
+    "zh-Hant": "這個版本無法連接新的 PC。"
+  },
+  "The PC disconnected this Mac.": {
+    "ja": "PC側でこのMacの接続が解除されました。",
+    "zh-Hans": "PC 已断开这台 Mac。",
+    "zh-Hant": "PC 已中斷這台 Mac 的連線。"
+  },
+  "If you reinstalled the PC, connect it again.": {
+    "ja": "WindowsやWinRei Hostを入れ直した場合は、もう一度接続してください。",
+    "zh-Hans": "如果重装过系统或 WinRei Host，请重新连接。",
+    "zh-Hant": "如果重新安裝過 Windows 或 WinRei Host，請重新連線。"
+  },
+  "Other PCs": {
+    "ja": "ほかのPC",
+    "zh-Hans": "其他 PC",
+    "zh-Hant": "其他 PC"
+  },
+  "Recent jobs": {
+    "ja": "最近の実行",
+    "zh-Hans": "最近运行",
+    "zh-Hant": "最近執行"
+  },
+  "No jobs yet.": {
+    "ja": "実行履歴はありません。",
+    "zh-Hans": "还没有运行记录。",
+    "zh-Hant": "還沒有執行記錄。"
+  },
+  "All activity": {
+    "ja": "すべての実行履歴",
+    "zh-Hans": "全部运行记录",
+    "zh-Hant": "所有執行記錄"
+  },
+  "Closing locks the PC": {
+    "ja": "閉じるとPCをロック",
+    "zh-Hans": "关闭后 PC 会锁定",
+    "zh-Hant": "關閉後 PC 會鎖定"
+  },
+  "Open in Windows App": {
+    "ja": "Windows Appで開く",
+    "zh-Hans": "用 Windows App 打开",
+    "zh-Hant": "以 Windows App 打開"
+  },
+  "Connect a PC…": {
+    "ja": "PCを接続…",
+    "zh-Hans": "连接 PC…",
+    "zh-Hant": "連接 PC…"
+  },
+  "Install tools…": {
+    "ja": "ツールを導入…",
+    "zh-Hans": "安装工具…",
+    "zh-Hant": "安裝工具…"
+  },
+  "Settings…": {
+    "ja": "設定…",
+    "zh-Hans": "设置…",
+    "zh-Hant": "設定…"
+  },
+  "Quit win:rei": {
+    "ja": "win:reiを終了",
+    "zh-Hans": "退出 win:rei",
+    "zh-Hant": "結束 win:rei"
+  },
+  "Back to activity": {
+    "ja": "実行履歴に戻る",
+    "zh-Hans": "返回运行记录",
+    "zh-Hant": "返回執行記錄"
+  },
+  "Files changed on the PC, so WinRei stopped. Choose the version to keep for each file.": {
+    "ja": "PC側で変更されたファイルがあるため停止しました。ファイルごとに残すバージョンを選んでください。",
+    "zh-Hans": "PC 上有文件被更改，WinRei 已停止。请为每个文件选择要保留的版本。",
+    "zh-Hant": "PC 上有檔案變更，WinRei 已停止。請為每個檔案選擇要保留的版本。"
+  },
+  "A file changed on the PC, so WinRei stopped. Choose the version to keep.": {
+    "ja": "PC側で変更されたファイルがあるため停止しました。残すバージョンを選んでください。",
+    "zh-Hans": "PC 上有一个文件被更改，WinRei 已停止。请选择要保留的版本。",
+    "zh-Hant": "PC 上有一個檔案變更，WinRei 已停止。請選擇要保留的版本。"
+  },
+  "Nothing to compare": {
+    "ja": "比較できない履歴",
+    "zh-Hans": "没有可比较的内容",
+    "zh-Hant": "沒有可比較的內容"
+  },
+  "This record has nothing to compare. Run the command again to compare the files anew.": {
+    "ja": "この履歴には比較用の情報がありません。コマンドを再実行すると、あらためて比較します。",
+    "zh-Hans": "这条记录中没有可比较的信息。重新运行命令即可再次比较。",
+    "zh-Hant": "這筆記錄沒有可比較的資訊。重新執行指令即可再次比較。"
+  },
+  "The command hasn’t run yet. Run it again from the terminal or your agent.": {
+    "ja": "コマンドはまだ実行していません。ターミナルかエージェントから、もう一度実行してください。",
+    "zh-Hans": "命令尚未运行。请从终端或让 Agent 重新运行。",
+    "zh-Hant": "指令尚未執行。請從終端機或請 Agent 重新執行。"
+  },
+  "Use Mac version": {
+    "ja": "Mac版を使う",
+    "zh-Hans": "使用 Mac 版本",
+    "zh-Hant": "使用 Mac 版本"
+  },
+  "Use PC version": {
+    "ja": "PC版を使う",
+    "zh-Hans": "使用 PC 版本",
+    "zh-Hant": "使用 PC 版本"
+  },
+  "Conflicting files": {
+    "ja": "競合しているファイル",
+    "zh-Hans": "冲突的文件",
+    "zh-Hant": "衝突的檔案"
+  },
+  "Already on the PC": {
+    "ja": "もともとPCにあるファイル",
+    "zh-Hans": "PC 上原有的文件",
+    "zh-Hant": "PC 上原有的檔案"
+  },
+  "Deleted on the PC": {
+    "ja": "PCで削除",
+    "zh-Hans": "已在 PC 上删除",
+    "zh-Hant": "已在 PC 上刪除"
+  },
+  "Deleted on the Mac": {
+    "ja": "Macで削除",
+    "zh-Hans": "已在 Mac 上删除",
+    "zh-Hant": "已在 Mac 上刪除"
+  },
+  "No longer sent from the Mac": {
+    "ja": "Macから送らなくなったファイル",
+    "zh-Hans": "Mac 不再发送的文件",
+    "zh-Hant": "Mac 不再傳送的檔案"
+  },
+  "Changed on the PC": {
+    "ja": "PCだけで変更",
+    "zh-Hans": "仅在 PC 上更改",
+    "zh-Hant": "只在 PC 上變更"
+  },
+  "Changed on both": {
+    "ja": "両方で変更",
+    "zh-Hans": "两边都有更改",
+    "zh-Hant": "兩邊都有變更"
+  },
+  " and %d more": {
+    "ja": " ほか%d件",
+    "zh-Hans": " 以及另外 %d 个文件",
+    "zh-Hant": " 以及另外 %d 個檔案"
+  },
+  "Couldn’t apply this, or undo it on the Mac for: %s. The replaced files are in the Trash.": {
+    "ja": "適用できず、Mac側の次のファイルも元に戻せませんでした: %s。置き換える前のファイルはゴミ箱にあります。",
+    "zh-Hans": "未能应用，且 Mac 上的以下文件无法还原：%s。被替换的文件在废纸篓中。",
+    "zh-Hant": "無法套用，且 Mac 上的以下檔案無法還原：%s。被取代的檔案在垃圾桶裡。"
+  },
+  "This Mac doesn’t send %s, so it can’t use the PC version. Nothing was replaced.": {
+    "ja": "このMacから送らないファイルのため、PC版は使えません: %s。何も変更していません。",
+    "zh-Hans": "这台 Mac 不会发送 %s，因此无法使用 PC 版本。未作任何更改。",
+    "zh-Hant": "這台 Mac 不會傳送 %s，因此無法使用 PC 版本。沒有變更任何檔案。"
+  },
+  "The PC didn’t confirm the change. Run the command again to check. The replaced files are in the Trash.": {
+    "ja": "PCで適用が終わったか確認できませんでした。コマンドを再実行すると確認できます。置き換える前のファイルはゴミ箱にあります。",
+    "zh-Hans": "PC 未确认更改是否完成。重新运行命令即可确认。被替换的文件在废纸篓中。",
+    "zh-Hant": "PC 未確認變更是否完成。重新執行指令即可確認。被取代的檔案在垃圾桶裡。"
+  },
+  "Couldn’t move the replaced files to the Trash, so nothing was replaced.": {
+    "ja": "置き換えるファイルをゴミ箱に入れられなかったため、何も変更していません。",
+    "zh-Hans": "无法将被替换的文件移到废纸篓，因此未作任何更改。",
+    "zh-Hant": "無法將要取代的檔案移到垃圾桶，因此沒有變更任何檔案。"
+  },
+  "Update WinRei on the PC to replace a file that was already there. Nothing was replaced.": {
+    "ja": "もともとPCにあるファイルを置き換えるには、PCのWinReiをアップデートしてください。何も変更していません。",
+    "zh-Hans": "如需替换 PC 上原有的文件，请先更新 PC 上的 WinRei。未作任何更改。",
+    "zh-Hant": "若要取代 PC 上原有的檔案，請先更新 PC 上的 WinRei。沒有變更任何檔案。"
+  },
+  "The PC couldn’t replace the files. Check if one is open or read-only there. Nothing was replaced.": {
+    "ja": "PCでファイルを置き換えられませんでした。使用中または読み取り専用になっていないか確認してください。何も変更していません。",
+    "zh-Hans": "PC 无法替换文件。请检查文件是否在 PC 上打开或设为只读。未作任何更改。",
+    "zh-Hant": "PC 無法取代檔案。請檢查檔案是否在 PC 上開啟中或設為唯讀。沒有變更任何檔案。"
+  },
+  "More files changed on the PC, so nothing was replaced. Run the command again to compare them all.": {
+    "ja": "PC側で変更されたファイルがほかにもあるため、何も変更していません。コマンドを再実行すると、まとめて比較できます。",
+    "zh-Hans": "PC 上还有其他文件被更改，因此未作任何替换。重新运行命令即可一并比较。",
+    "zh-Hant": "PC 上還有其他檔案變更，因此沒有取代任何檔案。重新執行指令即可一併比較。"
+  },
+  "A file changed after the comparison, so nothing was replaced. ": {
+    "ja": "比較したあとにファイルが変更されたため、何も変更していません。",
+    "zh-Hans": "比较之后又有文件被更改，因此未作任何替换。",
+    "zh-Hant": "比較之後又有檔案變更，因此沒有取代任何檔案。"
+  },
+  "Choose again from the new versions.": {
+    "ja": "新しいバージョンを見て、もう一度選んでください。",
+    "zh-Hans": "请查看新版本后重新选择。",
+    "zh-Hant": "請查看新版本後重新選擇。"
+  },
+  "Run the command again to compare the new versions.": {
+    "ja": "コマンドを再実行すると、新しいバージョンを比較できます。",
+    "zh-Hans": "重新运行命令即可比较新版本。",
+    "zh-Hant": "重新執行指令即可比較新版本。"
+  },
+  "Check the connection in Devices first.": {
+    "ja": "先に「デバイス」で接続を確認してください。",
+    "zh-Hans": "请先在“设备”中检查连接。",
+    "zh-Hant": "請先在「裝置」中檢查連線。"
+  },
+  "Applied, but the outcome wasn’t recorded. Run the command again.": {
+    "ja": "適用しましたが、結果を記録できませんでした。コマンドを再実行してください。",
+    "zh-Hans": "已应用，但未能记录结果。请重新运行命令。",
+    "zh-Hant": "已套用，但未能記錄結果。請重新執行指令。"
+  },
+  "The project or the PC changed. Run the command again to compare the files anew.": {
+    "ja": "プロジェクトまたはPCが変わりました。コマンドを再実行すると、あらためて比較します。",
+    "zh-Hans": "项目或 PC 已变更。重新运行命令即可再次比较。",
+    "zh-Hant": "專案或 PC 已變更。重新執行指令即可再次比較。"
+  },
+  "The PC isn’t responding. Check its power and network.": {
+    "ja": "PCが応答しません。電源とネットワークを確認してください。",
+    "zh-Hans": "PC 没有响应。请检查它的电源和网络。",
+    "zh-Hant": "PC 沒有回應。請檢查它的電源和網路。"
+  },
+  "This version can’t do that yet.": {
+    "ja": "このバージョンではまだ対応していません。",
+    "zh-Hans": "此版本尚不支持该操作。",
+    "zh-Hant": "這個版本尚不支援這項操作。"
+  },
+  "Couldn’t finish. Check the PC connection and file permissions.": {
+    "ja": "完了できませんでした。PCとの接続とファイルのアクセス権を確認してください。",
+    "zh-Hans": "未能完成。请检查 PC 连接和文件权限。",
+    "zh-Hant": "無法完成。請檢查 PC 連線和檔案權限。"
+  },
+  "Next file": {
+    "ja": "次のファイル",
+    "zh-Hans": "下一个文件",
+    "zh-Hant": "下一個檔案"
+  },
+  "Comparing files…": {
+    "ja": "ファイルを比較中…",
+    "zh-Hans": "正在比较文件…",
+    "zh-Hant": "正在比較檔案…"
+  },
+  "This file changed again after WinRei stopped. Run the command again to compare the new versions.": {
+    "ja": "停止したあとに、このファイルがまた変更されました。コマンドを再実行すると、新しいバージョンを比較できます。",
+    "zh-Hans": "WinRei 停止后，此文件又被更改。重新运行命令即可比较新版本。",
+    "zh-Hant": "WinRei 停止後，這個檔案又有變更。重新執行指令即可比較新版本。"
+  },
+  "Compare again": {
+    "ja": "もう一度比較",
+    "zh-Hans": "重新比较",
+    "zh-Hant": "重新比較"
+  },
+  "This isn’t a text file, so it can’t be compared here.": {
+    "ja": "テキストファイルではないため、ここでは比較できません。",
+    "zh-Hans": "这不是文本文件，无法在此比较。",
+    "zh-Hant": "這不是文字檔，無法在這裡比較。"
+  },
+  "The file is too large to compare here.": {
+    "ja": "ファイルが大きすぎるため、ここでは比較できません。",
+    "zh-Hans": "文件过大，无法在此比较。",
+    "zh-Hant": "檔案太大，無法在這裡比較。"
+  },
+  "Compare Mac and PC files": {
+    "ja": "MacとPCのファイルを比較",
+    "zh-Hans": "比较 Mac 和 PC 上的文件",
+    "zh-Hant": "比較 Mac 和 PC 上的檔案"
+  },
+  "Version to keep": {
+    "ja": "残すバージョン",
+    "zh-Hans": "要保留的版本",
+    "zh-Hant": "要保留的版本"
+  },
+  "Replaces the file on the PC": {
+    "ja": "PCのファイルを置き換えます",
+    "zh-Hans": "替换 PC 上的文件",
+    "zh-Hant": "取代 PC 上的檔案"
+  },
+  "Replaces the file on the Mac": {
+    "ja": "Macのファイルを置き換えます",
+    "zh-Hans": "替换 Mac 上的文件",
+    "zh-Hant": "取代 Mac 上的檔案"
+  },
+  "Creates it on the PC again": {
+    "ja": "PCにもう一度作成します",
+    "zh-Hans": "在 PC 上重新创建",
+    "zh-Hant": "在 PC 上重新建立"
+  },
+  "Deletes it on the Mac too": {
+    "ja": "Macからも削除します",
+    "zh-Hans": "Mac 上也会删除",
+    "zh-Hant": "也從 Mac 上刪除"
+  },
+  "Deletes it on the PC too": {
+    "ja": "PCからも削除します",
+    "zh-Hans": "PC 上也会删除",
+    "zh-Hant": "也從 PC 上刪除"
+  },
+  "Creates it on the Mac again": {
+    "ja": "Macにもう一度作成します",
+    "zh-Hans": "在 Mac 上重新创建",
+    "zh-Hant": "在 Mac 上重新建立"
+  },
+  "Deletes it on the PC only": {
+    "ja": "PCからだけ削除します",
+    "zh-Hans": "仅从 PC 上删除",
+    "zh-Hant": "只從 PC 上刪除"
+  },
+  "Not possible, the Mac no longer sends this file": {
+    "ja": "Macから送らなくなったファイルのため使えません",
+    "zh-Hans": "不可用，Mac 已不再发送此文件",
+    "zh-Hant": "無法使用，Mac 已不再傳送這個檔案"
+  },
+  "Not sent": {
+    "ja": "送信対象外",
+    "zh-Hans": "不发送",
+    "zh-Hant": "不傳送"
+  },
+  "Deleted": {
+    "ja": "なし",
+    "zh-Hans": "已删除",
+    "zh-Hant": "已刪除"
+  },
+  "Opening the file…": {
+    "ja": "ファイルを開いています…",
+    "zh-Hans": "正在打开文件…",
+    "zh-Hant": "正在打開檔案…"
+  },
+  "and %d more": {
+    "ja": "ほか%d件",
+    "zh-Hans": "另外 %d 个",
+    "zh-Hant": "另外 %d 個"
+  },
+  "Replaced files": {
+    "ja": "置き換える前のファイル",
+    "zh-Hans": "被替换的文件",
+    "zh-Hant": "被取代的檔案"
+  },
+  "In the Trash, in the folder “%s”.": {
+    "ja": "ゴミ箱の「%s」フォルダにあります。",
+    "zh-Hans": "在废纸篓的“%s”文件夹中。",
+    "zh-Hant": "在垃圾桶的「%s」檔案夾裡。"
+  },
+  "Open Trash": {
+    "ja": "ゴミ箱を開く",
+    "zh-Hans": "打开废纸篓",
+    "zh-Hant": "打開垃圾桶"
+  },
+  "Couldn’t open the Trash. Open it in Finder.": {
+    "ja": "ゴミ箱を開けませんでした。Finderから開いてください。",
+    "zh-Hans": "无法打开废纸篓，请在访达中打开。",
+    "zh-Hant": "無法打開垃圾桶，請在 Finder 中打開。"
+  },
+  "Used the Mac version": {
+    "ja": "Mac版を使用",
+    "zh-Hans": "已使用 Mac 版本",
+    "zh-Hant": "已使用 Mac 版本"
+  },
+  "Used the PC version": {
+    "ja": "PC版を使用",
+    "zh-Hans": "已使用 PC 版本",
+    "zh-Hant": "已使用 PC 版本"
+  },
+  "%d files, %d chosen": {
+    "ja": "%d件中%d件を選択",
+    "zh-Hans": "共 %d 个，已选 %d 个",
+    "zh-Hant": "共 %d 個，已選 %d 個"
+  },
+  "Replaced and deleted files go to the Trash on this Mac.": {
+    "ja": "置き換える前のファイルと削除したファイルは、このMacのゴミ箱に入ります。",
+    "zh-Hans": "被替换和删除的文件会放入这台 Mac 的废纸篓。",
+    "zh-Hant": "被取代和刪除的檔案會放進這台 Mac 的垃圾桶。"
+  },
+  "Apply": {
+    "ja": "適用",
+    "zh-Hans": "应用",
+    "zh-Hant": "套用"
+  },
+  "Apply all %d": {
+    "ja": "%d件すべてに適用",
+    "zh-Hans": "全部应用（%d）",
+    "zh-Hant": "全部套用（%d）"
+  },
+  "Applying…": {
+    "ja": "適用中…",
+    "zh-Hans": "正在应用…",
+    "zh-Hant": "正在套用…"
+  },
+  "a while ago": {
+    "ja": "かなり前",
+    "zh-Hans": "一段时间前",
+    "zh-Hant": "一段時間前"
+  },
+  "%d minutes ago": {
+    "ja": "%d分前",
+    "zh-Hans": "%d 分钟前",
+    "zh-Hant": "%d 分鐘前"
+  },
+  "%d hours ago": {
+    "ja": "%d時間前",
+    "zh-Hans": "%d 小时前",
+    "zh-Hant": "%d 小時前"
+  },
+  "%d days ago": {
+    "ja": "%d日前",
+    "zh-Hans": "%d 天前",
+    "zh-Hant": "%d 天前"
+  },
+  "%d file conflicts": {
+    "ja": "%d件のファイルが競合",
+    "zh-Hans": "%d 个文件冲突",
+    "zh-Hant": "%d 個檔案衝突"
+  },
+  "%d projects": {
+    "ja": "プロジェクト%d件",
+    "zh-Hans": " %d 个项目的设置",
+    "zh-Hant": " %d 個專案的設定"
+  },
+  "Disconnected on this Mac. Disconnect this Mac in WinRei Host on the PC as well.": {
+    "ja": "このMacでの接続は解除しました。PCのWinRei Hostでも、このMacの接続を解除してください。",
+    "zh-Hans": "已在这台 Mac 上断开连接。请在 PC 的 WinRei Host 中也断开这台 Mac。",
+    "zh-Hant": "已在這台 Mac 上中斷連線。請在 PC 的 WinRei Host 中也中斷這台 Mac 的連線。"
+  },
+  "Disconnected. The PC didn’t answer, so WinRei removes the access left on it once the PC is back.": {
+    "ja": "接続を解除しました。PCが応答しなかったため、PCに残ったアクセス権は、次につながったときにWinReiが削除します。",
+    "zh-Hans": "已断开连接。PC 没有响应，等它恢复后，WinRei 会清除残留的访问权限。",
+    "zh-Hant": "已中斷連線。PC 沒有回應，等它恢復連線後，WinRei 會移除 PC 上殘留的存取權。"
+  },
+  "Allow Local Network access, then search again.": {
+    "ja": "「ローカルネットワーク」へのアクセスを許可してから、もう一度探してください。",
+    "zh-Hans": "请允许访问本地网络，然后重新查找。",
+    "zh-Hant": "請允許取用區域網路，然後重新搜尋。"
+  },
+  "A different PC responded. If its list now shows this Mac, disconnect it there.": {
+    "ja": "別のPCが応答しました。そのPCの一覧にこのMacが追加されていたら、接続を解除してください。",
+    "zh-Hans": "响应的是另一台 PC。如果它的列表中出现了这台 Mac，请在那台 PC 上断开连接。",
+    "zh-Hant": "回應的是另一台 PC。如果它的清單中出現了這台 Mac，請在那台 PC 上中斷連線。"
+  },
+  "Couldn’t finish connecting. If the PC’s list now shows this Mac, disconnect it there and try a new code.": {
+    "ja": "接続を完了できませんでした。PCの一覧にこのMacが追加されていたら接続を解除し、新しいコードでもう一度お試しください。",
+    "zh-Hans": "未能完成连接。如果 PC 的列表中出现了这台 Mac，请先在 PC 上断开连接，再用新的连接码重试。",
+    "zh-Hant": "未能完成連線。如果 PC 的清單中出現了這台 Mac，請先在 PC 上中斷連線，再用新的連線碼重試。"
+  },
+  "This preview can’t connect to a Windows PC yet.": {
+    "ja": "このプレビュー版では、まだWindows PCに接続できません。",
+    "zh-Hans": "此预览版尚无法连接 Windows PC。",
+    "zh-Hant": "這個預覽版還無法連接 Windows PC。"
+  },
+  "Couldn’t delete a temporary file on the PC. Check its temporary folder and permissions.": {
+    "ja": "PCの一時ファイルを削除できませんでした。PCの一時フォルダーとそのアクセス許可を確認してください。",
+    "zh-Hans": "无法删除 PC 上的临时文件。请检查 PC 的临时文件夹和权限。",
+    "zh-Hant": "無法刪除 PC 上的暫存檔。請檢查 PC 的暫存資料夾和權限。"
+  },
+  "Couldn’t tell whether the test command finished. Check the connection.": {
+    "ja": "確認用のコマンドが終わったかどうか、わかりませんでした。接続を確認してください。",
+    "zh-Hans": "无法确定测试命令是否已结束。请检查连接。",
+    "zh-Hant": "無法確定測試指令是否已結束。請檢查連線。"
+  },
+  "Check this PC’s connection again.": {
+    "ja": "このPCの接続をもう一度確認してください。",
+    "zh-Hans": "请重新检查这台 PC 的连接。",
+    "zh-Hant": "請重新檢查這台 PC 的連線。"
+  },
+  "Couldn’t run a command on the PC. Check what its Windows account may run.": {
+    "ja": "PCでコマンドを実行できませんでした。Windowsアカウントの実行権限を確認してください。",
+    "zh-Hans": "无法在 PC 上运行命令。请检查 Windows 账户的运行权限。",
+    "zh-Hant": "無法在 PC 上執行指令。請檢查 Windows 帳戶的執行權限。"
+  },
+  "Couldn’t exchange files with the PC. Check its write permissions and free space.": {
+    "ja": "PCとファイルをやり取りできませんでした。PCの書き込み権限と空き容量を確認してください。",
+    "zh-Hans": "无法与 PC 互传文件。请检查 PC 的写入权限和剩余空间。",
+    "zh-Hant": "無法與 PC 互傳檔案。請檢查 PC 的寫入權限和剩餘空間。"
+  },
+  "Install Windows App from the App Store, then open it again.": {
+    "ja": "App StoreからWindows Appをインストールして、もう一度開いてください。",
+    "zh-Hans": "请从 App Store 安装 Windows App，然后重新打开。",
+    "zh-Hant": "請從 App Store 安裝 Windows App，然後重新打開。"
+  },
+  "Remote Desktop is on but doesn’t answer. Check the PC’s firewall and the network.": {
+    "ja": "リモート デスクトップはオンですが、応答がありません。PCのファイアウォールとネットワークを確認してください。",
+    "zh-Hans": "远程桌面已开启但没有响应。请检查 PC 的防火墙和网络。",
+    "zh-Hant": "遠端桌面已開啟但沒有回應。請檢查 PC 的防火牆和網路。"
+  },
+  "Turn on Remote Desktop in the Windows settings of the PC.": {
+    "ja": "PCのWindowsの設定で、リモート デスクトップをオンにしてください。",
+    "zh-Hans": "请在 PC 的 Windows 设置中开启远程桌面。",
+    "zh-Hant": "請在 PC 的 Windows 設定中開啟遠端桌面。"
+  },
+  "This Windows edition doesn’t support Remote Desktop.": {
+    "ja": "このエディションのWindowsは、リモート デスクトップに対応していません。",
+    "zh-Hans": "此 Windows 版本不支持远程桌面。",
+    "zh-Hant": "這個 Windows 版本不支援遠端桌面。"
+  },
+  "Check the Remote Desktop settings on the PC.": {
+    "ja": "PCのリモート デスクトップの設定を確認してください。",
+    "zh-Hans": "请检查 PC 上的远程桌面设置。",
+    "zh-Hant": "請檢查 PC 上的遠端桌面設定。"
+  },
+  "Couldn’t open Settings on the Windows PC. Open Settings > Accounts > Sign-in options there.": {
+    "ja": "Windows PCで設定を開けませんでした。PCで「設定」>「アカウント」>「サインイン オプション」を開いてください。",
+    "zh-Hans": "无法在 Windows PC 上打开设置。请在 PC 上打开“设置 > 帐户 > 登录选项”。",
+    "zh-Hant": "無法在 Windows PC 上開啟設定。請在 PC 上開啟「設定 > 帳戶 > 登入選項」。"
+  },
+  "Couldn’t check this Mac’s access. Open WinRei Host on the PC, then check again.": {
+    "ja": "このMacのアクセス権を確認できませんでした。PCでWinRei Hostを開いてから、もう一度確認してください。",
+    "zh-Hans": "无法检查这台 Mac 的访问权限。请在 PC 上打开 WinRei Host，然后重新检查。",
+    "zh-Hant": "無法檢查這台 Mac 的存取權。請在 PC 上開啟 WinRei Host，然後重新檢查。"
+  },
+  "Wrong code. Enter the one on the PC again. If the PC now shows a Mac you don’t know, disconnect it there.": {
+    "ja": "コードが違います。PCに表示されているコードをもう一度入力してください。PCに心当たりのないMacが表示されていたら、接続を解除してください。",
+    "zh-Hans": "连接码不正确。请重新输入 PC 上显示的连接码。如果 PC 上出现了不认识的 Mac，请在 PC 上断开它。",
+    "zh-Hant": "連線碼不正確。請重新輸入 PC 上顯示的連線碼。如果 PC 上出現了不認得的 Mac，請在 PC 上中斷它的連線。"
+  },
+  "The code has expired. Get a new one on the PC.": {
+    "ja": "コードの有効期限が切れました。PCで新しいコードを表示してください。",
+    "zh-Hans": "连接码已过期。请在 PC 上获取新的连接码。",
+    "zh-Hant": "連線碼已過期。請在 PC 上取得新的連線碼。"
+  },
+  "Enter the PC’s hostname or IP address.": {
+    "ja": "PCのホスト名またはIPアドレスを入力してください。",
+    "zh-Hans": "请输入 PC 的主机名或 IP 地址。",
+    "zh-Hant": "請輸入 PC 的主機名稱或 IP 位址。"
+  },
+  "A different PC responded. If you reinstalled yours, connect it again.": {
+    "ja": "別のPCが応答しました。WindowsやWinRei Hostを入れ直した場合は、もう一度接続してください。",
+    "zh-Hans": "响应的是另一台 PC。如果重装过系统或 WinRei Host，请重新连接。",
+    "zh-Hant": "回應的是另一台 PC。如果重新安裝過 Windows 或 WinRei Host，請重新連線。"
+  },
+  "This app can’t use its key for this PC. Disconnect this Mac on the PC, then connect again.": {
+    "ja": "このPC用の鍵を使えません。PCでこのMacの接続を解除してから、もう一度接続してください。",
+    "zh-Hans": "此应用无法使用连接这台 PC 的密钥。请在 PC 上断开这台 Mac，然后重新连接。",
+    "zh-Hant": "這個 App 無法使用這台 PC 的金鑰。請在 PC 上中斷這台 Mac 的連線，然後重新連線。"
+  },
+  "Access denied. Check that the PC lists this Mac.": {
+    "ja": "アクセスが拒否されました。PCの一覧にこのMacがあるか確認してください。",
+    "zh-Hans": "访问被拒绝。请确认 PC 的列表中有这台 Mac。",
+    "zh-Hant": "存取遭拒。請確認 PC 的清單中有這台 Mac。"
+  },
+  "The PC is paused. Choose Resume access there, then connect with a new code.": {
+    "ja": "PCは一時停止中です。PCで「アクセスを再開」を押してから、新しいコードで接続してください。",
+    "zh-Hans": "PC 已暂停访问。请在 PC 上点击“恢复访问”，然后用新的连接码连接。",
+    "zh-Hant": "PC 已暫停存取。請在 PC 上按一下「恢復存取」，然後用新的連線碼連線。"
+  },
+  "Choose Resume access on the PC. Running jobs continue.": {
+    "ja": "PCで「アクセスを再開」を押してください。実行中の処理はそのまま続きます。",
+    "zh-Hans": "请在 PC 上点击“恢复访问”。正在运行的任务不受影响。",
+    "zh-Hant": "請在 PC 上按一下「恢復存取」。執行中的工作會繼續。"
+  },
+  "Check the PC’s power and network, then try again.": {
+    "ja": "PCの電源とネットワークを確認してから、もう一度お試しください。",
+    "zh-Hans": "请检查 PC 的电源和网络，然后重试。",
+    "zh-Hant": "請檢查 PC 的電源和網路，然後再試一次。"
+  },
+  "Couldn’t finish. Check the installation and permissions.": {
+    "ja": "完了できませんでした。インストール先とアクセス権を確認してください。",
+    "zh-Hans": "未能完成。请检查安装情况和权限。",
+    "zh-Hant": "無法完成。請檢查安裝位置和權限。"
+  },
+  "Looking for PCs…": {
+    "ja": "PCを探しています…",
+    "zh-Hans": "正在查找 PC…",
+    "zh-Hant": "正在搜尋 PC…"
+  },
+  "Checking the address…": {
+    "ja": "アドレスを確認中…",
+    "zh-Hans": "正在检查地址…",
+    "zh-Hant": "正在檢查位址…"
+  },
+  "Connecting to the PC…": {
+    "ja": "PCに接続中…",
+    "zh-Hans": "正在连接 PC…",
+    "zh-Hant": "正在連接 PC…"
+  },
+  "Connected. ": {
+    "ja": "接続しました。",
+    "zh-Hans": "已连接。",
+    "zh-Hant": "已連線。"
+  },
+  "“%s” was connected before you canceled. If you don’t want it, disconnect it in Devices. ": {
+    "ja": "キャンセルする前に「%s」に接続していました。不要なら「デバイス」で接続を解除してください。",
+    "zh-Hans": "在你取消之前，“%s”已经连接。如果不需要，请在“设备”里断开连接。",
+    "zh-Hant": "在你取消之前，「%s」已經連線。如果不需要，請在「裝置」裡中斷連線。"
+  },
+  "the default": {
+    "ja": "デフォルトのPCの設定",
+    "zh-Hans": "默认 PC 设置",
+    "zh-Hant": "預設 PC 設定"
+  },
+  " and ": {
+    "ja": "と",
+    "zh-Hans": "和",
+    "zh-Hant": "和"
+  },
+  "It took over %s. ": {
+    "ja": "%sも引き継ぎました。",
+    "zh-Hans": "已沿用%s。",
+    "zh-Hant": "已沿用%s。"
+  },
+  "The stored “%s” stays as well. ": {
+    "ja": "保存済みの「%s」もそのまま残っています。",
+    "zh-Hans": "已保存的“%s”也会保留。",
+    "zh-Hant": "已儲存的「%s」也會保留。"
+  },
+  "This PC was connected already, so nothing changed. ": {
+    "ja": "すでに接続済みのPCなので、変更はありません。",
+    "zh-Hans": "这台 PC 之前已连接，因此没有任何变化。",
+    "zh-Hant": "這台 PC 先前已連線，因此沒有任何變更。"
+  },
+  "If the PC lists this Mac twice, disconnect the older entry there.": {
+    "ja": "PCの一覧にこのMacが2つ表示されたら、古いほうの接続を解除してください。",
+    "zh-Hans": "如果 PC 的列表中这台 Mac 出现了两次，请在 PC 上断开较早的一个。",
+    "zh-Hant": "如果 PC 的清單中重複出現這台 Mac，請在 PC 上中斷較舊那一筆的連線。"
+  },
+  "Checking connection…": {
+    "ja": "接続を確認中…",
+    "zh-Hans": "正在检查连接…",
+    "zh-Hant": "正在檢查連線…"
+  },
+  "The name contains a character that can’t be used.": {
+    "ja": "名前に使えない文字が含まれています。",
+    "zh-Hans": "名称中包含无法使用的字符。",
+    "zh-Hant": "名稱中包含無法使用的字元。"
+  },
+  "Saving…": {
+    "ja": "保存中…",
+    "zh-Hans": "正在保存…",
+    "zh-Hant": "正在儲存…"
+  },
+  "Opening Windows App…": {
+    "ja": "Windows Appを開いています…",
+    "zh-Hans": "正在打开 Windows App…",
+    "zh-Hant": "正在打開 Windows App…"
+  },
+  "Menu bar unavailable.": {
+    "ja": "メニューバーを使用できません。",
+    "zh-Hans": "无法使用菜单栏。",
+    "zh-Hant": "無法使用選單列。"
+  },
+  " ": {
+    "ja": "",
+    "zh-Hans": "",
+    "zh-Hant": ""
+  }
+}

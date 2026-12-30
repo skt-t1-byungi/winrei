@@ -29,7 +29,8 @@ go build -tags e2e -o "$dir/preview" ./cmd/winrei-app
 MYGO_AUTOMATION="$dir/ui.sock" "$dir/preview" ready ko
 ```
 
-The first argument is a scene, the second is `ko` or `en`.
+The first argument is a scene, the second a language: `en`, `ko`, `ja`, `zh-Hans`
+or `zh-Hant`.
 
 | Part | Scenes |
 |---|---|
@@ -45,6 +46,11 @@ works, except `000000`, which the PC refuses. `binary` writes one picture to
 menu scene draws the flyout in a window of its own. Check the actual tray
 separately. Production builds contain neither the scenes nor the automation
 plugin.
+
+The texts of all languages except English are in [words.json](words.json), under
+their English text. `t` takes the English and Korean text and finds the others
+there. `TestWords` fails for a missing or unused text, and for a character that
+the title font of its language lacks.
 
 Shared artwork, colors and shapes are in `internal/design`. See
 [artwork and attribution](../../docs/design/README.md#artwork-and-attribution).

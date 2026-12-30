@@ -78,7 +78,7 @@ func warning(d screen, small func() bool) {
 	case !d.Administrator:
 		title, detail = m.PublicTitle, m.PublicDetail
 	case d.Public:
-		detail += "\n" + m.PublicTitle + ". " + m.PublicDetail
+		detail += "\n" + m.PublicTitle + m.End + m.PublicDetail
 	}
 	ui.Row().Style(design.Row, s.Background(design.Panel), s.BorderWidth(0, 0, 0, 4), s.BorderColor(design.Ink), s.Padding(14, 14, 14, 12), s.Gap(12), s.MarginTop(16), s.When(small, s.Padding(5, 12), s.MarginTop(4))).Children(func() {
 		attention(20)

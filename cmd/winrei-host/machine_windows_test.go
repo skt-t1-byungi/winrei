@@ -3,16 +3,32 @@ package main
 import (
 	"bytes"
 	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io"
 	"net/netip"
 	"os"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/skt-t1-byungi/winrei/internal/host/locale"
 	"github.com/skt-t1-byungi/winrei/internal/host/setup"
 	"github.com/skt-t1-byungi/winrei/internal/platform/windows/service"
 	"golang.org/x/sys/windows"
+)
+
+// What each language must say about the rights, the update and running commands.
+var (
+	consent = map[string][]string{"en": {"administrator", "full control", "trust everyone"}, "ko": {"관리자 계정", "전체를 제어", "신뢰할 때만"},
+		"ja": {"管理者アカウント", "PC全体を操作", "全員を信頼"}, "zh-Hans": {"管理员账户", "完全控制", "信任此网络"}, "zh-Hant": {"系統管理員帳戶", "完全控制", "信任這個網路"}}
+	kept = map[string][]string{"en": {"Approved Macs", "Finish running commands"}, "ko": {"승인한 Mac", "실행 중인 명령이 없을 때"},
+		"ja": {"接続済みのMac", "コマンドが終わってから"}, "zh-Hans": {"已连接的 Mac", "请先等正在运行的命令结束"}, "zh-Hant": {"已連線的 Mac", "請先等執行中的指令結束"}}
+	working = map[string][3]string{"en": {"open WinRei Host again", "A command is still running", "couldn’t check"}, "ko": {"WinRei Host를 다시 열", "실행 중인 명령이 있습니다", "확인하지 못했습니다"},
+		"ja": {"WinRei Hostを開き直す", "実行中のコマンドがあります", "確認できませんでした"}, "zh-Hans": {"重新打开 WinRei Host", "仍有命令正在运行", "无法确认"}, "zh-Hant": {"重新開啟 WinRei Host", "仍有指令正在執行", "無法確認"}}
 )
 
 // The approval window is the only place these risks appear before setup.
@@ -20,15 +36,14 @@ func TestPlanText(t *testing.T) {
 	p := setup.Plan{AccountName: "synthetic", Administrator: true, Address: netip.MustParseAddr("192.168.1.2"), Dir: `C:\Program Files\WinRei`,
 		Name: "Windows PC", Network: setup.Network{Name: "Office"}}
 	p.Rules = [2]setup.Rule{{ID: "WinReiHost-Enrollment", Interface: "Wi-Fi", Profile: "Public", Port: 49731}, {ID: "WinReiHost-SSH", Interface: "Wi-Fi", Profile: "Public", Port: 49732}}
-	for _, ko := range []bool{false, true} {
-		text := planText(p, ko)
-		if !strings.Contains(text, loginText(ko)) {
+	for _, lang := range locale.Tags() {
+		text := planText(p, lang)
+		if !strings.Contains(text, loginText(lang)) {
 			t.Error("automatic startup omitted from install consent")
 		}
-		for _, want := range []string{"synthetic", "Office", "Wi-Fi", "Public", p.Dir, "WinReiHost-Enrollment", "49731", "WinReiHost-SSH", "49732", "SHA-256", "--machine-remove",
-			pick(ko, "administrator", "관리자 계정"), pick(ko, "full control", "전체를 제어"), pick(ko, "trust everyone", "신뢰할 때만")} {
+		for _, want := range append(consent[lang], "synthetic", "Office", "Wi-Fi", "Public", p.Dir, "WinReiHost-Enrollment", "49731", "WinReiHost-SSH", "49732", "SHA-256", "--machine-remove") {
 			if !strings.Contains(text, want) {
-				t.Error(ko, "missing", want)
+				t.Error(lang, "missing", want)
 			}
 		}
 		if strings.Contains(text, "%!") {
@@ -36,7 +51,7 @@ func TestPlanText(t *testing.T) {
 		}
 	}
 	p.Administrator, p.Network.Category = false, 1
-	if text := planText(p, false); strings.Contains(text, "WARNING") || strings.Contains(text, "trust everyone") {
+	if text := planText(p, "en"); strings.Contains(text, "WARNING") || strings.Contains(text, "trust everyone") {
 		t.Error("warning without cause")
 	}
 }
@@ -44,14 +59,14 @@ func TestPlanText(t *testing.T) {
 func TestUpdateText(t *testing.T) {
 	old, next := service.Installation{Path: `C:\Program Files\WinRei\WinReiHost.exe`}, service.Installation{}
 	old.Digest[0], next.Digest[0] = 0xAB, 0xCD
-	for _, ko := range []bool{false, true} {
-		text := updateText(old, next, ko)
-		if !strings.Contains(text, loginText(ko)) {
+	for _, lang := range locale.Tags() {
+		text := updateText(old, next, lang)
+		if !strings.Contains(text, loginText(lang)) {
 			t.Error("automatic startup omitted from update consent")
 		}
-		for _, want := range []string{old.Path, "AB00", "CD00", "WinReiHost", pick(ko, "Approved Macs", "승인한 Mac"), pick(ko, "Finish running commands", "실행 중인 명령이 없을 때")} {
+		for _, want := range append(kept[lang], old.Path, "AB00", "CD00", "WinReiHost") {
 			if !strings.Contains(text, want) {
-				t.Error(ko, "missing", want)
+				t.Error(lang, "missing", want)
 			}
 		}
 		if strings.Contains(text, "%!") {
@@ -63,28 +78,28 @@ func TestUpdateText(t *testing.T) {
 func TestUpdateApproval(t *testing.T) {
 	old, next := service.Installation{}, service.Installation{}
 	old.Digest[0], next.Digest[0] = 0xAB, 0xCD
-	for _, ko := range []bool{false, true} {
+	for _, lang := range locale.Tags() {
 		for _, review := range []bool{false, true} {
 			for _, activity := range []setup.Activity{setup.ActivityIdle, setup.ActivityBusy, setup.ActivityUnknown} {
 				for _, answer := range []int{-1, 1, 0} {
 					asked := false
 					show := func(_ uint32, heading, text string, buttons ...string) int {
-						if asked || !slices.Equal(buttons, []string{pick(ko, "Update", "업데이트"), pick(ko, "Cancel", "취소")}) {
+						if asked || !slices.Equal(buttons, []string{pick(lang, "Update", "업데이트"), pick(lang, "Cancel", "취소")}) {
 							t.Fatal("expected a single question with Cancel last")
 						}
 						asked = true
-						if !strings.Contains(text, pick(ko, "open WinRei Host again", "WinRei Host를 다시 열")) ||
+						if !strings.Contains(text, working[lang][0]) ||
 							review && (!strings.Contains(text, "AB00") || !strings.Contains(text, "CD00")) {
 							t.Fatal("missing update consequences or digests", text)
 						}
-						busy := strings.Contains(heading+text, pick(ko, "A command is still running", "실행 중인 명령이 있습니다"))
-						unknown := strings.Contains(heading+text, pick(ko, "couldn’t check", "확인하지 못했습니다"))
+						busy := strings.Contains(heading+text, working[lang][1])
+						unknown := strings.Contains(heading+text, working[lang][2])
 						if busy != (activity == setup.ActivityBusy) || unknown != (activity == setup.ActivityUnknown) {
 							t.Fatal("wrong activity warning", activity, heading, text)
 						}
 						return answer
 					}
-					got := approveUpdate(old, next, activity, review, ko, show)
+					got := approveUpdate(old, next, activity, review, lang, show)
 					if asked != (review || activity != setup.ActivityIdle) || got != (!asked || answer == 0) {
 						t.Fatal("unexpected approval", activity, review, answer, asked, got)
 					}
@@ -133,7 +148,7 @@ func TestLoginArgumentsAfterRestart(t *testing.T) {
 }
 
 // Every outcome has to survive the exit code, because the elevated process
-// says nothing else, and has to lead to the right advice in both languages.
+// says nothing else, and has to lead to the right advice in every language.
 func TestFailure(t *testing.T) {
 	start := service.At(service.StepStart, errors.Join(service.ErrStart, windows.ERROR_SERVICE_REQUEST_TIMEOUT))
 	port := service.At(service.StepPorts, errors.Join(setup.ErrPorts, windows.WSAEADDRINUSE))
@@ -162,12 +177,12 @@ func TestFailure(t *testing.T) {
 			back := fromExit(uint32(exitCode(err)))
 			for _, err := range []error{err, back} {
 				f, failed := errors.AsType[*failure](err)
-				if !failed || f.state != tc.state || number(f.step, false) != "Error number "+tc.number || number(f.step, true) != "오류 번호 "+tc.number {
+				if !failed || f.state != tc.state || number(f.step, "en") != "Error number "+tc.number || number(f.step, "ko") != "오류 번호 "+tc.number {
 					t.Fatalf("%#v", err)
 				}
-				for ko, wants := range map[bool][]string{false: tc.en, true: tc.ko} {
-					heading, text := f.text(tc.command, ko)
-					for _, want := range append(wants, tc.number) {
+				for _, lang := range locale.Tags() {
+					heading, text := f.text(tc.command, lang)
+					for _, want := range append(map[string][]string{"en": tc.en, "ko": tc.ko}[lang], tc.number) {
 						if !strings.Contains(heading+"\n"+text, want) {
 							t.Errorf("%q missing in %s: %s", want, heading, text)
 						}
@@ -189,13 +204,14 @@ func TestFailure(t *testing.T) {
 
 // Only our own codes may say what is left on the PC.
 func TestForeignExit(t *testing.T) {
+	changed := map[string]string{"en": "changed", "ko": "바뀐 것은", "ja": "変更", "zh-Hans": "更改", "zh-Hant": "變更"}
 	for _, code := range []uint32{1, 2, service.HelperBusy, 0xC0000005, 0xC000013A, 0xFFFFFFFF, uint32(windows.ERROR_ACCESS_DENIED)} {
 		f, _ := errors.AsType[*failure](fromExit(code))
 		if f == nil || f.state != lost || f.step.Step != service.StepResult || f.step.Code != uint16(code) {
 			t.Fatalf("%#x: %#v", code, f)
 		}
-		for _, ko := range []bool{false, true} {
-			if _, text := f.text(installCommand, ko); strings.Contains(text, pick(ko, "changed", "바뀐 것은")) {
+		for _, lang := range locale.Tags() {
+			if _, text := f.text(installCommand, lang); changed[lang] == "" || strings.Contains(text, changed[lang]) {
 				t.Error("claims an unknown result", text)
 			}
 		}
@@ -241,7 +257,7 @@ func TestFinish(t *testing.T) {
 				retries = retries[1:]
 				return err
 			}
-			err := finish(tc.command, tc.opened, tc.err, false, show, open)
+			err := finish(tc.command, tc.opened, tc.err, "en", show, open)
 			if (err != nil) != tc.wantErr || (exitCode(err) != 0) != tc.wantErr || len(answers)+len(retries) != 0 {
 				t.Fatal(err, "dialogs left", len(answers), "starts left", len(retries))
 			}
@@ -249,10 +265,59 @@ func TestFinish(t *testing.T) {
 	}
 }
 
+// Every text has all languages, the same values in it and no leftovers.
+func TestWords(t *testing.T) {
+	used := map[string]bool{}
+	for _, why := range advice {
+		used[why[0]] = true
+	}
+	for _, name := range []string{"machine_windows.go", "failure_windows.go", "open_windows.go"} {
+		file, err := parser.ParseFile(token.NewFileSet(), name, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(file, func(n ast.Node) bool {
+			var texts []ast.Expr
+			switch n := n.(type) {
+			case *ast.CallExpr:
+				if f, ok := n.Fun.(*ast.Ident); ok && f.Name == "pick" {
+					texts = n.Args[1:2]
+				} else if ok && f.Name == "line" {
+					texts = n.Args[:1]
+				}
+			case *ast.CompositeLit:
+				if len(n.Elts) == 2 {
+					texts = n.Elts[:1]
+				}
+			}
+			for _, e := range texts {
+				if l, ok := e.(*ast.BasicLit); ok && l.Kind == token.STRING {
+					text, _ := strconv.Unquote(l.Value)
+					used[text] = text != ""
+				}
+			}
+			return true
+		})
+	}
+	verbs := regexp.MustCompile(`%[a-zA-Z]`)
+	for text, use := range used {
+		for _, lang := range locale.Tags()[2:] {
+			if got := words()[text][lang]; use && (got == "" || !slices.Equal(verbs.FindAllString(got, -1), verbs.FindAllString(text, -1))) {
+				t.Errorf("%s of %q: %q", lang, text, got)
+			}
+		}
+	}
+	for text := range words() {
+		if !used[text] {
+			t.Errorf("unused %q", text)
+		}
+	}
+}
+
 // The elevated options are for the program itself, and nothing works without
 // elevation.
 func TestMachineOptions(t *testing.T) {
-	for _, args := range [][]string{{"--machine-other"}, {installCommand, "--other"}, {installCommand, review, quiet}, {removeCommand, quiet}, {planCommand, quiet}, {removeCommand, quietKO}, {installCommand, quietKO}, {updateCommand, quietKO, review}} {
+	for _, args := range [][]string{{"--machine-other"}, {installCommand, "--other"}, {installCommand, review, quiet}, {removeCommand, quiet}, {planCommand, quiet}, {removeCommand, quietIn + "ko"}, {installCommand, quietIn + "ko"}, {updateCommand, quietIn + "ko", review}, {updateCommand, quietIn}, {updateCommand, quietIn + "xx"}} {
 		if err := machineSetup(args, io.Discard); err == nil || err.Error() != "invalid-options" {
 			t.Error(args, err)
 		}
@@ -261,7 +326,7 @@ func TestMachineOptions(t *testing.T) {
 		t.Skip("needs an account without elevation")
 	}
 	for _, command := range []string{installCommand, updateCommand, removeCommand} {
-		f, _ := errors.AsType[*failure](change(command, false, false))
+		f, _ := errors.AsType[*failure](change(command, false, "en"))
 		if f == nil || f.state != unchanged || f.step.Step != service.StepElevate {
 			t.Error(command, f)
 		}

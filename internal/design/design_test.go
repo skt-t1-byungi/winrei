@@ -8,7 +8,7 @@ import (
 )
 
 func TestEmbeddedArtwork(t *testing.T) {
-	if err := RegisterFont(); err != nil {
+	if err := RegisterFont("en"); err != nil {
 		t.Fatal(err)
 	}
 	seen := map[string]string{}

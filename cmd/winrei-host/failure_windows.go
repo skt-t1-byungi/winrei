@@ -113,16 +113,16 @@ var advice = map[service.Step][2]string{
 	service.StepOrdinary:  {"Open the setup file without “Run as administrator”. Windows asks for approval when it is needed.", "설치 파일을 ‘관리자 권한으로 실행’하지 말고 그냥 여세요. 필요할 때 Windows가 승인을 묻습니다."},
 }
 
-func (f *failure) text(command string, ko bool) (heading, text string) {
+func (f *failure) text(command, lang string) (heading, text string) {
 	switch {
 	case f.state == updated:
-		heading = pick(ko, "WinRei Host won’t open by itself", "WinRei Host가 저절로 열리지 않습니다")
+		heading = pick(lang, "WinRei Host won’t open by itself", "WinRei Host가 저절로 열리지 않습니다")
 	case command == updateCommand:
-		heading = pick(ko, "WinRei Host wasn’t updated", "업데이트하지 못했습니다")
+		heading = pick(lang, "WinRei Host wasn’t updated", "업데이트하지 못했습니다")
 	case command == removeCommand:
-		heading = pick(ko, "WinRei Host wasn’t removed", "제거하지 못했습니다")
+		heading = pick(lang, "WinRei Host wasn’t removed", "제거하지 못했습니다")
 	default:
-		heading = pick(ko, "WinRei Host wasn’t installed", "설치하지 못했습니다")
+		heading = pick(lang, "WinRei Host wasn’t installed", "설치하지 못했습니다")
 	}
 	step := f.step.Step
 	if step == service.StepSelection || step == service.StepReceipt {
@@ -132,43 +132,43 @@ func (f *failure) text(command string, ko bool) (heading, text string) {
 	if !known {
 		why = [2]string{"The WinRei service isn’t responding. Restart this PC and try again.", "WinRei 서비스가 응답하지 않습니다. PC를 다시 시작한 뒤 다시 시도하세요."}
 	}
-	reason := pick(ko, why[0], why[1])
+	reason := pick(lang, why[0], why[1])
 	switch {
 	case f.state == unchanged:
-		text = reason + "\r\n\r\n" + pick(ko, "Nothing on this PC was changed.", "이 PC에서 바뀐 것은 없습니다.")
+		text = reason + "\r\n\r\n" + pick(lang, "Nothing on this PC was changed.", "이 PC에서 바뀐 것은 없습니다.")
 	case f.state == restored:
-		text = reason + "\r\n\r\n" + pick(ko, "The previous version is back.", "이전 버전으로 되돌렸습니다.")
+		text = reason + "\r\n\r\n" + pick(lang, "The previous version is back.", "이전 버전으로 되돌렸습니다.")
 	case f.state == updated:
-		text = pick(ko, "The update is done, but WinRei Host won’t open when you sign in. Open the setup file again to finish.", "업데이트는 끝났지만 로그인할 때 WinRei Host가 열리지 않습니다. 설치 파일을 다시 열어 마무리하세요.")
+		text = pick(lang, "The update is done, but WinRei Host won’t open when you sign in. Open the setup file again to finish.", "업데이트는 끝났지만 로그인할 때 WinRei Host가 열리지 않습니다. 설치 파일을 다시 열어 마무리하세요.")
 	case f.state == idle:
-		text = pick(ko, "This version is already installed, but its service doesn’t start. Restart this PC. If that doesn’t help, run the setup file with --machine-remove and install again.",
+		text = pick(lang, "This version is already installed, but its service doesn’t start. Restart this PC. If that doesn’t help, run the setup file with --machine-remove and install again.",
 			"이미 설치된 버전이지만 서비스가 시작되지 않습니다. PC를 다시 시작하세요. 그래도 안 되면 설치 파일을 --machine-remove 옵션으로 실행해 제거한 뒤 다시 설치하세요.")
 	case f.state == partial && command == updateCommand:
-		text = pick(ko, "The update stopped halfway. Open the setup file again. If that fails too, run it with --machine-remove and install again.",
+		text = pick(lang, "The update stopped halfway. Open the setup file again. If that fails too, run it with --machine-remove and install again.",
 			"업데이트가 중간에 멈췄습니다. 설치 파일을 다시 여세요. 또 실패하면 --machine-remove 옵션으로 실행해 제거한 뒤 다시 설치하세요.")
 	case f.state == partial:
-		text = pick(ko, "Some items are still on this PC. Restart it, then run the setup file with --machine-remove.",
+		text = pick(lang, "Some items are still on this PC. Restart it, then run the setup file with --machine-remove.",
 			"일부 항목이 이 PC에 남아 있습니다. PC를 다시 시작한 뒤 설치 파일을 --machine-remove 옵션으로 실행하세요.")
 	case f.state == unverified:
-		text = pick(ko, "Some items stayed, because they may not be WinRei’s. Don’t install again yet. See “If setup can’t continue” in README.txt.",
+		text = pick(lang, "Some items stayed, because they may not be WinRei’s. Don’t install again yet. See “If setup can’t continue” in README.txt.",
 			"WinRei의 것인지 확실하지 않은 항목은 그대로 두었습니다. 아직 다시 설치하지 말고 README.txt의 ‘설치할 수 없을 때’를 보세요.")
 	default:
 		text = reason
 	}
-	return heading, text + "\r\n\r\n" + number(f.step, ko)
+	return heading, text + "\r\n\r\n" + number(f.step, lang)
 }
 
 // number is what a person passes on when asking for help. The table is in
 // packaging/windows/README.md.
-func number(e *service.StepError, ko bool) string {
-	return fmt.Sprintf(pick(ko, "Error number %d-%d", "오류 번호 %d-%d"), e.Step, e.Code)
+func number(e *service.StepError, lang string) string {
+	return fmt.Sprintf(pick(lang, "Error number %d-%d", "오류 번호 %d-%d"), e.Step, e.Code)
 }
 
 // showFailure tells a person why WinRei Host did not open. text is a complete
 // sentence that says what to do.
 func showFailure(text string, err error) {
-	ko := korean()
+	lang := language()
 	// The service manager marks no step itself.
 	e, _ := errors.AsType[*service.StepError](service.At(service.StepConnect, err))
-	dialog(iconError, pick(ko, "WinRei Host can’t open", "WinRei Host를 열 수 없습니다"), text+"\r\n\r\n"+number(e, ko), pick(ko, "Close", "닫기"))
+	dialog(iconError, pick(lang, "WinRei Host can’t open", "WinRei Host를 열 수 없습니다"), text+"\r\n\r\n"+number(e, lang), pick(lang, "Close", "닫기"))
 }

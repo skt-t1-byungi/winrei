@@ -88,10 +88,11 @@ $env:MYGO_AUTOMATION_SESSION = "host-qa"
 ```
 
 The QA window uses synthetic state, a disposable policy, sample codes that no
-Mac can use and a separate single-instance lock. Give a scene and `en`, `ko` or
-`system`. `scenes` in [the preview](preview/main_windows.go) lists all of them,
-one for each state that the window can open in. In `fail` every action fails and
-in `busy` it takes ten seconds. Check both languages at 624 × 640 and 500 × 420.
+Mac can use and a separate single-instance lock. Give a scene and a language:
+`en`, `ko`, `ja`, `zh-Hans`, `zh-Hant` or `system`. `scenes` in
+[the preview](preview/main_windows.go) lists all of them, one for each state
+that the window can open in. In `fail` every action fails and in `busy` it takes
+ten seconds. Check all five languages at 624 × 640 and 500 × 420.
 
 Set `WINREI_TEST_WINDOW=1` for the test that opens real windows and starts the
 program again, with and without `--tray`. Use the pinned `automation` guide to

@@ -1,16 +1,21 @@
 package main
 
 import (
+	"cmp"
 	"context"
+	_ "embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unsafe"
 
+	"github.com/skt-t1-byungi/winrei/internal/host/locale"
 	"github.com/skt-t1-byungi/winrei/internal/host/setup"
 	"github.com/skt-t1-byungi/winrei/internal/platform/windows/service"
 	"golang.org/x/sys/windows"
@@ -23,17 +28,17 @@ const (
 	removeCommand  = "--machine-remove"
 
 	// The program adds one of these for the elevated process.
-	review  = "--review"   // show every detail and ask first
-	quiet   = "--quiet"    // ask only if an update could interrupt work
-	quietKO = "--quiet-ko" // use the launcher's language even with another administrator
+	review  = "--review" // show every detail and ask first
+	quiet   = "--quiet"  // ask only if an update could interrupt work
+	quietIn = "--quiet-" // and in this language, which another administrator may not use
 )
 
 // machineSetup is the command line. It is separate from the per-user preview.
 func machineSetup(args []string, out io.Writer) error {
-	ko, command, elevated := korean(), args[0], windows.GetCurrentProcessToken().IsElevated()
+	lang, command, elevated := language(), args[0], windows.GetCurrentProcessToken().IsElevated()
 	mode := strings.Join(args[1:], " ")
-	if command == updateCommand && (mode == quiet || mode == quietKO) {
-		ko, mode = mode == quietKO, quiet
+	if tag, ok := strings.CutPrefix(mode, quietIn); ok && command == updateCommand && slices.Contains(locale.Tags(), tag) {
+		lang, mode = tag, quiet
 	}
 	switch {
 	case command == planCommand && mode == "":
@@ -41,7 +46,7 @@ func machineSetup(args []string, out io.Writer) error {
 		if err != nil {
 			return classify(err)
 		}
-		_, err = io.WriteString(out, planText(p, ko))
+		_, err = io.WriteString(out, planText(p, lang))
 		return err
 	case !slices.Contains([]string{installCommand, updateCommand, removeCommand}, command), mode != "" && mode != review && mode != quiet, command == removeCommand && mode == quiet:
 		return errors.New("invalid-options")
@@ -49,11 +54,11 @@ func machineSetup(args []string, out io.Writer) error {
 		// A running program cannot delete or replace its own file.
 		return errors.New("run a WinRei setup file with this option, not the installed program")
 	case mode != "":
-		return change(command, mode == review, ko)
+		return change(command, mode == review, lang)
 	}
 	var err, opened error
 	if elevated {
-		err = change(command, true, ko)
+		err = change(command, true, lang)
 	} else {
 		var h windows.Handle
 		if h, err = elevate(command, review); err == nil {
@@ -63,24 +68,24 @@ func machineSetup(args []string, out io.Writer) error {
 	if err == nil && command != removeCommand {
 		opened = openHost()
 	}
-	return finish(command, opened, err, ko, dialog, openHost)
+	return finish(command, opened, err, lang, dialog, openHost)
 }
 
 // change needs elevation and shows nothing but the review. The process that
 // waits for it tells the user how it ended.
-func change(command string, ask, ko bool) error {
+func change(command string, ask bool, lang string) error {
 	agreed := func(text, action string) bool {
 		question, details, _ := strings.Cut(text, "\r\n\r\n")
-		return !ask || dialog(iconWarning, question, details, action, pick(ko, "Cancel", "취소")) == 0
+		return !ask || dialog(iconWarning, question, details, action, pick(lang, "Cancel", "취소")) == 0
 	}
 	ctx := context.Background()
 	var err error
 	switch command {
 	case installCommand:
-		err = setup.Install(ctx, func(p setup.Plan) bool { return agreed(planText(p, ko), pick(ko, "Install", "설치")) })
+		err = setup.Install(ctx, func(p setup.Plan) bool { return agreed(planText(p, lang), pick(lang, "Install", "설치")) })
 	case updateCommand:
 		err = setup.Update(ctx, func(old, next service.Installation, activity setup.Activity) bool {
-			return approveUpdate(old, next, activity, ask, ko, dialog)
+			return approveUpdate(old, next, activity, ask, lang, dialog)
 		})
 		// Only a clean, already current installation is a success. A failure
 		// joined to it must still reach the user.
@@ -88,7 +93,7 @@ func change(command string, ask, ko bool) error {
 			err = nil
 		}
 	default:
-		err = setup.Remove(ctx, func(dir string) bool { return agreed(removalText(dir, ko), pick(ko, "Remove", "제거")) })
+		err = setup.Remove(ctx, func(dir string) bool { return agreed(removalText(dir, lang), pick(lang, "Remove", "제거")) })
 	}
 	return classify(err)
 }
@@ -97,27 +102,27 @@ type show func(icon uint32, heading, text string, buttons ...string) int
 
 // finish says nothing about a success that shows itself: WinRei Host is open.
 // opened is the result of that first attempt.
-func finish(command string, opened, err error, ko bool, show show, open func() error) error {
+func finish(command string, opened, err error, lang string, show show, open func() error) error {
 	f, failed := errors.AsType[*failure](err)
-	heading := pick(ko, "WinRei Host was installed", "WinRei Host를 설치했습니다")
+	heading := pick(lang, "WinRei Host was installed", "WinRei Host를 설치했습니다")
 	if command == updateCommand {
-		heading = pick(ko, "WinRei Host was updated", "WinRei Host를 업데이트했습니다")
+		heading = pick(lang, "WinRei Host was updated", "WinRei Host를 업데이트했습니다")
 	}
 	switch {
 	case failed:
-		title, text := f.text(command, ko)
-		show(iconError, title, text, pick(ko, "Close", "닫기"))
+		title, text := f.text(command, lang)
+		show(iconError, title, text, pick(lang, "Close", "닫기"))
 		if f.state != restored && f.state != updated {
 			return err
 		}
 		// The service runs again and needs its helpers.
-		heading, opened = pick(ko, "WinRei Host isn’t open", "WinRei Host가 닫혀 있습니다"), open()
+		heading, opened = pick(lang, "WinRei Host isn’t open", "WinRei Host가 닫혀 있습니다"), open()
 	case err != nil: // the user said no
 		return err
 	case command == removeCommand:
-		show(iconInfo, pick(ko, "WinRei Host was removed", "WinRei Host를 제거했습니다"), "", pick(ko, "Close", "닫기"))
+		show(iconInfo, pick(lang, "WinRei Host was removed", "WinRei Host를 제거했습니다"), "", pick(lang, "Close", "닫기"))
 	}
-	for opened != nil && show(iconInfo, heading, pick(ko, "Its window didn’t open by itself. Open it here.", "창이 저절로 열리지 않았습니다. 아래 단추로 여세요."), pick(ko, "Open WinRei Host", "WinRei Host 열기")) == 0 {
+	for opened != nil && show(iconInfo, heading, pick(lang, "Its window didn’t open by itself. Open it here.", "창이 저절로 열리지 않았습니다. 아래 단추로 여세요."), pick(lang, "Open WinRei Host", "WinRei Host 열기")) == 0 {
 		opened = open()
 	}
 	return errors.Join(err, opened)
@@ -156,24 +161,41 @@ func hosts() (ids []uint32) {
 	return ids
 }
 
-func korean() bool {
-	tags, err := windows.GetUserPreferredUILanguages(windows.MUI_LANGUAGE_NAME)
-	return err == nil && len(tags) > 0 && strings.HasPrefix(strings.ToLower(tags[0]), "ko")
-}
+//go:embed words.json
+var translations []byte
 
-func pick(ko bool, en, kr string) string {
-	if ko {
-		return kr
+// words has the texts of this program by their English, for the languages
+// that don't stand beside it in the code.
+var words = sync.OnceValue(func() (m map[string]map[string]string) {
+	if err := json.Unmarshal(translations, &m); err != nil {
+		panic(err)
 	}
-	return en
+	return m
+})
+
+// language is the one the Host's window shows. The elevated process has no
+// window.
+func language() string {
+	tags, _ := windows.GetUserPreferredUILanguages(windows.MUI_LANGUAGE_NAME)
+	return locale.For(tags...).Tag
 }
 
-func planText(p setup.Plan, ko bool) string {
+func pick(lang, en, ko string) string {
+	switch lang {
+	case "en":
+		return en
+	case "ko":
+		return ko
+	}
+	return cmp.Or(words()[en][lang], en)
+}
+
+func planText(p setup.Plan, lang string) string {
 	var b strings.Builder
-	line := func(en, kr string, args ...any) { fmt.Fprintf(&b, pick(ko, en, kr)+"\r\n", args...) }
-	label := pick(ko, "Private", "개인")
+	line := func(en, kr string, args ...any) { fmt.Fprintf(&b, pick(lang, en, kr)+"\r\n", args...) }
+	label := pick(lang, "Private", "개인")
 	if p.Network.Public() {
-		label = pick(ko, "Public", "공용")
+		label = pick(lang, "Public", "공용")
 	}
 	line("Set up WinRei Host on this PC?", "이 PC에 WinRei Host를 설치할까요?")
 	line("", "")
@@ -191,7 +213,7 @@ func planText(p setup.Plan, ko bool) string {
 	line("Setup adds:", "추가되는 항목:")
 	line("- Program folder %s", "- 프로그램 폴더 %s", p.Dir)
 	line("- Windows service WinReiHost with its own limited account and profile folder", "- Windows 서비스 WinReiHost (전용 제한 계정과 프로필 폴더 사용)")
-	line("- %s", "- %s", loginText(ko))
+	b.WriteString("- " + loginText(lang) + "\r\n")
 	for _, r := range p.Rules {
 		line("- Firewall rule %s: inbound TCP %d, this service, %s, %s profile, local subnet only", "- 방화벽 규칙 %s: 인바운드 TCP %d, 이 서비스만, %s, %s 프로필, 같은 로컬 네트워크만", r.ID, r.Port, r.Interface, r.Profile)
 	}
@@ -204,41 +226,41 @@ func planText(p setup.Plan, ko bool) string {
 	return b.String()
 }
 
-func loginText(ko bool) string {
-	return pick(ko, "WinReiHost starts with Windows. A machine startup entry checks the account at sign-in and opens the worker and tray only for the selected account. A paused Host stays paused.",
+func loginText(lang string) string {
+	return pick(lang, "WinReiHost starts with Windows. A machine startup entry checks the account at sign-in and opens the worker and tray only for the selected account. A paused Host stays paused.",
 		"Windows 시작 시 WinReiHost 서비스가 실행됩니다. PC 시작 프로그램이 로그인 계정을 확인하고 선택한 계정에서만 작업 프로세스와 트레이 앱을 엽니다. 일시 중지 상태는 유지됩니다.")
 }
 
-func removalText(dir string, ko bool) string {
-	return pick(ko, "Remove WinRei Host?\r\n\r\nFirst quit WinRei Host from its tray icon.\r\n\r\nThis permanently deletes the WinReiHost service, its startup entry, its two firewall rules, "+dir+", this PC's WinRei identity and every approved Mac. Workspaces stay in your profile. Windows may keep the empty profile folder of the service account.",
-		"WinRei Host를 제거할까요?\r\n\r\n먼저 알림 영역의 WinRei Host를 종료하세요.\r\n\r\nWinReiHost 서비스, 시작 항목, 방화벽 규칙 2개, "+dir+", 이 PC의 WinRei 식별 정보와 승인한 모든 Mac을 영구 삭제합니다. 작업 폴더는 사용자 프로필에 남습니다. 서비스 계정의 프로필 폴더는 Windows에 남을 수 있습니다.")
+func removalText(dir string, lang string) string {
+	return fmt.Sprintf(pick(lang, "Remove WinRei Host?\r\n\r\nFirst quit WinRei Host from its tray icon.\r\n\r\nThis permanently deletes the WinReiHost service, its startup entry, its two firewall rules, %s, this PC's WinRei identity and every approved Mac. Workspaces stay in your profile. Windows may keep the empty profile folder of the service account.",
+		"WinRei Host를 제거할까요?\r\n\r\n먼저 알림 영역의 WinRei Host를 종료하세요.\r\n\r\nWinReiHost 서비스, 시작 항목, 방화벽 규칙 2개, %s, 이 PC의 WinRei 식별 정보와 승인한 모든 Mac을 영구 삭제합니다. 작업 폴더는 사용자 프로필에 남습니다. 서비스 계정의 프로필 폴더는 Windows에 남을 수 있습니다."), dir)
 }
 
 // The command line always asks once with both digests. Double-click setup
 // can skip the question only if the selected worker is known to be idle.
-func approveUpdate(old, next service.Installation, activity setup.Activity, review, ko bool, show show) bool {
+func approveUpdate(old, next service.Installation, activity setup.Activity, review bool, lang string, show show) bool {
 	if !review && activity == setup.ActivityIdle {
 		return true
 	}
-	heading := pick(ko, "Setup couldn’t check for running commands", "실행 중인 명령이 있는지 확인하지 못했습니다")
+	heading := pick(lang, "Setup couldn’t check for running commands", "실행 중인 명령이 있는지 확인하지 못했습니다")
 	if activity == setup.ActivityBusy {
-		heading = pick(ko, "A command is still running", "실행 중인 명령이 있습니다")
+		heading = pick(lang, "A command is still running", "실행 중인 명령이 있습니다")
 	}
-	text := pick(ko, "If you update now, any running command continues, but Macs can’t use this PC until it ends and you open WinRei Host again.",
+	text := pick(lang, "If you update now, any running command continues, but Macs can’t use this PC until it ends and you open WinRei Host again.",
 		"지금 업데이트해도 실행 중인 명령은 계속됩니다. 하지만 명령이 끝나고 WinRei Host를 다시 열 때까지 Mac이 이 PC를 쓸 수 없습니다.")
 	if review {
-		question, details, _ := strings.Cut(updateText(old, next, ko), "\r\n\r\n")
+		question, details, _ := strings.Cut(updateText(old, next, lang), "\r\n\r\n")
 		if activity != setup.ActivityIdle {
 			details = heading + "\r\n\r\n" + details
 		}
 		heading, text = question, details
 	}
-	return show(iconWarning, heading, text, pick(ko, "Update", "업데이트"), pick(ko, "Cancel", "취소")) == 0
+	return show(iconWarning, heading, text, pick(lang, "Update", "업데이트"), pick(lang, "Cancel", "취소")) == 0
 }
 
-func updateText(old, next service.Installation, ko bool) string {
-	return fmt.Sprintf(pick(ko, "Update WinRei Host?\r\n\r\nThis replaces %s and restarts the WinReiHost service. Approved Macs, the pause state, firewall rules and workspaces stay. Finish running commands first. One that is still running continues, but Macs can’t connect until it ends and you open WinRei Host again.\r\n\r\nIf the new version doesn’t start, the previous one is put back.\r\n\r\nUnsigned preview.\r\nInstalled SHA-256: %X\r\nNew SHA-256: %X",
-		"WinRei Host를 업데이트할까요?\r\n\r\n%s 파일을 바꾸고 WinReiHost 서비스를 다시 시작합니다. 승인한 Mac, 일시 중지 상태, 방화벽 규칙, 작업 폴더는 그대로 유지됩니다. 실행 중인 명령이 없을 때 진행하세요. 남은 명령은 계속 실행되지만, 끝난 뒤 WinRei Host를 다시 열어야 Mac이 연결할 수 있습니다.\r\n\r\n새 버전이 시작되지 않으면 이전 버전으로 되돌립니다.\r\n\r\n서명되지 않은 미리보기입니다.\r\n설치된 SHA-256: %X\r\n새 SHA-256: %X"), old.Path, old.Digest, next.Digest) + "\r\n\r\n" + loginText(ko)
+func updateText(old, next service.Installation, lang string) string {
+	return fmt.Sprintf(pick(lang, "Update WinRei Host?\r\n\r\nThis replaces %s and restarts the WinReiHost service. Approved Macs, the pause state, firewall rules and workspaces stay. Finish running commands first. One that is still running continues, but Macs can’t connect until it ends and you open WinRei Host again.\r\n\r\nIf the new version doesn’t start, the previous one is put back.\r\n\r\nUnsigned preview.\r\nInstalled SHA-256: %X\r\nNew SHA-256: %X",
+		"WinRei Host를 업데이트할까요?\r\n\r\n%s 파일을 바꾸고 WinReiHost 서비스를 다시 시작합니다. 승인한 Mac, 일시 중지 상태, 방화벽 규칙, 작업 폴더는 그대로 유지됩니다. 실행 중인 명령이 없을 때 진행하세요. 남은 명령은 계속 실행되지만, 끝난 뒤 WinRei Host를 다시 열어야 Mac이 연결할 수 있습니다.\r\n\r\n새 버전이 시작되지 않으면 이전 버전으로 되돌립니다.\r\n\r\n서명되지 않은 미리보기입니다.\r\n설치된 SHA-256: %X\r\n새 SHA-256: %X"), old.Path, old.Digest, next.Digest) + "\r\n\r\n" + loginText(lang)
 }
 
 type shellExecuteInfo struct {

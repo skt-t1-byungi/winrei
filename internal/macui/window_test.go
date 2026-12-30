@@ -50,6 +50,9 @@ func (s testStore) Pair(c context.Context, addr, pin string, shown *devices.Form
 	return s.pair(c, addr, pin, shown)
 }
 
+// phrase is a part of a text, given in the order of languages.
+func phrase(a *app, texts ...string) string { return texts[slices.Index(languages, a.lang)] }
+
 func render(t *testing.T, view func()) *ui.Tester {
 	t.Helper()
 	return renderAt(t, view, width, height)
@@ -79,7 +82,7 @@ func click(t *testing.T, tt *ui.Tester, label string) {
 
 // codeEntered is an app whose user only has to press Connect.
 func codeEntered() *app {
-	a := newApp(false, snapshot{})
+	a := newApp("en", snapshot{})
 	a.screen.Set(code)
 	a.goal.Set(goal{name: "pc.local", address: "pc.local"})
 	a.pin.Set("012345")
@@ -89,7 +92,7 @@ func codeEntered() *app {
 func TestSetupAndManualAddress(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		d := snapshot{setup: setup.Status{ClaudeDetected: true, CLIState: setup.Missing, CodexState: setup.Missing, ClaudeState: setup.Missing}}
-		a := newApp(false, d)
+		a := newApp("en", d)
 		a.load = func() (snapshot, error) { return d, nil }
 		a.install = func(cli, codex, claude bool) (setup.Status, error) {
 			if !cli || codex || !claude {
@@ -158,12 +161,12 @@ func TestLateApprovalDoesNotReplaceNewSearch(t *testing.T) {
 
 func TestScreensAndReview(t *testing.T) {
 	pc, job := "PC23456789ABCDEFGHIJKLMNOPQRSTUV", "JOB23456789ABCDEFGHIJKLMNOPQRSTU"
-	for _, ko := range []bool{true, false} {
+	for _, lang := range languages {
 		d := snapshot{defaultID: pc, pcs: []devices.Device{{ID: pc, Alias: "desk", State: "ready", Desktop: "locked", RDP: "disabled"}, {ID: pc + "2", Alias: "other", State: "offline"}},
 			jobs: []activity.Entry{{DeviceID: pc, RequestID: job, RunID: job + "2", State: "conflict", Path: "src/a", Conflict: &workspace.Conflict{Mac: &workspace.File{Size: 1}}}, {DeviceID: "GONE" + pc, RequestID: job + "3", State: "unknown", ProjectRoot: "/src/tools"}}}
 		for _, p := range []page{tools, pick, code, ready, settings, conflict, jobs, "menu"} {
 			t.Run(string(p), func(t *testing.T) {
-				a := newApp(ko, d)
+				a := newApp(lang, d)
 				a.store = testStore{}
 				a.screen.Set(p)
 				a.reviewFor = func(activity.Entry) reviewer { return nil }
@@ -191,7 +194,7 @@ func TestScreensAndReview(t *testing.T) {
 					click(t, tt, a.t("작업 기록으로", "Back to activity"))
 					a.job.Set(job + "3")
 					tt.Frame()
-					click(t, tt, a.t("현재 상태 확인 · 명령 복사", "Check current status · Copy command"))
+					click(t, tt, a.t("현재 상태 확인", "Check current status")+" · "+a.t("명령 복사", "Copy command"))
 					if !tt.HasText(a.t("복사했습니다. 터미널에 붙여 넣으세요.", "Copied. Paste it into a terminal.")) || tt.Clipboard() != "winrei status --target GONE"+pc+" "+job+"3" {
 						t.Fatal("command copy missing", tt.Clipboard(), tt.Texts())
 					}
@@ -208,7 +211,7 @@ func TestScreensAndReview(t *testing.T) {
 }
 
 func TestNoFallbackOrInjectedShellArguments(t *testing.T) {
-	a := newApp(false, snapshot{})
+	a := newApp("en", snapshot{})
 	icon, _ := a.glyph(snapshot{defaultID: "absent", pcs: []devices.Device{{ID: "other", State: "ready"}}})
 	if icon != "attention" {
 		t.Fatal("missing target silently switched")
@@ -223,8 +226,8 @@ func TestNoFallbackOrInjectedShellArguments(t *testing.T) {
 // The question takes the place of the text in its row, and Cancel that of the
 // button that asked.
 func TestRepeatedClickCannotDisconnect(t *testing.T) {
-	for _, ko := range []bool{false, true} {
-		a := newApp(ko, snapshot{pcs: []devices.Device{{ID: "pc", Alias: "desk", State: "ready"}}})
+	for _, lang := range languages {
+		a := newApp(lang, snapshot{pcs: []devices.Device{{ID: "pc", Alias: "desk", State: "ready"}}})
 		a.macName.Set("Mac K7QX")
 		tt := render(t, a.window)
 		label := a.t("연결 해제…", "Disconnect…")
@@ -241,10 +244,14 @@ func TestRepeatedClickCannotDisconnect(t *testing.T) {
 		if cancel, ok := tt.Find(a.t("취소", "Cancel")); !ok || cancel != trigger {
 			t.Fatal("cancel is not where the button was", cancel, trigger)
 		}
-		if after, _ := tt.Find(a.t("다시 확인", "Check again")); after != below || !tt.HasText(a.t("새 코드가 필요합니다", "needs a new code")) {
+		if after, _ := tt.Find(a.t("다시 확인", "Check again")); after != below || !tt.HasText(phrase(a, "needs a new code", "새 코드가 필요합니다", "新しいコードが必要です", "需要新的连接码", "需要新的連線碼")) {
 			t.Fatal("the question moved the page or does not tell what follows", tt.Texts())
 		}
-		for _, text := range []string{a.t("명령", "commands"), a.t("파일 전송", "file transfer"), a.t("화면 캡처", "captures")} {
+		for _, text := range []string{
+			phrase(a, "commands", "명령", "コマンド", "命令", "指令"),
+			phrase(a, "file transfer", "파일 전송", "ファイル転送", "传输文件", "傳輸檔案"),
+			phrase(a, "captures", "화면 캡처", "スクリーンショット", "截图", "截圖"),
+		} {
 			if !tt.HasText(text) {
 				t.Error("does not say what ends", text)
 			}
@@ -274,7 +281,7 @@ func TestRepeatedClickCannotDisconnect(t *testing.T) {
 
 func TestQuestionFades(t *testing.T) {
 	for _, reduced := range []bool{false, true} {
-		a := newApp(false, snapshot{pcs: []devices.Device{{ID: "pc", Alias: "desk", State: "ready"}}})
+		a := newApp("en", snapshot{pcs: []devices.Device{{ID: "pc", Alias: "desk", State: "ready"}}})
 		tt := ui.NewTesterWith(a.window, width, height, ui.TesterOptions{ReduceMotion: reduced})
 		tt.Advance(time.Second)
 		click(t, tt, "Disconnect…")
@@ -306,7 +313,7 @@ func TestDisconnectInOneStep(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				d := snapshot{pcs: []devices.Device{{ID: "pc", Alias: "desk", State: "offline"}}}
-				a := newApp(false, d)
+				a := newApp("en", d)
 				a.load = func() (snapshot, error) { return d, nil }
 				a.browse = func(context.Context) ([]devices.Candidate, error) { return nil, nil }
 				a.store = testStore{revoke: func(ctx context.Context, id string) error {
@@ -342,7 +349,7 @@ func TestReconnect(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			d := snapshot{defaultID: "pc", pcs: []devices.Device{{ID: "pc", Alias: "desk", Address: "192.0.2.7", State: state}, {ID: "second", Alias: "other", State: "ready"}}}
 			old := &devices.Former{Device: d.pcs[0], Default: true, Projects: []string{"/src/one", "/src/two"}, NoKey: state == "denied"}
-			a := newApp(false, d)
+			a := newApp("en", d)
 			a.load = func() (snapshot, error) { return d, nil }
 			a.browse = func(context.Context) ([]devices.Candidate, error) { return nil, nil }
 			var used *devices.Former
@@ -406,7 +413,7 @@ func TestReconnect(t *testing.T) {
 func TestConnectAnotherPC(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		d := snapshot{defaultID: "pc", pcs: []devices.Device{{ID: "pc", Alias: "desk", State: "ready"}}}
-		a := newApp(false, d)
+		a := newApp("en", d)
 		a.load = func() (snapshot, error) { return d, nil }
 		found := make(chan struct{})
 		a.browse = func(ctx context.Context) ([]devices.Candidate, error) {
@@ -474,7 +481,7 @@ func TestDefaultPC(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		one := devices.Device{ID: "pc", Alias: "desk", State: "ready"}
 		d := snapshot{defaultID: "pc", pcs: []devices.Device{one}}
-		a := newApp(false, d)
+		a := newApp("en", d)
 		a.load = func() (snapshot, error) { return d, nil }
 		a.store = testStore{setDefault: func(id string) error {
 			if id == "broken" {
@@ -508,7 +515,7 @@ func TestDefaultPC(t *testing.T) {
 			if tt.HasText("They run on “desk” now.") != offered || tt.HasText("Use this PC") != offered {
 				t.Fatal(state, tt.Texts())
 			}
-			alone := newApp(false, snapshot{defaultID: "two", pcs: d.pcs[1:2]})
+			alone := newApp("en", snapshot{defaultID: "two", pcs: d.pcs[1:2]})
 			if one := render(t, alone.window); one.HasText("efault") {
 				t.Fatal("one PC needs no default", state, one.Texts())
 			}
@@ -558,7 +565,7 @@ func TestRename(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		pc := devices.Device{ID: "pc", Alias: "desk", PCName: "desk", State: "ready", Checked: time.Now()}
 		d := snapshot{pcs: []devices.Device{pc}}
-		a := newApp(false, d)
+		a := newApp("en", d)
 		a.load = func() (snapshot, error) { return d, nil }
 		var given []string
 		a.store = testStore{rename: func(id, name string) error {
@@ -615,7 +622,7 @@ func TestRename(t *testing.T) {
 // report meanwhile.
 func TestNameSurvivesRefresh(t *testing.T) {
 	d := snapshot{defaultID: "pc", pcs: []devices.Device{{ID: "pc", Alias: "desk", PCName: "desk", State: "ready"}, {ID: "two", Alias: "laptop", State: "ready"}}}
-	a := newApp(false, d)
+	a := newApp("en", d)
 	tt := render(t, a.window)
 	change := func(work func()) {
 		d.pcs = slices.Clone(d.pcs)
@@ -660,7 +667,7 @@ func TestNameSurvivesRefresh(t *testing.T) {
 func TestChoicesSurviveRefresh(t *testing.T) {
 	d := snapshot{defaultID: "pc", pcs: []devices.Device{{ID: "pc", Alias: "desk", State: "ready"}, {ID: "two", Alias: "laptop", State: "ready"}},
 		setup: setup.Status{CodexState: setup.Missing, CodexDetected: true}}
-	a := newApp(false, d)
+	a := newApp("en", d)
 	tt := render(t, a.window)
 	change := func(state string) {
 		d.pcs = slices.Clone(d.pcs)
@@ -702,7 +709,7 @@ func TestChoicesSurviveRefresh(t *testing.T) {
 func TestLastPCGone(t *testing.T) {
 	for _, from := range []page{settings, ready, jobs, pick} {
 		synctest.Test(t, func(t *testing.T) {
-			a := newApp(false, snapshot{pcs: []devices.Device{{ID: "pc", Alias: "desk", State: "ready"}}})
+			a := newApp("en", snapshot{pcs: []devices.Device{{ID: "pc", Alias: "desk", State: "ready"}}})
 			a.store = testStore{}
 			a.load = func() (snapshot, error) { return snapshot{}, nil }
 			a.browse = func(context.Context) ([]devices.Candidate, error) { return nil, nil }
@@ -737,27 +744,31 @@ func TestAge(t *testing.T) {
 	for _, tc := range []struct {
 		state   string
 		checked time.Time
-		ko, en  string
+		ages    []string
 	}{
-		{"ready", now.Add(-9 * time.Minute), "", ""},
-		{"ready", now.Add(-10 * time.Minute), "10분 전", "10 minutes ago"},
-		{"offline", now.Add(-61 * time.Minute), "1시간 전", "1 hour ago"},
-		{"paused", now.Add(-49 * time.Hour), "2일 전", "2 days ago"},
-		{"ready", time.Time{}, "오래전", "a while ago"},
-		{"unknown", now.Add(-time.Hour), "", ""},
-		{"ready", now.Add(time.Hour), "", ""}, // the clock of this Mac was changed
+		{"ready", now.Add(-9 * time.Minute), nil},
+		{"ready", now.Add(-10 * time.Minute), []string{"10 minutes ago", "10분 전", "10分前", "10 分钟前", "10 分鐘前"}},
+		{"offline", now.Add(-61 * time.Minute), []string{"1 hour ago", "1시간 전", "1時間前", "1 小时前", "1 小時前"}},
+		{"paused", now.Add(-49 * time.Hour), []string{"2 days ago", "2일 전", "2日前", "2 天前", "2 天前"}},
+		{"ready", time.Time{}, []string{"a while ago", "오래전", "かなり前", "一段时间前", "一段時間前"}},
+		{"unknown", now.Add(-time.Hour), nil},
+		{"ready", now.Add(time.Hour), nil}, // the clock of this Mac was changed
 	} {
 		pc := devices.Device{ID: "pc", Alias: "desk", State: tc.state, Checked: tc.checked}
-		for _, ko := range []bool{true, false} {
-			a := newApp(ko, snapshot{pcs: []devices.Device{pc}})
+		for _, lang := range languages {
+			a := newApp(lang, snapshot{pcs: []devices.Device{pc}})
 			tt := render(t, a.window)
-			if got := a.age(pc); got != a.t(tc.ko, tc.en) || tt.HasText(a.t("확인한 상태입니다", "Checked ")) != (got != "") {
+			want := ""
+			if tc.ages != nil {
+				want = phrase(a, tc.ages...)
+			}
+			if got := a.age(pc); got != want || tt.HasText(phrase(a, "Checked ", "확인한 상태입니다", "確認した状態です", "上次检查", "上次檢查")) != (got != "") {
 				t.Error(tc, got, tt.Texts())
 			}
 		}
 	}
 	// It appears while the window is open.
-	a := newApp(false, snapshot{pcs: []devices.Device{{ID: "pc", Alias: "desk", State: "ready", Checked: now}}})
+	a := newApp("en", snapshot{pcs: []devices.Device{{ID: "pc", Alias: "desk", State: "ready", Checked: now}}})
 	tt, menu := render(t, a.window), render(t, a.menu)
 	a.tick(now.Add(3 * time.Hour))
 	tt.Frame()
@@ -774,7 +785,7 @@ func TestWindowsApp(t *testing.T) {
 	} {
 		synctest.Test(t, func(t *testing.T) {
 			d := snapshot{pcs: []devices.Device{{ID: "pc", Alias: "desk", State: "ready", RDP: state}}}
-			a := newApp(false, d)
+			a := newApp("en", d)
 			a.load = func() (snapshot, error) { return d, nil }
 			shown, opened := false, 0
 			a.show = func() { shown = true }
@@ -787,8 +798,8 @@ func TestWindowsApp(t *testing.T) {
 			if !open {
 				return
 			}
-			for _, ko := range []bool{true, false} {
-				a := newApp(ko, d)
+			for _, lang := range languages {
+				a := newApp(lang, d)
 				menu := renderAt(t, a.menu, menuWidth, float32(a.flyoutHeight()))
 				row, _ := menu.AccessNamed(a.t("Windows App으로 열기", "Open in Windows App"))
 				other, _ := menu.AccessNamed(a.t("설정…", "Settings…"))
@@ -825,7 +836,7 @@ func TestSignIn(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				d := snapshot{pcs: []devices.Device{{ID: "pc", Alias: "desk", State: "ready", RDP: "ready", Account: tc.login}}}
-				a := newApp(false, d)
+				a := newApp("en", d)
 				a.load = func() (snapshot, error) { return d, nil }
 				var handed devices.Device
 				asked, url := 0, ""
@@ -859,7 +870,7 @@ func TestSignIn(t *testing.T) {
 	t.Run("failed", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			d := snapshot{pcs: []devices.Device{{ID: "pc", Alias: "desk", State: "ready", RDP: "ready", Account: v1.Account{Name: "demo"}}}}
-			a := newApp(false, d)
+			a := newApp("en", d)
 			a.load = func() (snapshot, error) { return d, nil }
 			var fail error
 			a.desktop = func(context.Context, *devices.Device) error { return fail }
@@ -920,25 +931,25 @@ func TestSignIn(t *testing.T) {
 		})
 	})
 	// Which password it is stays readable beside a long name.
-	for _, ko := range []bool{true, false} {
+	for _, lang := range languages {
 		pc := devices.Device{ID: "pc", Alias: "desk", State: "ready", RDP: "ready", Account: v1.Account{Name: "administrator.demo99@example.com", Microsoft: true}}
-		a := newApp(ko, snapshot{pcs: []devices.Device{pc}})
+		a := newApp(lang, snapshot{pcs: []devices.Device{pc}})
 		tt := renderAt(t, a.window, minWidth, minHeight)
 		a.tried.Set(attempt(pc))
 		tt.Frame()
 		how, ok := tt.Find(a.t("의 Microsoft 비밀번호로 로그인 (PIN 아님)", ": Microsoft password, not the PIN"))
 		set, found := tt.AccessNamed(a.t("비밀번호 설정…", "Set password…"))
 		if !ok || !found || how.X+how.W > set.Bounds.X {
-			t.Error("cut off", ko, how, set.Bounds)
+			t.Error("cut off", lang, how, set.Bounds)
 		}
 	}
 	// So does every hint, which has the same place.
-	for _, ko := range []bool{true, false} {
+	for _, lang := range languages {
 		for _, microsoft := range []bool{true, false} {
 			for _, locked := range []bool{true, false} {
 				synctest.Test(t, func(t *testing.T) {
 					d := snapshot{pcs: []devices.Device{{ID: "pc", Alias: "desk", State: "ready", RDP: "ready", Account: v1.Account{Name: "demo", Microsoft: microsoft}}}}
-					a := newApp(ko, d)
+					a := newApp(lang, d)
 					a.load = func() (snapshot, error) { return d, nil }
 					a.openURL = func(string) {}
 					a.signInOptions = func(context.Context, devices.Device) error {
@@ -982,8 +993,8 @@ func TestSmallestWindow(t *testing.T) {
 			}
 		}
 	}
-	for _, ko := range []bool{true, false} {
-		a := newApp(ko, snapshot{defaultID: "pc", pcs: []devices.Device{{ID: "pc", Alias: "DESKTOP-DEMO123", State: "ready", Address: "192.0.2.7"}, {ID: "two", Alias: "other", State: "ready"}}})
+	for _, lang := range languages {
+		a := newApp(lang, snapshot{defaultID: "pc", pcs: []devices.Device{{ID: "pc", Alias: "DESKTOP-DEMO123", State: "ready", Address: "192.0.2.7"}, {ID: "two", Alias: "other", State: "ready"}}})
 		a.macName.Set("Mac K7QX")
 		a.selected.Set("two")
 		var errs []string
@@ -1015,14 +1026,14 @@ func TestSmallestWindow(t *testing.T) {
 }
 
 func TestDisconnectQuestionFits(t *testing.T) {
-	for _, ko := range []bool{true, false} {
-		a := newApp(ko, snapshot{pcs: []devices.Device{{ID: "pc", Alias: "desk", State: "ready"}}})
+	for _, lang := range languages {
+		a := newApp(lang, snapshot{pcs: []devices.Device{{ID: "pc", Alias: "desk", State: "ready"}}})
 		tt := renderAt(t, a.window, minWidth, minHeight)
 		click(t, tt, a.t("연결 해제…", "Disconnect…"))
 		confirm, _ := tt.AccessByRole(ui.RoleButton, a.t("연결 해제", "Disconnect"))
 		var parts []ui.Rect
 		for _, text := range tt.Texts() {
-			if strings.Contains(text, a.t("해제할까요?", "Disconnect this Mac")) || strings.Contains(text, a.t("새 코드가 필요합니다", "needs a new code")) {
+			if strings.Contains(text, phrase(a, "Disconnect this Mac", "해제할까요?", "解除しますか？", "吗？", "嗎？")) || strings.Contains(text, phrase(a, "needs a new code", "새 코드가 필요합니다", "新しいコードが必要です", "需要新的连接码", "需要新的連線碼")) {
 				at, _ := tt.Find(text)
 				parts = append(parts, at)
 			}
@@ -1035,7 +1046,7 @@ func TestDisconnectQuestionFits(t *testing.T) {
 }
 
 func TestMenuScrollClearance(t *testing.T) {
-	for _, ko := range []bool{true, false} {
+	for _, lang := range languages {
 		for _, state := range []string{"ready", "identity-changed"} {
 			t.Run(state, func(t *testing.T) {
 				d := snapshot{defaultID: "pc", pcs: []devices.Device{
@@ -1043,7 +1054,7 @@ func TestMenuScrollClearance(t *testing.T) {
 					{ID: "arm", Alias: "test-arm", State: "offline", Arch: "ARM64"},
 					{ID: "two", Alias: "media-pc", State: "paused", Arch: "x64"},
 				}, jobs: []activity.Entry{{DeviceID: "pc", RequestID: "request-3B250E", ProjectRoot: "/src/demo", State: "running", Updated: time.Now()}}}
-				a := newApp(ko, d)
+				a := newApp(lang, d)
 				a.store = testStore{}
 				tt := ui.NewTester(a.menu, menuWidth, float32(a.flyoutHeight()))
 				defer tt.Close()
@@ -1101,8 +1112,8 @@ type unavailableStore struct{ service }
 func (unavailableStore) PairingAvailable() bool { return false }
 
 func TestUnavailableEnrollmentAndEmptyMenu(t *testing.T) {
-	for _, ko := range []bool{true, false} {
-		a := newApp(ko, snapshot{})
+	for _, lang := range languages {
+		a := newApp(lang, snapshot{})
 		a.store = unavailableStore{}
 		a.pin.Set("000000")
 		a.address.Set("pc.local")
@@ -1142,7 +1153,7 @@ func TestBusyTrayCannotRetargetCheck(t *testing.T) {
 		{ID: "live", Alias: "lab", State: "ready", Desktop: "locked"},
 		{ID: "other", Alias: "test", State: "offline", Arch: "x64"},
 	}, jobs: []activity.Entry{{DeviceID: "live", RequestID: "latest", ProjectRoot: "/src/demo", State: "running", Updated: time.Now()}}}
-	a := newApp(false, d)
+	a := newApp("en", d)
 	a.store = testStore{}
 	a.job.Set("prior")
 	a.busy.Set("Checking")
@@ -1182,7 +1193,7 @@ func TestCheckFailureDoesNotReuseCachedReady(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		pc := devices.Device{ID: "pc", Enrollment: "first", Alias: "Lab", State: "ready", Desktop: "locked", RDP: "unknown"}
 		d := snapshot{pcs: []devices.Device{pc}, defaultID: pc.ID}
-		a := newApp(false, d)
+		a := newApp("en", d)
 		store := &recheckStore{err: devices.ErrProtocol}
 		a.store = store
 		a.load = func() (snapshot, error) { return d, nil }
@@ -1211,9 +1222,9 @@ func TestCheckFailureDoesNotReuseCachedReady(t *testing.T) {
 }
 
 func TestPausedPairingNeedsFreshCode(t *testing.T) {
-	for _, ko := range []bool{false, true} {
-		a := newApp(ko, snapshot{})
-		fresh := a.t("새 코드", "new code")
+	for _, lang := range languages {
+		a := newApp(lang, snapshot{})
+		fresh := phrase(a, "new code", "새 코드", "新しいコード", "新的连接码", "新的連線碼")
 		if !strings.Contains(a.message(devices.ErrPairPaused), fresh) || strings.Contains(a.message(devices.ErrPaused), fresh) {
 			t.Fatal("a stored connection must not ask for a new code after a pause")
 		}
@@ -1356,7 +1367,7 @@ func TestCancelDuringReload(t *testing.T) {
 // A pick made while the first address is checked must not mix two PCs.
 func TestCodePageKeepsItsAddress(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		a := newApp(false, snapshot{})
+		a := newApp("en", snapshot{})
 		a.screen.Set(pick)
 		a.address.Set("192.0.2.1")
 		a.load = func() (snapshot, error) { return snapshot{}, nil }

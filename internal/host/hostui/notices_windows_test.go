@@ -13,6 +13,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/skt-t1-byungi/winrei/internal/host/access"
+	"github.com/skt-t1-byungi/winrei/internal/host/locale"
 	"golang.org/x/sys/windows"
 )
 
@@ -173,9 +174,9 @@ func TestTooManyNoticesComeFirst(t *testing.T) {
 }
 
 func TestNoticeFitsSmallWindow(t *testing.T) {
-	for i, lang := range []string{"en", "ko", "en", "ko"} {
+	for i, lang := range append(locale.Tags(), locale.Tags()...) {
 		mac := added("one", "Mac AAAA", strings.Repeat("W", 64), time.Now())
-		f := &pairTest{fake: &fake{Installed: true, Administrator: i > 1, Pair: &access.PairView{}}}
+		f := &pairTest{fake: &fake{Installed: true, Administrator: i >= len(locale.Tags()), Pair: &access.PairView{}}}
 		f.join(mac)
 		a, tt := renderIn(t, lang, f, 484, 411)
 		tt.Advance(600 * time.Millisecond)

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/skt-t1-byungi/winrei/internal/host/locale"
 )
 
 func TestWindowExtent(t *testing.T) {
@@ -24,7 +25,7 @@ func TestWindowExtent(t *testing.T) {
 // Use the actual text bounds: a change in DPI alone must not grow the text
 // in window coordinates, and a live preference change must grow it just once.
 func TestTextSizeFollowsWindows(t *testing.T) {
-	for _, tag := range []string{"en", "ko"} {
+	for _, tag := range locale.Tags() {
 		a, tt := renderIn(t, tag, code(), 1200, 1500)
 		text := a.words.Authority
 		base, ok := tt.Find(text)
@@ -43,7 +44,7 @@ func TestTextSizeFollowsWindows(t *testing.T) {
 }
 
 func TestLargeTextMacActions(t *testing.T) {
-	for _, lang := range []string{"en", "ko"} {
+	for _, lang := range locale.Tags() {
 		f := code()
 		f.Pair.Ticket = ""
 		f.Administrator = true

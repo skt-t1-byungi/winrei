@@ -65,7 +65,7 @@ func (a *app) progress(step int, pc devices.Device) {
 		end = a.goal.Peek().name
 	}
 	ui.Row().Style(design.Row, s.Align(s.Start)).Children(func() {
-		ui.Column().Style(s.Align(s.Center), s.Gap(5)).Children(func() { design.Icon("mac", 18); mutedText(a.t("이 Mac", "This Mac")) })
+		ui.Column().Style(s.Align(s.Center), s.Gap(5), s.NoShrink(true)).Children(func() { design.Icon("mac", 18); mutedText(a.t("이 Mac", "This Mac")) })
 		ui.Box().Style(design.Grow, s.Height(20)).Draw(func(p *ui.Painter, r ui.Rect) {
 			if step == 3 && pc.State == "ready" {
 				p.Fill(ui.Rect{X: r.X, Y: r.Y + 9, W: r.W, H: 1}, design.Ink, 0)
@@ -444,7 +444,7 @@ func (a *app) code() {
 		right := func(icon, name, scope string) {
 			ui.Row().Style(design.Row, design.Bottom, s.MinHeight(34), s.When(small, s.MinHeight(27))).Children(func() {
 				design.Icon(icon, 16)
-				ui.Text(name).Style(s.Width(70))
+				ui.Text(name).Style(s.SingleLine(true), s.NoShrink(true))
 				ui.Text(scope).Style(design.Small, design.Grow, s.TextAlign(s.End))
 			})
 		}

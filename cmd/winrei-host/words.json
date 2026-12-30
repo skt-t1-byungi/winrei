@@ -1,0 +1,337 @@
+{
+  "Cancel": {
+    "ja": "キャンセル",
+    "zh-Hans": "取消",
+    "zh-Hant": "取消"
+  },
+  "Install": {
+    "ja": "インストール",
+    "zh-Hans": "安装",
+    "zh-Hant": "安裝"
+  },
+  "Remove": {
+    "ja": "削除",
+    "zh-Hans": "卸载",
+    "zh-Hant": "移除"
+  },
+  "WinRei Host was installed": {
+    "ja": "WinRei Hostをインストールしました",
+    "zh-Hans": "WinRei Host 已安装",
+    "zh-Hant": "已安裝 WinRei Host"
+  },
+  "WinRei Host was updated": {
+    "ja": "WinRei Hostを更新しました",
+    "zh-Hans": "WinRei Host 已更新",
+    "zh-Hant": "已更新 WinRei Host"
+  },
+  "Close": {
+    "ja": "閉じる",
+    "zh-Hans": "关闭",
+    "zh-Hant": "關閉"
+  },
+  "WinRei Host isn’t open": {
+    "ja": "WinRei Hostが起動していません",
+    "zh-Hans": "WinRei Host 没有运行",
+    "zh-Hant": "WinRei Host 尚未開啟"
+  },
+  "WinRei Host was removed": {
+    "ja": "WinRei Hostを削除しました",
+    "zh-Hans": "WinRei Host 已卸载",
+    "zh-Hant": "已移除 WinRei Host"
+  },
+  "Its window didn’t open by itself. Open it here.": {
+    "ja": "ウィンドウが自動で開きませんでした。ここから開いてください。",
+    "zh-Hans": "窗口没有自动打开，请在这里打开。",
+    "zh-Hant": "視窗沒有自動開啟，請從這裡開啟。"
+  },
+  "Open WinRei Host": {
+    "ja": "WinRei Hostを開く",
+    "zh-Hans": "打开 WinRei Host",
+    "zh-Hant": "開啟 WinRei Host"
+  },
+  "Private": {
+    "ja": "プライベート",
+    "zh-Hans": "专用",
+    "zh-Hant": "私人"
+  },
+  "Public": {
+    "ja": "パブリック",
+    "zh-Hans": "公用",
+    "zh-Hant": "公用"
+  },
+  "Set up WinRei Host on this PC?": {
+    "ja": "このPCにWinRei Hostをインストールしますか？",
+    "zh-Hans": "要在这台 PC 上安装 WinRei Host 吗？",
+    "zh-Hant": "要在這台 PC 上安裝 WinRei Host 嗎？"
+  },
+  "Account: %s (commands from an approved Mac run as this account)": {
+    "ja": "アカウント: %s（接続したMacのコマンドはこのアカウントで実行されます）",
+    "zh-Hans": "账户：%s（Mac 连接后，将以此账户运行命令）",
+    "zh-Hant": "帳戶：%s（連線後的 Mac 會以這個帳戶執行指令）"
+  },
+  "WARNING: this account is an administrator. An approved Mac may gain full control of this PC. Pause and removal cannot contain a hostile Mac.": {
+    "ja": "警告: 管理者アカウントです。接続したMacがこのPC全体を操作できるようになるおそれがあります。悪意のあるMacは、一時停止や削除をしても止められません。",
+    "zh-Hans": "警告：这是管理员账户。连接后的 Mac 可能完全控制这台 PC。暂停或卸载都无法阻止恶意 Mac。",
+    "zh-Hant": "警告：這是系統管理員帳戶。連線後的 Mac 可能完全控制這台 PC。暫停或移除都擋不住惡意的 Mac。"
+  },
+  "Network: %s (%s), connections accepted here only": {
+    "ja": "ネットワーク: %s（%s）。このネットワークからの接続だけを受け付けます",
+    "zh-Hans": "网络：%s（%s），仅接受来自此网络的连接",
+    "zh-Hant": "網路：%s（%s），只接受來自這個網路的連線"
+  },
+  "Windows labels this network %s. The label stays as it is.": {
+    "ja": "Windowsでは「%s」ネットワークに設定されています。この設定は変更しません。",
+    "zh-Hans": "Windows 将此网络标记为“%s”网络，安装不会更改这项设置。",
+    "zh-Hant": "Windows 將這個網路標示為「%s」網路，安裝不會變更這項設定。"
+  },
+  "Continue only if you trust everyone on this network.": {
+    "ja": "このネットワークの利用者全員を信頼できる場合だけ続けてください。",
+    "zh-Hans": "请仅在信任此网络中的所有人时继续。",
+    "zh-Hant": "請先確定你信任這個網路上的所有人，再繼續。"
+  },
+  "Setup adds:": {
+    "ja": "追加されるもの:",
+    "zh-Hans": "安装会添加：",
+    "zh-Hant": "安裝會加入："
+  },
+  "- Program folder %s": {
+    "ja": "- プログラムのフォルダー %s",
+    "zh-Hans": "- 程序文件夹 %s",
+    "zh-Hant": "- 程式資料夾 %s"
+  },
+  "- Windows service WinReiHost with its own limited account and profile folder": {
+    "ja": "- Windowsサービス WinReiHost（専用の制限付きアカウントとプロファイルフォルダーを使用）",
+    "zh-Hans": "- Windows 服务 WinReiHost（使用专用的受限账户和用户文件夹）",
+    "zh-Hant": "- Windows 服務 WinReiHost（使用專屬的受限帳戶和設定檔資料夾）"
+  },
+  "- Firewall rule %s: inbound TCP %d, this service, %s, %s profile, local subnet only": {
+    "ja": "- ファイアウォール規則 %s: 受信TCP %d、このサービスのみ、%s、%sプロファイル、ローカルサブネットのみ",
+    "zh-Hans": "- 防火墙规则 %s：入站 TCP %d，仅限此服务，%s，%s 配置文件，仅限本地子网",
+    "zh-Hant": "- 防火牆規則 %s：輸入 TCP %d，僅限這項服務，%s，%s 設定檔，僅限本機子網路"
+  },
+  "- Discovery on this network under the name \"%s\"": {
+    "ja": "- このネットワークに「%s」という名前で表示",
+    "zh-Hans": "- 在此网络中以“%s”的名称显示",
+    "zh-Hant": "- 在這個網路上以「%s」的名稱顯示"
+  },
+  "Unsigned preview. Program SHA-256: %X": {
+    "ja": "署名のないプレビュー版です。プログラムのSHA-256: %X",
+    "zh-Hans": "未签名的预览版。程序 SHA-256：%X",
+    "zh-Hant": "未簽署的預覽版。程式 SHA-256：%X"
+  },
+  "To undo everything, run this program with --machine-remove.": {
+    "ja": "すべて元に戻すには、このプログラムに --machine-remove を付けて実行してください。",
+    "zh-Hans": "如需全部撤销，请加上 --machine-remove 选项运行此程序。",
+    "zh-Hant": "若要全部還原，請加上 --machine-remove 執行這個程式。"
+  },
+  "WinReiHost starts with Windows. A machine startup entry checks the account at sign-in and opens the worker and tray only for the selected account. A paused Host stays paused.": {
+    "ja": "WinReiHostサービスはWindowsの起動時に自動で起動します。サインインすると、PCのスタートアップ項目がアカウントを確認し、選択したアカウントの場合だけ作業プロセスを起動し、通知領域にアイコンを表示します。一時停止はそのまま維持されます。",
+    "zh-Hans": "WinReiHost 服务随 Windows 启动。登录时，启动项会检查账户，仅为所选账户启动工作进程并显示系统托盘图标。暂停状态会保留。",
+    "zh-Hant": "WinReiHost 服務會隨 Windows 啟動。登入時，啟動項目會檢查帳戶，只為選定的帳戶開啟背景程式和通知區域圖示。暫停狀態會保留。"
+  },
+  "Remove WinRei Host?\r\n\r\nFirst quit WinRei Host from its tray icon.\r\n\r\nThis permanently deletes the WinReiHost service, its startup entry, its two firewall rules, %s, this PC's WinRei identity and every approved Mac. Workspaces stay in your profile. Windows may keep the empty profile folder of the service account.": {
+    "ja": "WinRei Hostを削除しますか？\r\n\r\n先に通知領域のアイコンからWinRei Hostを終了してください。\r\n\r\nWinReiHostサービス、スタートアップ項目、2つのファイアウォール規則、%s、このPCのWinRei識別情報、接続済みのMacの登録情報をすべて完全に削除します。作業フォルダーはユーザープロファイルに残ります。サービスアカウントの空のプロファイルフォルダーがWindowsに残ることがあります。",
+    "zh-Hans": "要卸载 WinRei Host 吗？\r\n\r\n请先通过系统托盘图标退出 WinRei Host。\r\n\r\n此操作会永久删除 WinReiHost 服务、启动项、两条防火墙规则、%s、这台 PC 的 WinRei 身份信息以及所有 Mac 的访问权限。项目副本会保留在你的用户文件夹中。Windows 可能会留下服务账户的空用户文件夹。",
+    "zh-Hant": "要移除 WinRei Host 嗎？\r\n\r\n請先從通知區域圖示結束 WinRei Host。\r\n\r\n這會永久刪除 WinReiHost 服務、啟動項目、兩條防火牆規則、%s、這台 PC 的 WinRei 識別資訊，以及所有 Mac 的存取權。專案副本會保留在你的使用者設定檔中。Windows 可能會留下服務帳戶的空設定檔資料夾。"
+  },
+  "Setup couldn’t check for running commands": {
+    "ja": "実行中のコマンドがあるか確認できませんでした",
+    "zh-Hans": "无法确认是否有命令正在运行",
+    "zh-Hant": "無法確認是否有指令正在執行"
+  },
+  "A command is still running": {
+    "ja": "実行中のコマンドがあります",
+    "zh-Hans": "仍有命令正在运行",
+    "zh-Hant": "仍有指令正在執行"
+  },
+  "If you update now, any running command continues, but Macs can’t use this PC until it ends and you open WinRei Host again.": {
+    "ja": "今すぐ更新しても、実行中のコマンドは続きます。ただし、コマンドが終わってWinRei Hostを開き直すまで、MacからこのPCは使えません。",
+    "zh-Hans": "现在更新不会中断正在运行的命令，但在命令结束并重新打开 WinRei Host 之前，Mac 无法使用这台 PC。",
+    "zh-Hant": "現在更新不會中斷執行中的指令，但在指令結束並重新開啟 WinRei Host 之前，Mac 無法使用這台 PC。"
+  },
+  "Update": {
+    "ja": "更新",
+    "zh-Hans": "更新",
+    "zh-Hant": "更新"
+  },
+  "Update WinRei Host?\r\n\r\nThis replaces %s and restarts the WinReiHost service. Approved Macs, the pause state, firewall rules and workspaces stay. Finish running commands first. One that is still running continues, but Macs can’t connect until it ends and you open WinRei Host again.\r\n\r\nIf the new version doesn’t start, the previous one is put back.\r\n\r\nUnsigned preview.\r\nInstalled SHA-256: %X\r\nNew SHA-256: %X": {
+    "ja": "WinRei Hostを更新しますか？\r\n\r\n%s を置き換え、WinReiHostサービスを再起動します。接続済みのMac、一時停止の状態、ファイアウォール規則、作業フォルダーはそのまま残ります。実行中のコマンドが終わってから更新してください。終わる前に更新してもコマンドは続きますが、完了してWinRei Hostを開き直すまで、Macから接続できません。\r\n\r\n新しいバージョンが起動しない場合は、前のバージョンに戻します。\r\n\r\n署名のないプレビュー版です。\r\nインストール済みのSHA-256: %X\r\n新しいSHA-256: %X",
+    "zh-Hans": "要更新 WinRei Host 吗？\r\n\r\n此操作会替换 %s 并重启 WinReiHost 服务。已连接的 Mac、暂停状态、防火墙规则和项目副本都会保留。请先等正在运行的命令结束。未结束的命令会继续运行，但在它结束并重新打开 WinRei Host 之前，Mac 无法连接。\r\n\r\n如果新版本无法启动，会恢复到之前的版本。\r\n\r\n未签名的预览版。\r\n已安装的 SHA-256：%X\r\n新的 SHA-256：%X",
+    "zh-Hant": "要更新 WinRei Host 嗎？\r\n\r\n這會取代 %s 並重新啟動 WinReiHost 服務。已連線的 Mac、暫停狀態、防火牆規則和專案副本都會保留。請先等執行中的指令結束。尚未結束的指令會繼續執行，但在它結束並重新開啟 WinRei Host 之前，Mac 無法連線。\r\n\r\n如果新版本無法啟動，會還原成先前的版本。\r\n\r\n未簽署的預覽版。\r\n已安裝的 SHA-256：%X\r\n新的 SHA-256：%X"
+  },
+  "Setup didn’t get administrator rights. Try again.": {
+    "ja": "管理者の許可を得られませんでした。もう一度お試しください。",
+    "zh-Hans": "未获得管理员权限，请重试。",
+    "zh-Hant": "未取得系統管理員權限，請再試一次。"
+  },
+  "Setup ended before it was done. Try again.": {
+    "ja": "完了する前にセットアップが終了しました。もう一度お試しください。",
+    "zh-Hans": "安装程序未完成就已退出，请重试。",
+    "zh-Hant": "安裝程式還沒完成就結束了，請再試一次。"
+  },
+  "Setup couldn’t read this PC’s account or its own file. Restart this PC and try again.": {
+    "ja": "このPCのアカウントまたはセットアップファイルを読み取れませんでした。PCを再起動してから、もう一度お試しください。",
+    "zh-Hans": "无法读取这台 PC 的账户或安装文件。请重启 PC 后重试。",
+    "zh-Hant": "無法讀取這台 PC 的帳戶或安裝檔。請重新啟動 PC，然後再試一次。"
+  },
+  "Setup found no network to use. Turn off any VPN, connect this PC to the same network as your Mac and try again.": {
+    "ja": "使えるネットワークが見つかりませんでした。VPNをオフにし、Macと同じネットワークに接続してから、もう一度お試しください。",
+    "zh-Hans": "没有找到可用的网络。请关闭 VPN，将这台 PC 连接到 Mac 所在的网络，然后重试。",
+    "zh-Hant": "找不到可用的網路。請關閉 VPN，將這台 PC 連上和 Mac 相同的網路，然後再試一次。"
+  },
+  "WinRei Host is already on this PC. Open the setup file to update it.": {
+    "ja": "WinRei Hostはすでにインストールされています。更新するには、セットアップファイルを開いてください。",
+    "zh-Hans": "这台 PC 上已安装 WinRei Host。打开安装文件即可更新。",
+    "zh-Hant": "這台 PC 已安裝 WinRei Host。開啟安裝檔即可更新。"
+  },
+  "Another program uses port 49731 or 49732. Close it and try again.": {
+    "ja": "別のプログラムがポート49731または49732を使っています。終了してから、もう一度お試しください。",
+    "zh-Hans": "其他程序正在使用端口 49731 或 49732。请关闭该程序后重试。",
+    "zh-Hant": "其他程式正在使用連接埠 49731 或 49732。請關閉該程式，然後再試一次。"
+  },
+  "Windows Firewall blocks all incoming connections, so no Mac could connect. Change that setting and try again.": {
+    "ja": "Windowsファイアウォールが着信接続をすべてブロックしているため、Macから接続できません。この設定を変更してから、もう一度お試しください。",
+    "zh-Hans": "Windows 防火墙阻止了所有传入连接，Mac 无法连接。请更改该设置后重试。",
+    "zh-Hant": "Windows 防火牆封鎖了所有連入連線，Mac 無法連線。請變更這項設定，然後再試一次。"
+  },
+  "A policy on this PC ignores new firewall rules. Ask the person who manages this PC.": {
+    "ja": "このPCのポリシーにより、新しいファイアウォール規則が無視されます。PCの管理者に確認してください。",
+    "zh-Hans": "受策略限制，新的防火墙规则不会生效。请联系 PC 的管理员。",
+    "zh-Hant": "受這台 PC 的原則設定限制，新的防火牆規則不會生效。請洽詢管理這台 PC 的人員。"
+  },
+  "Setup couldn’t add its firewall rules. Look for “WinRei Host” in Windows Firewall, then try again.": {
+    "ja": "ファイアウォール規則を追加できませんでした。Windowsファイアウォールに「WinRei Host」の規則が残っていないか確認してから、もう一度お試しください。",
+    "zh-Hans": "无法添加防火墙规则。请检查 Windows 防火墙中是否有“WinRei Host”规则，然后重试。",
+    "zh-Hant": "無法加入防火牆規則。請檢查 Windows 防火牆中是否有「WinRei Host」規則，然後再試一次。"
+  },
+  "Setup couldn’t use the startup entry “WinReiHost”. Check whether another program added it, then try again.": {
+    "ja": "スタートアップ項目「WinReiHost」を使えませんでした。別のプログラムが追加したものでないか確認してから、もう一度お試しください。",
+    "zh-Hans": "无法使用启动项“WinReiHost”。请检查它是否由其他程序添加，然后重试。",
+    "zh-Hant": "無法使用啟動項目「WinReiHost」。請檢查是否由其他程式加入，然後再試一次。"
+  },
+  "Another update is running. Wait until it ends.": {
+    "ja": "別の更新を実行中です。終わるまでお待ちください。",
+    "zh-Hans": "另一个更新正在进行，请等它结束。",
+    "zh-Hant": "另一個更新正在進行，請等它結束。"
+  },
+  "WinRei Host isn’t on this PC. Open the setup file to install it.": {
+    "ja": "このPCにはWinRei Hostがインストールされていません。インストールするには、セットアップファイルを開いてください。",
+    "zh-Hans": "这台 PC 上没有 WinRei Host。打开安装文件即可安装。",
+    "zh-Hant": "這台 PC 沒有 WinRei Host。開啟安裝檔即可安裝。"
+  },
+  "WinRei Host on this PC is incomplete or was changed. See “If setup can’t continue” in README.txt.": {
+    "ja": "このPCのWinRei Hostは、一部が欠けているか変更されています。README.txtの「セットアップを続行できないとき」をご覧ください。",
+    "zh-Hans": "这台 PC 上的 WinRei Host 不完整或已被改动。请查看 README.txt 中的“无法继续安装时”。",
+    "zh-Hant": "這台 PC 上的 WinRei Host 不完整或已被變更。請參閱 README.txt 的「無法繼續安裝時」。"
+  },
+  "Setup couldn’t write its files. Check the free space and your security software, then try again.": {
+    "ja": "ファイルを書き込めませんでした。空き容量とセキュリティソフトを確認してから、もう一度お試しください。",
+    "zh-Hans": "无法写入文件。请检查剩余空间和安全软件，然后重试。",
+    "zh-Hant": "無法寫入檔案。請檢查剩餘空間和防毒軟體，然後再試一次。"
+  },
+  "The account, the network or the setup file changed meanwhile. Try again.": {
+    "ja": "途中でアカウント、ネットワーク、またはセットアップファイルが変わりました。もう一度お試しください。",
+    "zh-Hans": "账户、网络或安装文件在此期间发生了变化，请重试。",
+    "zh-Hant": "帳戶、網路或安裝檔在這段期間有變動，請再試一次。"
+  },
+  "The earlier WinRei preview is still installed for this account. Quit it, run its setup file with --uninstall and try again.": {
+    "ja": "このアカウントに以前のWinReiプレビュー版が残っています。終了し、そのセットアップファイルに --uninstall を付けて実行してから、もう一度お試しください。",
+    "zh-Hans": "此账户仍装有早期的 WinRei 预览版。请先退出它，再加上 --uninstall 选项运行当时的安装文件，然后重试。",
+    "zh-Hant": "這個帳戶仍裝有較早的 WinRei 預覽版。請先結束它，加上 --uninstall 執行當時的安裝檔，然後再試一次。"
+  },
+  "Open the setup file without “Run as administrator”. Windows asks for approval when it is needed.": {
+    "ja": "セットアップファイルは「管理者として実行」を使わずに開いてください。必要なときにWindowsが確認を求めます。",
+    "zh-Hans": "请直接打开安装文件，不要使用“以管理员身份运行”。需要权限时，Windows 会弹出提示。",
+    "zh-Hant": "請直接開啟安裝檔，不要使用「以系統管理員身分執行」。需要時 Windows 會要求核准。"
+  },
+  "WinRei Host won’t open by itself": {
+    "ja": "WinRei Hostが自動で起動しません",
+    "zh-Hans": "WinRei Host 不会自动启动",
+    "zh-Hant": "WinRei Host 不會自動開啟"
+  },
+  "WinRei Host wasn’t updated": {
+    "ja": "WinRei Hostを更新できませんでした",
+    "zh-Hans": "WinRei Host 未能更新",
+    "zh-Hant": "無法更新 WinRei Host"
+  },
+  "WinRei Host wasn’t removed": {
+    "ja": "WinRei Hostを削除できませんでした",
+    "zh-Hans": "WinRei Host 未能卸载",
+    "zh-Hant": "無法移除 WinRei Host"
+  },
+  "WinRei Host wasn’t installed": {
+    "ja": "WinRei Hostをインストールできませんでした",
+    "zh-Hans": "WinRei Host 未能安装",
+    "zh-Hant": "無法安裝 WinRei Host"
+  },
+  "Nothing on this PC was changed.": {
+    "ja": "このPCには何も変更を加えていません。",
+    "zh-Hans": "这台 PC 未作任何更改。",
+    "zh-Hant": "這台 PC 沒有任何變更。"
+  },
+  "The previous version is back.": {
+    "ja": "前のバージョンに戻しました。",
+    "zh-Hans": "已恢复到之前的版本。",
+    "zh-Hant": "已還原成先前的版本。"
+  },
+  "The update is done, but WinRei Host won’t open when you sign in. Open the setup file again to finish.": {
+    "ja": "更新は終わりましたが、サインインしてもWinRei Hostが起動しません。もう一度セットアップファイルを開いて完了してください。",
+    "zh-Hans": "更新已完成，但登录时 WinRei Host 不会自动启动。请再次打开安装文件以完成设置。",
+    "zh-Hant": "更新已完成，但登入時 WinRei Host 不會自動開啟。請再次開啟安裝檔來完成設定。"
+  },
+  "This version is already installed, but its service doesn’t start. Restart this PC. If that doesn’t help, run the setup file with --machine-remove and install again.": {
+    "ja": "このバージョンはすでにインストールされていますが、サービスが起動しません。PCを再起動してください。直らない場合は、セットアップファイルに --machine-remove を付けて実行し、削除してからインストールし直してください。",
+    "zh-Hans": "此版本已安装，但服务无法启动。请重启 PC。如果仍然不行，请加上 --machine-remove 选项运行安装文件，卸载后重新安装。",
+    "zh-Hant": "這個版本已經安裝，但服務無法啟動。請重新啟動 PC。如果問題仍未解決，請加上 --machine-remove 執行安裝檔，移除後再重新安裝。"
+  },
+  "The update stopped halfway. Open the setup file again. If that fails too, run it with --machine-remove and install again.": {
+    "ja": "更新が途中で止まりました。もう一度セットアップファイルを開いてください。それでも失敗する場合は、--machine-remove を付けて実行し、削除してからインストールし直してください。",
+    "zh-Hans": "更新中途停止。请再次打开安装文件。如果仍然失败，请加上 --machine-remove 选项运行它，卸载后重新安装。",
+    "zh-Hant": "更新中途停止了。請再次開啟安裝檔。如果還是失敗，請加上 --machine-remove 執行，移除後再重新安裝。"
+  },
+  "Some items are still on this PC. Restart it, then run the setup file with --machine-remove.": {
+    "ja": "一部の項目がこのPCに残っています。PCを再起動してから、セットアップファイルに --machine-remove を付けて実行してください。",
+    "zh-Hans": "这台 PC 上仍有部分内容残留。请重启 PC，然后加上 --machine-remove 选项运行安装文件。",
+    "zh-Hant": "這台 PC 上仍有部分項目。請重新啟動 PC，然後加上 --machine-remove 執行安裝檔。"
+  },
+  "Some items stayed, because they may not be WinRei’s. Don’t install again yet. See “If setup can’t continue” in README.txt.": {
+    "ja": "WinReiのものと確認できない項目は、そのまま残しました。まだ再インストールせず、README.txtの「セットアップを続行できないとき」をご覧ください。",
+    "zh-Hans": "有些内容可能不属于 WinRei，因此没有删除。请先不要重新安装，先查看 README.txt 中的“无法继续安装时”。",
+    "zh-Hant": "有些項目可能不屬於 WinRei，因此保留下來。請先不要重新安裝，並參閱 README.txt 的「無法繼續安裝時」。"
+  },
+  "The WinRei service isn’t responding. Restart this PC and try again.": {
+    "ja": "WinReiのサービスが応答しません。PCを再起動してから、もう一度お試しください。",
+    "zh-Hans": "WinRei 服务没有响应。请重启 PC 后重试。",
+    "zh-Hant": "WinRei 服務沒有回應。請重新啟動 PC，然後再試一次。"
+  },
+  "Error number %d-%d": {
+    "ja": "エラー番号 %d-%d",
+    "zh-Hans": "错误编号 %d-%d",
+    "zh-Hant": "錯誤代碼 %d-%d"
+  },
+  "WinRei Host can’t open": {
+    "ja": "WinRei Hostを開けません",
+    "zh-Hans": "无法打开 WinRei Host",
+    "zh-Hant": "無法開啟 WinRei Host"
+  },
+  "The WinRei service did not start with Windows. Restart this PC.": {
+    "ja": "Windowsの起動時に、WinReiのサービスが起動しませんでした。PCを再起動してください。",
+    "zh-Hans": "WinRei 服务未随 Windows 启动。请重启 PC。",
+    "zh-Hant": "WinRei 服務沒有隨 Windows 啟動。請重新啟動 PC。"
+  },
+  "Another program started WinRei Host, so it can’t show the window that connects Macs. Double-click C:\\Program Files\\WinRei\\WinReiHost.exe in File Explorer.": {
+    "ja": "別のプログラムから起動されたため、Macを接続するウィンドウを表示できません。エクスプローラーで C:\\Program Files\\WinRei\\WinReiHost.exe をダブルクリックしてください。",
+    "zh-Hans": "WinRei Host 由其他程序启动，因此无法显示用于连接 Mac 的窗口。请在文件资源管理器中双击 C:\\Program Files\\WinRei\\WinReiHost.exe。",
+    "zh-Hant": "WinRei Host 是由其他程式啟動的，因此無法顯示連接 Mac 的視窗。請在檔案總管中按兩下 C:\\Program Files\\WinRei\\WinReiHost.exe。"
+  },
+  "WinRei Host couldn’t reach its service. Sign in with the account chosen during setup and open it without “Run as administrator”. If that doesn’t help, restart this PC.": {
+    "ja": "WinReiのサービスに接続できませんでした。セットアップ時に選んだアカウントでサインインし、「管理者として実行」を使わずに開いてください。直らない場合はPCを再起動してください。",
+    "zh-Hans": "WinRei Host 无法连接到 WinRei 服务。请使用安装时选择的账户登录，并且不要使用“以管理员身份运行”。如果仍然不行，请重启 PC。",
+    "zh-Hant": "WinRei Host 無法連上 WinRei 服務。請以安裝時選擇的帳戶登入，且不要使用「以系統管理員身分執行」。如果問題仍未解決，請重新啟動 PC。"
+  },
+  "WinRei Host opened and closed again. Open it once more. If that doesn’t help, restart this PC.": {
+    "ja": "WinRei Hostは開いたあと、すぐに終了しました。もう一度開いてください。直らない場合はPCを再起動してください。",
+    "zh-Hans": "WinRei Host 打开后又关闭了。请再打开一次。如果仍然不行，请重启 PC。",
+    "zh-Hant": "WinRei Host 開啟後又關閉了。請再開啟一次。如果問題仍未解決，請重新啟動 PC。"
+  }
+}

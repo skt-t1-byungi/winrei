@@ -3,10 +3,12 @@ package macui
 import (
 	"context"
 	"embed"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -19,11 +21,25 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/setup"
 )
 
-//go:embed ko.json en.json
+//go:embed ko.json en.json ja.json zh-Hans.json zh-Hant.json
 var translations embed.FS
 
+//go:embed words.json
+var translated []byte
+
+var languages = []string{"en", "ko", "ja", "zh-Hans", "zh-Hant"}
+
+// words has the texts by their English, for the languages that don't stand
+// beside it in the code.
+var words = sync.OnceValue(func() (m map[string]map[string]string) {
+	if err := json.Unmarshal(translated, &m); err != nil {
+		panic(err)
+	}
+	return m
+})
+
 func init() {
-	catalog, err := i18n.NewCatalog(translations, "ko")
+	catalog, err := i18n.NewCatalog(translations, "en")
 	if err != nil {
 		panic(err)
 	}
@@ -32,7 +48,7 @@ func init() {
 
 func Run() error {
 	mygo.App.SetName("WinRei")
-	mygo.App.SetLanguages("en", "ko")
+	mygo.App.SetLanguages(languages...)
 	mygo.App.SetActivationPolicy(mygo.ActivationPolicyAccessory)
 	if !mygo.App.RequestSingleInstanceLock() {
 		return nil
@@ -49,7 +65,7 @@ func Run() error {
 		return snapshot{pcs: pcs, defaultID: id, jobs: jobs, setup: tools}, errors.Join(e1, e2, e3, e4)
 	}
 	data, loadErr := load()
-	a := newApp(mygo.App.Locale() == "ko", data)
+	a := newApp(mygo.App.Locale(), data)
 	a.store = store
 	a.load = load
 	a.install = setup.Install
@@ -134,7 +150,7 @@ const (
 )
 
 func (a *app) launch() error {
-	if err := design.RegisterFont(); err != nil {
+	if err := design.RegisterFont(a.lang); err != nil {
 		return err
 	}
 	mygo.App.WhenReady(func() {

@@ -70,7 +70,7 @@ func conflictEntry(paths ...string) activity.Entry {
 
 func reviewScreen(t *testing.T, stub *reviewStub, e activity.Entry) (*app, *ui.Tester) {
 	d := snapshot{pcs: []devices.Device{{ID: "pc", Alias: "desk"}}, jobs: []activity.Entry{e}}
-	a := newApp(false, d)
+	a := newApp("en", d)
 	a.reviewFor = func(activity.Entry) reviewer { return stub }
 	a.load = func() (snapshot, error) { return a.data.Peek(), nil }
 	a.screen.Set(conflict)
@@ -297,7 +297,7 @@ func TestFailedApplyKeepsChoices(t *testing.T) {
 // Neither many nor long paths push the footer out of its place.
 func TestLongFailureFits(t *testing.T) {
 	long := strings.Repeat("긴 폴더 이름/", 30) + "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
-	for _, ko := range []bool{true, false} {
+	for _, lang := range languages {
 		for _, failure := range []error{
 			client.NotRestored{Paths: []string{long + "1", long + "2", long, long}, Err: client.ErrConflictChanged},
 			client.NotRestored{Paths: []string{"a.txt"}, Err: devices.ErrOffline},
@@ -305,12 +305,12 @@ func TestLongFailureFits(t *testing.T) {
 			client.ErrUnconfirmed, client.ErrNotApplied, client.ErrReviewIncomplete, client.ErrConflictChanged,
 		} {
 			synctest.Test(t, func(t *testing.T) {
-				a := newApp(ko, snapshot{jobs: []activity.Entry{conflictEntry("one.txt", "two.txt")}})
+				a := newApp(lang, snapshot{jobs: []activity.Entry{conflictEntry("one.txt", "two.txt")}})
 				a.reviewFor = func(activity.Entry) reviewer { return &reviewStub{} }
 				a.screen.Set(conflict)
 				tt := renderAt(t, a.window, minWidth, minHeight)
 				settle(tt)
-				label := a.t("2개 모두 적용", "Apply all 2")
+				label := fmt.Sprintf(a.t("%d개 모두 적용", "Apply all %d"), 2)
 				before := apply(t, tt, label).Bounds
 				r := &reviewPane{app: a, entry: a.data.Peek().jobs[0]}
 				a.note.Set(r.failure(failure))
@@ -320,7 +320,7 @@ func TestLongFailureFits(t *testing.T) {
 				if !ok || after != before || text.Y < minHeight-76 || text.Y+text.H > minHeight || text.X+text.W > after.X {
 					t.Errorf("%v at %v, button %v, was %v", a.note.Peek(), text, after, before)
 				}
-				if left, ok := errors.AsType[client.NotRestored](failure); ok && strings.Contains(a.note.Peek(), a.t("외 2개", "and 2 more")) != (len(left.Paths) == 4) {
+				if left, ok := errors.AsType[client.NotRestored](failure); ok && strings.Contains(a.note.Peek(), fmt.Sprintf(a.t(" 외 %d개", " and %d more"), 2)) != (len(left.Paths) == 4) {
 					t.Error(a.note.Peek())
 				}
 			})
@@ -422,7 +422,7 @@ func TestLateComparisonCannotLeak(t *testing.T) {
 }
 
 func TestToolStatusOffersOnlyRelevantActions(t *testing.T) {
-	a := newApp(false, snapshot{setup: setup.Status{CLIState: setup.Installed, CodexState: setup.Repair, ClaudeState: setup.Blocked}})
+	a := newApp("en", snapshot{setup: setup.Status{CLIState: setup.Installed, CodexState: setup.Repair, ClaudeState: setup.Blocked}})
 	a.store = testStore{}
 	tt := render(t, a.window)
 	if !tt.HasText("Installed") || !tt.HasText("This skill was edited or isn’t WinRei’s, so it was left alone.") || tt.HasText("Repair") {
@@ -447,7 +447,7 @@ func TestToolStatusOffersOnlyRelevantActions(t *testing.T) {
 
 func TestInstallMessageTracksCurrentState(t *testing.T) {
 	d := snapshot{setup: setup.Status{CLIState: setup.Installed, CodexState: setup.Installed, ClaudeState: setup.Installed}}
-	a := newApp(false, d)
+	a := newApp("en", d)
 	a.store = testStore{}
 	tt := render(t, a.window)
 	if !tt.HasText("Everything is installed.") || tt.HasText("Reinstall") {
@@ -551,7 +551,7 @@ func conflictList(n int) *app {
 		<-ctx.Done()
 		return client.Comparison{}, ctx.Err()
 	}}
-	a := newApp(false, snapshot{jobs: []activity.Entry{e}})
+	a := newApp("en", snapshot{jobs: []activity.Entry{e}})
 	a.reviewFor = func(activity.Entry) reviewer { return stub }
 	a.screen.Set(conflict)
 	return a
@@ -610,7 +610,7 @@ func TestJobRows(t *testing.T) {
 		{"interrupted", nil, "interrupted", "중단됨"},
 		{"transfer-failed", nil, "failed", "전송 실패"},
 	} {
-		a := newApp(true, snapshot{jobs: []activity.Entry{{DeviceID: "pc", RequestID: "req", ProjectRoot: "/src/demo", State: tc.state, ExitCode: tc.exit}}})
+		a := newApp("ko", snapshot{jobs: []activity.Entry{{DeviceID: "pc", RequestID: "req", ProjectRoot: "/src/demo", State: tc.state, ExitCode: tc.exit}}})
 		if kind, label := a.jobState(a.data.Peek().jobs[0]); kind != tc.kind || label != tc.ko {
 			t.Error(tc.state, kind, label)
 		}
@@ -621,7 +621,7 @@ func TestJobRows(t *testing.T) {
 			t.Error(tc.state, tt.Texts())
 		}
 	}
-	a := newApp(false, snapshot{})
+	a := newApp("en", snapshot{})
 	noon := time.Date(2026, 3, 1, 12, 0, 0, 0, time.Local)
 	a.tick(noon)
 	for at, want := range map[time.Time]string{noon.Add(-12 * time.Hour): "Today 00:00", noon.Add(-13 * time.Hour): "Yesterday 23:00", noon.AddDate(0, 0, -2): "Feb 27 12:00", noon.AddDate(-1, 0, 0): "Mar 1, 2025"} {

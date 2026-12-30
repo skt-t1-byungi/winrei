@@ -12,6 +12,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/skt-t1-byungi/winrei/internal/host/access"
+	"github.com/skt-t1-byungi/winrei/internal/host/locale"
 )
 
 type pairTest struct {
@@ -137,7 +138,7 @@ func TestCodeDeadlineHidesDigitsWithoutPoll(t *testing.T) {
 // Whoever reads the code must also see what it grants, without scrolling.
 // That holds with a failure line above the footer too.
 func TestCodeShowsAuthority(t *testing.T) {
-	for _, lang := range []string{"en", "ko"} {
+	for _, lang := range locale.Tags() {
 		for _, warned := range []struct{ administrator, public bool }{{}, {administrator: true}, {public: true}, {true, true}} {
 			for _, failure := range []bool{false, true} {
 				for _, size := range [][2]float32{{484, 411}, {484, roomyCode - 1}, {484, roomyCode}, {484, roomyCode + failureLine}, {608, 631}, {1200, 411}, {1089, 925}} {
