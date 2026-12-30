@@ -333,7 +333,7 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 	case "inspect":
 		return c.inspect(ctx, cli)
 	case "desktop":
-		return c.desktop(ctx, cli)
+		return c.desktop(ctx, cli, devices.OpenDesktop)
 	case "run", "exec":
 		stop := c.progress(&cli)
 		o, err := cli.Run(ctx, opt)

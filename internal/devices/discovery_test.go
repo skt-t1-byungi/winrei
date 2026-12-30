@@ -7,18 +7,24 @@ import (
 )
 
 func TestHandoff(t *testing.T) {
-	d := Device{Address: "pc.local", State: "paused", RDP: "ready"}
-	if uri, err := desktopURI(d); uri != "rdp://full%20address=s:pc.local" || err != nil {
-		t.Fatal("RDP should remain independent of pause")
+	for _, tc := range []struct{ address, want string }{
+		{"pc.local", "rdp://full%20address=s%3Apc.local"},
+		{"192.0.2.1", "rdp://full%20address=s%3A192.0.2.1"},
+		{"2001:db8::1", "rdp://full%20address=s%3A%5B2001%3Adb8%3A%3A1%5D"},
+	} {
+		d := Device{Address: tc.address, State: "paused", RDP: "ready"}
+		if uri, err := desktopURI(d); err != nil || uri != tc.want {
+			t.Errorf("paused handoff for %q: got %q, %v; want %q", tc.address, uri, err, tc.want)
+		}
 	}
-	d.Address = "pc.local&username=s:other"
-	if _, err := desktopURI(d); err != ErrAddress {
-		t.Fatal("unexpected RDP attributes accepted")
+	d := Device{State: "ready", RDP: "ready"}
+	for _, address := range []string{"pc.local&username=s:other", "pc.local%26username%3Ds%3Aother", "fe80::1%en0"} {
+		d.Address = address
+		if _, err := desktopURI(d); err != ErrAddress {
+			t.Errorf("accepted invalid address %q: %v", address, err)
+		}
 	}
-	d.Address = "2001:db8::1"
-	if uri, err := desktopURI(d); uri != "rdp://full%20address=s:[2001:db8::1]" || err != nil {
-		t.Fatal("invalid IPv6 URI")
-	}
+	d.Address = "pc.local"
 	d.State = "identity-changed"
 	if _, err := desktopURI(d); err != ErrIdentity {
 		t.Fatal("changed identity ignored")

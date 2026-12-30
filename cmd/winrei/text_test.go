@@ -927,6 +927,31 @@ func TestIDFindsProjectAndPC(t *testing.T) {
 	}
 }
 
+func TestDesktopWarningBeforeHandoff(t *testing.T) {
+	for _, asJSON := range []bool{false, true} {
+		var out, stderr bytes.Buffer
+		pc := devices.Device{Address: "studio.local", RDP: "ready"}
+		c := console{out: &out, err: &stderr, pc: pc, json: asJSON}
+		opened := false
+		code := c.desktop(t.Context(), client.Client{}, func(_ context.Context, d devices.Device) error {
+			opened = true
+			if d.Address != pc.Address {
+				t.Fatal("wrong destination")
+			}
+			if !asJSON && !strings.Contains(stderr.String(), "stays locked") {
+				t.Fatalf("warning before open (json=%v): %q", asJSON, stderr.String())
+			}
+			return nil
+		})
+		if !opened || code != 0 {
+			t.Fatal("desktop handoff not requested")
+		}
+		if asJSON && (stderr.Len() != 0 || strings.TrimSpace(out.String()) != `"Windows App handoff requested"`) {
+			t.Fatal("unexpected JSON output", out.String(), stderr.String())
+		}
+	}
+}
+
 func TestDesktopText(t *testing.T) {
 	r := newStudio(t)
 	for state, want := range map[string]string{"disabled": "turned off", "unsupported": "not part of this Windows edition", "unavailable": "turned on, but it did not answer", "unknown": "not known"} {
