@@ -2,12 +2,15 @@
 
 [README](../README.md) · [Troubleshooting](troubleshooting.md) · [Commands](cli.md) · [Security](../SECURITY.md)
 
-WinRei is in early alpha. The first download will follow a human
-[security review](../SECURITY.md#known-limits). Until then, you need access to
-the WinRei repository. [Build both apps from source](../CONTRIBUTING.md#build)
-at the same commit.
+Check [Releases](https://github.com/skt-t1-byungi/winrei/releases) for an
+alpha. Download `WinRei.dmg`, `WinRei-Setup.exe`, `SHA256SUMS` and
+`NOTICES.txt` from **the same release**. On the Mac, compare the output of
+`shasum -a 256 WinRei.dmg` with the DMG entry in `SHA256SUMS`. Check Windows
+as described below. Stop on a mismatch. Use the Developer ID pairing path
+for the published Mac app.
 
-Decide how to connect before you build. To pair in the Mac app and use
+If there is no release, [build both apps from source](../CONTRIBUTING.md#build)
+at the same commit. To pair in the Mac app and use
 that connection from your agent, follow the [Mac signing guide](../packaging/macos/README.md).
 With the default ad hoc build, pair in your own terminal in [step 3](#3-connect-them).
 

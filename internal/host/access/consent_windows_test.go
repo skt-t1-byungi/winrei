@@ -28,8 +28,7 @@ func (c *Consent) attempt(ticket string, exchange func(string) (string, []byte, 
 
 func consentFixture(t *testing.T) (*ServiceLedger, *Consent) {
 	t.Helper()
-	sid := testOwner(t)
-	dir := testLedger(t, sid)
+	dir, sid := testLedger(t)
 	if _, err := serviceLedger(dir, sid, true); err != nil {
 		t.Fatal(err)
 	}

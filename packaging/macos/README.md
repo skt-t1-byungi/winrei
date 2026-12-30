@@ -1,5 +1,8 @@
 # Mac preview signing
 
+For a distributable DMG use the [release workflow](../README.md).
+Leave `WINREI_VERSION` unset for the private checks below.
+
 [Build prerequisites](../../docs/development.md#mac-preview) · CON-02, CON-03, PKG-05 · AT-04, AT-06, AT-19
 
 For a private build that keeps new pairings across rebuilds, select one

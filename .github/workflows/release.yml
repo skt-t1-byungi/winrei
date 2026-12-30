@@ -1,0 +1,150 @@
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Alpha tag, for example v0.1.0-alpha.1'
+        required: true
+        type: string
+      rehearse:
+        description: 'Private test only. No signing, notarization, tag or draft.'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: winrei-release
+  cancel-in-progress: false
+
+env:
+  WINREI_VERSION: ${{ inputs.version }}
+
+jobs:
+  prepare:
+    environment: release-signing
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Require a manual run by the owner on main
+        env:
+          OWNER: ${{ github.repository_owner }}
+          TRIGGER: ${{ github.triggering_actor }}
+          PUBLIC_REHEARSAL: ${{ inputs.rehearse && !github.event.repository.private }}
+        run: |
+          test "$GITHUB_REPOSITORY" = skt-t1-byungi/winrei
+          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_ACTOR" = "$OWNER"
+          test "$TRIGGER" = "$OWNER"
+          test "$PUBLIC_REHEARSAL" = false
+      - name: Check signing configuration before building
+        if: ${{ !inputs.rehearse }}
+        env:
+          READY: ${{ secrets.MAC_P12_BASE64 != '' && secrets.MAC_P12_PASSWORD != '' && secrets.MAC_SIGN_IDENTITY != '' && secrets.NOTARY_KEY_BASE64 != '' && secrets.NOTARY_KEY_ID != '' && secrets.NOTARY_ISSUER != '' }}
+        run: test "$READY" = true || { echo 'Configure release-signing as described in packaging/README.md.'; exit 1; }
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Validate the version, site, source and availability before native builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          go run ./packaging/release "$WINREI_VERSION" "$RUNNER_TEMP/site"
+          packaging/release/test.sh
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$WINREI_VERSION" --jq '.[].ref')
+          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
+          if grep -Fxq "refs/tags/$WINREI_VERSION" <<< "$refs" || grep -Fxq "$WINREI_VERSION" <<< "$releases"; then
+            echo 'This version already has a tag or release.' >&2
+            exit 1
+          fi
+
+  windows:
+    needs: prepare
+    uses: ./.github/workflows/contract.yml
+    with:
+      package: true
+
+  mac:
+    needs: prepare
+    environment: release-signing
+    runs-on: macos-15
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Verify the Mac and install the icon tool if needed
+        run: |
+          packaging/macos/check.sh
+          command -v rsvg-convert || HOMEBREW_NO_AUTO_UPDATE=1 brew install librsvg
+      - name: Rehearse with an ad hoc preview
+        if: inputs.rehearse
+        env:
+          WINREI_REHEARSAL: '1'
+        run: |
+          packaging/macos/build.sh "$RUNNER_TEMP/mac"
+          packaging/macos/verify.sh "$RUNNER_TEMP/mac/WinRei.dmg"
+      - name: Sign, notarize, staple and verify
+        if: ${{ !inputs.rehearse }}
+        env:
+          WINREI_SIGN_IDENTITY: ${{ secrets.MAC_SIGN_IDENTITY }}
+          P12_BASE64: ${{ secrets.MAC_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.MAC_P12_PASSWORD }}
+          NOTARY_KEY_BASE64: ${{ secrets.NOTARY_KEY_BASE64 }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
+        run: packaging/macos/distribute.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac
+          path: |
+            ${{ runner.temp }}/mac/WinRei.dmg
+            ${{ runner.temp }}/mac/NOTICES.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  assemble:
+    needs: [mac, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: inputs
+      - name: Check both packages and prepare four release assets
+        run: |
+          packaging/release/assets.sh assemble inputs assets
+          cat assets/SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+      - name: Save an unpublished pre-release for device QA
+        if: ${{ !inputs.rehearse }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          digest=$(sha256sum assets/SHA256SUMS | cut -d' ' -f1)
+          cat > notes.md <<EOF
+          Mac (Apple Silicon) is Developer ID signed and notarized.
+          Windows 11 x64 setup is unsigned. Windows may warn or block it.
+          Windows 설치 파일은 서명되지 않아 경고가 표시되거나 실행이 차단될 수 있습니다.
+
+          [Install and verify](https://github.com/$GITHUB_REPOSITORY/blob/$WINREI_VERSION/docs/install.md) · [Build run](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)
+          Source commit $GITHUB_SHA
+          SHA256SUMS digest $digest
+          EOF
+          gh release create "$WINREI_VERSION" assets/WinRei.dmg assets/WinRei-Setup.exe assets/NOTICES.txt assets/SHA256SUMS \
+            --draft --prerelease --target "$GITHUB_SHA" --title "WinRei $WINREI_VERSION" --generate-notes --notes-file notes.md

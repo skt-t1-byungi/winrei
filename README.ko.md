@@ -56,8 +56,9 @@ WinRei를 설치해 줘. Windows 쪽은 내가 뭘 하면 되는지 알려 줘.
 https://winrei.byungi.dev/install.md
 ```
 
-현재는 소스 코드로만 설치할 수 있습니다. [설치 안내](docs/install.md)에서
-지원 환경과 빌드 방법을 확인하세요.
+[릴리스](https://github.com/skt-t1-byungi/winrei/releases)에서 같은 버전의 Mac과
+Windows 설치 파일을 받으세요. 첫 알파 공개 전에는 [소스 코드로 빌드](CONTRIBUTING.md#build)할 수 있습니다.
+[설치 안내](docs/install.md)에서 지원 환경과 파일 검증 방법을 확인하세요.
 
 ## 참여하기
 

@@ -6,8 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"unsafe"
 
+	"github.com/skt-t1-byungi/winrei/internal/host/ledgertest"
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/sys/windows"
 )
@@ -23,32 +23,17 @@ func testOwner(t *testing.T) *windows.SID {
 	return u.User.Sid
 }
 
-func testLedger(t *testing.T, owner *windows.SID) string {
+func testLedger(t *testing.T) (string, *windows.SID) {
 	t.Helper()
-	sid := owner.String()
-	sd, err := windows.SecurityDescriptorFromString("O:" + sid + "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;" + sid + ")")
-	if err != nil {
+	dir, owner := ledgertest.Dir(t)
+	if err := (Policy{Dir: dir}).Initialize(); err != nil {
 		t.Fatal(err)
 	}
-	a := windows.SecurityAttributes{SecurityDescriptor: sd}
-	a.Length = uint32(unsafe.Sizeof(a))
-	dir := filepath.Join(t.TempDir(), "ledger")
-	path, err := windows.UTF16PtrFromString(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = windows.CreateDirectory(path, &a); err != nil {
-		t.Fatal(err)
-	}
-	if err = (Policy{Dir: dir}).Initialize(); err != nil {
-		t.Fatal(err)
-	}
-	return dir
+	return dir, owner
 }
 
 func TestServiceLedger(t *testing.T) {
-	sid := testOwner(t)
-	dir := testLedger(t, sid)
+	dir, sid := testLedger(t)
 	path := filepath.Join(dir, keyFile)
 	if _, err := OpenServiceLedger(dir); !errors.Is(err, ErrDenied) {
 		t.Fatal("interactive profile admitted")
@@ -88,11 +73,11 @@ func TestServiceLedger(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	other := testLedger(t, sid)
+	other, otherOwner := testLedger(t)
 	if err = os.WriteFile(filepath.Join(other, keyFile), cipher, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := serviceLedger(other, sid, false); !errors.Is(err, ErrDenied) {
+	if _, err := serviceLedger(other, otherOwner, false); !errors.Is(err, ErrDenied) {
 		t.Fatal("copied key accepted")
 	}
 	if err = os.WriteFile(path, []byte("unreadable"), 0600); err != nil {
@@ -133,10 +118,9 @@ func TestRejectServiceACL(t *testing.T) {
 }
 
 func TestServiceRejectsUntrustedLeaf(t *testing.T) {
-	sid := testOwner(t)
 	for _, name := range []string{keyFile, "access.dat", "access.lock", "records.lock"} {
 		t.Run(name, func(t *testing.T) {
-			dir := testLedger(t, sid)
+			dir, sid := testLedger(t)
 			if _, err := serviceLedger(dir, sid, true); err != nil {
 				t.Fatal(err)
 			}

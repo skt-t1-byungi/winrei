@@ -1,5 +1,5 @@
 #!/bin/bash
-# Private Apple Silicon preview only. No upload or system installation.
+# Local previews by default. Release builds must use a Developer ID.
 set -euo pipefail
 [[ $(uname -sm) == 'Darwin arm64' && $# == 1 ]] || { echo 'Usage on Apple Silicon: build.sh NEW_OUTPUT_DIRECTORY' >&2; exit 2; }
 mkdir "$1"
@@ -7,6 +7,13 @@ out=$(cd "$1" && pwd)
 cd "$(dirname "$0")/../.."
 source packaging/macos/signing.sh
 configure_signing "$(plutil -extract CFBundleIdentifier raw packaging/macos/Info.plist)"
+volume='WinRei Preview'
+if [[ -n ${WINREI_VERSION:-} ]]; then
+  [[ $WINREI_VERSION =~ ^v([0-9]+\.[0-9]+\.[0-9]+)-alpha\.([1-9][0-9]*)$ ]] || exit 1
+  version=${BASH_REMATCH[1]}
+  build_number=${BASH_REMATCH[2]}
+  if [[ $signer != - ]]; then volume="WinRei $WINREI_VERSION"; fi
+fi
 # File providers may add Finder metadata to app bundles during signing.
 # Stage and sign on the local temporary volume before creating the image.
 stage=$(mktemp -d)
@@ -16,6 +23,11 @@ resources="$app/Contents/Resources"
 icons="$out/WinRei.iconset"
 mkdir -p "$app/Contents/MacOS" "$resources/skill" "$resources/ko.lproj" "$icons"
 cp packaging/macos/Info.plist "$app/Contents/"
+if [[ -n ${WINREI_VERSION:-} ]]; then
+  plutil -replace CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
+  plutil -replace CFBundleVersion -string "$build_number" "$app/Contents/Info.plist"
+  plutil -insert WinReiVersion -string "$WINREI_VERSION" "$app/Contents/Info.plist"
+fi
 plutil -lint "$app/Contents/Info.plist"
 printf '%s\n' '"NSLocalNetworkUsageDescription" = "연결할 WinRei Host가 실행 중인 주변 Windows PC를 찾습니다.";' > "$resources/ko.lproj/InfoPlist.strings"
 cp skills/winrei/SKILL.md "$resources/skill/"
@@ -29,6 +41,7 @@ done
 iconutil -c icns -o "$resources/WinRei.icns" "$icons"
 export MACOSX_DEPLOYMENT_TARGET=14.0 CGO_ENABLED=1 GOOS=darwin GOARCH=arm64
 build=(go build -mod=readonly -tags mygo_noinspector -trimpath -ldflags '-s -w')
+if [[ -n ${WINREI_VERSION:-} ]]; then build+=(-buildvcs=true); fi
 "${build[@]}" -o "$resources/winrei" ./cmd/winrei
 "${build[@]}" -o "$app/Contents/MacOS/WinRei" ./cmd/winrei-app
 go list -mod=readonly -tags mygo_noinspector -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}} {{.Dir}}{{end}}{{end}}' ./cmd/winrei ./cmd/winrei-app | sort -u > "$out/modules.txt"
@@ -44,8 +57,12 @@ go list -mod=readonly -tags mygo_noinspector -deps -f '{{with .Module}}{{if not 
     if [[ "$name" == go.dedis.ch/fixbuf ]]; then cat packaging/licenses/fixbuf.txt; fi
   done < "$out/modules.txt"
 } > "$resources/Notices.txt"
+cp "$resources/Notices.txt" "$out/NOTICES.txt"
 sign_component "$resources/winrei" "$app_id.cli"
 sign_component "$app" "$app_id"
 ln -s /Applications "$stage/image/Applications"
-hdiutil create -quiet -format UDZO -volname 'WinRei Preview' -srcfolder "$stage/image" "$out/WinRei.dmg"
+hdiutil create -quiet -format UDZO -volname "$volume" -srcfolder "$stage/image" "$out/WinRei.dmg"
+if [[ -n ${WINREI_VERSION:-} && $signer != - ]]; then
+  codesign --sign "$signer" --timestamp "$out/WinRei.dmg"
+fi
 hdiutil verify "$out/WinRei.dmg"

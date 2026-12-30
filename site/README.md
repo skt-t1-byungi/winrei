@@ -11,8 +11,12 @@ Then open <http://localhost:4173/>.
 
 ## Change something
 
-- **Build links:** until installers are available, both languages link to
-  the Mac and Windows build sections of `CONTRIBUTING.md` on `main`.
+- **Download links:** the source preview points to the two build sections
+  of `CONTRIBUTING.md`. The [release workflow](../packaging/README.md)
+  replaces both pairs of links and the text between the distribution markers
+  in both pages and the agent guide. Preview a candidate with
+  `go run ./packaging/release v0.1.0-alpha.1 /tmp/winrei-site` from the
+  repository root. Choose a new output directory.
 - **AI setup:** [install.md](install.md) is the agent guide. Serve it as
   Markdown at `/install.md` from the site root. Keep links inside it absolute.
   The [English](../README.md#set-up-with-ai) and [Korean](../README.ko.md#ai로-설치하기)

@@ -52,7 +52,8 @@ Install WinRei and tell me what to do on Windows.
 https://winrei.byungi.dev/install.md
 ```
 
-WinRei is currently available as source code only.
+Look for both installers in [Releases](https://github.com/skt-t1-byungi/winrei/releases).
+Until the first alpha is published, [build from source](CONTRIBUTING.md#build).
 See the [installation guide](docs/install.md) for requirements and manual setup.
 
 ## Contribute
