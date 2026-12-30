@@ -488,7 +488,7 @@ func TestCommitYieldsToAccessChanges(t *testing.T) {
 				}
 				return in
 			}
-			old, next := input("old"), input("new")
+			old, next := input("old"), input("next")
 			commitLease(t, l, old)
 			_, q := proposed(t, l, next.Files)
 			ctx, cancel := context.WithCancel(t.Context())
@@ -502,7 +502,12 @@ func TestCommitYieldsToAccessChanges(t *testing.T) {
 			}
 			changed := false
 			h.authority = betweenMoves{h.Policy, func() {
-				if changed || read("item-000") != "new" {
+				// The move handles still exclude other readers here.
+				info, err := os.Stat(filepath.Join(l.base, "work", "item-000"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if changed || info.Size() != int64(len("next")) {
 					return
 				}
 				if read("item-069") != "old" {
@@ -541,5 +546,41 @@ func TestCommitYieldsToAccessChanges(t *testing.T) {
 			}
 			unpin()
 		})
+	}
+}
+
+// The ownership journal may have committed just before a lost Leave.
+// That is not a verified input and cannot authorize an old or new Start.
+func TestLostOwnershipReplyDoesNotAuthorizeStart(t *testing.T) {
+	h, who, r, _ := fixture(t, "stdout")
+	l := acquireLease(t, h, who, r)
+	old, next := interruptionInput("old"), interruptionInput("new")
+	commitLease(t, l, old)
+	_, q := proposed(t, l, next.Files)
+	calls := 0
+	h.authority = betweenMoves{h.Policy, func() {
+		calls++
+		if calls == 3 { // entry check, one batch, durable ownership
+			if h.Policy.Pause(true) != nil || h.Policy.Pause(false) != nil {
+				t.Fatal("pause")
+			}
+		}
+	}}
+	if _, err := l.Commit(t.Context(), q, streamsFor(next)); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("lost epoch", err)
+	}
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	l = acquireLease(t, h, who, r)
+	if _, err := l.Current(); !errors.Is(err, ErrConflict) {
+		t.Fatal("stale manifest", err)
+	}
+	for _, in := range []Input{old, next} {
+		r.InputID = workspace.InputID(in.Files)
+		j, _, err := l.Start(t.Context(), v1.Start{LeaseID: l.ID, Mode: "foreground", Request: r})
+		if j != nil || !errors.Is(err, ErrStale) {
+			t.Fatal("unverified start", err)
+		}
 	}
 }

@@ -140,6 +140,16 @@ func TestLostLeaveAfterOwnershipSave(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer batch.Close()
+	view, err := tr.Observe([]File{f}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := view.ReleaseReads(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := batch.Match(view, nil, false); err != nil {
+		t.Fatal(err)
+	}
 	replies := 0
 	err = batch.ResolveAdmitted(func(op func() error) error {
 		if err := op(); err != nil {
