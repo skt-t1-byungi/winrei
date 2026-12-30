@@ -1,6 +1,20 @@
 const $ = (selector) => document.querySelector(selector);
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 
+const copy = $(".agent-setup button");
+copy.hidden = false;
+copy.addEventListener("click", async () => {
+  const prompt = $("#prompt"), status = $(".agent-setup output");
+  try {
+    await navigator.clipboard.writeText(prompt.value);
+    status.value = copy.dataset.done;
+  } catch {
+    prompt.focus();
+    prompt.select();
+    status.value = copy.dataset.manual;
+  }
+});
+
 // The shortcut to setup comes into the bar when the buttons of the first scene have left.
 new IntersectionObserver(([{ isIntersecting, boundingClientRect }]) => {
   document.body.classList.toggle("past", !isIntersecting && boundingClientRect.top < 200);

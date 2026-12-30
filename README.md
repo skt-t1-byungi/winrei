@@ -27,8 +27,8 @@ You do this once per PC. After that, you ask in the chat you already have open:
 The agent sends your latest edits, builds on the PC and looks at a screenshot of
 the window. If a button is cut off, it fixes the code and checks again.
 
-WinRei is an early alpha without a download, so for now you
-[build it from source](#get-started).
+WinRei is an early alpha. [Ask your agent to set it up](#set-up-with-ai)
+or [build it yourself](#manual-setup).
 
 ## What you no longer do
 
@@ -47,10 +47,30 @@ Codex. You add nothing to CLAUDE.md.
 ## Get started
 
 The first release comes after a human [security review](SECURITY.md#known-limits).
-Until then, you can [build WinRei from source](CONTRIBUTING.md#build).
+There’s no download yet. New installs require a source build and may need access
+to the WinRei repository.
 
-You need an Apple Silicon Mac with macOS 14 or later and a Windows 11 x64 PC, with
-your project's build tools installed on the PC.
+You need an Apple Silicon Mac with macOS 14 or later and a Windows 11 x64 PC on
+the same network. Your project may need additional build tools on the PC.
+
+### Set up with AI
+
+Open your project in Claude Code or Codex on your Mac. Copy this prompt into
+the chat to follow the [official setup guide](docs/agent-setup.md).
+
+```text
+Set up WinRei on this Mac for my current agent. Keep existing installs.
+Follow the official guide below or docs/agent-setup.md in the WinRei checkout.
+https://github.com/skt-t1-byungi/winrei/blob/main/docs/agent-setup.md
+Guide me through Windows setup. I’ll approve installation on the PC and
+enter the pairing code on my Mac. Keep the code out of chat.
+Then build and run this project on my Windows PC. Show me a screenshot
+of the actual window in this chat.
+```
+
+### Manual setup
+
+[Build both apps from the same commit](CONTRIBUTING.md#build).
 
 1. **On the PC**, open `WinRei-Setup.exe` and accept the Windows admin prompt.
 2. **On the Mac**, open `WinRei.dmg`, start WinRei and install the `winrei`

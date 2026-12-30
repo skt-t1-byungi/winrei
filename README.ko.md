@@ -30,8 +30,8 @@ WinRei를 쓰면 Mac의 에이전트가 같은 네트워크에 있는 내 Window
 에이전트가 방금 고친 코드를 PC에서 빌드하고, 실제로 뜬 창을 캡처해 확인합니다.
 버튼이 잘려 있으면 코드를 고치고 다시 띄워 봅니다.
 
-아직 초기 알파라서 내려받을 파일이 없습니다. 지금 써 보려면
-[소스에서 빌드](#시작하기)해야 합니다.
+지금은 초기 알파입니다. [AI에게 설치를 맡기거나](#ai에게-설치-맡기기)
+[직접 빌드](#직접-설치하기)할 수 있습니다.
 
 ## 이제 하지 않아도 되는 일
 
@@ -51,11 +51,30 @@ Windows에서만 빌드되는 프로젝트도 코드는 Mac에 두고 작업할 
 ## 시작하기
 
 첫 버전은 사람이 직접 하는 [보안 검토](SECURITY.md#known-limits)(영어)를 마친 뒤에
-내놓습니다. 그 전에는 [소스에서 빌드](CONTRIBUTING.md#build)(영어)해 써 볼 수
-있습니다.
+내놓습니다. 아직 내려받을 설치 파일이 없어 새로 설치하려면 소스에서 빌드해야
+합니다. WinRei 저장소 접근 권한이 필요할 수 있습니다.
 
-macOS 14 이상을 쓰는 Apple Silicon Mac과 Windows 11 x64 PC가 필요합니다.
-프로젝트에 필요한 개발 도구는 PC에 설치해 두세요.
+macOS 14 이상을 쓰는 Apple Silicon Mac과 같은 네트워크에 있는 Windows 11 x64 PC가
+필요합니다. 프로젝트에 따라 PC에 개발 도구를 추가로 설치해야 할 수 있습니다.
+
+### AI에게 설치 맡기기
+
+Mac에서 프로젝트를 열고 Claude Code나 Codex에 아래 요청문을 붙여 넣으세요.
+에이전트가 [공식 설치 안내](docs/agent-setup.md)(영어)를 따라 진행합니다.
+
+```text
+이 Mac에서 지금 쓰는 에이전트에 맞게 WinRei를 설정해 줘. 기존 설치는 유지해 줘.
+WinRei 소스의 docs/agent-setup.md 또는 아래 공식 안내를 따라 줘.
+https://github.com/skt-t1-byungi/winrei/blob/main/docs/agent-setup.md
+Windows에서 내가 할 일을 알려 줘. 설치는 내가 승인하고 연결 코드는 Mac에 직접 입력할게.
+코드는 채팅으로 받지 마.
+이어서 이 프로젝트를 내 Windows PC에서 빌드하고 실행해 줘.
+실제로 뜬 창을 캡처해서 이 대화에 보여 줘.
+```
+
+### 직접 설치하기
+
+[같은 커밋에서 두 앱을 빌드](CONTRIBUTING.md#build)(영어)하세요.
 
 1. **PC에서** `WinRei-Setup.exe`를 열고 Windows의 관리자 확인 창을 승인합니다.
 2. **Mac에서** `WinRei.dmg`를 열어 WinRei를 실행하고, `winrei` 명령과 에이전트용
