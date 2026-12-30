@@ -23,14 +23,18 @@ const (
 	removeCommand  = "--machine-remove"
 
 	// The program adds one of these for the elevated process.
-	review = "--review" // show every detail and ask first
-	quiet  = "--quiet"  // the setup file was opened, so Windows has asked
+	review  = "--review"   // show every detail and ask first
+	quiet   = "--quiet"    // ask only if an update could interrupt work
+	quietKO = "--quiet-ko" // use the launcher's language even with another administrator
 )
 
 // machineSetup is the command line. It is separate from the per-user preview.
 func machineSetup(args []string, out io.Writer) error {
 	ko, command, elevated := korean(), args[0], windows.GetCurrentProcessToken().IsElevated()
 	mode := strings.Join(args[1:], " ")
+	if command == updateCommand && (mode == quiet || mode == quietKO) {
+		ko, mode = mode == quietKO, quiet
+	}
 	switch {
 	case command == planCommand && mode == "":
 		p, err := setup.NewPlan(context.Background())
@@ -75,8 +79,8 @@ func change(command string, ask, ko bool) error {
 	case installCommand:
 		err = setup.Install(ctx, func(p setup.Plan) bool { return agreed(planText(p, ko), pick(ko, "Install", "설치")) })
 	case updateCommand:
-		err = setup.Update(ctx, func(old, next service.Installation) bool {
-			return agreed(updateText(old, next, ko), pick(ko, "Update", "업데이트"))
+		err = setup.Update(ctx, func(old, next service.Installation, activity setup.Activity) bool {
+			return approveUpdate(old, next, activity, ask, ko, dialog)
 		})
 		// Only a clean, already current installation is a success. A failure
 		// joined to it must still reach the user.
@@ -208,6 +212,28 @@ func loginText(ko bool) string {
 func removalText(dir string, ko bool) string {
 	return pick(ko, "Remove WinRei Host?\r\n\r\nFirst quit WinRei Host from its tray icon.\r\n\r\nThis permanently deletes the WinReiHost service, its startup entry, its two firewall rules, "+dir+", this PC's WinRei identity and every approved Mac. Workspaces stay in your profile. Windows may keep the empty profile folder of the service account.",
 		"WinRei Host를 제거할까요?\r\n\r\n먼저 알림 영역의 WinRei Host를 종료하세요.\r\n\r\nWinReiHost 서비스, 시작 항목, 방화벽 규칙 2개, "+dir+", 이 PC의 WinRei 식별 정보와 승인한 모든 Mac을 영구 삭제합니다. 작업 폴더는 사용자 프로필에 남습니다. 서비스 계정의 프로필 폴더는 Windows에 남을 수 있습니다.")
+}
+
+// The command line always asks once with both digests. Double-click setup
+// can skip the question only if the selected worker is known to be idle.
+func approveUpdate(old, next service.Installation, activity setup.Activity, review, ko bool, show show) bool {
+	if !review && activity == setup.ActivityIdle {
+		return true
+	}
+	heading := pick(ko, "Setup couldn’t check for running commands", "실행 중인 명령이 있는지 확인하지 못했습니다")
+	if activity == setup.ActivityBusy {
+		heading = pick(ko, "A command is still running", "실행 중인 명령이 있습니다")
+	}
+	text := pick(ko, "If you update now, any running command continues, but Macs can’t use this PC until it ends and you open WinRei Host again.",
+		"지금 업데이트해도 실행 중인 명령은 계속됩니다. 하지만 명령이 끝나고 WinRei Host를 다시 열 때까지 Mac이 이 PC를 쓸 수 없습니다.")
+	if review {
+		question, details, _ := strings.Cut(updateText(old, next, ko), "\r\n\r\n")
+		if activity != setup.ActivityIdle {
+			details = heading + "\r\n\r\n" + details
+		}
+		heading, text = question, details
+	}
+	return show(iconWarning, heading, text, pick(ko, "Update", "업데이트"), pick(ko, "Cancel", "취소")) == 0
 }
 
 func updateText(old, next service.Installation, ko bool) string {

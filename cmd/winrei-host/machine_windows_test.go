@@ -60,6 +60,40 @@ func TestUpdateText(t *testing.T) {
 	}
 }
 
+func TestUpdateApproval(t *testing.T) {
+	old, next := service.Installation{}, service.Installation{}
+	old.Digest[0], next.Digest[0] = 0xAB, 0xCD
+	for _, ko := range []bool{false, true} {
+		for _, review := range []bool{false, true} {
+			for _, activity := range []setup.Activity{setup.ActivityIdle, setup.ActivityBusy, setup.ActivityUnknown} {
+				for _, answer := range []int{-1, 1, 0} {
+					asked := false
+					show := func(_ uint32, heading, text string, buttons ...string) int {
+						if asked || !slices.Equal(buttons, []string{pick(ko, "Update", "업데이트"), pick(ko, "Cancel", "취소")}) {
+							t.Fatal("expected a single question with Cancel last")
+						}
+						asked = true
+						if !strings.Contains(text, pick(ko, "open WinRei Host again", "WinRei Host를 다시 열")) ||
+							review && (!strings.Contains(text, "AB00") || !strings.Contains(text, "CD00")) {
+							t.Fatal("missing update consequences or digests", text)
+						}
+						busy := strings.Contains(heading+text, pick(ko, "A command is still running", "실행 중인 명령이 있습니다"))
+						unknown := strings.Contains(heading+text, pick(ko, "couldn’t check", "확인하지 못했습니다"))
+						if busy != (activity == setup.ActivityBusy) || unknown != (activity == setup.ActivityUnknown) {
+							t.Fatal("wrong activity warning", activity, heading, text)
+						}
+						return answer
+					}
+					got := approveUpdate(old, next, activity, review, ko, show)
+					if asked != (review || activity != setup.ActivityIdle) || got != (!asked || answer == 0) {
+						t.Fatal("unexpected approval", activity, review, answer, asked, got)
+					}
+				}
+			}
+		}
+	}
+}
+
 func TestSelectedLogin(t *testing.T) {
 	const sid = "S-1-5-21-1-2-3-1001"
 	selected := func(s *windows.SID) bool { return s.String() == sid }
@@ -218,7 +252,7 @@ func TestFinish(t *testing.T) {
 // The elevated options are for the program itself, and nothing works without
 // elevation.
 func TestMachineOptions(t *testing.T) {
-	for _, args := range [][]string{{"--machine-other"}, {installCommand, "--other"}, {installCommand, review, quiet}, {removeCommand, quiet}, {planCommand, quiet}} {
+	for _, args := range [][]string{{"--machine-other"}, {installCommand, "--other"}, {installCommand, review, quiet}, {removeCommand, quiet}, {planCommand, quiet}, {removeCommand, quietKO}, {installCommand, quietKO}, {updateCommand, quietKO, review}} {
 		if err := machineSetup(args, io.Discard); err == nil || err.Error() != "invalid-options" {
 			t.Error(args, err)
 		}
