@@ -904,7 +904,7 @@ func TestMenuScrollClearance(t *testing.T) {
 					return ui.Rect{}
 				}
 				_, label := a.jobState(a.data.Peek().jobs[0])
-				job := "demo · " + label + " · " + a.when(time.Now())
+				job := "demo · " + label + " · " + a.when(d.jobs[0].Updated)
 				status := find(a.state(state))
 				viewport := scrollArea()
 				row := find(job)
@@ -987,7 +987,7 @@ func TestBusyTrayCannotRetargetCheck(t *testing.T) {
 	a.busy.Set("Checking")
 	tt := ui.NewTester(a.menu, menuWidth, float32(a.flyoutHeight()))
 	defer tt.Close()
-	for _, label := range []string{"test · Offline", "demo · Running · " + a.when(time.Now()), "All activity"} {
+	for _, label := range []string{"test · Offline", "demo · Running · " + a.when(d.jobs[0].Updated), "All activity"} {
 		info, ok := tt.AccessNamed(label)
 		if !ok || !info.Disabled {
 			t.Fatalf("busy link %q %+v", label, info)
