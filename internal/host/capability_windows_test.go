@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"os/exec"
+	"os/user"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -14,6 +16,7 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/host/prereq"
 	"github.com/skt-t1-byungi/winrei/internal/host/process"
 	"github.com/skt-t1-byungi/winrei/internal/host/tree"
+	"github.com/skt-t1-byungi/winrei/internal/platform/windows/desktop"
 )
 
 // numbered is longer than both ends of a retained log.
@@ -217,11 +220,24 @@ func TestV1Account(t *testing.T) {
 	earlier := l.connect("name")
 	earlier.receive(earlier.send("account", &v1.Empty{}), "unsupported")
 	earlier.receive(earlier.send("signin", &v1.Empty{}), "unsupported")
-	want, err := account()
+	who, err := user.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	groups, err := exec.Command("whoami", "/groups", "/fo", "csv", "/nh").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	domain, name, _ := strings.Cut(who.Username, `\`)
+	want := v1.Account{Name: name}
+	if _, address, ok := strings.Cut(string(groups), `"MicrosoftAccount\`); ok {
+		want.Name, _, _ = strings.Cut(address, `"`)
+		want.Microsoft = true
+	}
 	p := l.connect("account")
-	if err != nil { // a domain account, or a service on a build machine
+	if !strings.EqualFold(domain, os.Getenv("COMPUTERNAME")) { // a domain account, or a service on a build machine
 		p.receive(p.send("account", &v1.Empty{}), "unavailable")
-	} else if got := p.call("account", &v1.Empty{}).(*v1.Account); *got != *want || got.Microsoft != strings.Contains(got.Name, "@") {
+	} else if got := p.call("account", &v1.Empty{}).(*v1.Account); *got != want {
 		t.Fatal("wrong account")
 	}
 	if l.ledger.Pause(true) != nil {
@@ -229,6 +245,28 @@ func TestV1Account(t *testing.T) {
 	}
 	p.receive(p.send("account", &v1.Empty{}), "paused")
 	p.receive(p.send("signin", &v1.Empty{}), "paused")
+}
+
+func TestLogin(t *testing.T) {
+	for _, tc := range []struct{ name, domain, address, want string }{
+		{"demo", "STUDIO-PC", "", "demo"},
+		{"demo", "studio-pc", "", "demo"},
+		{"demo_", "STUDIO-PC", "demo@example.com", "demo@example.com"},
+		{"demo", "EXAMPLE", "", ""},
+		{"demo", "AzureAD", "", ""},
+		{"demo", "EXAMPLE", "demo@example.com", ""},
+		{"SYSTEM", "NT AUTHORITY", "", ""},
+		{"a\nb", "STUDIO-PC", "", ""},
+		{"demo", "STUDIO-PC", strings.Repeat("x", 60) + "@example.com", ""},
+	} {
+		a, err := login(tc.name, tc.domain, "STUDIO-PC", tc.address)
+		if (err == nil) != (tc.want != "") || err == nil && (a.Name != tc.want || a.Microsoft != (tc.address != "")) {
+			t.Error(tc, a, err)
+		}
+	}
+	if got := fault(desktop.ErrSettings); got != "unknown" {
+		t.Error("looks like a locked PC", got)
+	}
 }
 
 func TestV1RemoteDesktopSetting(t *testing.T) {

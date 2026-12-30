@@ -159,7 +159,7 @@ func (c *console) desktop(ctx context.Context, cli client.Client, open func(cont
 		if d.Account.Microsoft {
 			kind = "Microsoft"
 		}
-		n.hint("The user name is filled in. Use the password of the %s account, not the PIN.", kind)
+		n.hint("Use the password of the %s account, not the PIN.", kind)
 	}
 	return c.answer("Windows App handoff requested", n)
 }

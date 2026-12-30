@@ -14,36 +14,44 @@ import (
 // has tested how to sign in with one.
 func account() (*v1.Account, error) {
 	token := windows.GetCurrentProcessToken()
+	user, err := token.GetTokenUser()
+	if err != nil {
+		return nil, err
+	}
+	name, domain, _, err := user.User.Sid.LookupAccount("")
+	if err != nil {
+		return nil, err
+	}
+	pc, err := windows.ComputerName()
+	if err != nil {
+		return nil, err
+	}
 	groups, err := token.GetTokenGroups()
 	if err != nil {
 		return nil, err
 	}
-	var a v1.Account
+	address := ""
 	microsoft := windows.SidIdentifierAuthority{Value: [6]byte{5: 11}} // S-1-11
 	for _, g := range groups.AllGroups() {
 		if g.Sid.IdentifierAuthority() == microsoft {
-			a.Microsoft = true
-			a.Name, _, _, err = g.Sid.LookupAccount("")
+			if address, _, _, err = g.Sid.LookupAccount(""); err != nil {
+				return nil, err
+			}
 			break
 		}
 	}
-	if !a.Microsoft {
-		user, err := token.GetTokenUser()
-		if err != nil {
-			return nil, err
-		}
-		pc, err := windows.ComputerName()
-		if err != nil {
-			return nil, err
-		}
-		name, domain, _, err := user.User.Sid.LookupAccount("")
-		if err != nil || !strings.EqualFold(domain, pc) {
-			return nil, errors.Join(err, errors.New("not an account of this PC"))
-		}
-		a.Name = name
+	return login(name, domain, pc, address)
+}
+
+// login wants a user of this PC in every case. The address only takes the place
+// of its name.
+func login(name, domain, pc, address string) (*v1.Account, error) {
+	a := v1.Account{Name: name}
+	if address != "" {
+		a = v1.Account{Name: address, Microsoft: true}
 	}
-	if err == nil && !v1.ValidName(a.Name) {
-		err = errors.New("account name cannot be shown")
+	if !strings.EqualFold(domain, pc) || !v1.ValidName(a.Name) {
+		return nil, errors.New("no account of this PC that can be shown")
 	}
-	return &a, err
+	return &a, nil
 }

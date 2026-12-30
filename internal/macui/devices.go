@@ -237,6 +237,11 @@ func (a *app) whereCommandsRun(pc devices.Device, d snapshot) {
 	})
 }
 
+// attempt changes with the account, so advice never reaches another one.
+func attempt(pc devices.Device) string {
+	return strings.Join([]string{pc.ID, pc.Enrollment, pc.Account.Name}, "\n")
+}
+
 // setPassword opens the place where the password is made or changed. WinRei
 // never sees it. A Microsoft account keeps it on the web, a local one on the PC.
 func (a *app) setPassword(pc devices.Device) {
@@ -248,13 +253,16 @@ func (a *app) setPassword(pc devices.Device) {
 		a.next.Set(t("Windows PC에서 비밀번호로 한 번 로그인하세요.", "Then sign in once on the Windows PC with it."))
 		return
 	}
+	a.next.Set("")
 	a.run(t("Windows PC에서 설정 여는 중…", "Opening Settings on the Windows PC…"), func(ctx context.Context) (func(), error) {
 		next := t("Windows PC 화면에 설정을 열었습니다.", "Settings is open on the Windows PC.")
-		err := a.signInOptions(ctx, pc)
-		if errors.Is(err, devices.ErrScreen) {
-			next, err = t("Windows PC 잠금을 푼 뒤 다시 누르세요.", "Unlock the Windows PC and try again."), nil
+		switch err := a.signInOptions(ctx, pc); {
+		case errors.Is(err, devices.ErrScreen):
+			next = t("Windows PC 잠금을 푼 뒤 다시 누르세요.", "Unlock the Windows PC and try again.")
+		case err != nil:
+			return nil, err
 		}
-		return func() { a.next.Set(next) }, err
+		return func() { a.next.Set(next) }, nil
 	})
 }
 
@@ -263,7 +271,7 @@ func (a *app) setPassword(pc devices.Device) {
 // work there. The way to the password shows only once somebody has tried.
 func (a *app) openWindowsApp(pc devices.Device) {
 	t := a.t
-	tried := func() bool { return a.tried.Get() == pc.ID }
+	tried := func() bool { return a.tried.Get() == attempt(pc) }
 	how := t("의 Windows 비밀번호로 로그인 (PIN 아님)", ": Windows password, not the PIN")
 	if pc.Account.Microsoft {
 		how = t("의 Microsoft 비밀번호로 로그인 (PIN 아님)", ": Microsoft password, not the PIN")

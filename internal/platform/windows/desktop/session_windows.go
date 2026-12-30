@@ -25,7 +25,9 @@ var (
 
 	errSession = errors.New("interactive desktop unavailable; sign in or reconnect to this Windows session")
 	errLocked  = errors.New("desktop locked or secure; unlock Windows or finish the prompt before checking the window")
-	errStale   = errors.New("managed window unavailable or changed; list this run's windows again")
+	// ErrSettings differs from a locked desktop, which the user can unlock.
+	ErrSettings = errors.New("Windows did not open its settings")
+	errStale    = errors.New("managed window unavailable or changed; list this run's windows again")
 )
 
 // Prefix of WTSINFOEXW including the 8-byte-aligned level 1 union.
@@ -84,12 +86,12 @@ func Ready() error {
 }
 
 // OpenSignInOptions shows the page of Windows Settings where the user makes or
-// changes the password. It changes nothing itself.
+// changes the password. It changes nothing itself. Ask Ready first.
 func OpenSignInOptions() error {
-	if err := Ready(); err != nil {
-		return err
+	if windows.ShellExecute(0, nil, windows.StringToUTF16Ptr("ms-settings:signinoptions"), nil, nil, windows.SW_SHOWNORMAL) != nil {
+		return ErrSettings
 	}
-	return windows.ShellExecute(0, nil, windows.StringToUTF16Ptr("ms-settings:signinoptions"), nil, nil, windows.SW_SHOWNORMAL)
+	return nil
 }
 
 // sessionReady checks only WTS state. The restricted service account may not

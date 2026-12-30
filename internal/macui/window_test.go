@@ -854,12 +854,47 @@ func TestSignIn(t *testing.T) {
 			})
 		})
 	}
+	t.Run("failed", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			d := snapshot{pcs: []devices.Device{{ID: "pc", Alias: "desk", State: "ready", RDP: "ready", Account: v1.Account{Name: "demo"}}}}
+			a := newApp(false, d)
+			a.load = func() (snapshot, error) { return d, nil }
+			var fail error
+			a.desktop = func(context.Context, devices.Device) error { return fail }
+			a.signInOptions = func(context.Context, devices.Device) error { return fail }
+			tt := render(t, a.window)
+			fail = devices.ErrDesktop
+			click(t, tt, "Windows App · Open")
+			settle(tt)
+			if tt.HasText("Set password…") {
+				t.Fatal("nobody could sign in", tt.Texts())
+			}
+			fail = nil
+			click(t, tt, "Windows App · Open")
+			settle(tt)
+			for _, fail = range []error{devices.ErrOffline, devices.ErrPaused, devices.ErrSettings, devices.ErrScreen} {
+				click(t, tt, "Set password…")
+				settle(tt)
+				if locked := fail == devices.ErrScreen; tt.HasText("Settings is open on the Windows PC.") || tt.HasText("Unlock the Windows PC and try again.") != locked || (a.note.Peek() == a.message(fail)) == locked {
+					t.Fatal(fail, a.note.Peek(), tt.Texts())
+				}
+			}
+			// Another account appears without leaving the page.
+			d.pcs = slices.Clone(d.pcs)
+			d.pcs[0].Account = v1.Account{Name: "demo@example.com", Microsoft: true}
+			a.refresh(d)
+			settle(tt)
+			if !tt.HasText("Microsoft password, not the PIN") || tt.HasText("Set password…") || tt.HasText("Unlock the Windows PC and try again.") {
+				t.Fatal("advice for another account", tt.Texts())
+			}
+		})
+	})
 	// Which password it is stays readable beside a long name.
 	for _, ko := range []bool{true, false} {
 		pc := devices.Device{ID: "pc", Alias: "desk", State: "ready", RDP: "ready", Account: v1.Account{Name: "administrator.demo99@example.com", Microsoft: true}}
 		a := newApp(ko, snapshot{pcs: []devices.Device{pc}})
 		tt := renderAt(t, a.window, minWidth, minHeight)
-		a.tried.Set("pc")
+		a.tried.Set(attempt(pc))
 		tt.Frame()
 		how, ok := tt.Find(a.t("의 Microsoft 비밀번호로 로그인 (PIN 아님)", ": Microsoft password, not the PIN"))
 		set, found := tt.AccessNamed(a.t("비밀번호 설정…", "Set password…"))
@@ -891,7 +926,7 @@ func TestSmallestWindow(t *testing.T) {
 		a.macName.Set("Mac K7QX")
 		a.selected.Set("two")
 		var errs []string
-		for _, err := range []error{nil, devices.ErrCode, devices.ErrExpired, devices.ErrPairPaused, devices.ErrOffline, devices.ErrUntracked, errors.Join(devices.ErrUntracked, devices.ErrIdentity), devices.ErrLocalNetwork, devices.ErrProtocol, devices.ErrIdentity, devices.ErrNoKey, errors.New("other")} {
+		for _, err := range []error{nil, devices.ErrCode, devices.ErrExpired, devices.ErrPairPaused, devices.ErrOffline, devices.ErrUntracked, errors.Join(devices.ErrUntracked, devices.ErrIdentity), devices.ErrLocalNetwork, devices.ErrProtocol, devices.ErrIdentity, devices.ErrNoKey, devices.ErrSettings, errors.New("other")} {
 			errs = append(errs, a.message(err))
 		}
 		for _, more := range []bool{true, false} {

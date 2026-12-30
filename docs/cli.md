@@ -72,8 +72,9 @@ the command was typed wrong. Everything else that fails returns 1.
   build finishes it, and `run` and `exec` try it on the side. If this copy
   can't use the key, remove the Mac on the PC.
 - `desktop` opens the PC in Windows App if Remote Desktop is turned on and
-  answers this Mac. Otherwise it says which of the two is missing. The user name
-  is filled in once the PC has reported it to a check. The output doesn't show it.
+  answers this Mac. Otherwise it says which of the two is missing. If the PC
+  has reported its user name to a check and answers as itself, the name is filled
+  in. The output doesn't show it.
 - `unlink --codex`, `--claude` or `--cli`, alone or combined, removes selected
   managed links. Version caches, shell profiles and device data stay. If
   another tool comes first on PATH, use the CLI by its absolute path.

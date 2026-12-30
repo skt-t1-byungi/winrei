@@ -3,6 +3,7 @@
 package devices
 
 import (
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -39,11 +40,11 @@ func TestNamesFollowOnlyASuccessfulPairing(t *testing.T) {
 	for _, ready := range []error{nil, ErrCommand} {
 		s, h, _, pc := enrollmentFixture(t)
 		sent := 0
-		s.names = func(_ context.Context, cfg sshwire.Config, introduce bool) (string, v1.Account) {
+		s.names = func(_ context.Context, cfg sshwire.Config, introduce bool) (string, *v1.Account) {
 			if sent++; !introduce || cfg.DeviceID != pc.id || string(cfg.HostKey) != string(pc.hostKey) || h.commands == 0 {
 				t.Error("sent before the checks or to another PC")
 			}
-			return "STUDIO-PC", v1.Account{Name: "demo"}
+			return "STUDIO-PC", &v1.Account{Name: "demo"}
 		}
 		h.commandErr = ready
 		id, err := s.MacID()
@@ -72,8 +73,8 @@ func TestPCName(t *testing.T) {
 	if d, err := s.Resolve("", ""); err != nil || d.Alias != announced || d.PCName != "" {
 		t.Fatal(d, err)
 	}
-	answer, login := "STUDIO-PC", v1.Account{Name: "demo@example.com", Microsoft: true}
-	s.names = func(_ context.Context, cfg sshwire.Config, introduce bool) (string, v1.Account) {
+	answer, login := "STUDIO-PC", &v1.Account{Name: "demo@example.com", Microsoft: true}
+	s.names = func(_ context.Context, cfg sshwire.Config, introduce bool) (string, *v1.Account) {
 		if cfg.DeviceID != h.ID {
 			t.Error("asked another PC")
 		}
@@ -101,7 +102,9 @@ func TestPCName(t *testing.T) {
 	shows("STUDIO-PC", "STUDIO-PC")
 	// A PC that cannot answer or sends something odd keeps its last name.
 	for _, answer = range []string{"", "\u202eOIDUTS", strings.Repeat("x", 65)} {
-		login = v1.Account{Name: answer}
+		if login = nil; answer != "" {
+			login = &v1.Account{Name: answer}
+		}
 		shows("STUDIO-PC", "STUDIO-PC")
 	}
 	if err := s.Rename(h.ID, " Studio "); err != nil {
@@ -140,9 +143,28 @@ func TestPCName(t *testing.T) {
 			t.Fatal("did not go back to the name of the PC", d, err)
 		}
 	}
-	h.connectErr = ErrOffline
-	if err := s.Revoke(t.Context(), h.ID); !errors.Is(err, ErrPending) {
-		t.Fatal(err)
+	// Nothing of the account stays once the PC has none to tell, or is gone.
+	for _, last := range []func(){
+		func() { login = &v1.Account{} },
+		func() { h.connectErr = ErrOffline },
+	} {
+		login = &v1.Account{Name: "demo"}
+		if d, err := s.Check(t.Context(), h.ID); err != nil || d.Account != *login {
+			t.Fatal(d, err)
+		}
+		last()
+		if h.connectErr == nil {
+			if d, err := s.Check(t.Context(), h.ID); err != nil || d.Account.Name != "" {
+				t.Fatal(d, err)
+			}
+		} else if err := s.Revoke(t.Context(), h.ID); !errors.Is(err, ErrPending) {
+			t.Fatal(err)
+		}
+		for _, p := range stored(t, s).Paired {
+			if p.Login.Name != "" {
+				t.Fatal("kept the account", p.State)
+			}
+		}
 	}
 	if err := s.Rename(h.ID, "x"); err != ErrNotFound {
 		t.Fatal("renamed an unpaired PC", err)
@@ -170,6 +192,20 @@ func TestCheckToleratesARename(t *testing.T) {
 	}
 }
 
+// What a slower check did not hear must not undo what another one has learned.
+func TestLearnBesideAnotherCheck(t *testing.T) {
+	s, h := testStore(t), host("one")
+	d := enroll(t, s, h)
+	first, second := d, d
+	login := v1.Account{Name: "demo"}
+	s.learn(&second, "", &login)
+	s.learn(&first, "STUDIO-PC", nil)
+	s.learn(&second, "", nil)
+	if got := stored(t, s).Paired[0]; got.Login != login || got.PCName != "STUDIO-PC" || first.Account != login {
+		t.Fatal(got.Login, got.PCName, first)
+	}
+}
+
 func TestCallNames(t *testing.T) {
 	signer := func() ssh.Signer {
 		_, k, _ := ed25519.GenerateKey(rand.Reader)
@@ -190,8 +226,10 @@ func TestCallNames(t *testing.T) {
 	}{
 		{"after pairing", "작업용 Mac", "STUDIO-PC", []string{"label", "name", "account"}, []string{"label", "name", "account"}, ""},
 		{"check", "", "STUDIO-PC", []string{"label", "name", "account"}, []string{"name", "account"}, ""},
-		{"locked PC", "", "STUDIO-PC", []string{"label", "name", "account"}, []string{"name", "account"}, "signin"},
-		{"only the account", "", "", []string{"label", "name", "account"}, []string{"name", "account"}, "name"},
+		{"locked PC", "", "STUDIO-PC", []string{"label", "name", "account"}, []string{"name", "account"}, "signin=unavailable"},
+		{"Settings did not open", "", "STUDIO-PC", []string{"label", "name", "account"}, []string{"name", "account"}, "signin=unknown"},
+		{"no account to tell", "", "STUDIO-PC", []string{"label", "name", "account"}, []string{"name", "account"}, "account=unavailable"},
+		{"name refused", "", "", []string{"label", "name", "account"}, []string{"name", "account"}, "name"},
 		{"only the name", "", "STUDIO-PC", []string{"label", "name", "account"}, []string{"name", "account"}, "account"},
 		{"Host without accounts", "작업용 Mac", "STUDIO-PC", []string{"label", "name"}, []string{"label", "name"}, ""},
 		{"check without accounts", "", "STUDIO-PC", []string{"label", "name"}, []string{"name"}, ""},
@@ -244,11 +282,8 @@ func TestCallNames(t *testing.T) {
 						if f.Op == "signin" {
 							f.Body = &v1.Empty{}
 						}
-						if tc.refuse == f.Op {
-							f.Body, f.Fault = &v1.Empty{}, "paused"
-							if f.Op == "signin" { // a locked PC
-								f.Fault = "unavailable"
-							}
+						if op, reason, _ := strings.Cut(tc.refuse, "="); op == f.Op {
+							f.Body, f.Fault = &v1.Empty{}, cmp.Or(reason, "paused")
 						}
 					}
 					b, err := v1.Encode(f)
@@ -271,16 +306,29 @@ func TestCallNames(t *testing.T) {
 			}()
 			cfg := sshwire.Config{DeviceID: "pc", User: "user", Address: ln.Addr().String(), Signer: mac, HostKey: host.PublicKey().Marshal()}
 			got, login := callNames(t.Context(), cfg, tc.mac)
-			opened, wantOpen, wantOps := openSignInOptions(t.Context(), cfg), ErrUnknown, tc.ops
+			opened, wantOpen, wantOps := openSignInOptions(t.Context(), cfg), ErrSettings, tc.ops
 			if slices.Contains(tc.knows, "account") {
-				if wantOpen, wantOps = nil, append(slices.Clone(tc.ops), "signin"); tc.refuse == "signin" {
+				wantOpen, wantOps = nil, append(slices.Clone(tc.ops), "signin")
+				switch tc.refuse {
+				case "signin=unavailable":
 					wantOpen = ErrScreen
+				case "signin=unknown":
+					wantOpen = ErrSettings
 				}
 			}
 			ln.Close()
 			<-done
-			known := slices.Contains(tc.ops, "account") && tc.refuse != "account"
-			if got != tc.want || (login.Name == "demo") != known || !slices.Equal(ops, wantOps) || opened != wantOpen {
+			known := "demo"
+			switch {
+			case tc.refuse == "account":
+				known = "nothing heard"
+			case tc.refuse == "account=unavailable", !slices.Contains(tc.ops, "account"):
+				known = ""
+			}
+			if login == nil {
+				login = &v1.Account{Name: "nothing heard"}
+			}
+			if got != tc.want || login.Name != known || !slices.Equal(ops, wantOps) || opened != wantOpen {
 				t.Fatalf("%q %v %v after %v", got, login, opened, ops)
 			}
 		})

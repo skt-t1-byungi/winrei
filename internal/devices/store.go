@@ -58,7 +58,7 @@ type Store struct {
 	removeCredential func(string, []byte) error
 	keychainID       func(string) (string, error)
 	exchange         exchangeFunc
-	names            func(ctx context.Context, cfg sshwire.Config, introduce bool) (pc string, login v1.Account)
+	names            func(ctx context.Context, cfg sshwire.Config, introduce bool) (pc string, login *v1.Account)
 	nearby           func(context.Context) ([]Candidate, error)
 	answers          func(ctx context.Context, address string) bool // Remote Desktop
 }

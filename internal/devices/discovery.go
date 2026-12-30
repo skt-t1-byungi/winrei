@@ -18,6 +18,7 @@ import (
 
 var (
 	ErrScreen         = errors.New("the PC is locked or nobody uses it; unlock it and try again")
+	ErrSettings       = errors.New("the PC did not open its settings; open Settings > Accounts > Sign-in options there")
 	ErrRDP            = errors.New("Remote Desktop is not verified; check this PC again")
 	ErrRDPOff         = errors.New("Remote Desktop is turned off on the PC; turn it on in its Windows settings")
 	ErrRDPUnsupported = errors.New("this Windows edition does not support Remote Desktop")
@@ -86,8 +87,8 @@ func answersRDP(ctx context.Context, address string) bool {
 
 // OpenDesktop hands off only the address and the account, once Remote Desktop
 // answers there. Signing in stays in Windows App.
-func OpenDesktop(ctx context.Context, d Device) error {
-	return openDesktop(ctx, d, answersRDP, func(uri string) error {
+func (s *Store) OpenDesktop(ctx context.Context, d Device) error {
+	return openDesktop(ctx, d, answersRDP, s.prove, func(uri string) error {
 		if runtime.GOOS != "darwin" {
 			return errors.ErrUnsupported
 		}
@@ -95,13 +96,38 @@ func OpenDesktop(ctx context.Context, d Device) error {
 	})
 }
 
-func openDesktop(ctx context.Context, d Device, answers func(context.Context, string) bool, open func(string) error) error {
-	uri, err := desktopURI(d)
-	if err != nil {
+// prove lets the account go only to a PC that answers as itself right now.
+// Another machine may have its address by then. The address alone tells nothing.
+func (s *Store) prove(ctx context.Context, d Device) (Device, error) {
+	if d.Account.Name == "" {
+		return d, nil
+	}
+	now, err := s.live(ctx, d.ID, d.Enrollment)
+	switch {
+	case err == nil, errors.Is(err, ErrPaused):
+		d.Address = cmp.Or(now.Address, d.Address)
+	case errors.Is(err, ErrIdentity), errors.Is(err, ErrPending):
+		return d, err
+	default:
+		d.Account = v1.Account{}
+	}
+	return d, nil
+}
+
+func openDesktop(ctx context.Context, d Device, answers func(context.Context, string) bool, prove func(context.Context, Device) (Device, error), open func(string) error) error {
+	if _, err := desktopURI(d); err != nil {
 		return err
 	}
 	if !answers(ctx, d.Address) {
 		return cmp.Or(ctx.Err(), ErrRDPNoAnswer)
+	}
+	d, err := prove(ctx, d)
+	if err != nil {
+		return err
+	}
+	uri, err := desktopURI(d)
+	if err != nil {
+		return err
 	}
 	if open(uri) != nil {
 		return cmp.Or(ctx.Err(), ErrDesktop)

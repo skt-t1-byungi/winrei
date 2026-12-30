@@ -66,7 +66,7 @@ type app struct {
 	// signInOptions opens the page for the password on the screen of the PC.
 	signInOptions func(context.Context, devices.Device) error
 	openURL       func(string)
-	tried, next   *ui.Signal[string] // the PC opened in Windows App, and what to do about its password
+	tried, next   *ui.Signal[string] // the attempt in Windows App, and what to do about the password
 	// ask records which of these jobs have ended on their PC.
 	ask func(context.Context, devices.Device, []activity.Entry) error
 
@@ -309,6 +309,8 @@ func (a *app) message(err error) string {
 		return t("이 Windows 에디션은 원격 데스크톱을 지원하지 않습니다.", "This Windows edition doesn’t support Remote Desktop.")
 	case errors.Is(err, devices.ErrRDP):
 		return t("PC에서 원격 데스크톱 설정을 확인하세요.", "Check the Remote Desktop settings on the PC.")
+	case errors.Is(err, devices.ErrSettings):
+		return t("Windows PC에서 설정을 열지 못했습니다. PC에서 설정 > 계정 > 로그인 옵션을 여세요.", "Couldn’t open Settings on the Windows PC. Open Settings > Accounts > Sign-in options there.")
 	case errors.Is(err, devices.ErrUnknown):
 		return t("이 Mac의 권한을 확인하지 못했습니다. PC에서 WinRei Host를 연 뒤 다시 확인하세요.", "Couldn’t check this Mac’s access. Open WinRei Host on the PC, then check again.")
 	case errors.Is(err, devices.ErrCode):
@@ -612,7 +614,7 @@ func (a *app) handOff(pc devices.Device, failed func()) {
 		if err := a.desktop(ctx, pc); err != nil {
 			return failed, err
 		}
-		return func() { a.next.Set(""); a.tried.Set(pc.ID) }, nil
+		return func() { a.next.Set(""); a.tried.Set(attempt(a.data.Peek().find(pc.ID))) }, nil
 	})
 }
 

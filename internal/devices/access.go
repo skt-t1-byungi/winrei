@@ -364,7 +364,7 @@ func (s *Store) remember(ctx context.Context, macID string, a pairing, next succ
 		}
 		if i := cfg.scope(next.repeats); i >= 0 {
 			old = cfg.Paired[i]
-			a.Name, a.PCName, a.Login = old.Name, old.PCName, old.Login
+			a.Name, a.PCName = old.Name, old.PCName
 			cfg.Paired = slices.Delete(cfg.Paired, i, i+1)
 		}
 		for _, p := range cfg.Paired {
@@ -377,7 +377,7 @@ func (s *Store) remember(ctx context.Context, macID string, a pairing, next succ
 		p, shown := cfg.onlyAt(a.Address), next.replaces
 		if shown != nil && p != nil && p.Scope == shown.Enrollment && p.ID == shown.ID &&
 			(cfg.Default == p.ID) == shown.Default && slices.Equal(cfg.projectsFor(p.ID), shown.Projects) {
-			p.State, pc.Replaced = "revocation-pending", true
+			p.State, p.Login, pc.Replaced = "revocation-pending", v1.Account{}, true
 			a.Name = p.Name
 			if cfg.Default == p.ID {
 				cfg.Default = a.ID
@@ -604,15 +604,16 @@ func (s *Store) Check(ctx context.Context, id string) (Device, error) {
 }
 
 // learn stores what the PC calls itself and its account. Both are only hints for
-// people, so nothing depends on whether they arrive or can be saved.
-func (s *Store) learn(d *Device, name string, login v1.Account) {
+// people, so nothing depends on whether they arrive or can be saved. What is
+// missing stays as it is stored, because another check may have learned it.
+func (s *Store) learn(d *Device, name string, login *v1.Account) {
 	if !v1.ValidName(name) {
-		name = d.PCName
+		name = ""
 	}
-	if !v1.ValidName(login.Name) {
-		login = d.Account
+	if login != nil && login.Name != "" && !v1.ValidName(login.Name) {
+		login = nil
 	}
-	if name == d.PCName && login == d.Account {
+	if (name == "" || name == d.PCName) && (login == nil || *login == d.Account) {
 		return
 	}
 	_ = s.update(func(c *settings) error {
@@ -620,8 +621,11 @@ func (s *Store) learn(d *Device, name string, login v1.Account) {
 		if i < 0 || c.Paired[i].pending() {
 			return ErrNotFound
 		}
-		c.Paired[i].PCName, c.Paired[i].Login = name, login
-		d.PCName, d.Account, d.Alias = name, login, c.Paired[i].shown().Alias
+		p := &c.Paired[i]
+		if p.PCName = cmp.Or(name, p.PCName); login != nil {
+			p.Login = *login
+		}
+		d.PCName, d.Account, d.Alias = p.PCName, p.Login, p.shown().Alias
 		return nil
 	})
 }
@@ -677,7 +681,7 @@ func (s *Store) Revoke(ctx context.Context, id string) error {
 		if err != nil {
 			return err
 		}
-		p.State = "revocation-pending"
+		p.State, p.Login = "revocation-pending", v1.Account{}
 		if c.Default == id {
 			c.Default = ""
 		}

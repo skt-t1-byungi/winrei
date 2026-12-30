@@ -356,12 +356,15 @@ Never use a truncated response as evidence of failure before submission.
 - Account returns the Windows account as Remote Desktop asks for it: the address
   of a Microsoft account (Microsoft true), else the user name on that PC. It
   follows the rules of a PC name. The Host answers unavailable for an account of
-  a domain or an organization. Mac asks together with the name, keeps the last
-  usable answer in its private settings and leaves it out of CLI output.
+  a domain or an organization. Mac asks together with the name, keeps the answer
+  in its private settings and leaves it out of CLI output. An unavailable or
+  unsupported account clears it, and so does removing the PC. Without any answer
+  it stays. Mac hands it to Windows App only right after the PC has answered with
+  its pinned key.
 - Signin needs account too. It opens the sign-in options in Windows Settings on
   the unlocked desktop, takes no argument and changes nothing. A locked or
-  missing desktop is unavailable. Neither side asks for, sends or stores the
-  password.
+  missing desktop is unavailable. If Windows opens nothing, the answer is
+  unknown. Neither side asks for, sends or stores the password.
 - Derive the principal from the authenticated key and grant generation.
   Authorize every request, object open, read, write, commit and launch,
   including on reused channels. Pause persists, invalidates pending transfers

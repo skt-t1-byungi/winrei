@@ -14,7 +14,8 @@ import (
 // exchangeNames asks what the PC calls itself and its account. After pairing it
 // first tells the PC what the user calls this Mac. Only the pinned, authenticated
 // connection may carry them. All are hints for people, so a failure is not told.
-func exchangeNames(ctx context.Context, cfg sshwire.Config, introduce bool) (string, v1.Account) {
+// The login is nil without an answer, and empty if the PC has none to tell.
+func exchangeNames(ctx context.Context, cfg sshwire.Config, introduce bool) (string, *v1.Account) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	var mac string
@@ -25,20 +26,25 @@ func exchangeNames(ctx context.Context, cfg sshwire.Config, introduce bool) (str
 	return callNames(ctx, cfg, mac)
 }
 
-func callNames(ctx context.Context, cfg sshwire.Config, mac string) (pc string, login v1.Account) {
+func callNames(ctx context.Context, cfg sshwire.Config, mac string) (pc string, login *v1.Account) {
 	ops := []string{"name", "account"} // the newest last
 	if v1.ValidName(mac) {
 		ops = slices.Insert(ops, 0, "label")
 	}
 	c, err := sshwire.Dial(ctx, cfg, ops)
-	for err == sshwire.Fault("unsupported") && len(ops) > 1 {
-		ops = ops[:len(ops)-1] // an older Host
+	for err == sshwire.Fault("unsupported") { // an older Host
+		if ops = ops[:len(ops)-1]; len(ops) == 0 {
+			return "", &v1.Account{}
+		}
 		c, err = sshwire.Dial(ctx, cfg, ops)
 	}
 	if err != nil {
 		return "", login
 	}
 	defer c.Close()
+	if !slices.Contains(ops, "account") {
+		login = &v1.Account{}
+	}
 	var name v1.Label
 	for _, op := range ops {
 		switch op {
@@ -47,7 +53,10 @@ func callNames(ctx context.Context, cfg sshwire.Config, mac string) (pc string, 
 		case "name":
 			_ = c.Call(ctx, op, &v1.Empty{}, &name)
 		case "account":
-			_ = c.Call(ctx, op, &v1.Empty{}, &login)
+			var a v1.Account
+			if err := c.Call(ctx, op, &v1.Empty{}, &a); err == nil || err == sshwire.Fault("unavailable") {
+				login = &a
+			}
 		}
 	}
 	return name.Name, login
@@ -65,17 +74,18 @@ func (s *Store) OpenSignInOptions(ctx context.Context, d Device) error {
 
 func openSignInOptions(ctx context.Context, cfg sshwire.Config) error {
 	c, err := sshwire.Dial(ctx, cfg, []string{"account"})
-	if err == nil {
-		defer c.Close()
-		err = c.Call(ctx, "signin", &v1.Empty{}, &v1.Empty{})
+	if err != nil {
+		return safeError(wireError(err), ErrSettings)
 	}
-	switch err {
+	defer c.Close()
+	switch err := c.Call(ctx, "signin", &v1.Empty{}, &v1.Empty{}); err {
 	case nil:
 		return nil
 	case sshwire.Fault("unavailable"):
 		return ErrScreen
+	default:
+		return safeError(wireError(err), ErrSettings)
 	}
-	return safeError(wireError(err), ErrUnknown)
 }
 
 func displayName(s string) string {
