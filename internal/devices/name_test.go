@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"net"
 	"slices"
@@ -38,11 +39,11 @@ func TestNamesFollowOnlyASuccessfulPairing(t *testing.T) {
 	for _, ready := range []error{nil, ErrCommand} {
 		s, h, _, pc := enrollmentFixture(t)
 		sent := 0
-		s.names = func(_ context.Context, cfg sshwire.Config, introduce bool) string {
+		s.names = func(_ context.Context, cfg sshwire.Config, introduce bool) (string, v1.Account) {
 			if sent++; !introduce || cfg.DeviceID != pc.id || string(cfg.HostKey) != string(pc.hostKey) || h.commands == 0 {
 				t.Error("sent before the checks or to another PC")
 			}
-			return "STUDIO-PC"
+			return "STUDIO-PC", v1.Account{Name: "demo"}
 		}
 		h.commandErr = ready
 		id, err := s.MacID()
@@ -56,7 +57,7 @@ func TestNamesFollowOnlyASuccessfulPairing(t *testing.T) {
 				}
 				return nil
 			})
-		if err != ready || (sent == 1) != (ready == nil) || (d.Alias == "STUDIO-PC") != (ready == nil) {
+		if err != ready || (sent == 1) != (ready == nil) || (d.Alias == "STUDIO-PC") != (ready == nil) || (d.Account.Name == "demo") != (ready == nil) {
 			t.Fatal(err, sent, d)
 		}
 		if list, _ := s.List(); len(list) != 1 || list[0] != d.Device {
@@ -71,12 +72,12 @@ func TestPCName(t *testing.T) {
 	if d, err := s.Resolve("", ""); err != nil || d.Alias != announced || d.PCName != "" {
 		t.Fatal(d, err)
 	}
-	answer := "STUDIO-PC"
-	s.names = func(_ context.Context, cfg sshwire.Config, introduce bool) string {
+	answer, login := "STUDIO-PC", v1.Account{Name: "demo@example.com", Microsoft: true}
+	s.names = func(_ context.Context, cfg sshwire.Config, introduce bool) (string, v1.Account) {
 		if cfg.DeviceID != h.ID {
 			t.Error("asked another PC")
 		}
-		return answer
+		return answer, login
 	}
 	shows := func(alias, name string) {
 		t.Helper()
@@ -90,10 +91,17 @@ func TestPCName(t *testing.T) {
 		if got := stored(t, s).Paired[0]; got.Alias != announced {
 			t.Fatal("lost the announced name", got.Alias)
 		}
+		if d.Account.Name != "demo@example.com" || !d.Account.Microsoft {
+			t.Fatal("lost the account", d.Account)
+		}
+		if b, err := json.Marshal(d); err != nil || strings.Contains(string(b), "demo@") {
+			t.Fatal("told the account in CLI output", string(b), err)
+		}
 	}
 	shows("STUDIO-PC", "STUDIO-PC")
 	// A PC that cannot answer or sends something odd keeps its last name.
 	for _, answer = range []string{"", "\u202eOIDUTS", strings.Repeat("x", 65)} {
+		login = v1.Account{Name: answer}
 		shows("STUDIO-PC", "STUDIO-PC")
 	}
 	if err := s.Rename(h.ID, " Studio "); err != nil {
@@ -180,8 +188,13 @@ func TestCallNames(t *testing.T) {
 		ops             []string
 		refuse          string
 	}{
-		{"after pairing", "작업용 Mac", "STUDIO-PC", []string{"label", "name"}, []string{"label", "name"}, ""},
-		{"check", "", "STUDIO-PC", []string{"label", "name"}, []string{"name"}, ""},
+		{"after pairing", "작업용 Mac", "STUDIO-PC", []string{"label", "name", "account"}, []string{"label", "name", "account"}, ""},
+		{"check", "", "STUDIO-PC", []string{"label", "name", "account"}, []string{"name", "account"}, ""},
+		{"locked PC", "", "STUDIO-PC", []string{"label", "name", "account"}, []string{"name", "account"}, "signin"},
+		{"only the account", "", "", []string{"label", "name", "account"}, []string{"name", "account"}, "name"},
+		{"only the name", "", "STUDIO-PC", []string{"label", "name", "account"}, []string{"name", "account"}, "account"},
+		{"Host without accounts", "작업용 Mac", "STUDIO-PC", []string{"label", "name"}, []string{"label", "name"}, ""},
+		{"check without accounts", "", "STUDIO-PC", []string{"label", "name"}, []string{"name"}, ""},
 		{"old Host", "작업용 Mac", "", []string{"label"}, []string{"label"}, ""},
 		{"check of an old Host", "", "", []string{"label"}, nil, ""},
 		{"paused", "", "", []string{"label", "name"}, []string{"name"}, "name"},
@@ -225,8 +238,17 @@ func TestCallNames(t *testing.T) {
 					case *v1.Empty:
 						ops = append(ops, f.Op)
 						f.Body = &v1.Label{Name: "STUDIO-PC"}
+						if f.Op == "account" {
+							f.Body = &v1.Account{Name: "demo"}
+						}
+						if f.Op == "signin" {
+							f.Body = &v1.Empty{}
+						}
 						if tc.refuse == f.Op {
 							f.Body, f.Fault = &v1.Empty{}, "paused"
+							if f.Op == "signin" { // a locked PC
+								f.Fault = "unavailable"
+							}
 						}
 					}
 					b, err := v1.Encode(f)
@@ -248,11 +270,18 @@ func TestCallNames(t *testing.T) {
 				}
 			}()
 			cfg := sshwire.Config{DeviceID: "pc", User: "user", Address: ln.Addr().String(), Signer: mac, HostKey: host.PublicKey().Marshal()}
-			got := callNames(t.Context(), cfg, tc.mac)
+			got, login := callNames(t.Context(), cfg, tc.mac)
+			opened, wantOpen, wantOps := openSignInOptions(t.Context(), cfg), ErrUnknown, tc.ops
+			if slices.Contains(tc.knows, "account") {
+				if wantOpen, wantOps = nil, append(slices.Clone(tc.ops), "signin"); tc.refuse == "signin" {
+					wantOpen = ErrScreen
+				}
+			}
 			ln.Close()
 			<-done
-			if got != tc.want || !slices.Equal(ops, tc.ops) {
-				t.Fatalf("%q after %v", got, ops)
+			known := slices.Contains(tc.ops, "account") && tc.refuse != "account"
+			if got != tc.want || (login.Name == "demo") != known || !slices.Equal(ops, wantOps) || opened != wantOpen {
+				t.Fatalf("%q %v %v after %v", got, login, opened, ops)
 			}
 		})
 	}

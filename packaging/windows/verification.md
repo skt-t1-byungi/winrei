@@ -49,6 +49,23 @@ On 2026-12-23 the same PC ran the setup EXE built from `aee471d`:
 | Removal | Pass. The window closed together with the service. Service, both rules, program folder and processes gone. Workspaces, other rules and the network label unchanged. Windows kept the profile folder of the service account |
 | New installation from the same file | Pass. Same registration and rules as before, started paused with an empty list |
 
+## Signing in to Remote Desktop
+
+On 2026-12-31, uncommitted edits on the same PC through WinRei. A test Host
+answered over SSH on a loopback port. The installed Host stayed as it was. The
+checks belong to parts of UI-03 and AT-17.
+
+| Check | Result on Windows |
+|---|---|
+| Tests of `host`, `platform/windows`, `contract` and `cmd/winrei-host` | Pass |
+| Account of a PC with a Microsoft account | Pass. The address, without a prefix. The PC's own log shows an earlier Windows App sign-in with the same form |
+| Settings showed another page, then the Mac's request came | Pass. Settings turned to the sign-in options, on the screen of the unlocked PC |
+| User name in Windows App on a second Mac | Pass with a synthetic short name. The login window showed it |
+
+**Not tested here:** a login window filled in with the address of a Microsoft
+account, a PC with a local account, the request on a locked PC, and the button in
+the installed apps.
+
 ## Opening the setup file
 
 On 2026-12-29, uncommitted edits on the same PC through WinRei, never

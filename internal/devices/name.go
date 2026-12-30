@@ -3,6 +3,7 @@ package devices
 import (
 	"context"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 
@@ -10,10 +11,10 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/transport/sshwire"
 )
 
-// exchangeNames asks what the PC calls itself. After pairing it first tells the
-// PC what the user calls this Mac. Only the pinned, authenticated connection
-// may carry either name. Both are hints for people, so a failure is not told.
-func exchangeNames(ctx context.Context, cfg sshwire.Config, introduce bool) string {
+// exchangeNames asks what the PC calls itself and its account. After pairing it
+// first tells the PC what the user calls this Mac. Only the pinned, authenticated
+// connection may carry them. All are hints for people, so a failure is not told.
+func exchangeNames(ctx context.Context, cfg sshwire.Config, introduce bool) (string, v1.Account) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	var mac string
@@ -24,28 +25,57 @@ func exchangeNames(ctx context.Context, cfg sshwire.Config, introduce bool) stri
 	return callNames(ctx, cfg, mac)
 }
 
-func callNames(ctx context.Context, cfg sshwire.Config, mac string) string {
-	var capabilities []string
+func callNames(ctx context.Context, cfg sshwire.Config, mac string) (pc string, login v1.Account) {
+	ops := []string{"name", "account"} // the newest last
 	if v1.ValidName(mac) {
-		capabilities = []string{"label"}
+		ops = slices.Insert(ops, 0, "label")
 	}
-	c, err := sshwire.Dial(ctx, cfg, append(capabilities, "name"))
-	ask := err == nil
-	if err == sshwire.Fault("unsupported") && capabilities != nil {
-		c, err = sshwire.Dial(ctx, cfg, capabilities)
+	c, err := sshwire.Dial(ctx, cfg, ops)
+	for err == sshwire.Fault("unsupported") && len(ops) > 1 {
+		ops = ops[:len(ops)-1] // an older Host
+		c, err = sshwire.Dial(ctx, cfg, ops)
 	}
 	if err != nil {
-		return ""
+		return "", login
 	}
 	defer c.Close()
-	if capabilities != nil && c.Call(ctx, "label", &v1.Label{Name: mac}, &v1.Empty{}) != nil {
-		return ""
+	var name v1.Label
+	for _, op := range ops {
+		switch op {
+		case "label":
+			_ = c.Call(ctx, op, &v1.Label{Name: mac}, &v1.Empty{})
+		case "name":
+			_ = c.Call(ctx, op, &v1.Empty{}, &name)
+		case "account":
+			_ = c.Call(ctx, op, &v1.Empty{}, &login)
+		}
 	}
-	var pc v1.Label
-	if ask {
-		_ = c.Call(ctx, "name", &v1.Empty{}, &pc)
+	return name.Name, login
+}
+
+// OpenSignInOptions shows the page for the Windows password on the screen of
+// the PC. WinRei never sees the password.
+func (s *Store) OpenSignInOptions(ctx context.Context, d Device) error {
+	cfg, err := s.SSHConfig(ctx, d.ID, d.Enrollment)
+	if err != nil {
+		return err
 	}
-	return pc.Name
+	return openSignInOptions(ctx, cfg)
+}
+
+func openSignInOptions(ctx context.Context, cfg sshwire.Config) error {
+	c, err := sshwire.Dial(ctx, cfg, []string{"account"})
+	if err == nil {
+		defer c.Close()
+		err = c.Call(ctx, "signin", &v1.Empty{}, &v1.Empty{})
+	}
+	switch err {
+	case nil:
+		return nil
+	case sshwire.Fault("unavailable"):
+		return ErrScreen
+	}
+	return safeError(wireError(err), ErrUnknown)
 }
 
 func displayName(s string) string {

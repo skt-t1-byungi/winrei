@@ -237,8 +237,67 @@ func (a *app) whereCommandsRun(pc devices.Device, d snapshot) {
 	})
 }
 
+// setPassword opens the place where the password is made or changed. WinRei
+// never sees it. A Microsoft account keeps it on the web, a local one on the PC.
+func (a *app) setPassword(pc devices.Device) {
+	t := a.t
+	if pc.Account.Microsoft {
+		a.openURL("https://account.live.com/password/Change")
+		// The PC goes on accepting the old password, and doesn't know one that
+		// was never used there, until somebody signs in at the PC with it.
+		a.next.Set(t("Windows PC에서 비밀번호로 한 번 로그인하세요.", "Then sign in once on the Windows PC with it."))
+		return
+	}
+	a.run(t("Windows PC에서 설정 여는 중…", "Opening Settings on the Windows PC…"), func(ctx context.Context) (func(), error) {
+		next := t("Windows PC 화면에 설정을 열었습니다.", "Settings is open on the Windows PC.")
+		err := a.signInOptions(ctx, pc)
+		if errors.Is(err, devices.ErrScreen) {
+			next, err = t("Windows PC 잠금을 푼 뒤 다시 누르세요.", "Unlock the Windows PC and try again."), nil
+		}
+		return func() { a.next.Set(next) }, err
+	})
+}
+
+// openWindowsApp is the whole of Windows App on this Mac. The login belongs to
+// it, so it is a line of the same row. People know their PIN, and that does not
+// work there. The way to the password shows only once somebody has tried.
+func (a *app) openWindowsApp(pc devices.Device) {
+	t := a.t
+	tried := func() bool { return a.tried.Get() == pc.ID }
+	how := t("의 Windows 비밀번호로 로그인 (PIN 아님)", ": Windows password, not the PIN")
+	if pc.Account.Microsoft {
+		how = t("의 Microsoft 비밀번호로 로그인 (PIN 아님)", ": Microsoft password, not the PIN")
+	}
+	ui.Row().Style(design.Row, design.Bottom, s.PaddingY(12), s.MinHeight(48)).Children(func() {
+		design.Icon("window", 16)
+		ui.Column().Role(ui.RoleStatus).Style(design.Grow, s.Gap(5)).Children(func() {
+			ui.Text("Windows App").Style(s.FontSize(13))
+			mutedText(t("닫으면 Windows PC가 잠깁니다.", "Closing it locks the Windows PC."))
+			ui.Dynamic(func() {
+				if next := a.next.Get(); tried() && next != "" {
+					ui.Text(next).Style(design.Small, s.SingleLine(true), s.Ellipsis("…"))
+					return
+				}
+				// A long name gives way, never which password it is.
+				ui.Row().Style(s.Width(s.Fill)).Children(func() {
+					ui.Text(pc.Account.Name).Style(design.Small, s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1))
+					ui.Text(how).Style(design.Small, s.SingleLine(true), s.NoShrink(true))
+				})
+			})
+		})
+		ui.Show(tried, func() {
+			button(t("비밀번호 설정…", "Set password…"), false, func() { a.setPassword(pc) }).Style(fade()).Disabled(a.working)
+		})
+		button(t("열기", "Open"), false, func() { a.handOff(pc, nil) }).Label("Windows App · " + t("열기", "Open")).Disabled(a.working)
+	})
+}
+
 func (a *app) windowsApp(pc devices.Device) {
 	t := a.t
+	if pc.RDP == "ready" && pc.Account.Name != "" {
+		a.openWindowsApp(pc)
+		return
+	}
 	help, label := t("‘다시 확인’을 누르면 확인합니다.", "Choose Check again to find out."), a.state(pc.RDP)
 	switch pc.RDP {
 	case "ready":

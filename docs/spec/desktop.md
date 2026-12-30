@@ -41,6 +41,11 @@ tests whether it answers. Only both together count as ready. Otherwise say which
 part is missing: turned off, not part of this Windows edition, or no answer.
 WinRei never turns it on. Say before the handoff that the PC usually stays
 locked after the session ends, which blocks window captures until an unlock.
+Fill in the user name that the PC reports and say which password belongs to it,
+because the PIN of Windows doesn't work there. After an attempt, offer the place
+where that password is made or changed: Microsoft's page on the web for a
+Microsoft account, else the sign-in options in the Settings of the PC. Show the
+account only in the app. Never ask for the password.
 Provide a clear fallback if the client is missing. No custom
 desktop streaming. RDP is optional. Windows Home or disabled RDP cannot by
 itself invalidate a successful command and file transfer check.

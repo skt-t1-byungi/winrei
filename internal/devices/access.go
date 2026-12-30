@@ -364,7 +364,7 @@ func (s *Store) remember(ctx context.Context, macID string, a pairing, next succ
 		}
 		if i := cfg.scope(next.repeats); i >= 0 {
 			old = cfg.Paired[i]
-			a.Name, a.PCName = old.Name, old.PCName
+			a.Name, a.PCName, a.Login = old.Name, old.PCName, old.Login
 			cfg.Paired = slices.Delete(cfg.Paired, i, i+1)
 		}
 		for _, p := range cfg.Paired {
@@ -597,15 +597,22 @@ func (s *Store) Check(ctx context.Context, id string) (Device, error) {
 		return d, err
 	}
 	if cfg, err := s.SSHConfig(ctx, d.ID, d.Enrollment); err == nil {
-		s.learn(&d, s.names(ctx, cfg, false))
+		name, login := s.names(ctx, cfg, false)
+		s.learn(&d, name, login)
 	}
 	return d, nil
 }
 
-// learn stores what the PC calls itself. The name is only a hint for people,
-// so nothing depends on whether it arrives or can be saved.
-func (s *Store) learn(d *Device, name string) {
-	if !v1.ValidName(name) || name == d.PCName {
+// learn stores what the PC calls itself and its account. Both are only hints for
+// people, so nothing depends on whether they arrive or can be saved.
+func (s *Store) learn(d *Device, name string, login v1.Account) {
+	if !v1.ValidName(name) {
+		name = d.PCName
+	}
+	if !v1.ValidName(login.Name) {
+		login = d.Account
+	}
+	if name == d.PCName && login == d.Account {
 		return
 	}
 	_ = s.update(func(c *settings) error {
@@ -613,8 +620,8 @@ func (s *Store) learn(d *Device, name string) {
 		if i < 0 || c.Paired[i].pending() {
 			return ErrNotFound
 		}
-		c.Paired[i].PCName = name
-		d.PCName, d.Alias = name, c.Paired[i].shown().Alias
+		c.Paired[i].PCName, c.Paired[i].Login = name, login
+		d.PCName, d.Account, d.Alias = name, login, c.Paired[i].shown().Alias
 		return nil
 	})
 }
@@ -646,8 +653,8 @@ func (s *Store) check(ctx context.Context, id, scope string) (Device, error) {
 			return ErrPending
 		}
 		// A new name or the time of another check is no reason for doubt.
-		p.Name, p.PCName = current.Name, current.PCName
-		before.Name, before.PCName, before.Checked = current.Name, current.PCName, current.Checked
+		p.Name, p.PCName, p.Login = current.Name, current.PCName, current.Login
+		before.Name, before.PCName, before.Login, before.Checked = current.Name, current.PCName, current.Login, current.Checked
 		if *current != before || c.MacID != cfg.MacID {
 			return ErrUnknown
 		}

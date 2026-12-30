@@ -54,6 +54,13 @@ type Label struct{ Name string }
 // Console names the code page in which built-in Windows commands write. Other
 // programs may write in any encoding.
 type Console struct{ CodePage uint32 }
+
+// Account is the Windows account of the PC as Remote Desktop asks for it: the
+// address of a Microsoft account, else the user name. It is no proof of a login.
+type Account struct {
+	Name      string
+	Microsoft bool
+}
 type Acquire struct {
 	DeviceID, WorkspaceID string
 	// Empty for a normal acquisition. A replacement reserves the specific
@@ -146,6 +153,8 @@ var operations = map[string]operation{
 	"label":   op[Label, Empty]("label"),
 	"name":    op[Empty, Label]("name"),
 	"console": op[Empty, Console]("console"),
+	"account": op[Empty, Account]("account"),
+	"signin":  op[Empty, Empty]("account"),
 	"acquire": op[Acquire, Lease]("workspace"),
 	"inspect": op[Inspect, Inventory]("workspace"),
 	"stage":   op[Transfer, Slot]("workspace"),

@@ -12,6 +12,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/skt-t1-byungi/winrei/internal/activity"
+	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
 	"github.com/skt-t1-byungi/winrei/internal/devices"
 	"github.com/skt-t1-byungi/winrei/internal/setup"
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
@@ -801,6 +802,70 @@ func TestWindowsApp(t *testing.T) {
 				t.Fatal("no next step without Windows App", tt.Texts())
 			}
 		})
+	}
+}
+
+// The login is a part of the row of Windows App. What to do about the password
+// shows in the same place, and only after somebody has tried to sign in.
+func TestSignIn(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		login       v1.Account
+		err         error
+		how, before string
+		next        string
+		url         string
+	}{
+		{"local", v1.Account{Name: "demo"}, nil, "Windows password, not the PIN", "demo", "Settings is open on the Windows PC.", ""},
+		{"locked", v1.Account{Name: "demo"}, devices.ErrScreen, "Windows password, not the PIN", "demo", "Unlock the Windows PC and try again.", ""},
+		{"Microsoft", v1.Account{Name: "demo@example.com", Microsoft: true}, nil, "Microsoft password, not the PIN", "demo@example.com", "Then sign in once on the Windows PC with it.", "https://account.live.com/password/Change"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				d := snapshot{pcs: []devices.Device{{ID: "pc", Alias: "desk", State: "ready", RDP: "ready", Account: tc.login}}}
+				a := newApp(false, d)
+				a.load = func() (snapshot, error) { return d, nil }
+				var handed devices.Device
+				asked, url := 0, ""
+				a.desktop = func(_ context.Context, pc devices.Device) error { handed = pc; return nil }
+				a.signInOptions = func(context.Context, devices.Device) error { asked++; return tc.err }
+				a.openURL = func(u string) { url = u }
+				tt := render(t, a.window)
+				place := func() ui.Rect { at, _ := tt.AccessNamed("Windows App · Open"); return at.Bounds }
+				at := place()
+				if !tt.HasText(tc.before) || !tt.HasText(tc.how) || tt.HasText("Set password…") {
+					t.Fatal(tt.Texts())
+				}
+				click(t, tt, "Windows App · Open")
+				settle(tt)
+				if handed.Account != tc.login || !tt.HasText("Set password…") || !tt.HasText(tc.how) || place() != at {
+					t.Fatal(handed, tt.Texts(), at, place())
+				}
+				click(t, tt, "Set password…")
+				settle(tt)
+				if !tt.HasText(tc.next) || tt.HasText(tc.how) || url != tc.url || (asked == 1) != (url == "") || place() != at {
+					t.Fatal(asked, url, tt.Texts(), at, place())
+				}
+				a.navigate(settings)
+				settle(tt)
+				if tt.HasText("Set password…") || !tt.HasText(tc.how) {
+					t.Fatal("kept what an earlier visit needed", tt.Texts())
+				}
+			})
+		})
+	}
+	// Which password it is stays readable beside a long name.
+	for _, ko := range []bool{true, false} {
+		pc := devices.Device{ID: "pc", Alias: "desk", State: "ready", RDP: "ready", Account: v1.Account{Name: "administrator.demo99@example.com", Microsoft: true}}
+		a := newApp(ko, snapshot{pcs: []devices.Device{pc}})
+		tt := renderAt(t, a.window, minWidth, minHeight)
+		a.tried.Set("pc")
+		tt.Frame()
+		how, ok := tt.Find(a.t("의 Microsoft 비밀번호로 로그인 (PIN 아님)", ": Microsoft password, not the PIN"))
+		set, found := tt.AccessNamed(a.t("비밀번호 설정…", "Set password…"))
+		if !ok || !found || how.X+how.W > set.Bounds.X {
+			t.Error("cut off", ko, how, set.Bounds)
+		}
 	}
 }
 

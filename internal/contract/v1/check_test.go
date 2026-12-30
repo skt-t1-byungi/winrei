@@ -153,7 +153,7 @@ func TestResults(t *testing.T) {
 }
 
 func TestOptionalOperations(t *testing.T) {
-	h := v1.Hello{DeviceID: "lab-pc", Capabilities: []string{"workspace", "foreground", "live", "desktop", "replace", "logs", "pull", "force", "label", "tail", "adopt", "name", "console"}}
+	h := v1.Hello{DeviceID: "lab-pc", Capabilities: []string{"workspace", "foreground", "live", "desktop", "replace", "logs", "pull", "force", "label", "tail", "adopt", "name", "console", "account"}}
 	req := phase1.Transcript()[18].Body.(*v1.Start).Request
 	target := v1.Target{Key: req.Key, RunID: "run"}
 	sel := v1.Selection{Target: target, WindowID: "choice"}
@@ -175,6 +175,8 @@ func TestOptionalOperations(t *testing.T) {
 		{"label", &v1.Label{Name: "작업용 Mac"}, &v1.Empty{}},
 		{"name", &v1.Empty{}, &v1.Label{Name: "작업용 PC"}},
 		{"console", &v1.Empty{}, &v1.Console{CodePage: 949}},
+		{"account", &v1.Empty{}, &v1.Account{Name: "demo@example.com", Microsoft: true}},
+		{"signin", &v1.Empty{}, &v1.Empty{}},
 		{"logs", &v1.Log{Target: target, LogRef: "ref"}, &v1.Logs{}},
 		{"pull", &v1.Pull{LeaseID: "lease", Path: "out/file"}, &slot},
 		{"windows", &target, &v1.List{Target: target, Windows: []v1.Window{{ID: "choice", Bounds: v1.Rect{Width: 640, Height: 360}}}}},
@@ -322,6 +324,17 @@ func TestAddedOperationsNeedTheirCapability(t *testing.T) {
 	for _, number := range []uint32{0, 1 << 16} {
 		if page.Match(v1.Frame{Version: 1, Seq: 2, Op: "console", Reply: true, Body: &v1.Console{CodePage: number}}) {
 			t.Fatal("impossible code page", number)
+		}
+	}
+	for _, op := range []string{"account", "signin"} {
+		if h.CheckRequest(v1.Frame{Version: 1, Seq: 2, Op: op, Body: &v1.Empty{}}, 2) == nil {
+			t.Fatal(op, "without its capability")
+		}
+	}
+	account := v1.Frame{Version: 1, Seq: 2, Op: "account", Body: &v1.Empty{}}
+	for _, name := range []string{"", "demo\u202e", strings.Repeat("a", 65)} {
+		if account.Match(v1.Frame{Version: 1, Seq: 2, Op: "account", Reply: true, Body: &v1.Account{Name: name}}) {
+			t.Fatalf("unusable account %q", name)
 		}
 	}
 	for _, caps := range [][]string{{"foreground", "tail"}, {"logs", "tail"}, {"workspace", "adopt"}} {

@@ -63,6 +63,10 @@ type app struct {
 	install   func(bool, bool, bool) (setup.Status, error)
 	browse    func(context.Context) ([]devices.Candidate, error)
 	desktop   func(context.Context, devices.Device) error
+	// signInOptions opens the page for the password on the screen of the PC.
+	signInOptions func(context.Context, devices.Device) error
+	openURL       func(string)
+	tried, next   *ui.Signal[string] // the PC opened in Windows App, and what to do about its password
 	// ask records which of these jobs have ended on their PC.
 	ask func(context.Context, devices.Device, []activity.Entry) error
 
@@ -106,7 +110,7 @@ func newApp(ko bool, data snapshot) *app {
 		blocked: ui.NewSignal(false),
 		address: ui.NewSignal(""), pin: ui.NewSignal(""), note: ui.NewSignal(""), busy: ui.NewSignal(""), doing: ui.NewSignal(""),
 		job: ui.NewSignal(""), macName: ui.NewSignal(""), goal: ui.NewSignal(goal{}),
-		naming: ui.NewSignal(""), newName: ui.NewSignal(""),
+		tried: ui.NewSignal(""), next: ui.NewSignal(""), naming: ui.NewSignal(""), newName: ui.NewSignal(""),
 		failedChecks: map[string]string{},
 		hide:         func() {}, quit: func() {}, show: func() {}, within: func(f func()) { f() }}
 	if len(data.pcs) > 0 {
@@ -160,6 +164,7 @@ func (a *app) navigate(p page) {
 		a.address.Set("")
 	}
 	a.note.Set("")
+	a.tried.Set("")
 	switch p {
 	case settings:
 		if d.find(a.selected.Peek()).ID == "" {
@@ -603,7 +608,12 @@ func (a *app) makeDefault(id string, failed func()) {
 }
 
 func (a *app) handOff(pc devices.Device, failed func()) {
-	a.try(a.t("Windows App 여는 중…", "Opening Windows App…"), func(ctx context.Context) error { return a.desktop(ctx, pc) }, failed)
+	a.run(a.t("Windows App 여는 중…", "Opening Windows App…"), func(ctx context.Context) (func(), error) {
+		if err := a.desktop(ctx, pc); err != nil {
+			return failed, err
+		}
+		return func() { a.next.Set(""); a.tried.Set(pc.ID) }, nil
+	})
 }
 
 func (a *app) try(label string, work func(context.Context) error, failed func()) {

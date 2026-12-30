@@ -964,7 +964,7 @@ func TestIDFindsProjectAndPC(t *testing.T) {
 func TestDesktopWarningBeforeHandoff(t *testing.T) {
 	for _, asJSON := range []bool{false, true} {
 		var out, stderr bytes.Buffer
-		pc := devices.Device{Address: "studio.local", RDP: "ready"}
+		pc := devices.Device{Address: "studio.local", RDP: "ready", Account: v1.Account{Name: "demo@example.com", Microsoft: true}}
 		c := console{out: &out, err: &stderr, pc: pc, json: asJSON}
 		opened := false
 		code := c.desktop(t.Context(), client.Client{}, func(_ context.Context, d devices.Device) error {
@@ -982,6 +982,9 @@ func TestDesktopWarningBeforeHandoff(t *testing.T) {
 		}
 		if asJSON && (stderr.Len() != 0 || strings.TrimSpace(out.String()) != `"Windows App handoff requested"`) {
 			t.Fatal("unexpected JSON output", out.String(), stderr.String())
+		}
+		if text := out.String() + stderr.String(); strings.Contains(text, "demo@") || strings.Contains(text, "Microsoft account, not the PIN") == asJSON {
+			t.Fatal("wrong advice for signing in", text)
 		}
 	}
 }

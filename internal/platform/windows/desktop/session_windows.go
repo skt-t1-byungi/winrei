@@ -83,6 +83,15 @@ func Ready() error {
 	return nil
 }
 
+// OpenSignInOptions shows the page of Windows Settings where the user makes or
+// changes the password. It changes nothing itself.
+func OpenSignInOptions() error {
+	if err := Ready(); err != nil {
+		return err
+	}
+	return windows.ShellExecute(0, nil, windows.StringToUTF16Ptr("ms-settings:signinoptions"), nil, nil, windows.SW_SHOWNORMAL)
+}
+
 // sessionReady checks only WTS state. The restricted service account may not
 // ask this, so only a process in the session itself can.
 func sessionReady(session uint32) error {

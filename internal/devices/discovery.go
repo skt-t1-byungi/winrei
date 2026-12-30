@@ -12,9 +12,12 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
 )
 
 var (
+	ErrScreen         = errors.New("the PC is locked or nobody uses it; unlock it and try again")
 	ErrRDP            = errors.New("Remote Desktop is not verified; check this PC again")
 	ErrRDPOff         = errors.New("Remote Desktop is turned off on the PC; turn it on in its Windows settings")
 	ErrRDPUnsupported = errors.New("this Windows edition does not support Remote Desktop")
@@ -81,8 +84,8 @@ func answersRDP(ctx context.Context, address string) bool {
 	return true
 }
 
-// OpenDesktop hands off only the address, once Remote Desktop answers there.
-// Signing in stays in Windows App.
+// OpenDesktop hands off only the address and the account, once Remote Desktop
+// answers there. Signing in stays in Windows App.
 func OpenDesktop(ctx context.Context, d Device) error {
 	return openDesktop(ctx, d, answersRDP, func(uri string) error {
 		if runtime.GOOS != "darwin" {
@@ -106,6 +109,12 @@ func openDesktop(ctx context.Context, d Device, answers func(context.Context, st
 	return nil
 }
 
+// escape leaves nothing that could end a value. macOS open treats a colon here
+// as a port separator, and a plus sign would stay one.
+func escape(value string) string {
+	return strings.ReplaceAll(url.QueryEscape(value), "+", "%20")
+}
+
 // https://learn.microsoft.com/windows-server/remote/remote-desktop-services/clients/remote-desktop-uri
 func desktopURI(d Device) (string, error) {
 	if d.State == "identity-changed" {
@@ -127,6 +136,9 @@ func desktopURI(d Device) (string, error) {
 	if ip, err := netip.ParseAddr(address); err == nil && ip.Is6() {
 		address = "[" + address + "]"
 	}
-	// macOS open treats an unescaped colon here as a port separator.
-	return "rdp://full%20address=" + url.QueryEscape("s:"+address), nil
+	uri := "rdp://full%20address=" + escape("s:"+address)
+	if v1.ValidName(d.Account.Name) {
+		uri += "&username=" + escape("s:"+d.Account.Name)
+	}
+	return uri, nil
 }

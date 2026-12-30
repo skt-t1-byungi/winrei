@@ -211,6 +211,26 @@ func TestV1CodePage(t *testing.T) {
 	p.receive(p.send("console", &v1.Empty{}), "paused")
 }
 
+// The test never opens Settings. Only the refusals are safe to repeat.
+func TestV1Account(t *testing.T) {
+	l := newLoopback(t, "exit-7")
+	earlier := l.connect("name")
+	earlier.receive(earlier.send("account", &v1.Empty{}), "unsupported")
+	earlier.receive(earlier.send("signin", &v1.Empty{}), "unsupported")
+	want, err := account()
+	p := l.connect("account")
+	if err != nil { // a domain account, or a service on a build machine
+		p.receive(p.send("account", &v1.Empty{}), "unavailable")
+	} else if got := p.call("account", &v1.Empty{}).(*v1.Account); *got != *want || got.Microsoft != strings.Contains(got.Name, "@") {
+		t.Fatal("wrong account")
+	}
+	if l.ledger.Pause(true) != nil {
+		t.Fatal("pause")
+	}
+	p.receive(p.send("account", &v1.Empty{}), "paused")
+	p.receive(p.send("signin", &v1.Empty{}), "paused")
+}
+
 func TestV1RemoteDesktopSetting(t *testing.T) {
 	l := newLoopback(t, "exit-7")
 	p := l.connect()

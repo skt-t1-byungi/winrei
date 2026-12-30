@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
 )
 
 func TestHandoff(t *testing.T) {
@@ -15,6 +17,15 @@ func TestHandoff(t *testing.T) {
 		d := Device{Address: tc.address, State: "paused", RDP: "ready"}
 		if uri, err := desktopURI(d); err != nil || uri != tc.want {
 			t.Errorf("paused handoff for %q: got %q, %v; want %q", tc.address, uri, err, tc.want)
+		}
+	}
+	for name, want := range map[string]string{
+		"demo": "demo", "demo+pc@example.com": "demo%2Bpc%40example.com", "김 데모": "%EA%B9%80%20%EB%8D%B0%EB%AA%A8",
+		"demo&full address=s:other": "demo%26full%20address%3Ds%3Aother",
+	} {
+		d := Device{Address: "pc.local", RDP: "ready", Account: v1.Account{Name: name}}
+		if uri, err := desktopURI(d); err != nil || uri != "rdp://full%20address=s%3Apc.local&username=s%3A"+want {
+			t.Errorf("%q: %q %v", name, uri, err)
 		}
 	}
 	d := Device{State: "ready", RDP: "ready"}
