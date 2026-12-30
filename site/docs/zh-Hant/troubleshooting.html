@@ -32,7 +32,7 @@
   <tr><th scope="row">PC 不接受這台 Mac<br><code>does not accept this Mac</code></th><td>PC 上已中斷這台 Mac 的連線。請<a href="{{page "install"}}#connect">重新連線</a>。</td></tr>
   <tr><th scope="row">回應的是另一台 PC<br><code>Another PC answered</code></th><td>沒有傳送任何內容。如果你重新安裝過 WinRei Host，請用新的連線碼連線；如果沒有，請查一下現在是哪台 PC 在用這個位址。</td></tr>
   <tr><th scope="row">PC 上的 WinRei 版本太舊<br><code>is too old</code></th><td>把 <a href="{{page "manage"}}#update">PC 更新</a>到和 Mac 相同的版本。</td></tr>
-  <tr><th scope="row">另一個指令正在使用這個專案<br><code>Another command still uses this project</code></th><td>App、背景指令或它們啟動的程式還在執行。請關閉它，或用 <code>winrei cancel ID</code> 要求關閉。如果沒有反應，或指令本身已經結束，請加上 <code>--force</code>，但未儲存的內容會遺失。</td></tr>
+  <tr><th scope="row">另一個指令正在使用這個專案<br><code>Another command still uses this project</code></th><td>App、背景指令或它們啟動的程式還在執行。請關閉它，或用 <code>winrei cancel ID</code> 要求關閉。如果沒有反應，或指令本身已經結束，請加上 <code>--force</code>，但未儲存的內容會遺失。如果指令執行到一半時 PC 重新啟動過，這樣也沒有用，請在 Mac 上<a href="{{page "manage"}}#disconnect">中斷與這台 PC 的連線</a>，再重新連線。</td></tr>
 </table>
 <p>如果鎖定 PC 之後 WinRei Host 的視窗不見了，按一下通知區域的圖示即可。如果圖示也不見了，請開啟 <code>C:\Program Files\WinRei\WinReiHost.exe</code>。沒有視窗時，已連線的 Mac 仍然可以使用。</p>
 
@@ -44,7 +44,7 @@
 </ul>
 
 <h2 id="missing">PC 上缺少檔案</h2>
-<p>WinRei 不會傳送被忽略的檔案、相依套件和疑似機密的檔案。<code>appsettings.json</code> 這類一般檔案，如果裡面有疑似密碼的內容，也可能不會傳送。用 <code>winrei preview</code> 可以查看哪些檔案不會傳送，其中被 Git 忽略的只顯示數量。相依套件請直接在 PC 上安裝。<code>.env</code> 之類的檔案可以在某一次執行時單獨傳送，但被 Git 忽略的檔案不行，只能直接在 PC 的專案資料夾裡建立。執行過一次之後，用 <code>winrei exec -- cmd /c cd</code> 可以查到這個資料夾的位置。</p>
+<p>WinRei 不會傳送被忽略的檔案、相依套件和疑似機密的檔案。<code>appsettings.json</code> 這類一般檔案，如果裡面有疑似密碼的內容，也可能不會傳送。用 <code>winrei preview</code> 可以查看哪些檔案不會傳送，其中被 Git 忽略的大多只顯示數量。相依套件請直接在 PC 上安裝。<code>.env</code> 之類的檔案可以在某一次執行時單獨傳送，但被 Git 忽略的檔案不行（可以用 <code>git check-ignore .env</code> 確認），只能直接在 PC 的專案資料夾裡建立。執行過一次之後，用 <code>winrei exec -- cmd /c cd</code> 可以查到這個資料夾的位置。</p>
 <pre><code>winrei run -- cmd /c npm ci
 winrei run --allow-once .env -- dotnet test</code></pre>
 
@@ -63,7 +63,7 @@ winrei run --allow-once .env -- dotnet test</code></pre>
 <ul>
   <li><strong>PC 已鎖定。</strong>解鎖後再截一次。App 仍在執行。</li>
   <li><strong>App 已經結束。</strong>WinRei 會顯示它的結束代碼，<code>winrei logs ID</code> 裡可能有原因。</li>
-  <li><strong>啟動 App 時沒有加 <code>--gui</code>。</strong>只有 <code>winrei run --gui</code> 才會在桌面上開啟視窗。</li>
+  <li><strong>啟動 App 時沒有加 <code>--gui</code>。</strong>WinRei 只能擷取用 <code>winrei run --gui</code> 啟動的 App。</li>
 </ul>
 
 <h2 id="password">Windows App 不接受密碼</h2>

@@ -6,7 +6,7 @@
 <pre><code>winrei run -- dotnet build                     <i># 変更を送ってビルド</i>
 winrei run --gui -- '.\out\App.exe'            <i># PCでアプリを起動</i>
 winrei screenshot --out window.png ID          <i># ウィンドウを撮影</i></code></pre>
-<p>撮った画像を見て、おかしなところがあれば、<code>winrei cancel ID</code>でアプリに終了を求め、Macのコードを直してもう一度はじめから試します。画像は毎回、別のファイル名で保存します。アプリやバックグラウンドのコマンドが動いている間は、同じプロジェクトで別のコマンドを実行できません。</p>
+<p>撮った画像を見て、おかしなところがあれば、<code>winrei cancel ID</code>でアプリに終了を求め、Macのコードを直してもう一度はじめから試します。画像は毎回、別のファイル名で保存します。アプリやバックグラウンドのコマンドが動いている間は、同じプロジェクトで別のコマンドを実行できません。<code>winrei pull</code>と<code>winrei resolve</code>も、終わるまで使えません。</p>
 
 <h2 id="run">実行</h2>
 <table>
@@ -15,7 +15,7 @@ winrei screenshot --out window.png ID          <i># ウィンドウを撮影</i>
   <tr><th scope="row"><code>winrei run --background -- PROGRAM …</code></th><td>起動だけして、結果はあとで確認します</td></tr>
   <tr><th scope="row"><code>winrei exec -- PROGRAM …</code></th><td>変更を送らずに実行します</td></tr>
   <tr><th scope="row"><code>winrei status ID</code></th><td>コマンドの状態を見ます</td></tr>
-  <tr><th scope="row"><code>winrei logs ID</code></th><td>出力を表示します。PCには、プロジェクトごとに直近8回分が残ります。</td></tr>
+  <tr><th scope="row"><code>winrei logs ID</code></th><td>終了したコマンドの出力を表示します。PCには、プロジェクトごとに直近8回分が残ります。</td></tr>
   <tr><th scope="row"><code>winrei cancel ID</code></th><td>コマンドに終了を要求します。<code>--force</code>を付けると、そこから起動したものも含めて強制終了します。</td></tr>
   <tr><th scope="row"><code>winrei jobs</code></th><td>最近のコマンドとIDを一覧表示します</td></tr>
 </table>
@@ -29,18 +29,18 @@ winrei screenshot --out window.png ID          <i># ウィンドウを撮影</i>
 
 <h2 id="files">ファイル</h2>
 <table>
-  <tr><th scope="row"><code>winrei preview</code></th><td>送るファイルの数と、送らないファイルを表示します。Gitが無視するファイルは件数だけです。<code>--json</code>を付けると、すべて表示します。</td></tr>
+  <tr><th scope="row"><code>winrei preview</code></th><td>送るファイルの数と、送らないファイルを表示します。Gitが無視するファイルは、ほとんどが件数だけです。<code>--json</code>を付けると、すべて表示します。</td></tr>
   <tr><th scope="row"><code>winrei pull --out FILE PATH</code></th><td>PCのファイルを1つMacにコピーします</td></tr>
-  <tr><th scope="row"><code>winrei conflict ID</code></th><td>PC側と食い違っているファイルを一覧表示します</td></tr>
+  <tr><th scope="row"><code>winrei conflict ID</code></th><td>PC側で変更されていたファイルを一覧表示します</td></tr>
   <tr><th scope="row"><code>winrei resolve --mac PATH --pc PATH ID</code></th><td>ファイルごとに残すほうを決めます。<code>all</code>ですべてのファイルを指定できます。</td></tr>
-  <tr><th scope="row"><code>winrei run --allow-once PATH -- PROGRAM …</code></th><td><code>.env</code>など、ふだんは送らないファイルを1つ、今回だけ送ります。Gitが無視するファイルには使えません。</td></tr>
+  <tr><th scope="row"><code>winrei run --allow-once PATH -- PROGRAM …</code></th><td><code>.env</code>など、ふだんは送らないファイルを1つ、今回だけ送ります。鍵、<code>.npmrc</code>などの認証情報ファイル、Gitが無視するファイル、自分で除外したファイルには使えません。</td></tr>
 </table>
 
 <h2 id="pcs">PC</h2>
 <table>
   <tr><th scope="row"><code>winrei list</code></th><td>接続済みのPCを一覧表示します</td></tr>
   <tr><th scope="row"><code>winrei inspect</code></th><td>実際にコマンドと小さなファイルを送って、接続を確かめます</td></tr>
-  <tr><th scope="row"><code>winrei default NAME</code></th><td>指定がないときに使うPCを決めます</td></tr>
+  <tr><th scope="row"><code>winrei default NAME</code></th><td>コマンドにもプロジェクトにも指定がないときに使うPCを決めます</td></tr>
   <tr><th scope="row"><code>winrei map NAME</code></th><td>このプロジェクトでいつも使うPCを決めます</td></tr>
   <tr><th scope="row"><code>winrei desktop</code></th><td>PCの画面をWindows Appで開きます</td></tr>
   <tr><th scope="row"><code>winrei revoke NAME</code></th><td>PCとの接続を解除します</td></tr>
@@ -53,7 +53,7 @@ winrei screenshot --out window.png ID          <i># ウィンドウを撮影</i>
 <pre><code>winrei run -- cmd /c npm test</code></pre></li>
   <li><code>ID</code>は、ふつう先頭の6文字だけで通じます。ほかのコマンドと重なるときは、もう少し長く入力してください。</li>
   <li><code>--target NAME</code>を付けると、そのコマンドだけ別のPCで実行できます。</li>
-  <li><code>winrei run</code>の終了コードは、実行したプログラムのものです。255を超える値は1になります。WinRei自身のメッセージは<code>winrei:</code>で始まります。</li>
+  <li><code>winrei run</code>の終了コードは、実行したプログラムのものです。255を超える値は1になります。<code>--gui</code>か<code>--background</code>を付けると、プログラムが起動した時点で0が返ります。WinRei自身のメッセージは<code>winrei:</code>で始まります。</li>
   <li>常に除外したいファイルは、プロジェクトに<code>winrei.yaml</code>を置いて指定します。パスはプロジェクトのフォルダを起点に書きます。<code>*</code>は、サブフォルダの中のファイルには一致しません。
 <pre><code>exclude:
   - docs

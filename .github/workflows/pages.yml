@@ -13,6 +13,8 @@ on:
       - '.github/workflows/**'
       - 'packaging/release/**'
       - 'site/**'
+      - 'internal/macui/**'
+      - 'internal/host/locale/**'
   release:
     types: [published]
 

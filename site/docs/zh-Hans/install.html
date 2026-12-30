@@ -15,7 +15,7 @@
 <div class="with">
 <ol class="steps">
   <li>让 PC 接入 Mac 所在的网络，再登录要用来运行命令的 Windows 账户。WinRei Host 只在这个账户和这个网络下工作。<a href="{{file "WinRei-Setup.exe"}}">{{word "windows"}}</a></li>
-  <li>在下载文件夹中打开 PowerShell，运行下面的命令。得到的哈希值必须与<a href="{{file "SHA256SUMS"}}">公布的校验和</a>一致。
+  <li>在下载文件夹中打开 PowerShell，运行下面的命令。得到的哈希值必须与<a href="{{file "SHA256SUMS"}}">公布的校验和</a>一致。字母大小写不同没有关系。
     <pre><code>Get-FileHash .\WinRei-Setup.exe</code></pre></li>
   <li>双击 <code>WinRei-Setup.exe</code>，在 Windows 弹出提示时点击“是”。</li>
   <li>安装完成后，WinRei Host 会自动打开。PC 这边就准备好了。</li>
@@ -38,7 +38,7 @@
 <div class="with">
 <ol class="steps">
   <li>打开 <code>WinRei.dmg</code>，把 WinRei 拖到“应用程序”文件夹，然后从“应用程序”文件夹中打开它。<a href="{{file "WinRei.dmg"}}">{{word "mac"}}</a></li>
-  <li>保持勾选 <code>winrei</code> 命令和你在用的 Agent，然后点击<b>安装所选内容</b>。</li>
+  <li>保持勾选 <code>winrei</code> 命令和你在用的 Agent，然后点击<b>安装所选内容</b>。完成后点击<b>继续</b>。</li>
   <li>macOS 询问是否允许 WinRei 查找本地网络中的设备时，请选择允许。WinRei 需要这项权限才能找到 PC。</li>
 </ol>
 <figure>{{shot "mac-tools" "Mac 上 WinRei 的第一步，可以勾选 winrei 命令、Claude Code 和 Codex。"}}<figcaption>Mac 上 WinRei 的第一步</figcaption></figure>
@@ -65,3 +65,4 @@
 <blockquote>在我的 Windows PC 上构建这个应用，把打开后的第一个窗口给我看看。</blockquote>
 <p>也可以在项目文件夹里运行你平时用的命令。</p>
 <pre><code>winrei run -- dotnet test</code></pre>
+<p>如果终端找不到 <code>winrei</code>，请先<a href="{{page "troubleshooting"}}#tools">把它所在的文件夹加入 PATH</a>。</p>

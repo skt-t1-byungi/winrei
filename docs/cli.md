@@ -52,9 +52,9 @@ the command was typed wrong. Everything else that fails returns 1.
   leave out working tools. A different payload (`update`) may be older.
   After a link error, check the tool states under `setup` in the JSON error
   if present, or run `setup` again.
-- `preview` counts what is sent and what Git ignores, and lists what else is
-  left out. `--json` lists everything. It also counts the permissions that are
-  saved for the PC that `run` would use.
+- `preview` counts what is sent and most of what Git ignores, and lists what
+  else is left out. `--json` lists everything. It also counts the permissions
+  that are saved for the PC that `run` would use.
 - `inspect` checks a disposable command and a temporary file round trip
   including removal. A successful connection alone does not mark the PC ready.
 - If several PCs are connected and none is the default, `run` lists them and

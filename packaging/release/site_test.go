@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"encoding/json"
+	"fmt"
 	"html"
 	"maps"
 	"os"
@@ -75,7 +76,42 @@ func TestPages(t *testing.T) {
 			}
 		}
 	}
-	link := regexp.MustCompile(`(?:href|src)="([^"]*)"`)
+	// Every page names its language, itself and the same page in the others.
+	for _, lang := range languages {
+		check := func(at string, in func(lang string) string) {
+			root := cmp.Or(strings.Repeat("../", strings.Count(at, "/")), "./")
+			want := []string{`<html lang="` + lang + `"`, `rel="canonical" href="https://winrei.byungi.dev/` + at + `"`}
+			for _, other := range languages {
+				here := ""
+				if other == lang {
+					here = ` aria-current="true"`
+				}
+				want = append(want, `hreflang="`+other+`" href="https://winrei.byungi.dev/`+in(other)+`"`,
+					fmt.Sprintf(`<a href="%s%s" lang="%[3]s" hreflang="%[3]s"%s>%s</a>`, root, in(other), other, here, word(t, other, "name")))
+			}
+			for _, text := range want {
+				if !strings.Contains(pages[at], text) {
+					t.Errorf("no %s in %s", text, at)
+				}
+			}
+		}
+		check(home(lang), home)
+		for _, page := range docs {
+			check(docPath(lang, page), func(lang string) string { return docPath(lang, page) })
+		}
+	}
+	link := regexp.MustCompile(`(?:href|src|srcset)="([^"]*)"`)
+	for _, name := range []string{"style.css", "docs.css"} {
+		raw, err := os.ReadFile(filepath.Join(dst, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range regexp.MustCompile(`url\(([^"')]+)\)`).FindAllStringSubmatch(string(raw), -1) {
+			if _, err := os.Stat(filepath.Join(dst, m[1])); err != nil {
+				t.Errorf("%s: %v", name, err)
+			}
+		}
+	}
 	for at, text := range pages {
 		for _, m := range link.FindAllStringSubmatch(text, -1) {
 			target, id, _ := strings.Cut(html.UnescapeString(m[1]), "#")
@@ -127,6 +163,7 @@ func TestPages(t *testing.T) {
 	// A guide says the same in every language, with the same code.
 	shape := regexp.MustCompile(`</?[a-z][^>]*>|\{\{.*?\}\}`)
 	loose := regexp.MustCompile(`"[^"]*"\}\}|</?(b|br|a|strong|code)[ >].*`)
+	target := regexp.MustCompile(`href="(?:\{\{.*?\}\}|[^"{])*"`)
 	code := regexp.MustCompile(`(?s)<code>.*?</code>`)
 	comment := regexp.MustCompile(`<i>.*?</i>`)
 	button := regexp.MustCompile(`<b>(.*?)</b>`)
@@ -153,14 +190,14 @@ func TestPages(t *testing.T) {
 			// A sentence may name its commands in another order.
 			var found []string
 			for _, text := range block.Split(comment.ReplaceAllString(string(raw), ""), -1) {
-				codes := code.FindAllString(text, -1)
+				codes := append(code.FindAllString(text, -1), target.FindAllString(text, -1)...)
 				slices.Sort(codes)
 				found = append(found, strings.Join(codes, " "))
 			}
 			if lang == languages[0] {
 				tags, codes = strings.Join(blocks, "\n"), strings.Join(found, "\n")
 			} else if tags != strings.Join(blocks, "\n") || codes != strings.Join(found, "\n") {
-				t.Errorf("%s has other blocks or code in %s", page, lang)
+				t.Errorf("%s has other blocks, code or links in %s", page, lang)
 			}
 		}
 	}
@@ -234,4 +271,16 @@ func TestSymlinks(t *testing.T) {
 			}
 		}
 	}
+}
+
+func word(t *testing.T, lang, key string) string {
+	raw, err := os.ReadFile("../../site/words/" + lang + ".json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var words map[string]string
+	if err := json.Unmarshal(raw, &words); err != nil {
+		t.Fatal(err)
+	}
+	return words[key]
 }

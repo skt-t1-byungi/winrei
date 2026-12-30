@@ -6,7 +6,7 @@
 <pre><code>winrei run -- dotnet build                     <i># 고친 코드를 보내고 빌드</i>
 winrei run --gui -- '.\out\App.exe'            <i># PC에서 앱 실행</i>
 winrei screenshot --out window.png ID          <i># 앱 창 캡처</i></code></pre>
-<p>에이전트는 캡처한 화면을 보고, 이상한 곳이 있으면 <code>winrei cancel ID</code>로 앱에 종료를 요청한 다음 Mac에서 코드를 고쳐 다시 실행합니다. 캡처 파일은 매번 새 이름으로 저장합니다. 앱이나 백그라운드 명령이 실행 중이면 같은 프로젝트에서 다른 명령을 시작할 수 없습니다.</p>
+<p>에이전트는 캡처한 화면을 보고, 이상한 곳이 있으면 <code>winrei cancel ID</code>로 앱에 종료를 요청한 다음 Mac에서 코드를 고쳐 다시 실행합니다. 캡처 파일은 매번 새 이름으로 저장합니다. 앱이나 백그라운드 명령이 실행 중이면 같은 프로젝트에서 다른 명령을 시작할 수 없습니다. <code>winrei pull</code>과 <code>winrei resolve</code>도 끝날 때까지 쓸 수 없습니다.</p>
 
 <h2 id="run">실행</h2>
 <table>
@@ -15,7 +15,7 @@ winrei screenshot --out window.png ID          <i># 앱 창 캡처</i></code></p
   <tr><th scope="row"><code>winrei run --background -- PROGRAM …</code></th><td>실행만 하고 끝날 때까지 기다리지 않습니다</td></tr>
   <tr><th scope="row"><code>winrei exec -- PROGRAM …</code></th><td>파일을 보내지 않고 명령만 실행합니다</td></tr>
   <tr><th scope="row"><code>winrei status ID</code></th><td>명령이 어떻게 됐는지 봅니다</td></tr>
-  <tr><th scope="row"><code>winrei logs ID</code></th><td>출력을 봅니다. PC에는 프로젝트마다 최근 명령 여덟 개의 출력이 남습니다.</td></tr>
+  <tr><th scope="row"><code>winrei logs ID</code></th><td>끝난 명령의 출력을 봅니다. PC에는 프로젝트마다 최근 명령 여덟 개의 출력이 남습니다.</td></tr>
   <tr><th scope="row"><code>winrei cancel ID</code></th><td>끝내 달라고 요청합니다. <code>--force</code>를 붙이면 그 명령이 띄운 프로그램까지 모두 강제로 끝냅니다.</td></tr>
   <tr><th scope="row"><code>winrei jobs</code></th><td>최근 명령과 ID를 봅니다</td></tr>
 </table>
@@ -29,18 +29,18 @@ winrei screenshot --out window.png ID          <i># 앱 창 캡처</i></code></p
 
 <h2 id="files">파일</h2>
 <table>
-  <tr><th scope="row"><code>winrei preview</code></th><td>보낼 파일의 수와 빼놓은 파일을 봅니다. Git이 무시하는 파일은 개수만 나옵니다. <code>--json</code>을 붙이면 모두 나옵니다.</td></tr>
+  <tr><th scope="row"><code>winrei preview</code></th><td>보낼 파일의 수와 빼놓은 파일을 봅니다. Git이 무시하는 파일은 대부분 개수만 나옵니다. <code>--json</code>을 붙이면 모두 나옵니다.</td></tr>
   <tr><th scope="row"><code>winrei pull --out FILE PATH</code></th><td>PC에서 파일 하나를 가져옵니다</td></tr>
-  <tr><th scope="row"><code>winrei conflict ID</code></th><td>PC에서 달라진 파일을 봅니다</td></tr>
+  <tr><th scope="row"><code>winrei conflict ID</code></th><td>PC에서 바뀐 파일을 봅니다</td></tr>
   <tr><th scope="row"><code>winrei resolve --mac PATH --pc PATH ID</code></th><td>파일마다 남길 버전을 정합니다. <code>all</code>이라고 쓰면 모든 파일에 적용됩니다.</td></tr>
-  <tr><th scope="row"><code>winrei run --allow-once PATH -- PROGRAM …</code></th><td><code>.env</code>처럼 빼놓은 파일을 이번 한 번만 보냅니다. Git이 무시하는 파일에는 쓸 수 없습니다.</td></tr>
+  <tr><th scope="row"><code>winrei run --allow-once PATH -- PROGRAM …</code></th><td><code>.env</code>처럼 빼놓은 파일을 이번 한 번만 보냅니다. 키, <code>.npmrc</code> 같은 로그인 정보 파일, Git이 무시하거나 직접 제외한 파일에는 쓸 수 없습니다.</td></tr>
 </table>
 
 <h2 id="pcs">PC</h2>
 <table>
   <tr><th scope="row"><code>winrei list</code></th><td>연결한 PC를 봅니다</td></tr>
   <tr><th scope="row"><code>winrei inspect</code></th><td>실제로 명령을 실행하고 작은 파일을 보내 연결을 확인합니다</td></tr>
-  <tr><th scope="row"><code>winrei default NAME</code></th><td>기본으로 쓸 PC를 정합니다</td></tr>
+  <tr><th scope="row"><code>winrei default NAME</code></th><td>따로 정하지 않은 명령과 프로젝트에 쓸 PC를 고릅니다</td></tr>
   <tr><th scope="row"><code>winrei map NAME</code></th><td>이 프로젝트에서 항상 쓸 PC를 정합니다</td></tr>
   <tr><th scope="row"><code>winrei desktop</code></th><td>Windows App으로 PC를 엽니다</td></tr>
   <tr><th scope="row"><code>winrei revoke NAME</code></th><td>PC 연결을 해제합니다</td></tr>
@@ -53,7 +53,7 @@ winrei screenshot --out window.png ID          <i># 앱 창 캡처</i></code></p
 <pre><code>winrei run -- cmd /c npm test</code></pre></li>
   <li><code>ID</code>는 보통 앞 여섯 글자만 써도 됩니다. 앞부분이 같은 명령이 있으면 몇 글자 더 쓰세요.</li>
   <li>이번 명령만 다른 PC에서 실행하려면 <code>--target NAME</code>을 붙이세요.</li>
-  <li><code>winrei run</code>의 종료 코드는 실행한 프로그램이 돌려준 값입니다. 255보다 크면 1이 됩니다. WinRei의 메시지는 <code>winrei:</code>로 시작합니다.</li>
+  <li><code>winrei run</code>의 종료 코드는 실행한 프로그램이 돌려준 값입니다. 255보다 크면 1이 됩니다. <code>--gui</code>나 <code>--background</code>를 붙이면 프로그램이 시작된 시점에 0을 돌려줍니다. WinRei의 메시지는 <code>winrei:</code>로 시작합니다.</li>
   <li>항상 빼놓을 파일이 있으면 프로젝트에 <code>winrei.yaml</code>을 만드세요. 경로는 프로젝트 폴더부터 쓰고, <code>*</code>는 하위 폴더까지 찾지 않습니다.
 <pre><code>exclude:
   - docs

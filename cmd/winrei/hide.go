@@ -70,12 +70,13 @@ func printable(b []byte) string {
 const closers = "[\"'`\\\\)\\]}]{0,4}[ \\t]*(?:(?:is|was|value)[ \\t]*)?"
 
 const secretNames = `(?:pass(?:word|wd|phrase|code)|pwd|secret|token|credential|cookie|authorization|` +
-	`(?:api|access|private|secret|account|encryption|signing|shared|license)[-_ .]?key|비밀번호|패스워드|암호|토큰|인증키|` +
-	`パスワード|トークン|認証キー|密码|密碼|口令|令牌|权杖|權杖|密钥|金鑰)`
+	`(?:api|access|private|secret|account|encryption|signing|shared|license)[-_ .]?key|비밀번호|패스워드|암호|토큰|인증키)`
+
+const easternNames = `パスワード|パスフレーズ|トークン|シークレット|APIキー|API キー|アクセスキー|秘密キー|認証キー|秘密鍵|密码|密碼|口令|令牌|权杖|權杖|密钥|密鑰|金鑰`
 
 var (
 	// After a colon, name.go:12 is a position. Only = accepts dots in the name.
-	assignment = regexp.MustCompile(`(?i)(?:` + secretNames + `[\w-]*|[_-]pass|_auth|[?&]sig)` + closers + `[:：]=?|` +
+	assignment = regexp.MustCompile(`(?i)(?:` + secretNames + `[\w-]*|[_-]pass|_auth|[?&]sig)` + closers + `:=?|` +
 		`(?i)(?:` + secretNames + `[\w.-]*|[_-]pass|_auth|[?&]sig)` + closers + `(?:=>|={1,3})`)
 	option = regexp.MustCompile(`(?i)(?:^|[\s"'\[(,])--?[\w-]*` + secretNames + `[\w-]*(?:["']?[ \t]+|["'],[ \t]*)`)
 	// Where an unquoted value gives way to the next name.
@@ -124,6 +125,14 @@ var (
 	// Kubernetes, Azure and others put name and value on lines of their own.
 	namedAbove = regexp.MustCompile(`(?i)^[ \t-]*["']?name["']?[ \t]*[:=][ \t]*["']?[\w.: -]*` + secretNames + `[\w.-]*["']?,?[ \t]*$`)
 	valueBelow = regexp.MustCompile(`(?i)^[ \t]*["']?value["']?[ \t]*[:=][ \t]*(\S.*?),?[ \t]*$`)
+
+	// Names in Japanese and Chinese, and full-width signs. The value is in
+	// quotes, the rest of the line after a colon, a word after = or a word on
+	// the next line.
+	eastern = regexp.MustCompile(`(?m)(?:` + easternNames + `)` +
+		"(?:は|是|为|為)?[\"'`\\\\)\\]」』”]{0,4}[ \\t]*" + `(?:(?:[:：]=?|=>|={1,3}|＝)[ \t]*(?:("(?:\\.|[^"\\\n])*"\w*|'(?:\\.|[^'\\\n])*'\w*)|\n\s*([!-~]+)[ \t]*$)|` +
+		`[:：]=?[ \t]*([^ \t\n].*)|(?:=>|={1,3}|＝)[ \t]*(\S+))`)
+	fullWidth = regexp.MustCompile(`(?i)` + secretNames + `[\w-]*` + closers + `[：＝][ \t]*([^ \t\n].*)`)
 )
 
 // hide replaces the values of likely secrets and counts them. It leaves the
@@ -190,7 +199,29 @@ func hide(text string) (string, int) {
 		out = append(out, value[:indent(value)]+hidden)
 		i = to
 	}
-	return strings.Join(out, "\n"), n
+	// These come last and only replace more, so they can't uncover anything.
+	text = strings.Join(out, "\n")
+	var more []*regexp.Regexp // most texts hold none of these
+	if slices.ContainsFunc(strings.Split(easternNames, "|"), func(name string) bool { return strings.Contains(text, name) }) {
+		more = append(more, eastern)
+	}
+	if strings.ContainsAny(text, "：＝") {
+		more = append(more, fullWidth)
+	}
+	for _, re := range more {
+		var b strings.Builder
+		end := 0
+		for _, m := range re.FindAllStringSubmatchIndex(text, -1) {
+			for i := 2; i < len(m); i += 2 {
+				if m[i] >= 0 && !harmless.MatchString(text[m[i]:m[i+1]]) {
+					b.WriteString(text[end:m[i]] + hidden)
+					n, end = n+1, m[i+1]
+				}
+			}
+		}
+		text = b.String() + text[end:]
+	}
+	return text, n
 }
 
 func indent(line string) int { return len(line) - len(strings.TrimLeft(line, " \t")) }
@@ -287,9 +318,8 @@ func hideValues(line string) (string, int, remainder) {
 	has := func(words ...string) bool {
 		return slices.ContainsFunc(words, func(w string) bool { return strings.Contains(lower, w) })
 	}
-	named := has("pass", "pwd", "secret", "token", "key", "credential", "cookie", "auth", "sig", "비밀번호", "패스워드", "암호", "토큰", "인증키",
-		"パスワード", "トークン", "認証キー", "密码", "密碼", "口令", "令牌", "权杖", "權杖", "密钥", "金鑰")
-	if named && strings.ContainsAny(line, ":：=") {
+	named := has("pass", "pwd", "secret", "token", "key", "credential", "cookie", "auth", "sig", "비밀번호", "패스워드", "암호", "토큰", "인증키")
+	if named && strings.ContainsAny(line, ":=") {
 		spans, open = assigned(line)
 	}
 	add := func(from, to int) {
@@ -401,7 +431,7 @@ func assigned(line string) (spans []span, open remainder) {
 		}
 		from, to := pos+m[0], pos+m[1]
 		match := strings.ToLower(text[from:to])
-		colon := strings.HasSuffix(match, ":") || strings.HasSuffix(match, "：")
+		colon := strings.HasSuffix(match, ":")
 		if colon && strings.HasPrefix(text[to:], ":") {
 			pos = to + 1 // a scope such as Token::None
 			continue
@@ -455,12 +485,6 @@ func assigned(line string) (spans []span, open remainder) {
 			}
 		}
 		pos = max(end, to)
-		// A value up to the end can hold a name, whose value may start below.
-		if pos == len(text) && quote == 0 && !isQuote(text[value]) {
-			if names := assignment.FindAllStringIndex(text[to:], -1); len(names) > 0 {
-				pos = to + names[len(names)-1][0]
-			}
-		}
 	}
 	return spans, complete
 }

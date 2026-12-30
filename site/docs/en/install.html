@@ -15,7 +15,7 @@
 <div class="with">
 <ol class="steps">
   <li>Connect the PC to the network of your Mac, then sign in to Windows with the account that should run your commands. WinRei Host works only with this account and this network. <a href="{{file "WinRei-Setup.exe"}}">{{word "windows"}}</a></li>
-  <li>Open PowerShell in the download folder and run this command. The hash must match the <a href="{{file "SHA256SUMS"}}">published checksum</a>.
+  <li>Open PowerShell in the download folder and run this command. The hash must match the <a href="{{file "SHA256SUMS"}}">published checksum</a>. Upper and lower case don’t matter.
     <pre><code>Get-FileHash .\WinRei-Setup.exe</code></pre></li>
   <li>Double-click <code>WinRei-Setup.exe</code> and approve the change when Windows asks.</li>
   <li>WinRei Host opens when setup is done. The PC is ready.</li>
@@ -38,7 +38,7 @@
 <div class="with">
 <ol class="steps">
   <li>Open <code>WinRei.dmg</code>, drag WinRei to Applications and open it there. <a href="{{file "WinRei.dmg"}}">{{word "mac"}}</a></li>
-  <li>Keep the <code>winrei</code> command and the agents you use selected, then choose <b>Install selected</b>.</li>
+  <li>Keep the <code>winrei</code> command and the agents you use selected, then choose <b>Install selected</b> and <b>Continue</b>.</li>
   <li>When macOS asks, allow WinRei to find devices on your local network. That is how it finds your PC.</li>
 </ol>
 <figure>{{shot "mac-tools" "The first step in WinRei on the Mac, with checkboxes for the winrei command, Claude Code and Codex."}}<figcaption>WinRei on the Mac, first step</figcaption></figure>
@@ -65,3 +65,4 @@
 <blockquote>Build this app on my Windows PC and show me its first window.</blockquote>
 <p>Or run a command you already use from the project folder.</p>
 <pre><code>winrei run -- dotnet test</code></pre>
+<p>If the terminal can’t find <code>winrei</code>, <a href="{{page "troubleshooting"}}#tools">add its folder to your PATH</a> first.</p>

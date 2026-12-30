@@ -15,7 +15,7 @@
 <div class="with">
 <ol class="steps">
   <li>PC를 Mac과 같은 네트워크에 연결하고, 명령을 실행할 계정으로 Windows에 로그인하세요. WinRei Host는 이 계정과 이 네트워크에서만 동작합니다. <a href="{{file "WinRei-Setup.exe"}}">{{word "windows"}}</a></li>
-  <li>파일을 받은 폴더에서 PowerShell을 열고 아래 명령을 실행하세요. 나온 해시가 <a href="{{file "SHA256SUMS"}}">공개한 체크섬</a>과 같아야 합니다.
+  <li>파일을 받은 폴더에서 PowerShell을 열고 아래 명령을 실행하세요. 나온 해시가 <a href="{{file "SHA256SUMS"}}">공개한 체크섬</a>과 같아야 합니다. 대소문자는 달라도 됩니다.
     <pre><code>Get-FileHash .\WinRei-Setup.exe</code></pre></li>
   <li><code>WinRei-Setup.exe</code>를 더블클릭하고, Windows가 물으면 승인하세요.</li>
   <li>설치가 끝나면 WinRei Host가 열립니다. 이제 PC는 준비됐습니다.</li>
@@ -38,7 +38,7 @@
 <div class="with">
 <ol class="steps">
   <li><code>WinRei.dmg</code>를 열고 WinRei를 응용 프로그램 폴더로 옮긴 뒤 실행하세요. <a href="{{file "WinRei.dmg"}}">{{word "mac"}}</a></li>
-  <li><code>winrei</code> 명령어와 사용하는 에이전트가 선택돼 있는지 보고 <b>선택 항목 설치</b>를 누르세요.</li>
+  <li><code>winrei</code> 명령어와 사용하는 에이전트가 선택돼 있는지 보고 <b>선택 항목 설치</b>를 누르세요. 끝나면 <b>계속</b>을 누르세요.</li>
   <li>macOS가 로컬 네트워크의 기기를 찾아도 되는지 물으면 허용하세요. 그래야 PC를 찾을 수 있습니다.</li>
 </ol>
 <figure>{{shot "mac-tools" "Mac의 WinRei 첫 단계. winrei 명령어, Claude Code, Codex를 고를 수 있다."}}<figcaption>Mac의 WinRei, 첫 단계</figcaption></figure>
@@ -65,3 +65,4 @@
 <blockquote>이 앱을 Windows PC에서 빌드하고 첫 화면을 보여 줘.</blockquote>
 <p>프로젝트 폴더에서 평소 쓰던 명령을 직접 실행해도 됩니다.</p>
 <pre><code>winrei run -- dotnet test</code></pre>
+<p>터미널에서 <code>winrei</code>를 찾지 못하면 먼저 <a href="{{page "troubleshooting"}}#tools">PATH에 폴더를 추가</a>하세요.</p>

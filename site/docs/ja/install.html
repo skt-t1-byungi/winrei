@@ -15,7 +15,7 @@
 <div class="with">
 <ol class="steps">
   <li>PCをMacと同じネットワークにつなぎ、コマンドの実行に使うアカウントでWindowsにサインインします。WinRei Hostは、このアカウントとこのネットワークでしか使えません。<a href="{{file "WinRei-Setup.exe"}}">{{word "windows"}}</a></li>
-  <li>ダウンロードしたフォルダーでPowerShellを開き、次のコマンドを実行します。表示されたハッシュが<a href="{{file "SHA256SUMS"}}">公開しているチェックサム</a>と一致することを確認してください。
+  <li>ダウンロードしたフォルダーでPowerShellを開き、次のコマンドを実行します。表示されたハッシュが<a href="{{file "SHA256SUMS"}}">公開しているチェックサム</a>と一致することを確認してください。大文字と小文字の違いは問題ありません。
     <pre><code>Get-FileHash .\WinRei-Setup.exe</code></pre></li>
   <li><code>WinRei-Setup.exe</code>をダブルクリックし、Windowsの確認画面で許可します。</li>
   <li>インストールが終わるとWinRei Hostが開きます。PC側はこれで完了です。</li>
@@ -38,7 +38,7 @@
 <div class="with">
 <ol class="steps">
   <li><code>WinRei.dmg</code>を開き、WinReiを「アプリケーション」フォルダにドラッグして、そこから起動します。<a href="{{file "WinRei.dmg"}}">{{word "mac"}}</a></li>
-  <li><code>winrei</code>コマンドと、使っているエージェントにチェックを付けたまま、<b>選択した項目をインストール</b>を押します。</li>
+  <li><code>winrei</code>コマンドと、使っているエージェントにチェックを付けたまま、<b>選択した項目をインストール</b>を押します。終わったら<b>続ける</b>を押します。</li>
   <li>ローカルネットワーク上のデバイスを探す許可を求められたら、許可してください。PCを見つけるために使います。</li>
 </ol>
 <figure>{{shot "mac-tools" "MacのWinReiの最初の画面。winreiコマンド、Claude Code、Codexのチェックボックスが並んでいる。"}}<figcaption>WinReiの最初の画面（Mac）</figcaption></figure>
@@ -65,3 +65,4 @@
 <blockquote>このアプリをWindows PCでビルドして、最初の画面を見せて。</blockquote>
 <p>いつものコマンドを、プロジェクトのフォルダで実行してもかまいません。</p>
 <pre><code>winrei run -- dotnet test</code></pre>
+<p>ターミナルで<code>winrei</code>が見つからないときは、先に<a href="{{page "troubleshooting"}}#tools">PATHにフォルダを追加</a>してください。</p>
