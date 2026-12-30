@@ -234,10 +234,10 @@
     "zh-Hans": "附近没有找到 PC。",
     "zh-Hant": "附近找不到 PC。"
   },
-  "A paused PC doesn’t appear. Choose Connect a Mac there, then search again.": {
-    "ja": "一時停止中のPCは表示されません。PCで「Macを接続」を押してから、もう一度探してください。",
-    "zh-Hans": "已暂停的 PC 不会显示。请在 PC 上点击“连接 Mac”，然后重新查找。",
-    "zh-Hant": "已暫停的 PC 不會顯示。請在 PC 上按一下「連接 Mac」，然後重新搜尋。"
+  "A paused PC doesn’t appear. Choose Resume access or Connect a Mac there, then search again.": {
+    "ja": "一時停止中のPCは表示されません。PCで「アクセスを再開」か「Macを接続」を押してから、もう一度探してください。",
+    "zh-Hans": "已暂停的 PC 不会显示。请在 PC 上点击“恢复访问”或“连接 Mac”，然后重新查找。",
+    "zh-Hant": "已暫停的 PC 不會顯示。請在 PC 上按一下「恢復存取」或「連接 Mac」，然後重新搜尋。"
   },
   "Search again": {
     "ja": "もう一度探す",
@@ -529,10 +529,10 @@
     "zh-Hans": " 的 Microsoft 密码，不是 PIN",
     "zh-Hant": " 的 Microsoft 密碼，不是 PIN"
   },
-  "Closing it locks the Windows PC.": {
-    "ja": "閉じるとWindows PCはロックされます。",
-    "zh-Hans": "关闭后 Windows PC 会锁定。",
-    "zh-Hant": "關閉後 Windows PC 會鎖定。"
+  "Closing it usually locks the Windows PC.": {
+    "ja": "閉じると、通常はWindows PCがロックされます。",
+    "zh-Hans": "关闭后 Windows PC 通常会锁定。",
+    "zh-Hant": "關閉後 Windows PC 通常會鎖定。"
   },
   "Set password…": {
     "ja": "パスワード設定…",
@@ -549,10 +549,10 @@
     "zh-Hans": "点击“重新检查”查看状态。",
     "zh-Hant": "按一下「重新檢查」即可查看狀態。"
   },
-  "Closing it leaves the PC locked. Unlock the PC before a capture.": {
-    "ja": "閉じるとPCはロックされます。撮影する前に解除してください。",
-    "zh-Hans": "关闭后 PC 会锁定，截图前请先解锁。",
-    "zh-Hant": "關閉後 PC 會鎖定，截圖前請先解鎖。"
+  "Closing it usually leaves the PC locked. Unlock the PC before a capture.": {
+    "ja": "閉じると、通常はPCがロックされます。撮影する前に解除してください。",
+    "zh-Hans": "关闭后 PC 通常会锁定，截图前请先解锁。",
+    "zh-Hant": "關閉後 PC 通常會鎖定，截圖前請先解鎖。"
   },
   "On the PC, turn it on in Settings > System > Remote Desktop.": {
     "ja": "PCの「設定」>「システム」>「リモート デスクトップ」でオンにしてください。",

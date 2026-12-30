@@ -280,7 +280,7 @@ func (a *app) openWindowsApp(pc devices.Device) {
 		design.Icon("window", 16)
 		ui.Column().Role(ui.RoleStatus).Style(design.Grow, s.Gap(5)).Children(func() {
 			ui.Text("Windows App").Style(s.FontSize(13))
-			mutedText(t("닫으면 Windows PC가 잠깁니다.", "Closing it locks the Windows PC."))
+			mutedText(t("닫으면 보통 Windows PC가 잠깁니다.", "Closing it usually locks the Windows PC."))
 			ui.Dynamic(func() {
 				if next := a.next.Get(); tried() && next != "" {
 					ui.Text(next).Style(design.Small, s.SingleLine(true), s.Ellipsis("…"))
@@ -309,7 +309,7 @@ func (a *app) windowsApp(pc devices.Device) {
 	help, label := t("‘다시 확인’을 누르면 확인합니다.", "Choose Check again to find out."), a.state(pc.RDP)
 	switch pc.RDP {
 	case "ready":
-		help = t("닫으면 PC가 잠겨, 화면 캡처 전에 잠금을 풀어야 합니다.", "Closing it leaves the PC locked. Unlock the PC before a capture.")
+		help = t("닫으면 보통 PC가 잠겨, 화면 캡처 전에 잠금을 풀어야 합니다.", "Closing it usually leaves the PC locked. Unlock the PC before a capture.")
 	case "disabled":
 		help = t("PC의 설정 > 시스템 > 원격 데스크톱에서 켜세요.", "On the PC, turn it on in Settings > System > Remote Desktop.")
 	case "unsupported":

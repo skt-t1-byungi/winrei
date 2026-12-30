@@ -17,7 +17,7 @@
 
 .parts { display: none }
 
-.docs main { min-width: 0 }
+.docs main { min-width: 0; scroll-margin-top: 48px }
 .docs main > :is(p, ul, ol, blockquote, details) { max-width: 46em }
 .docs h1 { font-size: clamp(32px, 3.6vw, 46px); line-height: 1.2; letter-spacing: -.01em; white-space: normal; text-wrap: balance }
 .docs .intro { margin-top: 14px; font-size: 19px; line-height: 1.6; color: var(--muted); text-wrap: pretty }
@@ -38,7 +38,7 @@
 .docs th > code { white-space: normal }
 .docs pre { padding: 15px 18px; overflow-x: auto; background: var(--ink); color: #eef3f7; font: 400 14.5px/1.65 var(--mono); clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%) }
 .docs pre:focus-visible { outline-color: #fff; outline-offset: -5px }
-.docs pre i { font-style: normal; color: #93a6b7 }
+.docs pre i { font-style: normal; color: #93a6b7; user-select: none }
 .docs blockquote { margin-inline: 0; padding: 2px 0 2px 18px; border-left: 2px solid var(--red); color: var(--ink); font-size: 18px }
 .docs .says { padding: 0; list-style: none }
 .docs .says li { padding: 2px 0 2px 18px; border-left: 2px solid var(--red); color: var(--ink) }

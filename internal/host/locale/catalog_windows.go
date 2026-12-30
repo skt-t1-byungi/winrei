@@ -205,7 +205,7 @@ var japanese = Text{
 	Since:       "%sに接続", Undated: "接続日の記録なし", Connecting: "接続処理中", TimeLeft: "残り %s",
 	DisconnectAsk:   "再接続には新しいコードが必要です。起動済みのプログラムは動き続けることがあります。",
 	DisconnectAdmin: "再接続には新しいコードが必要です。悪意のあるMacに管理者権限が残るおそれがあります。",
-	AdminLimit:      "管理者権限のため、解除後も悪意あるMacを止めきれません。",
+	AdminLimit:      "管理者アカウントは、解除後も悪用されるおそれがあります。",
 	Alias:           "このPCでの表示名", OnlyHere: "このPCだけに表示されます。元の名前: %s",
 	BadName: "表示できる文字で1〜64文字、1行で入力してください。",
 

@@ -399,7 +399,7 @@ func (a *app) pick() {
 			if a.blocked.Get() {
 				item("lock", t("이 Mac에서 주변 PC를 찾을 권한이 없습니다.", "WinRei may not look for PCs on this network."), t("설정에서 WinRei의 로컬 네트워크 접근을 켠 뒤 다시 찾으세요.", "Allow Local Network access for WinRei in Settings, then search again."), nil)
 			} else {
-				item("display", t("주변에서 찾은 PC가 없습니다.", "No PCs found nearby."), t("일시 중지된 PC는 보이지 않습니다. PC에서 ‘Mac 연결’을 누른 뒤 다시 찾으세요.", "A paused PC doesn’t appear. Choose Connect a Mac there, then search again."), nil)
+				item("display", t("주변에서 찾은 PC가 없습니다.", "No PCs found nearby."), t("일시 중지된 PC는 보이지 않습니다. PC에서 ‘접근 재개’나 ‘Mac 연결’을 누른 뒤 다시 찾으세요.", "A paused PC doesn’t appear. Choose Resume access or Connect a Mac there, then search again."), nil)
 			}
 		})
 		ui.Row().Style(design.Row, s.MarginTop(10)).Children(func() {

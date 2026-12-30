@@ -112,14 +112,17 @@ func TestHide(t *testing.T) {
 		{"パスワード：a1", "パスワード：[hidden]"},
 		{"初始密码：a1", "初始密码：[hidden]"},
 		{"密码：DB_PASSWORD=\n  synthetic", "密码：[hidden]\n  [hidden]"},
-		{"INFO Creating secret：\n- name: DB_PASSWORD\n  value: synthetic", "INFO Creating secret：\n- name: DB_PASSWORD\n  value: [hidden]"},
+		{"INFO Creating secret：\n- name: DB_PASSWORD\n  value: synthetic", "INFO Creating secret：\n[hidden]\n  value: [hidden]"},
 		{"生成的令牌：\nTOKEN=\nsynthetic", "生成的令牌：\n[hidden]\n[hidden]"},
 		{"INFO 密码=password: a1", "INFO 密码=[hidden] [hidden]"},
 		{`{"パスワード": "a\"b", "port": 1}`, `{"パスワード": [hidden], "port": 1}`},
 		{"パスワードは：a1", "パスワードは：[hidden]"},
 		{"初始密码是: a1 b2", "初始密码是: [hidden]"},
-		{"密碼＝a1 完成", "密碼＝[hidden] 完成"},
-		{"密码：\n正在连接 PC", "密码：\n正在连接 PC"},
+		{"用户 app 密碼＝a1 完成", "用户 app 密碼＝[hidden] 完成"},
+		{"密码: |\n  a b\n  c\nport: 1", "密码: |\n  [hidden]\nport: 1"},
+		{"パスワード：\n  青空1234", "パスワード：\n  [hidden]"},
+		{"Password：\n  a b", "Password：\n  [hidden]"},
+		{`{"密码":1234,"port":443}`, `{"密码":[hidden],"port":443}`},
 		{"Password：a1 b2", "Password：[hidden]"},
 		{"密码无效，令牌已过期", "密码无效，令牌已过期"},
 		{"キー: Enter", "キー: Enter"},
@@ -189,7 +192,7 @@ func TestHide(t *testing.T) {
 
 func TestHideNames(t *testing.T) {
 	for _, name := range []string{"password", "passwd", "PWD", "passphrase", "DB_PASS", "access_key", "PRIVATE_KEY", "private key", "apiKey", "x-api-key", "Authorization", "AWS_SECRET_ACCESS_KEY", "AccountKey", "SharedAccessKey", "credentials", "cookie", "GITHUB_TOKEN", "refreshToken", "패스워드", "암호", "인증키", "パスワード", "APIトークン", "密码", "密碼", "访问令牌", "API 金鑰"} {
-		for _, form := range []string{"%=synthetic", "% = synthetic", "%: synthetic", "%:\n  synthetic", "%=\nsynthetic", `"%": "synthetic"`, `"%":"synthetic"`, `"%" : 'synthetic'`, "export %=synthetic", "-e %=synthetic", "로그 %=synthetic 끝"} {
+		for _, form := range []string{"%=synthetic", "% = synthetic", "%: synthetic", "%:\n  synthetic", "%=\nsynthetic", "%: |\n  synthetic", "%：synthetic", "%：\n  synthetic", "% ＝ synthetic", `"%": "synthetic"`, `"%":"synthetic"`, `"%" : 'synthetic'`, "export %=synthetic", "-e %=synthetic", "로그 %=synthetic 끝"} {
 			text := strings.ReplaceAll(form, "%", name)
 			if got, n := hide(text); strings.Contains(got, "synthetic") || !strings.Contains(got, name) || n != 1 {
 				t.Errorf("%q: %q, %d hidden", text, got, n)
@@ -202,6 +205,7 @@ func TestHideCounts(t *testing.T) {
 	for text, want := range map[string]int{
 		"nothing": 0, "token=a": 1, "token=a\npassword=b": 2, "token=" + strings.Repeat("aB3x", 10): 1,
 		"token:\n  a": 1, begin + "\n" + key64 + "\n" + end: 1, "secret:\n  password: a\n  token: b": 1,
+		"Authorization：Bearer abc123": 1, "密码：a token=b": 1, "密码：a\ntoken=b": 2,
 	} {
 		if got, n := hide(text); n != want {
 			t.Errorf("%q: %d, want %d (%q)", text, n, want, got)

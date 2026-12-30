@@ -58,8 +58,9 @@ func TestPages(t *testing.T) {
 			t.Errorf("missing unsigned warning in %s", lang)
 		}
 	}
+	files := []string{"WinRei.dmg", "WinRei-Setup.exe", "NOTICES.txt", "SHA256SUMS"}
 	for name, text := range texts {
-		for _, file := range []string{"WinRei.dmg", "WinRei-Setup.exe", "NOTICES.txt", "SHA256SUMS"} {
+		for _, file := range files {
 			if !strings.Contains(text, repo+"/releases/download/"+tag+"/"+file) {
 				t.Errorf("%s missing %s", name, file)
 			}
@@ -116,6 +117,9 @@ func TestPages(t *testing.T) {
 		for _, m := range link.FindAllStringSubmatch(text, -1) {
 			target, id, _ := strings.Cut(html.UnescapeString(m[1]), "#")
 			if strings.Contains(target, ":") {
+				if file, ok := strings.CutPrefix(target, repo+"/releases/download/"); ok && !slices.Contains(files, strings.TrimPrefix(file, tag+"/")) {
+					t.Errorf("%s has a download that isn’t in the release: %s", at, target)
+				}
 				if strings.HasPrefix(target, repo+"/blob/") && strings.Contains(target, "/docs/") {
 					t.Errorf("%s doesn’t use the documentation of the site: %s", at, target)
 				}
@@ -168,18 +172,14 @@ func TestPages(t *testing.T) {
 	comment := regexp.MustCompile(`<i>.*?</i>`)
 	button := regexp.MustCompile(`<b>(.*?)</b>`)
 	block := regexp.MustCompile(`<(?:p|li|tr|pre|summary)[ >]`)
-	buttons := appWords(t)
+	labels := appLabels(t)
 	for _, page := range docs {
 		var tags, codes string
+		var english [][]string // the buttons of each block
 		for _, lang := range languages {
 			raw, err := os.ReadFile(filepath.Join("../../site/docs", lang, page+".html"))
 			if err != nil {
 				t.Fatal(err)
-			}
-			for _, m := range button.FindAllStringSubmatch(string(raw), -1) {
-				if name := m[1]; !strings.Contains(buttons[lang], `"`+name+`"`) && !strings.Contains(buttons[lang], `"`+name+`…"`) {
-					t.Errorf("%s in %s names a button that the apps don’t have: %s", page, lang, name)
-				}
 			}
 			var blocks []string
 			for _, tag := range shape.FindAllString(string(raw), -1) {
@@ -189,7 +189,30 @@ func TestPages(t *testing.T) {
 			}
 			// A sentence may name its commands in another order.
 			var found []string
-			for _, text := range block.Split(comment.ReplaceAllString(string(raw), ""), -1) {
+			for i, text := range block.Split(comment.ReplaceAllString(string(raw), ""), -1) {
+				var buttons []string
+				for _, m := range button.FindAllStringSubmatch(text, -1) {
+					buttons = append(buttons, strings.TrimSuffix(m[1], "…"))
+				}
+				if lang == languages[0] {
+					english = append(english, buttons)
+				}
+				if i < len(english) {
+					left := slices.Clone(english[i])
+					for _, name := range buttons {
+						same := func(other string) bool {
+							return slices.ContainsFunc(labels[lang][name], func(id string) bool { return slices.Contains(labels["en"][other], id) })
+						}
+						if at := slices.IndexFunc(left, same); at >= 0 {
+							left = slices.Delete(left, at, at+1)
+						} else {
+							t.Errorf("%s in %s names another button than in English, or none of the apps: %s", page, lang, name)
+						}
+					}
+					if len(left) > 0 {
+						t.Errorf("%s in %s lacks the buttons %q", page, lang, left)
+					}
+				}
 				codes := append(code.FindAllString(text, -1), target.FindAllString(text, -1)...)
 				slices.Sort(codes)
 				found = append(found, strings.Join(codes, " "))
@@ -208,8 +231,9 @@ func TestPages(t *testing.T) {
 	}
 }
 
-// appWords has the texts of both apps by language, each in quotes.
-func appWords(t *testing.T) map[string]string {
+// appLabels finds, by language and text, where the apps have a text. Every
+// language has the same text at the same place.
+func appLabels(t *testing.T) map[string]map[string][]string {
 	read := func(name string) string {
 		raw, err := os.ReadFile(filepath.Join("../../internal", name))
 		if err != nil {
@@ -217,19 +241,30 @@ func appWords(t *testing.T) map[string]string {
 		}
 		return string(raw)
 	}
-	list := map[string]string{}
+	list := map[string]map[string][]string{}
+	add := func(lang, text, place string) {
+		if list[lang] == nil {
+			list[lang] = map[string][]string{}
+		}
+		text = strings.TrimSuffix(text, "…")
+		list[lang][text] = append(list[lang][text], place)
+	}
 	host := read("host/locale/catalog_windows.go")
+	field := regexp.MustCompile(`(\w+):\s+"((?:[^"\\]|\\.)*)"`)
 	for _, lang := range languages {
 		_, text, _ := strings.Cut(host, `Tag: "`+lang+`"`)
-		list[lang], _, _ = strings.Cut(text, "\n}\n")
+		text, _, _ = strings.Cut(text, "\n}\n")
+		for _, m := range field.FindAllStringSubmatch(text, -1) {
+			add(lang, m[2], "host "+m[1])
+		}
 	}
-	pair := regexp.MustCompile(`\bt\(("(?:[^"\\]|\\.)*"), ("(?:[^"\\]|\\.)*")\)`) // t("Korean", "English")
+	pair := regexp.MustCompile(`\bt\("((?:[^"\\]|\\.)*)", "((?:[^"\\]|\\.)*)"\)`) // t("Korean", "English")
 	files, _ := filepath.Glob("../../internal/macui/*.go")
 	for _, file := range files {
 		if !strings.HasSuffix(file, "_test.go") {
 			for _, m := range pair.FindAllStringSubmatch(read("macui/"+filepath.Base(file)), -1) {
-				list["ko"] += m[1]
-				list["en"] += m[2]
+				add("ko", m[1], m[2])
+				add("en", m[2], m[2])
 			}
 		}
 	}
@@ -237,9 +272,9 @@ func appWords(t *testing.T) map[string]string {
 	if err := json.Unmarshal([]byte(read("macui/words.json")), &words); err != nil {
 		t.Fatal(err)
 	}
-	for _, texts := range words {
+	for english, texts := range words {
 		for lang, text := range texts {
-			list[lang] += `"` + text + `"`
+			add(lang, text, english)
 		}
 	}
 	return list
