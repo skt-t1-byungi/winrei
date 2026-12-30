@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"html"
+	"io/fs"
 	"maps"
 	"os"
 	"path"
@@ -13,7 +14,17 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 )
+
+func read(t *testing.T, name string) []byte {
+	t.Helper()
+	data, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
 
 func TestAlpha(t *testing.T) {
 	for _, s := range []string{"v0.1.0", "v0.1.0-alpha.0", "v0.1.0-alpha.01", "v0.1.0-alpha.1\n", "v0.1.0-alpha.1/../", "v0.1.0-alpha.1;exit"} {
@@ -26,7 +37,7 @@ func TestAlpha(t *testing.T) {
 func TestPages(t *testing.T) {
 	dst := filepath.Join(t.TempDir(), "public")
 	const tag = "v0.1.0-alpha.2"
-	if err := render("../../site", dst, tag); err != nil {
+	if err := render(os.DirFS("../.."), dst, tag); err != nil {
 		t.Fatal(err)
 	}
 	unsigned := map[string]*regexp.Regexp{
@@ -34,25 +45,19 @@ func TestPages(t *testing.T) {
 		"ja": regexp.MustCompile(`署名がありません`), "zh-Hans": regexp.MustCompile(`没有签名`), "zh-Hant": regexp.MustCompile(`未經簽署`),
 	}
 	pages := map[string]string{}
+	names := map[string]string{}
+	texts := map[string]string{"install.md": string(read(t, filepath.Join(dst, "install.md")))}
 	for _, lang := range languages {
-		pages[home(lang)] = ""
-		for _, page := range docs {
-			pages[docPath(lang, page)] = ""
-		}
-	}
-	for at := range pages {
-		raw, err := os.ReadFile(filepath.Join(dst, at, "index.html"))
-		if err != nil {
+		var words map[string]string
+		if err := json.Unmarshal(read(t, "../../site/words/"+lang+".json"), &words); err != nil {
 			t.Fatal(err)
 		}
-		pages[at] = string(raw)
-	}
-	guide, err := os.ReadFile(filepath.Join(dst, "install.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	texts := map[string]string{"install.md": string(guide)}
-	for _, lang := range languages {
+		names[lang] = words["name"]
+		pages[home(lang)] = string(read(t, filepath.Join(dst, home(lang), "index.html")))
+		for _, page := range docs {
+			at := docPath(lang, page)
+			pages[at] = string(read(t, filepath.Join(dst, at, "index.html")))
+		}
 		texts[home(lang)] = pages[home(lang)]
 		if !unsigned[lang].MatchString(pages[home(lang)]) || !unsigned[lang].MatchString(pages[docPath(lang, "install")]) {
 			t.Errorf("missing unsigned warning in %s", lang)
@@ -91,7 +96,7 @@ func TestPages(t *testing.T) {
 					here = ` aria-current="true"`
 				}
 				want = append(want, `hreflang="`+other+`" href="https://winrei.byungi.dev/`+in(other)+`"`,
-					fmt.Sprintf(`<a href="%s%s" lang="%[3]s" hreflang="%[3]s"%s>%s</a>`, root, in(other), other, here, word(t, other, "name")))
+					fmt.Sprintf(`<a href="%s%s" lang="%[3]s" hreflang="%[3]s"%s>%s</a>`, root, in(other), other, here, names[other]))
 			}
 			if lang != "en" && in("en") != "" && strings.Contains(pages[at], `href="`+root+`"`) {
 				t.Errorf("%s links to the English home page", at)
@@ -116,10 +121,7 @@ func TestPages(t *testing.T) {
 	}
 	link := regexp.MustCompile(`(?:href|src|srcset)="([^"]*)"`)
 	for _, name := range []string{"style.css", "docs.css"} {
-		raw, err := os.ReadFile(filepath.Join(dst, name))
-		if err != nil {
-			t.Fatal(err)
-		}
+		raw := read(t, filepath.Join(dst, name))
 		for _, m := range regexp.MustCompile(`url\(([^"')]+)\)`).FindAllStringSubmatch(string(raw), -1) {
 			if _, err := os.Stat(filepath.Join(dst, m[1])); err != nil {
 				t.Errorf("%s: %v", name, err)
@@ -151,9 +153,7 @@ func TestPages(t *testing.T) {
 	}
 	// The title fonts hold what the titles use and nothing else.
 	var held map[string]string
-	if raw, err := os.ReadFile("../../site/fonts/characters.json"); err != nil {
-		t.Fatal(err)
-	} else if err := json.Unmarshal(raw, &held); err != nil {
+	if err := json.Unmarshal(read(t, "../../site/fonts/characters.json"), &held); err != nil {
 		t.Fatal(err)
 	}
 	title := regexp.MustCompile(`(?s)<h[1-3][ >].*?</h[1-3]>|data-display>[^<]*`)
@@ -190,10 +190,7 @@ func TestPages(t *testing.T) {
 		var tags, codes string
 		var english [][]string // the buttons of each block
 		for _, lang := range languages {
-			raw, err := os.ReadFile(filepath.Join("../../site/docs", lang, page+".html"))
-			if err != nil {
-				t.Fatal(err)
-			}
+			raw := read(t, filepath.Join("../../site/docs", lang, page+".html"))
 			var blocks []string
 			for _, tag := range shape.FindAllString(string(raw), -1) {
 				if tag = loose.ReplaceAllString(tag, ""); tag != "" {
@@ -249,13 +246,6 @@ func TestPages(t *testing.T) {
 // appLabels finds, by language and text, where the apps have a text. Every
 // language has the same text at the same place.
 func appLabels(t *testing.T) map[string]map[string][]string {
-	read := func(name string) string {
-		raw, err := os.ReadFile(filepath.Join("../../internal", name))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(raw)
-	}
 	list := map[string]map[string][]string{}
 	add := func(lang, text, place string) {
 		if list[lang] == nil {
@@ -264,7 +254,7 @@ func appLabels(t *testing.T) map[string]map[string][]string {
 		text = strings.TrimSuffix(text, "…")
 		list[lang][text] = append(list[lang][text], place)
 	}
-	host := read("host/locale/catalog_windows.go")
+	host := string(read(t, "../../internal/host/locale/catalog_windows.go"))
 	field := regexp.MustCompile(`(\w+):\s+"((?:[^"\\]|\\.)*)"`)
 	for _, lang := range languages {
 		_, text, _ := strings.Cut(host, `Tag: "`+lang+`"`)
@@ -277,14 +267,14 @@ func appLabels(t *testing.T) map[string]map[string][]string {
 	files, _ := filepath.Glob("../../internal/macui/*.go")
 	for _, file := range files {
 		if !strings.HasSuffix(file, "_test.go") {
-			for _, m := range pair.FindAllStringSubmatch(read("macui/"+filepath.Base(file)), -1) {
+			for _, m := range pair.FindAllStringSubmatch(string(read(t, file)), -1) {
 				add("ko", m[1], m[2])
 				add("en", m[2], m[2])
 			}
 		}
 	}
 	var words map[string]map[string]string
-	if err := json.Unmarshal([]byte(read("macui/words.json")), &words); err != nil {
+	if err := json.Unmarshal(read(t, "../../internal/macui/words.json"), &words); err != nil {
 		t.Fatal(err)
 	}
 	for english, texts := range words {
@@ -297,40 +287,11 @@ func appLabels(t *testing.T) map[string]map[string][]string {
 
 // Neither a file, a directory on the way nor a template may be a symlink.
 func TestSymlinks(t *testing.T) {
-	src := filepath.Join(t.TempDir(), "site")
-	if err := os.CopyFS(src, os.DirFS("../../site")); err != nil {
-		t.Fatal(err)
-	}
-	if err := render(src, filepath.Join(t.TempDir(), "public"), "v0.1.0-alpha.2"); err != nil {
-		t.Fatal(err)
-	}
-	for link, to := range map[string]string{"img/docs/private": "ja", "img/private.webp": "docs/ja/pc-code.webp", "docs.html": "landing.html", "docs/ja/use.html": "manage.html", "words/ja.json": "ko.json"} {
-		link := filepath.Join(src, link)
-		old, _ := os.ReadFile(link)
-		os.Remove(link)
-		if err := os.Symlink(to, link); err != nil {
-			t.Fatal(err)
-		}
-		if err := render(src, filepath.Join(t.TempDir(), "public"), "v0.1.0-alpha.2"); err == nil || !strings.Contains(err.Error(), "invalid site file") {
-			t.Errorf("published %s: %v", link, err)
-		}
-		os.Remove(link)
-		if old != nil {
-			if err := os.WriteFile(link, old, 0644); err != nil {
-				t.Fatal(err)
-			}
+	for _, link := range []string{"site", "site/img/docs", "site/img/private.webp", "site/docs.html", "site/docs/ja/use.html", "site/words/ja.json"} {
+		src := fstest.MapFS{link: {Mode: fs.ModeSymlink, Data: []byte("private")}}
+		err := render(src, filepath.Join(t.TempDir(), "public"), "v0.1.0-alpha.2")
+		if err == nil || !strings.Contains(err.Error(), "invalid site file") {
+			t.Errorf("expected rejection of %s, got %v", link, err)
 		}
 	}
-}
-
-func word(t *testing.T, lang, key string) string {
-	raw, err := os.ReadFile("../../site/words/" + lang + ".json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var words map[string]string
-	if err := json.Unmarshal(raw, &words); err != nil {
-		t.Fatal(err)
-	}
-	return words[key]
 }

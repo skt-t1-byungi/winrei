@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"html"
 	"html/template"
+	"io/fs"
 	"maps"
 	"os"
 	"path"
@@ -53,14 +54,15 @@ var (
 // site renders its templates for one version. The words are ours and may hold
 // markup.
 type site struct {
-	src, dst, version string
-	words             map[string]map[string]template.HTML
+	src          fs.FS
+	dst, version string
+	words        map[string]map[string]template.HTML
 }
 
 func (s *site) pages() error {
 	s.words = map[string]map[string]template.HTML{}
 	for _, lang := range languages {
-		raw, err := os.ReadFile(filepath.Join(s.src, "words", lang+".json"))
+		raw, err := fs.ReadFile(s.src, "words/"+lang+".json")
 		if err != nil {
 			return err
 		}
@@ -102,7 +104,7 @@ func (s *site) versions(here string, at func(lang string) string) (list []link) 
 // with its title and a sentence that introduces it.
 func (s *site) doc(lang string, i int) error {
 	at := docPath(lang, docs[i])
-	body, err := s.execute(lang, at, filepath.Join("docs", lang, docs[i]+".html"), nil)
+	body, err := s.execute(lang, at, path.Join("docs", lang, docs[i]+".html"), nil)
 	if err != nil {
 		return err
 	}
@@ -170,12 +172,12 @@ func (s *site) execute(lang, at, name string, data any) ([]byte, error) {
 			return template.HTML(fmt.Sprintf(`<a class="shot" href="%[1]s%[2]s"><img src="%[1]s%[2]s" width="%d" height="%d" loading="lazy" alt="%s"></a>`,
 				root, img, size.Width/2, size.Height/2, html.EscapeString(alt))), err
 		},
-	}).ParseFiles(filepath.Join(s.src, "landing.html"), filepath.Join(s.src, name))
+	}).ParseFS(s.src, "landing.html", name)
 	if err != nil {
 		return nil, err
 	}
 	var out bytes.Buffer
-	if err := t.ExecuteTemplate(&out, filepath.Base(name), data); err != nil {
+	if err := t.ExecuteTemplate(&out, path.Base(name), data); err != nil {
 		return nil, fmt.Errorf("%s in %s: %w", name, lang, err)
 	}
 	return out.Bytes(), nil

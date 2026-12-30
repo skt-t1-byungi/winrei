@@ -29,14 +29,12 @@ jobs:
     steps:
       - name: Require a manual run by the owner on main
         env:
-          OWNER: ${{ github.repository_owner }}
-          TRIGGER: ${{ github.triggering_actor }}
           PUBLIC_REHEARSAL: ${{ inputs.rehearse && !github.event.repository.private }}
         run: |
           test "$GITHUB_REPOSITORY" = skt-t1-byungi/winrei
           test "$GITHUB_REF" = refs/heads/main
-          test "$GITHUB_ACTOR" = "$OWNER"
-          test "$TRIGGER" = "$OWNER"
+          test "$GITHUB_ACTOR" = "$GITHUB_REPOSITORY_OWNER"
+          test "$GITHUB_TRIGGERING_ACTOR" = "$GITHUB_REPOSITORY_OWNER"
           test "$PUBLIC_REHEARSAL" = false
       - name: Check signing configuration before building
         if: ${{ !inputs.rehearse }}
@@ -56,9 +54,10 @@ jobs:
         run: |
           go run ./packaging/release "$WINREI_VERSION" "$RUNNER_TEMP/site"
           packaging/release/test.sh
-          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
-          refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$WINREI_VERSION" --jq '.[].ref')
-          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
+          repo="repos/$GITHUB_REPOSITORY"
+          test "$(gh api "$repo/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          refs=$(gh api "$repo/git/matching-refs/tags/$WINREI_VERSION" --jq '.[].ref')
+          releases=$(gh api --paginate "$repo/releases" --jq '.[].tag_name')
           if grep -Fxq "refs/tags/$WINREI_VERSION" <<< "$refs" || grep -Fxq "$WINREI_VERSION" <<< "$releases"; then
             echo 'This version already has a tag or release.' >&2
             exit 1
@@ -83,17 +82,10 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - name: Verify the Mac and install the icon tool if needed
-        run: |
-          packaging/macos/check.sh
-          command -v rsvg-convert || HOMEBREW_NO_AUTO_UPDATE=1 brew install librsvg
-      - name: Rehearse with an ad hoc preview
-        if: inputs.rehearse
+      - name: Check the Mac and build a preview for rehearsal
         env:
-          WINREI_REHEARSAL: '1'
-        run: |
-          packaging/macos/build.sh "$RUNNER_TEMP/mac"
-          packaging/macos/verify.sh "$RUNNER_TEMP/mac/WinRei.dmg"
+          WINREI_REHEARSAL: ${{ inputs.rehearse && '1' || '' }}
+        run: packaging/macos/check.sh
       - name: Sign, notarize, staple and verify
         if: ${{ !inputs.rehearse }}
         env:
