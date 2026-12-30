@@ -68,6 +68,10 @@ of these commands.
 
 ## Connect once
 
+A restricted session may need permission to reach the PC on the local
+network and [save WinRei state](troubleshooting.md#the-agent-cant-save-a-job-record).
+Use the agent's normal approval flow for the specific command.
+
 Run `winrei list --json`. Use the intended connected PC. If the choice is
 unclear, ask and use `--target NAME` for that PC. Never switch on a failure.
 Skip installation and pairing for a working connection.
@@ -96,8 +100,6 @@ Check the project's own build instructions and `winrei preview` before the
 first transfer. Use Git on the Mac for a Git checkout. Keep secrets excluded.
 Check only project prerequisites that matter on this PC. Explain a missing
 SDK, the proposed version and changes, then ask before installing anything.
-A restricted session needs access to the PC over the local network and
-[permission to save job records](troubleshooting.md#the-agent-cant-save-a-job-record).
 
 Use `winrei run -- PROGRAM ARG...` for the project's build or tests. If the
 result is unclear, check `winrei status ID` before considering another run.

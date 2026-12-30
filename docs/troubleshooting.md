@@ -112,11 +112,16 @@ export PATH="$HOME/.local/bin:$PATH"
 
 ## The agent can't save a job record
 
-If WinRei says it couldn't save a job record **and nothing ran**, check
-available disk space and write access to
-`~/Library/Application Support/WinRei/activity`. An agent may need approval
-to write there. Keep its sandbox enabled. If a command may already have
-started, check `winrei jobs` and `winrei status ID` before doing anything else.
+An agent may need approval to save state outside the project. Keep its
+sandbox enabled and check the specific command and path.
+
+- If `inspect` reports a permission error for `devices.lock`, it couldn't
+  save the check in `~/Library/Application Support/WinRei/`. This alone
+  is no reason to pair again.
+- If WinRei couldn't save a job record **and nothing ran**, check disk
+  space and write access to the `activity` folder inside that directory.
+- If a command may have started, check `winrei jobs` and `winrei status ID`
+  before doing anything else.
 
 ## npm, npx, yarn or pnpm doesn't start
 
