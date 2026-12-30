@@ -138,13 +138,22 @@ SVG sources of rendered PNGs. The apps draw the menu bar and tray glyphs from
 their SVGs for the bar and the display. The wordmark PNGs
 preserve the lettering across systems.
 
-WinRei Display is a renamed 900-weight subset of
-[Noto Serif KR](https://github.com/google/fonts/tree/main/ofl/notoserifkr)
-by Google and Adobe, under the [SIL Open Font License](../../internal/design/assets/OFL.txt).
-Source file `NotoSerifKR[wght].ttf` has SHA-256
-`11f8d5de6f1b79195efba3828aaa2ec95c1178f5ae976fb23c8d53250a9938f3`.
-The subset retains printable ASCII, punctuation and the characters used by
-the views. MyGo falls back to system fonts for other device-name characters.
+The title fonts are renamed 900-weight subsets of Noto Serif by Google and
+Adobe, one per language, under the [SIL Open Font License](../../internal/design/assets/OFL.txt):
+
+| Language | Source file | SHA-256 |
+|---|---|---|
+| English and Korean (WinRei Display) | [NotoSerifKR\[wght\].ttf](https://github.com/google/fonts/tree/main/ofl/notoserifkr) | `11f8d5de6f1b79195efba3828aaa2ec95c1178f5ae976fb23c8d53250a9938f3` |
+| Japanese | [NotoSerifJP\[wght\].ttf](https://github.com/google/fonts/tree/main/ofl/notoserifjp) | `2fd527ba12b6a44ec30d796d633360da0aeba6c5d4af1304ce12bb4dc15a7dfc` |
+| Simplified Chinese | [NotoSerifSC\[wght\].ttf](https://github.com/google/fonts/tree/main/ofl/notoserifsc) | `050080d9255a86808f2945bffac582b31ef32bc36411ce29563b4961670c66f9` |
+| Traditional Chinese | [NotoSerifTC\[wght\].ttf](https://github.com/google/fonts/tree/main/ofl/notoseriftc) | `0077e18f57c6908f4a000969880940bdb0dad057c0e8d98b49dc364c3d1b09c6` |
+
+Save them as `NotoSerifKR.ttf` and so on, then build the subsets of the site and
+those of the apps for Japanese and Chinese with
+[site/fonts/build.py](../../site/fonts/build.py). The one for English and Korean
+in the apps, `display.ttf`, is older and stays as it is. They retain printable ASCII,
+punctuation and the characters used by the titles. MyGo falls back to system
+fonts for other device-name characters.
 
 MyGo rendering on both platforms, dark bars, motion and trademark clearance
 remain unverified.

@@ -157,7 +157,7 @@
 | Q92 | 업데이트를 안내하고 승인 후 적용한다. 진행 작업과 복구 가능성을 보호한다. | [PKG-06](spec/distribution.md#pkg-06) |
 | Q93 | 기존 Apple 계정으로 서명·공증한다. Windows 유료 서명은 제외하며 업데이트 검증은 독립적으로 유지한다. | [PKG-05](spec/distribution.md#pkg-05) · [PKG-06](spec/distribution.md#pkg-06) |
 | Q94 | 외부 서버 없이 설치된 제품의 연결과 개발이 가능해야 한다. | [PRD-05](spec/product.md#prd-05) |
-| Q95 | 영어·한국어 GUI와 README, 영어 기반 CLI와 공통 스킬을 제공한다. | [PKG-04](spec/distribution.md#pkg-04) |
+| Q95 | 영어·한국어 GUI와 README, 영어 기반 CLI와 공통 스킬을 제공한다. 일본어와 중국어 간체·번체는 [D-019](changes.md)에서 더했다. | [PKG-04](spec/distribution.md#pkg-04) |
 
 ## 7. 출시와 검증
 
