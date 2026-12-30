@@ -377,6 +377,7 @@ func (c *console) explain(code string, e error) (string, notice) {
 	case errors.Is(e, sshwire.Fault("busy")):
 		say("Another command still uses this project on %s.", name)
 		n.hint("Wait for it, or find and cancel it: winrei jobs")
+		n.hint("If its result stays unknown, only a restart of the PC frees the project. Save open work there first.")
 	case errors.Is(e, sshwire.Fault("limit")):
 		say("This is more than WinRei transfers at once.")
 	case errors.Is(e, sshwire.Fault("unsupported")):

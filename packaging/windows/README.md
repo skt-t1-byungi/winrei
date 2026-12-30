@@ -350,11 +350,12 @@ Approved programs run with the signed-in user's permissions. Workspaces are not 
 - Look up uncertain requests by original key. A direct process exit can
   coexist with a surviving descendant holding the workspace lease. Explicit
   force approval is required to stop the remaining owned family. A worker
-  crash or blocked receipt write can leave a workspace locked for manual
-  reconciliation. The local API can release a stale job's fence after a
-  proven later boot with lower uptime and matching enrollment, receipt,
-  input and run ID. It preserves the original outcome and replay refusal.
-  Inconclusive cases remain blocked. Never resubmit automatically.
+  crash or blocked receipt write leaves a fence, because descendants may
+  still run. The next command clears it once Windows has provably restarted:
+  a later boot number, and either a lower uptime or a boot that began after
+  the fence was written. Enrollment, receipt, input and run ID must match.
+  The original outcome and replay refusal stay. Inconclusive cases remain
+  blocked. Never resubmit automatically.
 - Each stream returns up to 64 KiB. Retention keeps eight log pairs per
   workspace, up to 4 MiB per stream. Truncation and read failure are
   distinct. No-retain saves the outcome without raw output.

@@ -36,6 +36,7 @@ type scriptedPC struct {
 	result                         contract.Result
 	starts, lookups, opens, closes int
 	paused, lose, missing          bool
+	busy                           bool // the lost command may still run
 	replacement                    *v1.Replacement
 	uploads                        [][]byte
 	old                            bool // an earlier version without tail, adopt, name and console
@@ -95,6 +96,9 @@ func (s *scriptedChannel) Call(_ context.Context, op string, req, res any) error
 	case "acquire":
 		if s.held {
 			s.t.Fatal("double acquire")
+		}
+		if s.busy {
+			return sshwire.Fault("busy")
 		}
 		s.held = true
 		s.replacement = req.(*v1.Acquire).Replace
@@ -410,6 +414,39 @@ func TestForcedCancelAfterLostForegroundRun(t *testing.T) {
 	}
 	if r, err := c.Cancel(t.Context(), o.RequestID, true); err != nil || r.State != contract.Exited {
 		t.Fatal(r, err)
+	}
+}
+
+// The PC lost a command and later restarted. Until then nothing may start, and
+// a forced stop can't confirm anything. Afterwards only the next command runs.
+func TestNextCommandAfterRestart(t *testing.T) {
+	c, pc := scripted(t)
+	ctx := t.Context()
+	lost, err := c.Run(ctx, Options{Program: "app", Dir: ".", Background: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pc.result.State, pc.result.Reason, pc.busy = contract.Unknown, "unknown", true
+	gone := pc.result
+	if r, err := c.Cancel(ctx, lost.RunID, true); !errors.Is(err, ErrUnknown) || r.State != contract.Unknown {
+		t.Fatal("claimed to end a lost command", r, err)
+	}
+	if _, err := c.Run(ctx, Options{Program: "app", Dir: "."}); !errors.Is(err, sshwire.Fault("busy")) || pc.starts != 1 {
+		t.Fatal("started next to a lost command", pc.starts, err)
+	}
+	pc.busy = false // the PC knows that Windows has restarted
+	next, err := c.Run(ctx, Options{Program: "app", Dir: "."})
+	if err != nil || next.Exit == nil || next.RequestID == lost.RequestID || pc.starts != 2 {
+		t.Fatal("next command", next, pc.starts, err)
+	}
+	pc.answer = func(l v1.Lookup) (contract.Result, error) {
+		if l.Key != lost.Key || l.RunID != lost.RunID {
+			t.Fatal("asked for another command")
+		}
+		return gone, nil
+	}
+	if r, err := c.Status(ctx, lost.RunID); !errors.Is(err, ErrUnknown) || r.State != contract.Unknown || r.Exit != nil {
+		t.Fatal("the restart decided the lost result", r, err)
 	}
 }
 

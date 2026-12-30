@@ -3,14 +3,11 @@ package host
 import (
 	"context"
 	"errors"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/skt-t1-byungi/winrei/internal/contract"
 	"github.com/skt-t1-byungi/winrei/internal/host/access"
-	"github.com/skt-t1-byungi/winrei/internal/host/local"
 	"github.com/skt-t1-byungi/winrei/internal/host/tree"
 	"github.com/skt-t1-byungi/winrei/internal/platform/windows/desktop"
 	"golang.org/x/sys/windows"
@@ -58,15 +55,11 @@ func (h *Host) Cancel(who access.Principal, k contract.Key, id string, force boo
 func (h *Host) vacant(who access.Principal, k contract.Key) bool {
 	base := h.base(who, k)
 	return h.check(who, k, func() error {
-		f, err := local.Lock(filepath.Join(base, "workspace.lock"), false)
+		f, err := h.takeWorkspace(who, base)
 		if err != nil {
-			return ErrBusy
+			return err
 		}
-		defer f.Close()
-		if _, err = os.Lstat(filepath.Join(base, "active")); !errors.Is(err, os.ErrNotExist) {
-			return ErrBusy
-		}
-		return nil
+		return f.Close()
 	}) == nil
 }
 

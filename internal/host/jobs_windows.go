@@ -144,8 +144,8 @@ func (in Input) plan(id string) ([]tree.File, map[string]int64, error) {
 
 // start holds a cross-process workspace lease from transfer through Wait.
 // An accepted but unconfirmed start leaves a durable fence. After a Host
-// crash the operator must reconcile that workspace before reuse. A Mac's
-// requests go through a Lease instead. Both end in launch.
+// crash only a restart of Windows frees that workspace. A Mac's requests go
+// through a Lease instead. Both end in launch.
 func (h *Host) start(ctx context.Context, who access.Principal, req contract.Request, in Input, opts Options) (*Job, contract.Result, error) {
 	res := contract.Result{Key: req.Key, State: contract.Denied, Reason: "Access denied."}
 	if err := res.Validate(req); err != nil {
@@ -182,17 +182,10 @@ func (h *Host) start(ctx context.Context, who access.Principal, req contract.Req
 			lease.Close()
 		}
 	}()
-	fence := filepath.Join(base, "active")
 	acquire := func() error {
 		var err error
-		lease, err = local.Lock(filepath.Join(base, "workspace.lock"), false)
-		if err != nil {
-			return ErrBusy
-		}
-		if _, err = os.Lstat(fence); !errors.Is(err, os.ErrNotExist) {
-			return ErrBusy
-		}
-		return nil
+		lease, err = h.takeWorkspace(who, base)
+		return err
 	}
 	if opts.Replace != nil {
 		if err := h.checkReplacement(who, req, opts); err != nil {
