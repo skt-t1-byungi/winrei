@@ -67,9 +67,10 @@ Start every change from `origin/main`. Follow
    with its next change. Look at the list before going back to an older version.
 10. Too many registered Macs would not fit into one message to the window, by
    estimate from about 70 with the longest names. Each needs a code from this PC.
-11. An operation of a Mac holds the ledger until it ends, without a time limit.
-   Pause and Disconnect wait for it, see the [known gaps](README.md#known-gaps).
-   A fix has to decide what happens to the operation and to running commands.
+11. On a test installation, run a large transfer and use Pause or Disconnect
+   while the Host applies files. Time both and check recovery before reuse.
+   See [#80](https://github.com/skt-t1-byungi/winrei/issues/80) and the
+   [known gaps](README.md#known-gaps).
 12. Check revocation from a real Mac with the list visible. The window now
     polls each second while it shows Macs. A blocked read can still delay it.
 13. Check the tray name with UI Automation while access is paused. Before

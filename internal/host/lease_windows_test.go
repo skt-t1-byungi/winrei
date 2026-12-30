@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -456,4 +457,130 @@ func TestV1LeaseReadPin(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeable(true)
+}
+
+// Observe the actual workspace after the service has released its ledger.
+// A pause or a revocation between batches must abort the *whole* transaction.
+type betweenMoves struct {
+	Authority
+	after func()
+}
+
+func (b betweenMoves) AdmitGeneration(who access.Principal, epoch string, op func() error) error {
+	err := b.Authority.AdmitGeneration(who, epoch, op)
+	if err == nil {
+		b.after()
+	}
+	return err
+}
+
+func TestCommitYieldsToAccessChanges(t *testing.T) {
+	for _, action := range []string{"pause-resume", "revoke", "disconnect"} {
+		t.Run(action, func(t *testing.T) {
+			h, who, r, _ := fixture(t, "stdout")
+			l := acquireLease(t, h, who, r)
+			input := func(value string) Input {
+				in := Input{Payload: map[string][]byte{}}
+				for i := range 70 {
+					name := fmt.Sprintf("item-%03d", i)
+					in.Payload[name] = []byte(value)
+					in.Files = append(in.Files, fileOf(name, in.Payload[name]))
+				}
+				return in
+			}
+			old, next := input("old"), input("next")
+			commitLease(t, l, old)
+			_, q := proposed(t, l, next.Files)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			read := func(name string) string {
+				b, err := os.ReadFile(filepath.Join(l.base, "work", name))
+				if err != nil {
+					t.Fatal(err)
+				}
+				return string(b)
+			}
+			changed := false
+			h.authority = betweenMoves{h.Policy, func() {
+				// The move handles still exclude other readers here.
+				info, err := os.Stat(filepath.Join(l.base, "work", "item-000"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if changed || info.Size() != int64(len("next")) {
+					return
+				}
+				if read("item-069") != "old" {
+					t.Fatal("ledger held across all moves")
+				}
+				changed = true
+				switch action {
+				case "pause-resume":
+					if h.Policy.Pause(true) != nil || h.Policy.Pause(false) != nil {
+						t.Fatal("pause")
+					}
+				case "revoke":
+					if err := h.Policy.RevokeEnrollment(who); err != nil {
+						t.Fatal(err)
+					}
+				case "disconnect":
+					cancel()
+				}
+			}}
+			got, err := l.Commit(ctx, q, streamsFor(next))
+			want := access.ErrDenied
+			if action == "disconnect" {
+				want = context.Canceled
+			}
+			if !changed || !errors.Is(err, want) || got.InputID != "" || l.verified != "" {
+				t.Fatalf("interrupted commit: %v, %v", got, err)
+			}
+			for name := range old.Payload {
+				if read(name) != "old" {
+					t.Fatal("partial input", name)
+				}
+			}
+			id, unpin, err := l.pinAccepted(workspace.InputID(old.Files))
+			if err != nil || id == "" {
+				t.Fatal("lost prior manifest", err)
+			}
+			unpin()
+		})
+	}
+}
+
+// The ownership journal may have committed just before a lost Leave.
+// That is not a verified input and cannot authorize an old or new Start.
+func TestLostOwnershipReplyDoesNotAuthorizeStart(t *testing.T) {
+	h, who, r, _ := fixture(t, "stdout")
+	l := acquireLease(t, h, who, r)
+	old, next := interruptionInput("old"), interruptionInput("new")
+	commitLease(t, l, old)
+	_, q := proposed(t, l, next.Files)
+	calls := 0
+	h.authority = betweenMoves{h.Policy, func() {
+		calls++
+		if calls == 3 { // entry check, one batch, durable ownership
+			if h.Policy.Pause(true) != nil || h.Policy.Pause(false) != nil {
+				t.Fatal("pause")
+			}
+		}
+	}}
+	if _, err := l.Commit(t.Context(), q, streamsFor(next)); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("lost epoch", err)
+	}
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	l = acquireLease(t, h, who, r)
+	if _, err := l.Current(); !errors.Is(err, ErrConflict) {
+		t.Fatal("stale manifest", err)
+	}
+	for _, in := range []Input{old, next} {
+		r.InputID = workspace.InputID(in.Files)
+		j, _, err := l.Start(t.Context(), v1.Start{LeaseID: l.ID, Mode: "foreground", Request: r})
+		if j != nil || !errors.Is(err, ErrStale) {
+			t.Fatal("unverified start", err)
+		}
+	}
 }

@@ -106,20 +106,17 @@ func (h *Host) matchReplacement(active, old *Job, req contract.Request) error {
 
 func (h *Host) replace(ctx context.Context, who access.Principal, req contract.Request, opts Options, tr *tree.Transfer, reviewed []tree.Conflict, epoch *string) error {
 	old := opts.Replace
-	var release func()
-	defer func() {
-		if release != nil {
-			release()
-		}
-	}()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	// Verify staged bytes outside the ledger. Keep the pins through the
+	// identity and access checks immediately preceding graceful close.
+	release, err := tr.PinReplacement(reviewed...)
+	if err != nil {
+		return errors.Join(ErrConflict, err)
+	}
+	defer release()
 	return h.cancel(who, old.key, old.id, false, epoch, func(active *Job) error {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		var err error
-		if release, err = tr.PinReplacement(reviewed...); err != nil {
-			return errors.Join(ErrConflict, err)
-		}
 		if err := h.matchReplacement(active, old, req); err != nil {
 			return err
 		}
