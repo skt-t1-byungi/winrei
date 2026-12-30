@@ -5,12 +5,12 @@
 Double-click `WinRei-Setup.exe` as a normal user for
 [machine setup](#machine-setup-for-the-first-trial). It installs on a new PC
 and updates when it finds both the service and the installation folder. The
-approval by Windows is the only question. A small window shows the progress,
+approval by Windows is normally the only question. A small window shows the progress,
 then it closes and WinRei Host opens. Setup leaves OpenSSH, personal
 credentials and RDP policy untouched.
 
 Other windows appear only for a [failure](#failures-and-error-numbers), an
-update while a command from a Mac is running, or a Host that did not open.
+busy or uncertain update, or a Host that did not open.
 The [command line](#machine-setup-for-the-first-trial) shows every detail and
 asks before it changes anything.
 
@@ -139,8 +139,9 @@ blocked, policy ignores local rules, a port is in use or the names exist.
   Approved Macs, the pause state, the PC identity, firewall rules and
   workspaces stay. A command that is still running continues and its result
   is recorded, but Macs can't connect until it ends and `WinReiHost.exe` is
-  opened again. A double-clicked setup file sees such a command if it belongs
-  to the same account, and asks before the update. If the new version doesn't
+  opened again. After elevation, Setup asks before updating if it sees a
+  busy workspace or cannot check the selected account, for instance when
+  another administrator approved the prompt. If the new version doesn't
   start, the previous one is put back.
   After a power loss, or if the way back fails too, run the same command
   again. It continues from what is on disk. With the installed version it
@@ -317,8 +318,9 @@ account identifiers, registry data and ledger contents private.
 - If the connection of a Mac drops while it starts a program, that program can
   still start just after a pause that was already confirmed.
 - The window follows the display scale but not the text size setting of Windows.
-- Setup can't see a running command of another account and then updates
-  without asking.
+- Setup checks for work under the update lock. A new command can still
+  start after the check. See [#82](https://github.com/skt-t1-byungi/winrei/issues/82)
+  for the remaining multi-account check.
 - The EXE is unsigned, so Windows shows an unknown publisher.
 - The service code had reviews by AI only.
 
