@@ -307,13 +307,12 @@ account identifiers, registry data and ledger contents private.
   got in can start a program that chooses Close in the window, and then remove
   itself, so that neither the notice nor the list shows it any more. Such a
   program can also end the window.
-- One operation of a Mac can keep the window from working. Pause, Disconnect and
-  the list wait for it. After ten seconds, or four after a Cancel, the window
-  ends and can't open again until that operation has ended. Ordinary work is
-  enough: the first upload of 3,000 files of 1 KiB took 11 seconds on the
-  owner's PC, and 1,000 files took 4. A program that suspends the worker has the
-  same effect. Stopping the service `WinReiHost` as administrator ends every
-  connection.
+- A workspace commit verifies pinned files outside the service ledger
+  and rechecks access for at most 32 changes at once. A pause or revocation
+  between batches stops the next batch and triggers journal recovery.
+  A blocked system call or a suspended worker can still delay the window.
+  [#80](https://github.com/skt-t1-byungi/winrei/issues/80) tracks a timed
+  check on the installed Host.
 - If the connection of a Mac drops while it starts a program, that program can
   still start just after a pause that was already confirmed.
 - The window follows the display scale but not the text size setting of Windows.
