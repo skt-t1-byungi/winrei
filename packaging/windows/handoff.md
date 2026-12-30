@@ -8,7 +8,7 @@
 |---|---|
 | Installed Host | `8042231` from private main, updated from `99eceba` |
 | SHA-256 of the setup EXE and installed image | `F6DA42298CE3AF0335EADFC1F5441DFC1F5E2797C7FB88184A1CFF942F9BE9EC` |
-| Service | Automatic start. Not restarted since this update. |
+| Service | Automatic start verified on two restarts. |
 | Ports | TCP 49731 for the connection code, TCP 49732 for SSH |
 | Paired | One signed Mac after online removal and new code-only pairing (D-008). |
 
@@ -23,12 +23,11 @@ Winlogon event types matched a separate observed lock and unlock on this PC.
 The panel checked for an available desktop while the session was locked.
 Code 0 here means the failed check supplied no Windows error number.
 
-At the next restart, leave the session locked past
-the start of the worker. Verify that the panel appears after the first
-unlock without opening the Host by hand. Check the
-[paired Mac](../../docs/first-pair.md#code-only-pairing-and-window-capture)
-with `winrei inspect`. If the error returns, record only the displayed step
-and numeric code.
+On `8042231` the worker started while locked. At first unlock only
+the tray icon appeared. A separate restart preserved pause. See
+[the two restarts](../../docs/first-pair.md#sign-in-after-the-update)
+and [#19](https://github.com/skt-t1-byungi/winrei/issues/19).
+If the error returns, record only the displayed step and numeric code.
 
 **To update**, [build](README.md#build) from `main`, show the owner
 both SHA-256 values and, after approval, double-click `WinRei-Setup.exe` in the
@@ -48,17 +47,18 @@ Start every change from `origin/main`. Follow
 
 ### Open on Windows
 
-1. Verify automatic service start and the selected account's worker and
-   tray at sign-in on an approved installation. Check a paused restart too.
+1. Verify sign-in with a different Windows account. Check that it cannot
+   start the selected account's worker or tray, including while paused.
 2. The way back after a failed update on a real installation.
 3. Exercise the bounded wait for process ID 0 and the update lock on the
-   real installer. Check an interrupted run after a reboot.
+   real installer. Check removal with protected files and unrelated startup
+   entries.
 4. Signing, and a review of the service and setup code by a person.
 5. `--pair-check` still names enrollment as unsupported and under review.
 6. A helper that refuses a launch pipe of a second account. The check and its
    use are tested, but only with a replaced answer about the owner.
-7. Verify first sign-in while paused, including access after resume and
-   expired grant cleanup. The Host removes unused expired grants on read.
+7. Pause before a newly paired Mac first signs in with its own key. Verify
+   access after resume and cleanup of expired grants on read.
 8. The rest of the [checks](verification.md#check-on-a-real-installation) on
    the installed Host. The update, a click on the icon, its menu and two plain
    locks passed.
@@ -72,8 +72,8 @@ Start every change from `origin/main`. Follow
    A fix has to decide what happens to the operation and to running commands.
 12. Check revocation from a real Mac with the list visible. The window now
     polls each second while it shows Macs. A blocked read can still delay it.
-13. Check the stable tray name with UI Automation after pausing and resuming.
-    The current state is in the icon and the right-click menu, not in the tooltip.
+13. Check the tray name with UI Automation while access is paused. Before
+    pause and after resume it was `WinRei Host` in the expanded hidden icons.
 
 The [known gaps](README.md#known-gaps) of the setup and the shared
 [remaining checks](../../docs/first-pair.md#remaining-checks) continue this list.

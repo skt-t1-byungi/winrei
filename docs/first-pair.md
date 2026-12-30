@@ -27,8 +27,7 @@ window ID after unlock.
 After reboot the service and worker started, and the same Mac passed
 `inspect`. The panel failed with step 13 during a
 [locked sign-in](../packaging/windows/handoff.md#current-state).
-Verify deferred tray startup at the next restart in
-[#19](https://github.com/skt-t1-byungi/winrei/issues/19).
+The [later restart](#sign-in-after-the-update) tested the fix on the same PC.
 Preserve the working signed pairing and the separate, older pending removal.
 
 Later that day both devices moved to [`99eceba`](https://github.com/skt-t1-byungi/winrei/commit/99eceba)
@@ -69,8 +68,9 @@ on the affected devices after merge. A change to the pairing exchange or
 its pins needs a new review.
 
 1. **Windows startup** ([#19](https://github.com/skt-t1-byungi/winrei/issues/19)).
-   Check the reboot error, the tray without a window at sign-in, pause
-   across restart and recovery after a failed update.
+   Verify sign-in with another account, recovery after a failed update,
+   the update lock and wait for the stopped process, and removal with
+   protected files and unrelated startup entries.
 2. **Real devices** ([#21](https://github.com/skt-t1-byungi/winrei/issues/21)).
    Cover network loss, a Mac restart, Windows App handoff, multiple devices
    and the remaining [acceptance checks](acceptance.md) on the appropriate
@@ -271,3 +271,32 @@ On 2026-12-30, with the Host at `8042231` and the signed Mac app and CLI at
 
 Not seen on the devices: the other states of the icon and a switch between
 light and dark while the apps run.
+
+## Sign-in after the update
+
+On 2026-12-30 the owner restarted the Windows 11 Pro x64 PC with Host
+`8042231`. The Mac used the signed CLI at `39f7538` on macOS 27.3 arm64,
+wire v1 / D-016. The installed Host still matched the
+[recorded hash](../packaging/windows/handoff.md#current-state).
+
+- **First unlock (PKG-02, AT-03).** The service started about 20 seconds
+  after boot. The worker started at 50 seconds while the desktop was
+  locked. At 57 seconds one worker and no panel were present. The first
+  unlock and tray launch were at 65 seconds. The owner saw no error or
+  window. Windows UI Automation found one WinRei Host button among the
+  hidden icons. The same Mac reached the PC before and after unlock.
+- **Interrupted command (RUN-03, AT-14).** One background command recorded
+  its start and waited. After the restart, two status checks on the original
+  run returned exit code `1073807364`. The file had one start and no end.
+  The command was never resubmitted. Network loss before acknowledgement
+  and during execution remain open in [#21](https://github.com/skt-t1-byungi/winrei/issues/21).
+- **Paused restart (CON-05, AT-07).** The Mac received `paused` before the
+  restart and again after the PC returned. The owner saw **Resume access**.
+  After the owner resumed access the same Mac passed `inspect` and ran a
+  new command. The worker and tray had started at 51 seconds, after unlock
+  at 32 seconds. After resume, UI Automation found one visible button
+  named WinRei Host again. Its name during the pause was not measured.
+
+These checks cover one Windows account. See
+[#19](https://github.com/skt-t1-byungi/winrei/issues/19) for the remaining
+account, update and removal checks.
