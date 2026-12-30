@@ -139,7 +139,17 @@ func CheckManifest(files []File) error {
 // refuses stale choices and accepts no input until the final contents have been
 // read back. The caller keeps the lease through process launch and completion.
 func (tr *Transfer) Resolve(approved ...Conflict) error {
-	return tr.resolve(false, approved...)
+	return tr.resolve(false, func(op func() error) error { return op() }, approved...)
+}
+
+// ResolveAdmitted keeps the workspace lease and recovery journal across
+// batches. Recheck the same grant before each set of moves and before
+// publishing ownership. Private cleanup and rollback need no new access.
+func (tr *Transfer) ResolveAdmitted(admit func(func() error) error, approved ...Conflict) error {
+	if admit == nil {
+		return errIncomplete
+	}
+	return tr.resolve(false, admit, approved...)
 }
 
 // PinReplacement tests a proposed replacement against the live workspace
@@ -148,7 +158,7 @@ func (tr *Transfer) Resolve(approved ...Conflict) error {
 // handles before Resolve or Close. Always repeat verification under the new
 // launch lease.
 func (tr *Transfer) PinReplacement(approved ...Conflict) (func(), error) {
-	if err := tr.resolve(true, approved...); err != nil {
+	if err := tr.resolve(true, nil, approved...); err != nil {
 		return nil, err
 	}
 	root, err := tr.tree.root()
@@ -186,7 +196,7 @@ func (tr *Transfer) PinReplacement(approved ...Conflict) (func(), error) {
 	return release, nil
 }
 
-func (tr *Transfer) resolve(check bool, approved ...Conflict) error {
+func (tr *Transfer) resolve(check bool, admit func(func() error) error, approved ...Conflict) error {
 	t := tr.tree
 	if t == nil {
 		return errIncomplete
@@ -290,31 +300,39 @@ func (tr *Transfer) resolve(check bool, approved ...Conflict) error {
 			return errors.Join(err, t.rollback(root, s))
 		}
 	}
-	if err = apply(root, changes); err == nil {
-		for _, name := range paths {
-			var v version
-			v, _, err = inspect(root, name)
-			if err != nil {
-				break
-			}
-			if v != desired.version(name) {
-				err = errStale
-				break
-			}
+	// Never hold the service ledger for the entire upload or for the
+	// subsequent full readback. A rejected batch rolls back prior moves.
+	for batch := range slices.Chunk(changes, 32) {
+		if err = admit(func() error { return apply(root, batch) }); err != nil {
+			return errors.Join(err, t.rollback(root, s))
+		}
+	}
+	for _, name := range paths {
+		v, _, err := inspect(root, name)
+		if err != nil {
+			return errors.Join(err, t.rollback(root, s))
+		}
+		if v != desired.version(name) {
+			return errors.Join(errStale, t.rollback(root, s))
 		}
 	}
 	committed := state{Owned: desired, Sizes: tr.sizes}
 	if tr.before != nil && slices.ContainsFunc(changes, func(c change) bool { return c.Before.Present }) {
 		committed.Pending, committed.Phase = changes, "retired"
 	}
-	if err == nil {
-		err = t.save(committed)
-	}
-	if err != nil {
+	// Leave can fail after the save succeeded. Never roll back a durable
+	// commit just because the service acknowledgement was lost.
+	saved := false
+	err = admit(func() error {
+		saveErr := t.save(committed)
+		saved = saveErr == nil
+		return saveErr
+	})
+	if !saved {
 		return errors.Join(err, t.rollback(root, s))
 	}
 	if committed.Phase != "" {
-		return t.finishCleanup(committed)
+		return errors.Join(err, t.finishCleanup(committed))
 	}
-	return t.cleanupRetired(changes)
+	return errors.Join(err, t.cleanupRetired(changes))
 }

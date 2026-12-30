@@ -314,21 +314,29 @@ func (l *Lease) Commit(ctx context.Context, q v1.Commit, uploads map[string]io.R
 			return empty, errors.Join(err, tr.Close())
 		}
 	}
-	err = l.admit(func() error {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		if err := tr.Resolve(approved...); err != nil {
-			return errors.Join(ErrConflict, err)
-		}
-		release, err := l.tree.Pin(files, sizes)
-		if err != nil {
-			return errors.Join(ErrConflict, err)
-		}
-		defer release()
-		return l.h.write(filepath.Join(l.base, "accepted.dat"), l.proposal.Files)
-	})
+	admit := func(op func() error) error {
+		return l.admit(func() error {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			return op()
+		})
+	}
+	err = tr.ResolveAdmitted(admit, approved...)
 	if err = errors.Join(err, tr.Close()); err != nil {
+		if errors.Is(err, access.ErrDenied) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return empty, err
+		}
+		return empty, errors.Join(ErrConflict, err)
+	}
+	release, err := l.tree.Pin(files, sizes)
+	if err != nil {
+		return empty, errors.Join(ErrConflict, err)
+	}
+	defer release()
+	if err = admit(func() error {
+		return l.h.write(filepath.Join(l.base, "accepted.dat"), l.proposal.Files)
+	}); err != nil {
 		return empty, err
 	}
 	l.verified = q.InputID

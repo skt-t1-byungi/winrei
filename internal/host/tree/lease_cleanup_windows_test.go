@@ -129,3 +129,32 @@ func TestResumeVerifiedCleanup(t *testing.T) {
 		}
 	}
 }
+
+func TestLostLeaveAfterOwnershipSave(t *testing.T) {
+	tr, _ := workspace(t)
+	syncFiles(t, tr, file("a", "old"))
+	f := file("a", "next")
+	f.Data = nil
+	batch, err := tr.StageLease([]File{f}, map[string]int64{"a": 4}, map[string]io.Reader{"a": strings.NewReader("next")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer batch.Close()
+	replies := 0
+	err = batch.ResolveAdmitted(func(op func() error) error {
+		if err := op(); err != nil {
+			t.Fatal(err)
+		}
+		replies++
+		if replies == 2 {
+			return io.ErrClosedPipe
+		}
+		return nil
+	})
+	if err == nil || replies != 2 {
+		t.Fatal("missing failed acknowledgement", err)
+	}
+	check(t, tr, "a", "next")
+	syncFiles(t, tr, file("a", "last"))
+	check(t, tr, "a", "last")
+}
