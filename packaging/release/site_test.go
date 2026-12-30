@@ -79,9 +79,12 @@ func TestPages(t *testing.T) {
 	}
 	// Every page names its language, itself and the same page in the others.
 	for _, lang := range languages {
-		check := func(at string, in func(lang string) string) {
+		check := func(at string, in func(lang string) string, more ...string) {
 			root := cmp.Or(strings.Repeat("../", strings.Count(at, "/")), "./")
 			want := []string{`<html lang="` + lang + `"`, `rel="canonical" href="https://winrei.byungi.dev/` + at + `"`}
+			for _, link := range more {
+				want = append(want, strings.Replace(link, `href="`, `href="`+root, 1))
+			}
 			for _, other := range languages {
 				here := ""
 				if other == lang {
@@ -97,8 +100,15 @@ func TestPages(t *testing.T) {
 			}
 		}
 		check(home(lang), home)
-		for _, page := range docs {
-			check(docPath(lang, page), func(lang string) string { return docPath(lang, page) })
+		for i, page := range docs {
+			links := []string{`class="logo" href="` + home(lang) + `"`, `<li><a href="` + docPath(lang, page) + `" aria-current="page">`}
+			if i > 0 {
+				links = append(links, `rel="prev" href="`+docPath(lang, docs[i-1])+`"`)
+			}
+			if i < len(docs)-1 {
+				links = append(links, `rel="next" href="`+docPath(lang, docs[i+1])+`"`)
+			}
+			check(docPath(lang, page), func(lang string) string { return docPath(lang, page) }, links...)
 		}
 	}
 	link := regexp.MustCompile(`(?:href|src|srcset)="([^"]*)"`)
@@ -192,7 +202,7 @@ func TestPages(t *testing.T) {
 			for i, text := range block.Split(comment.ReplaceAllString(string(raw), ""), -1) {
 				var buttons []string
 				for _, m := range button.FindAllStringSubmatch(text, -1) {
-					buttons = append(buttons, strings.TrimSuffix(m[1], "…"))
+					buttons = append(buttons, m[1])
 				}
 				if lang == languages[0] {
 					english = append(english, buttons)
@@ -201,7 +211,9 @@ func TestPages(t *testing.T) {
 					left := slices.Clone(english[i])
 					for _, name := range buttons {
 						same := func(other string) bool {
-							return slices.ContainsFunc(labels[lang][name], func(id string) bool { return slices.Contains(labels["en"][other], id) })
+							return strings.HasSuffix(name, "…") == strings.HasSuffix(other, "…") && slices.ContainsFunc(labels[lang][strings.TrimSuffix(name, "…")], func(id string) bool {
+								return slices.Contains(labels["en"][strings.TrimSuffix(other, "…")], id)
+							})
 						}
 						if at := slices.IndexFunc(left, same); at >= 0 {
 							left = slices.Delete(left, at, at+1)

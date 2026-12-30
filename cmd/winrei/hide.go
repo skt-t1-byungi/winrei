@@ -72,7 +72,8 @@ const closers = "[\"'`\\\\)\\]}]{0,4}[ \\t]*(?:(?:is|was|value)[ \\t]*)?"
 const (
 	secretNames = `(?:pass(?:word|wd|phrase|code)|pwd|secret|token|credential|cookie|authorization|` +
 		`(?:api|access|private|secret|account|encryption|signing|shared|license)[-_ .]?key|비밀번호|패스워드|암호|토큰|인증키)`
-	easternNames = `(?:パスワード|パスフレーズ|トークン|シークレット|(?:api|アクセス|秘密|認証)[ \t]?キー|秘密鍵|密码|密碼|口令|令牌|权杖|權杖|密钥|密鑰|金鑰)(?:は|是|为|為)?`
+	easternNames = `[\p{Han}\p{Hiragana}\p{Katakana}ー]*(?:パスワード|パスフレーズ|トークン|シークレット(?:キー)?|(?:api|アクセス|秘密|認証)[ \t]?キー|秘密鍵|暗証番号|認証情報|` +
+		`密码|密碼|口令|令牌|权杖|權杖|密钥|密鑰|金鑰|私钥|私鑰|凭证|凭据|憑證)(?:は|是|为|為)?`
 )
 
 // rules are the patterns that depend on the names of secrets.
@@ -92,8 +93,9 @@ var (
 		// After a colon, name.go:12 is a position. Only = accepts dots in the name.
 		`(?i)(?:`+secretNames+`[\w-]*|[_-]pass|_auth|[?&]sig)`+closers+`:=?|`+
 			`(?i)(?:`+secretNames+`[\w.-]*|[_-]pass|_auth|[?&]sig)`+closers+`(?:=>|={1,3})`)
-	eastern = newRules(easternNames, ":=：＝", []string{"パス", "トークン", "シークレット", "キー", "秘密鍵", "密码", "密碼", "口令", "令牌", "权杖", "權杖", "密钥", "密鑰", "金鑰", "：", "＝"},
-		`(?i)`+easternNames+`[\w.-]*[」』”]?`+closers+`(?:[:：]=?|=>|={1,3}|＝)|`+
+	eastern = newRules(easternNames, ":=：＝", []string{"パス", "トークン", "シークレット", "キー", "秘密鍵", "暗証番号", "認証情報", "密码", "密碼", "口令", "令牌", "权杖", "權杖", "密钥", "密鑰", "金鑰", "私钥", "私鑰", "凭证", "凭据", "憑證", "：", "＝"},
+		`(?i)`+easternNames+`[\w-]*[」』”]?`+closers+`:=?|`+
+			`(?i)`+easternNames+`[\w.-]*[」』”]?`+closers+`(?:：=?|=>|={1,3}|＝)|`+
 			`(?i)(?:`+secretNames+`[\w-]*|[_-]pass|_auth)`+closers+`[：＝]`)
 )
 
