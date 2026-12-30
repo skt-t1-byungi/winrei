@@ -28,9 +28,10 @@ const (
 	removeCommand  = "--machine-remove"
 
 	// The program adds one of these for the elevated process.
-	review  = "--review" // show every detail and ask first
-	quiet   = "--quiet"  // ask only if an update could interrupt work
-	quietIn = "--quiet-" // and in this language, which another administrator may not use
+	review   = "--review"  // show every detail and ask first
+	reviewIn = "--review-" // and in this language, which another administrator may not use
+	quiet    = "--quiet"   // ask only if an update could interrupt work
+	quietIn  = "--quiet-"  // and in this language
 )
 
 // machineSetup is the command line. It is separate from the per-user preview.
@@ -39,6 +40,8 @@ func machineSetup(args []string, out io.Writer) error {
 	mode := strings.Join(args[1:], " ")
 	if tag, ok := strings.CutPrefix(mode, quietIn); ok && command == updateCommand && slices.Contains(locale.Tags(), tag) {
 		lang, mode = tag, quiet
+	} else if tag, ok := strings.CutPrefix(mode, reviewIn); ok && slices.Contains(locale.Tags(), tag) {
+		lang, mode = tag, review
 	}
 	switch {
 	case command == planCommand && mode == "":
@@ -61,7 +64,7 @@ func machineSetup(args []string, out io.Writer) error {
 		err = change(command, true, lang)
 	} else {
 		var h windows.Handle
-		if h, err = elevate(command, review); err == nil {
+		if h, err = elevate(command, reviewIn+lang); err == nil {
 			err = result(h)
 		}
 	}

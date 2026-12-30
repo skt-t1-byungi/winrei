@@ -2,48 +2,48 @@
 <p class="intro">这些命令平时由 Agent 来运行。你也可以在 Mac 的终端里进入项目文件夹，自己运行。</p>
 
 <h2 id="agent-loop">Agent 在做什么</h2>
-<p>一轮通常只需要三条命令。每次的结果都会写明是哪台 PC。如果有下一步，WinRei 会给出带 <code>ID</code> 的命令。所有 ID 都可以用 <code>winrei jobs</code> 查到。</p>
+<p>一轮通常只需要三条命令。每次的结果都会写明是哪台 PC。如果有下一步，WinRei 会给出带 <code>ID</code> 的命令。最近 20 条命令的 ID 都可以用 <code>winrei jobs</code> 查到。</p>
 <pre><code>winrei run -- dotnet build                     <i># 发送改动并构建</i>
 winrei run --gui -- '.\out\App.exe'            <i># 在 PC 上打开应用</i>
 winrei screenshot --out window.png ID          <i># 截取应用窗口</i></code></pre>
-<p>Agent 看过截图，如果发现问题，就用 <code>winrei cancel ID</code> 关闭应用，在 Mac 上改好代码，再来一轮。应用或后台命令还在运行时，同一个项目里不能再运行别的命令。</p>
+<p>Agent 看过截图，如果发现问题，就用 <code>winrei cancel ID</code> 请求关闭应用，在 Mac 上改好代码，再来一轮。每次截图都要换一个新文件名。应用或后台命令还在运行时，同一个项目里不能再运行别的命令。</p>
 
 <h2 id="run">运行</h2>
 <table>
-  <tr><td><code>winrei run -- PROGRAM …</code></td><td>发送改动并运行命令</td></tr>
-  <tr><td><code>winrei run --gui -- PROGRAM</code></td><td>在 PC 桌面上打开应用。加上 <code>--replace</code> 可以替换已经打开的那个。</td></tr>
-  <tr><td><code>winrei run --background -- PROGRAM …</code></td><td>先启动，稍后再看结果</td></tr>
-  <tr><td><code>winrei exec -- PROGRAM …</code></td><td>不发送改动，直接运行命令</td></tr>
-  <tr><td><code>winrei status ID</code></td><td>查看命令的状态</td></tr>
-  <tr><td><code>winrei logs ID</code></td><td>查看输出。PC 会为每个项目保留最近八条命令的输出。</td></tr>
-  <tr><td><code>winrei cancel ID</code></td><td>请求程序退出。加上 <code>--force</code> 会强制结束它以及它启动的所有程序。</td></tr>
-  <tr><td><code>winrei jobs</code></td><td>列出最近的命令和 ID</td></tr>
+  <tr><th scope="row"><code>winrei run -- PROGRAM …</code></th><td>发送改动并运行命令</td></tr>
+  <tr><th scope="row"><code>winrei run --gui -- PROGRAM</code></th><td>在 PC 桌面上打开应用。加上 <code>--replace</code> 可以替换已经打开的那个。</td></tr>
+  <tr><th scope="row"><code>winrei run --background -- PROGRAM …</code></th><td>先启动，稍后再看结果</td></tr>
+  <tr><th scope="row"><code>winrei exec -- PROGRAM …</code></th><td>不发送改动，直接运行命令</td></tr>
+  <tr><th scope="row"><code>winrei status ID</code></th><td>查看命令的状态</td></tr>
+  <tr><th scope="row"><code>winrei logs ID</code></th><td>查看输出。PC 会为每个项目保留最近八条命令的输出。</td></tr>
+  <tr><th scope="row"><code>winrei cancel ID</code></th><td>请求程序退出。加上 <code>--force</code> 会强制结束它以及它启动的所有程序。</td></tr>
+  <tr><th scope="row"><code>winrei jobs</code></th><td>列出最近的命令和 ID</td></tr>
 </table>
 
 <h2 id="windows">窗口</h2>
 <table>
-  <tr><td><code>winrei windows ID</code></td><td>列出应用的窗口</td></tr>
-  <tr><td><code>winrei screenshot --out FILE ID</code></td><td>截取窗口。有多个窗口时，用 <code>--window W</code> 指定。</td></tr>
-  <tr><td><code>winrei place --window W --width W --height H ID</code></td><td>调整窗口的大小和位置。省略 <code>--x</code> 和 <code>--y</code> 时，窗口会移到屏幕左上角。</td></tr>
+  <tr><th scope="row"><code>winrei windows ID</code></th><td>列出应用的窗口</td></tr>
+  <tr><th scope="row"><code>winrei screenshot --out FILE ID</code></th><td>截取窗口。有多个窗口时，用 <code>--window W</code> 指定。</td></tr>
+  <tr><th scope="row"><code>winrei place --window W --width W --height H ID</code></th><td>调整窗口的大小和位置。省略 <code>--x</code> 和 <code>--y</code> 时，窗口会移到屏幕左上角。</td></tr>
 </table>
 
 <h2 id="files">文件</h2>
 <table>
-  <tr><td><code>winrei preview</code></td><td>查看哪些文件会发送，哪些不会</td></tr>
-  <tr><td><code>winrei pull --out FILE PATH</code></td><td>从 PC 取回一个文件</td></tr>
-  <tr><td><code>winrei conflict ID</code></td><td>列出 Mac 和 PC 上不一致的文件</td></tr>
-  <tr><td><code>winrei resolve --mac PATH --pc PATH ID</code></td><td>为每个文件决定保留哪个版本。<code>all</code> 表示全部文件。</td></tr>
-  <tr><td><code>winrei run --allow-once PATH -- PROGRAM …</code></td><td>临时发送一个平时不会发送的文件，例如 <code>.env</code>，仅本次有效。被 Git 忽略的文件不能这样发送。</td></tr>
+  <tr><th scope="row"><code>winrei preview</code></th><td>查看会发送多少个文件、哪些不会发送。加上 <code>--json</code> 可以列出全部文件。</td></tr>
+  <tr><th scope="row"><code>winrei pull --out FILE PATH</code></th><td>从 PC 取回一个文件</td></tr>
+  <tr><th scope="row"><code>winrei conflict ID</code></th><td>列出 Mac 和 PC 上不一致的文件</td></tr>
+  <tr><th scope="row"><code>winrei resolve --mac PATH --pc PATH ID</code></th><td>为每个文件决定保留哪个版本。<code>all</code> 表示全部文件。</td></tr>
+  <tr><th scope="row"><code>winrei run --allow-once PATH -- PROGRAM …</code></th><td>临时发送一个平时不会发送的文件，例如 <code>.env</code>，仅本次有效。被 Git 忽略的文件不能这样发送。</td></tr>
 </table>
 
 <h2 id="pcs">PC</h2>
 <table>
-  <tr><td><code>winrei list</code></td><td>列出你的 PC</td></tr>
-  <tr><td><code>winrei inspect</code></td><td>实际运行一条命令并传输一个小文件，检查连接是否正常</td></tr>
-  <tr><td><code>winrei default NAME</code></td><td>设置默认使用的 PC</td></tr>
-  <tr><td><code>winrei map NAME</code></td><td>这个项目固定使用这台 PC</td></tr>
-  <tr><td><code>winrei desktop</code></td><td>用 Windows App 打开 PC 的桌面</td></tr>
-  <tr><td><code>winrei revoke NAME</code></td><td>断开一台 PC</td></tr>
+  <tr><th scope="row"><code>winrei list</code></th><td>列出你的 PC</td></tr>
+  <tr><th scope="row"><code>winrei inspect</code></th><td>实际运行一条命令并传输一个小文件，检查连接是否正常</td></tr>
+  <tr><th scope="row"><code>winrei default NAME</code></th><td>设置默认使用的 PC</td></tr>
+  <tr><th scope="row"><code>winrei map NAME</code></th><td>这个项目固定使用这台 PC</td></tr>
+  <tr><th scope="row"><code>winrei desktop</code></th><td>用 Windows App 打开 PC 的桌面</td></tr>
+  <tr><th scope="row"><code>winrei revoke NAME</code></th><td>断开一台 PC</td></tr>
 </table>
 
 <h2 id="tips">使用提示</h2>
@@ -51,9 +51,9 @@ winrei screenshot --out window.png ID          <i># 截取应用窗口</i></code
   <li>WinRei 的选项写在 <code>--</code> 前面，要运行的程序写在后面。</li>
   <li><code>npm</code>、<code>npx</code>、<code>yarn</code> 和 <code>pnpm</code> 在 Windows 上是批处理文件，需要通过 <code>cmd</code> 启动。
 <pre><code>winrei run -- cmd /c npm test</code></pre></li>
-  <li><code>ID</code> 只写前六个字符就够了。</li>
+  <li><code>ID</code> 通常只写前六个字符就够了。如果和别的命令重复，请多写几位。</li>
   <li>加上 <code>--target NAME</code>，可以只让这一条命令在指定的 PC 上运行。</li>
-  <li>返回的就是程序本身的退出码。WinRei 自己的提示都以 <code>winrei:</code> 开头。</li>
+  <li><code>winrei run</code> 返回的就是程序本身的退出码，大于 255 时返回 1。WinRei 自己的提示都以 <code>winrei:</code> 开头。</li>
   <li>如果有些文件永远不想发送，就在项目里放一个 <code>winrei.yaml</code>。路径从项目文件夹写起，<code>*</code> 不会匹配子文件夹里的内容。
 <pre><code>exclude:
   - docs

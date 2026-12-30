@@ -4,12 +4,12 @@
 <h2 id="setup">PC 上的安装中断了</h2>
 <p>提示里会写明该怎么做，最后附有错误编号，例如 <code>25-10048</code>。前一个数字表示停在了哪一步。</p>
 <table>
-  <tr><td>23</td><td>把 PC 接入 Mac 所在的网络。如果用不到 VPN，请关闭它。</td></tr>
-  <tr><td>25</td><td>有其他程序占用了端口 49731 或 49732。关闭它，然后重试。</td></tr>
-  <tr><td>26</td><td>Windows 防火墙阻止了所有传入连接。更改之前，请先询问 PC 的管理员。</td></tr>
-  <tr><td>27</td><td>受 PC 上的策略限制，新的防火墙规则不会生效，只有管理员可以更改。</td></tr>
-  <tr><td>36</td><td>安装期间，账户、网络或安装文件发生了变化。请重新开始安装。</td></tr>
-  <tr><td>38</td><td>请直接双击打开安装文件，不要使用“以管理员身份运行”。</td></tr>
+  <tr><th scope="row">23</th><td>把 PC 接入 Mac 所在的网络。如果用不到 VPN，请关闭它。</td></tr>
+  <tr><th scope="row">25</th><td>有其他程序占用了端口 49731 或 49732。关闭它，然后重试。</td></tr>
+  <tr><th scope="row">26</th><td>Windows 防火墙阻止了所有传入连接。更改之前，请先询问 PC 的管理员。</td></tr>
+  <tr><th scope="row">27</th><td>受 PC 上的策略限制，新的防火墙规则不会生效，只有管理员可以更改。</td></tr>
+  <tr><th scope="row">36</th><td>安装期间，账户、网络或安装文件发生了变化。请重新开始安装。</td></tr>
+  <tr><th scope="row">38</th><td>请直接双击打开安装文件，不要使用“以管理员身份运行”。</td></tr>
 </table>
 <p>如果是其他编号，请按提示操作。如果仍未解决，请重启 PC，用同一个账户登录，再重新打开安装文件。如果提示查看 README.txt，请先不要重新安装，先阅读 <a href="{{file "NOTICES.txt"}}">NOTICES.txt</a> 中的“无法继续安装时”。不要手动删除残留文件，请用安装文件<a href="{{page "manage"}}#remove">卸载 WinRei Host</a>。</p>
 
@@ -26,13 +26,13 @@
 
 <h2 id="unreachable">PC 拒绝连接或没有响应</h2>
 <table>
-  <tr><td>访问已暂停<br><code>Access is paused</code></td><td>在 PC 上点击<b>恢复访问</b>。</td></tr>
-  <tr><td>PC 没有响应<br><code>did not answer</code></td><td>确认 PC 已开机、没有睡眠，并且在同一网络中。</td></tr>
-  <tr><td>WinRei 无法使用密钥<br><code>cannot use its key</code></td><td>在 PC 上打开 WinRei Host，断开这台 Mac，再用新的连接码<a href="{{page "install"}}#connect">重新连接</a>。</td></tr>
-  <tr><td>PC 不接受这台 Mac<br><code>does not accept this Mac</code></td><td>PC 上已断开这台 Mac。请<a href="{{page "install"}}#connect">重新连接</a>。</td></tr>
-  <tr><td>响应的是另一台 PC<br><code>Another PC answered</code></td><td>没有发送任何内容。如果你重装过 WinRei Host，请用新的连接码连接；如果没有，请查一下现在是哪台 PC 在用这个地址。</td></tr>
-  <tr><td>PC 上的 WinRei 版本太旧<br><code>is too old</code></td><td>把 <a href="{{page "manage"}}#update">PC 更新</a>到与 Mac 相同的版本。</td></tr>
-  <tr><td>另一条命令正在使用这个项目<br><code>Another command still uses this project</code></td><td>应用、后台命令或它们启动的程序还在运行。请关闭它，或用 <code>winrei cancel ID</code> 结束。如果命令本身已经结束，请加上 <code>--force</code>。</td></tr>
+  <tr><th scope="row">访问已暂停<br><code>Access is paused</code></th><td>在 PC 上点击<b>恢复访问</b>。</td></tr>
+  <tr><th scope="row">PC 没有响应<br><code>did not answer</code></th><td>确认 PC 已开机、没有睡眠，并且在同一网络中。</td></tr>
+  <tr><th scope="row">WinRei 无法使用密钥<br><code>cannot use its key</code></th><td>在 PC 上打开 WinRei Host，断开这台 Mac，再用新的连接码<a href="{{page "install"}}#connect">重新连接</a>。</td></tr>
+  <tr><th scope="row">PC 不接受这台 Mac<br><code>does not accept this Mac</code></th><td>PC 上已断开这台 Mac。请<a href="{{page "install"}}#connect">重新连接</a>。</td></tr>
+  <tr><th scope="row">响应的是另一台 PC<br><code>Another PC answered</code></th><td>没有发送任何内容。如果你重装过 WinRei Host，请用新的连接码连接；如果没有，请查一下现在是哪台 PC 在用这个地址。</td></tr>
+  <tr><th scope="row">PC 上的 WinRei 版本太旧<br><code>is too old</code></th><td>把 <a href="{{page "manage"}}#update">PC 更新</a>到与 Mac 相同的版本。</td></tr>
+  <tr><th scope="row">另一条命令正在使用这个项目<br><code>Another command still uses this project</code></th><td>应用、后台命令或它们启动的程序还在运行。请关闭它，或用 <code>winrei cancel ID</code> 请求关闭。如果没有反应，或者命令本身已经结束，请加上 <code>--force</code>，但未保存的内容会丢失。</td></tr>
 </table>
 <p>如果锁定 PC 之后 WinRei Host 的窗口不见了，点击系统托盘中的图标即可。如果图标也不见了，请打开 <code>C:\Program Files\WinRei\WinReiHost.exe</code>。没有窗口时，已连接的 Mac 仍然可以使用。</p>
 

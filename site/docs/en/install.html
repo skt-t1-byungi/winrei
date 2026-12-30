@@ -11,6 +11,8 @@
 </ul>
 
 <h2 id="pc">1. Set up the PC</h2>
+<p class="note"><strong>The setup file isn’t signed.</strong> Windows may warn you or block it. Compare it with the <a href="{{file "SHA256SUMS"}}">published checksums</a> before you open it. If your organization blocks unsigned programs, follow its rules.</p>
+<pre><code>Get-FileHash .\WinRei-Setup.exe -Algorithm SHA256</code></pre>
 <div class="with">
 <ol class="steps">
   <li>Connect the PC to the network of your Mac, then sign in to Windows with the account that should run your commands. WinRei Host works only with this account and this network. <a href="{{file "WinRei-Setup.exe"}}">{{word "windows"}}</a></li>
@@ -19,15 +21,13 @@
 </ol>
 <figure>{{shot "pc-first" "WinRei Host right after setup. No Mac is connected yet, and the Connect a Mac button is ready."}}<figcaption>WinRei Host on the PC, right after setup</figcaption></figure>
 </div>
-<p class="note"><strong>The setup file isn’t signed.</strong> Windows may warn you or block it. Compare it with the <a href="{{file "SHA256SUMS"}}">published checksums</a> before you open it. If your organization blocks unsigned programs, follow its rules.</p>
-<pre><code>Get-FileHash .\WinRei-Setup.exe -Algorithm SHA256</code></pre>
 <details>
 <summary>What setup changes on the PC</summary>
 <table>
-  <tr><td><code>C:\Program Files\WinRei</code></td><td>The program</td></tr>
-  <tr><td>Service <code>WinReiHost</code></td><td>Starts with Windows and accepts your Macs</td></tr>
-  <tr><td>Startup entry</td><td>Shows the tray icon when you sign in</td></tr>
-  <tr><td>Two firewall rules, TCP 49731 and 49732</td><td>Let your Mac in, from this network only</td></tr>
+  <tr><th scope="row"><code>C:\Program Files\WinRei</code></th><td>The program</td></tr>
+  <tr><th scope="row">Service <code>WinReiHost</code></th><td>Starts with Windows and accepts your Macs</td></tr>
+  <tr><th scope="row">Startup entry</th><td>Shows the tray icon when you sign in</td></tr>
+  <tr><th scope="row">Two firewall rules, TCP 49731 and 49732</th><td>Let your Mac in, from this network only</td></tr>
 </table>
 <p>OpenSSH, your own SSH keys and the Remote Desktop settings stay as they are. To read the full list first, run this in PowerShell. It changes nothing.</p>
 <pre><code>.\WinRei-Setup.exe --machine-plan | Out-String</code></pre>
@@ -49,6 +49,7 @@
 <figure><figcaption><strong>On the PC</strong>The code appears here</figcaption>{{shot "pc-code" "WinRei Host shows a six-digit connection code, the time left and what a Mac with the code can do."}}</figure>
 <figure><figcaption><strong>On the Mac</strong>Type it here</figcaption>{{shot "mac-code" "WinRei on the Mac with the six digits typed in."}}</figure>
 </div>
+<p class="note"><strong>Treat the code like a password.</strong> Whoever types it first gets in, and a connected Mac can <a href="{{page "security"}}#rights">run any command</a> as your Windows account. Keep it out of chats and shared screens.</p>
 <ol class="steps">
   <li>On the PC, choose <b>Connect a Mac</b>. The code is valid for two minutes. Leave the window open, because hiding it cancels the code.</li>
   <li>On the Mac, pick the PC under <b>Nearby PCs</b> and choose <b>Continue</b>.</li>
@@ -56,11 +57,10 @@
   <li>The PC now shows the name of the Mac. Choose <b>Close</b> if it’s yours, or <b>Disconnect</b> if you don’t recognize it.</li>
 </ol>
 <figure>{{shot "pc-notice" "WinRei Host names the Mac that just connected and offers Disconnect and Close."}}<figcaption>The PC tells you which Mac connected</figcaption></figure>
-<p class="note"><strong>Treat the code like a password.</strong> Whoever types it first gets in, and a connected Mac can <a href="{{page "security"}}#rights">run any command</a> as your Windows account. Keep it out of chats and shared screens.</p>
 
 <h2 id="try">4. Try it</h2>
+<p>The first run sends your project without ignored files and possible secrets, and later runs send only what changed. To see the files first, run <code>winrei preview --json</code> in the project folder. It lists them and sends nothing.</p>
 <p>Open a project in Claude Code or Codex on the Mac and ask.</p>
 <blockquote>Build this app on my Windows PC and show me its first window.</blockquote>
 <p>Or run a command you already use from the project folder.</p>
 <pre><code>winrei run -- dotnet test</code></pre>
-<p>The first run sends your project without ignored files and possible secrets, and later runs send only what changed. To see the list of files without sending anything, use <code>winrei preview</code>.</p>

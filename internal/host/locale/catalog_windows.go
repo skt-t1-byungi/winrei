@@ -202,7 +202,7 @@ var japanese = Text{
 
 	Macs: "接続済みのMac", NoMacs: "接続済みのMacはまだありません。",
 	ConnectHint: "「Macを接続」を押すと接続コードが表示されます。そのコードをMacのWinReiに入力してください。",
-	Since:       "%sに接続", Undated: "接続日の記録なし", Connecting: "接続処理中", TimeLeft: "後に無効",
+	Since:       "%sに接続", Undated: "接続日の記録なし", Connecting: "接続処理中", TimeLeft: "残り時間",
 	DisconnectAsk:   "再接続には新しいコードが必要です。起動済みのプログラムは動き続けることがあります。",
 	DisconnectAdmin: "再接続には新しいコードが必要です。悪意のあるMacに管理者権限が残るおそれがあります。",
 	AdminLimit:      "管理者権限のため、解除後も悪意あるMacを止めきれません。",
@@ -211,7 +211,7 @@ var japanese = Text{
 
 	FromList:    "Macで%sを選び、このコードを入力してください。",
 	FromAddress: "一覧にない場合はアドレスを入力: %s", HideHint: "このウィンドウを隠すとコードは無効になります。",
-	AdminTitle: "接続したMacは管理者としてPC全体を操作できます", PublicTitle: "パブリックネットワークです",
+	AdminTitle: "接続したMacはPC全体を操作できます", PublicTitle: "パブリックネットワークです",
 	PublicDetail: "このコードをほかの人に見せないでください。", Unread: "未確認の新しいMac: %d台",
 	MacRights: "このコードを入力したMacにできること", RunCommand: "コマンド実行", Authority: "このユーザーの権限（プロジェクト外も可）",
 	Transfer: "ファイル転送", FileScope: "プロジェクトとその成果物", Capture: "スクリーンショット", WindowScope: "そのMacから起動したアプリのウィンドウのみ",

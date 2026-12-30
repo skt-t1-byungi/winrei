@@ -947,29 +947,31 @@ func TestSignIn(t *testing.T) {
 	for _, lang := range languages {
 		for _, microsoft := range []bool{true, false} {
 			for _, locked := range []bool{true, false} {
-				synctest.Test(t, func(t *testing.T) {
-					d := snapshot{pcs: []devices.Device{{ID: "pc", Alias: "desk", State: "ready", RDP: "ready", Account: v1.Account{Name: "demo", Microsoft: microsoft}}}}
-					a := newApp(lang, d)
-					a.load = func() (snapshot, error) { return d, nil }
-					a.openURL = func(string) {}
-					a.signInOptions = func(context.Context, devices.Device) error {
-						if locked {
-							return devices.ErrScreen
+				t.Run(lang, func(t *testing.T) {
+					synctest.Test(t, func(t *testing.T) {
+						d := snapshot{pcs: []devices.Device{{ID: "pc", Alias: "desk", State: "ready", RDP: "ready", Account: v1.Account{Name: "demo", Microsoft: microsoft}}}}
+						a := newApp(lang, d)
+						a.load = func() (snapshot, error) { return d, nil }
+						a.openURL = func(string) {}
+						a.signInOptions = func(context.Context, devices.Device) error {
+							if locked {
+								return devices.ErrScreen
+							}
+							return nil
 						}
-						return nil
-					}
-					a.tried.Set(attempt(d.pcs[0]))
-					tt := renderAt(t, a.window, minWidth, minHeight)
-					click(t, tt, a.t("비밀번호 설정…", "Set password…"))
-					settle(tt)
-					hint := a.next.Peek()
-					got, _ := tt.Find(hint)
-					whole, ok := renderAt(t, func() {
-						ui.Row().Children(func() { ui.Text(hint).Style(design.Small, s.SingleLine(true), s.NoShrink(true)) })
-					}, 1200, minHeight).Find(hint)
-					if !ok || got.W < whole.W {
-						t.Error("cut off", hint, got.W, whole.W)
-					}
+						a.tried.Set(attempt(d.pcs[0]))
+						tt := renderAt(t, a.window, minWidth, minHeight)
+						click(t, tt, a.t("비밀번호 설정…", "Set password…"))
+						settle(tt)
+						hint := a.next.Peek()
+						got, _ := tt.Find(hint)
+						whole, ok := renderAt(t, func() {
+							ui.Row().Children(func() { ui.Text(hint).Style(design.Small, s.SingleLine(true), s.NoShrink(true)) })
+						}, 1200, minHeight).Find(hint)
+						if !ok || got.W < whole.W {
+							t.Error("cut off", hint, got.W, whole.W)
+						}
+					})
 				})
 			}
 		}

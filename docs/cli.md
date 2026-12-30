@@ -52,7 +52,8 @@ the command was typed wrong. Everything else that fails returns 1.
   leave out working tools. A different payload (`update`) may be older.
   After a link error, check the tool states under `setup` in the JSON error
   if present, or run `setup` again.
-- `preview` lists what is sent and what is left out. It counts the permissions
+- `preview` counts what is sent and lists what is left out, and `--json` lists
+  both. It also counts the permissions
   that are saved for the PC that `run` would use.
 - `inspect` checks a disposable command and a temporary file round trip
   including removal. A successful connection alone does not mark the PC ready.

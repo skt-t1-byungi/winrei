@@ -70,11 +70,12 @@ func printable(b []byte) string {
 const closers = "[\"'`\\\\)\\]}]{0,4}[ \\t]*(?:(?:is|was|value)[ \\t]*)?"
 
 const secretNames = `(?:pass(?:word|wd|phrase|code)|pwd|secret|token|credential|cookie|authorization|` +
-	`(?:api|access|private|secret|account|encryption|signing|shared|license)[-_ .]?key|비밀번호|패스워드|암호|토큰|인증키)`
+	`(?:api|access|private|secret|account|encryption|signing|shared|license)[-_ .]?key|비밀번호|패스워드|암호|토큰|인증키|` +
+	`パスワード|トークン|認証キー|密码|密碼|口令|令牌|权杖|權杖|密钥|金鑰)`
 
 var (
 	// After a colon, name.go:12 is a position. Only = accepts dots in the name.
-	assignment = regexp.MustCompile(`(?i)(?:` + secretNames + `[\w-]*|[_-]pass|_auth|[?&]sig)` + closers + `:=?|` +
+	assignment = regexp.MustCompile(`(?i)(?:` + secretNames + `[\w-]*|[_-]pass|_auth|[?&]sig)` + closers + `[:：]=?|` +
 		`(?i)(?:` + secretNames + `[\w.-]*|[_-]pass|_auth|[?&]sig)` + closers + `(?:=>|={1,3})`)
 	option = regexp.MustCompile(`(?i)(?:^|[\s"'\[(,])--?[\w-]*` + secretNames + `[\w-]*(?:["']?[ \t]+|["'],[ \t]*)`)
 	// Where an unquoted value gives way to the next name.
@@ -286,8 +287,9 @@ func hideValues(line string) (string, int, remainder) {
 	has := func(words ...string) bool {
 		return slices.ContainsFunc(words, func(w string) bool { return strings.Contains(lower, w) })
 	}
-	named := has("pass", "pwd", "secret", "token", "key", "credential", "cookie", "auth", "sig", "비밀번호", "패스워드", "암호", "토큰", "인증키")
-	if named && strings.ContainsAny(line, ":=") {
+	named := has("pass", "pwd", "secret", "token", "key", "credential", "cookie", "auth", "sig", "비밀번호", "패스워드", "암호", "토큰", "인증키",
+		"パスワード", "トークン", "認証キー", "密码", "密碼", "口令", "令牌", "权杖", "權杖", "密钥", "金鑰")
+	if named && strings.ContainsAny(line, ":：=") {
 		spans, open = assigned(line)
 	}
 	add := func(from, to int) {
@@ -399,7 +401,7 @@ func assigned(line string) (spans []span, open remainder) {
 		}
 		from, to := pos+m[0], pos+m[1]
 		match := strings.ToLower(text[from:to])
-		colon := strings.HasSuffix(match, ":")
+		colon := strings.HasSuffix(match, ":") || strings.HasSuffix(match, "：")
 		if colon && strings.HasPrefix(text[to:], ":") {
 			pos = to + 1 // a scope such as Token::None
 			continue

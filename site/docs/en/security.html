@@ -21,7 +21,7 @@
 <ul>
   <li><strong>No outside audit.</strong> So far only AI has reviewed the connection and the setup. The library behind the code exchange, <a href="https://github.com/backkem/spake2-go"><code>spake2-go</code></a>, has never been audited either.</li>
   <li><strong>The Windows setup file isn’t signed.</strong> A matching checksum shows that the file is intact. It doesn’t prove who made it.</li>
-  <li><strong>Secrets are recognized by pattern.</strong> WinRei leaves out files such as <code>.env</code> and hides values that look like secrets, but it will miss some. Check <code>winrei preview</code> before the first run of a project.</li>
+  <li><strong>Secrets are recognized by pattern.</strong> WinRei leaves out files such as <code>.env</code> and hides values that look like secrets, but it will miss some. Before the first run of a project, look through the files that <code>winrei preview --json</code> lists.</li>
   <li><strong>The PC has a name on the network.</strong> On a private network, other devices can see the computer name while access isn’t paused. On a public one, WinRei uses a neutral name.</li>
   <li><strong>Programs on the PC are trusted.</strong> One that runs as the same Windows account can read the code from the screen or close the notice about a new Mac.</li>
   <li><strong>Your agent sees the results.</strong> Output and screenshots it reads go to its AI service.</li>

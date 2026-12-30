@@ -109,6 +109,8 @@ func TestHide(t *testing.T) {
 		{"x-api-key: a1", "x-api-key: [hidden]"},
 		{"비밀번호: 가나다 라", "비밀번호: [hidden]"},
 		{"새 토큰=a1 입니다", "새 토큰=[hidden] 입니다"},
+		{"パスワード：a1", "パスワード：[hidden]"},
+		{"初始密码：a1", "初始密码：[hidden]"},
 		{"오류 password=비밀 발생", "오류 password=[hidden] 발생"},
 		{"Authorization: Bearer abc.def", "Authorization: Bearer [hidden]"},
 		{"Authorization: Digest username=a, response=b", "Authorization: Digest [hidden]"},
@@ -174,7 +176,7 @@ func TestHide(t *testing.T) {
 }
 
 func TestHideNames(t *testing.T) {
-	for _, name := range []string{"password", "passwd", "PWD", "passphrase", "DB_PASS", "access_key", "PRIVATE_KEY", "private key", "apiKey", "x-api-key", "Authorization", "AWS_SECRET_ACCESS_KEY", "AccountKey", "SharedAccessKey", "credentials", "cookie", "GITHUB_TOKEN", "refreshToken", "패스워드", "암호", "인증키"} {
+	for _, name := range []string{"password", "passwd", "PWD", "passphrase", "DB_PASS", "access_key", "PRIVATE_KEY", "private key", "apiKey", "x-api-key", "Authorization", "AWS_SECRET_ACCESS_KEY", "AccountKey", "SharedAccessKey", "credentials", "cookie", "GITHUB_TOKEN", "refreshToken", "패스워드", "암호", "인증키", "パスワード", "APIトークン", "密码", "密碼", "访问令牌", "API 金鑰"} {
 		for _, form := range []string{"%=synthetic", "% = synthetic", "%: synthetic", "%:\n  synthetic", "%=\nsynthetic", `"%": "synthetic"`, `"%":"synthetic"`, `"%" : 'synthetic'`, "export %=synthetic", "-e %=synthetic", "로그 %=synthetic 끝"} {
 			text := strings.ReplaceAll(form, "%", name)
 			if got, n := hide(text); strings.Contains(got, "synthetic") || !strings.Contains(got, name) || n != 1 {

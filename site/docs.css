@@ -35,7 +35,7 @@
 .docs .steps > li::before { content: counter(step); position: absolute; left: 0; top: .22em; width: 24px; height: 24px; background: var(--ink); color: #fff; font: 600 13px/24px var(--sans); text-align: center; clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 0 100%) }
 
 .docs :not(pre) > code { padding: .12em .3em; background: var(--panel); font-size: .88em; color: var(--ink); white-space: nowrap }
-.docs td:first-child > code { white-space: normal }
+.docs th > code { white-space: normal }
 .docs pre { padding: 15px 18px; overflow-x: auto; background: var(--ink); color: #eef3f7; font: 400 14.5px/1.65 var(--mono); clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%) }
 .docs pre:focus-visible { outline-color: #fff; outline-offset: -5px }
 .docs pre i { font-style: normal; color: #93a6b7 }
@@ -45,10 +45,10 @@
 .docs .note { padding: 15px 20px; background: var(--panel); font-size: 16px }
 
 .docs table { width: 100%; border-collapse: collapse; font-size: 16px; line-height: 1.55 }
-.docs td { padding: 11px 0; border-bottom: 1px solid var(--line); vertical-align: top }
-.docs td:first-child { width: 42%; padding-right: 24px; color: var(--ink) }
-.docs td:first-child:where(:has(code)) { width: 48% }
-.docs #setup ~ table:first-of-type td:first-child { width: 3.2em; font-weight: 650; font-variant-numeric: tabular-nums }
+.docs :is(th, td) { padding: 11px 0; border-bottom: 1px solid var(--line); vertical-align: top }
+.docs th { width: 42%; padding-right: 24px; font-weight: inherit; text-align: left; color: var(--ink) }
+.docs th:where(:has(code)) { width: 48% }
+.docs #setup ~ table:first-of-type th { width: 3.2em; font-weight: 650; font-variant-numeric: tabular-nums }
 .docs summary { cursor: pointer; font-weight: 600; color: var(--ink) }
 
 .docs figcaption { margin-top: 10px; font-size: 14px; line-height: 1.5; color: var(--muted) }
@@ -88,9 +88,9 @@
   .docs { font-size: 16px }
   .docs h1 { font-size: clamp(29px, 8.4vw, 32px) }
   .docs .both { grid-template-columns: minmax(0, 1fr) }
-  .docs td, .docs tr { display: block }
-  .docs td:first-child { width: auto; padding: 12px 0 0; border: 0 }
-  .docs td:last-child { padding-top: 4px }
+  .docs :is(th, td, tr) { display: block }
+  .docs th { width: auto; padding: 12px 0 0; border: 0 }
+  .docs td { padding-top: 4px }
   .docs :not(pre) > code { white-space: normal; overflow-wrap: anywhere }
 }
 @media print {

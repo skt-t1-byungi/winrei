@@ -219,10 +219,10 @@
     "zh-Hans": "这台 PC 上没有 WinRei Host。打开安装文件即可安装。",
     "zh-Hant": "這台 PC 沒有 WinRei Host。開啟安裝檔即可安裝。"
   },
-  "WinRei Host on this PC is incomplete or was changed. See “If setup can’t continue” in README.txt.": {
-    "ja": "このPCのWinRei Hostは、一部が欠けているか変更されています。README.txtの「セットアップを続行できないとき」をご覧ください。",
-    "zh-Hans": "这台 PC 上的 WinRei Host 不完整或已被改动。请查看 README.txt 中的“无法继续安装时”。",
-    "zh-Hant": "這台 PC 上的 WinRei Host 不完整或已被變更。請參閱 README.txt 的「無法繼續安裝時」。"
+  "WinRei Host on this PC is incomplete or was changed. See “If setup can’t continue” in README.txt or NOTICES.txt.": {
+    "ja": "このPCのWinRei Hostは、一部が欠けているか変更されています。README.txtまたはNOTICES.txtの「セットアップを続行できないとき」をご覧ください。",
+    "zh-Hans": "这台 PC 上的 WinRei Host 不完整或已被改动。请查看 README.txt 或 NOTICES.txt 中的“无法继续安装时”。",
+    "zh-Hant": "這台 PC 上的 WinRei Host 不完整或已被變更。請參閱 README.txt 或 NOTICES.txt 的「無法繼續安裝時」。"
   },
   "Setup couldn’t write its files. Check the free space and your security software, then try again.": {
     "ja": "ファイルを書き込めませんでした。空き容量とセキュリティソフトを確認してから、もう一度お試しください。",
@@ -294,10 +294,10 @@
     "zh-Hans": "这台 PC 上仍有部分内容残留。请重启 PC，然后加上 --machine-remove 选项运行安装文件。",
     "zh-Hant": "這台 PC 上仍有部分項目。請重新啟動 PC，然後加上 --machine-remove 執行安裝檔。"
   },
-  "Some items stayed, because they may not be WinRei’s. Don’t install again yet. See “If setup can’t continue” in README.txt.": {
-    "ja": "WinReiのものと確認できない項目は、そのまま残しました。まだ再インストールせず、README.txtの「セットアップを続行できないとき」をご覧ください。",
-    "zh-Hans": "有些内容可能不属于 WinRei，因此没有删除。请先不要重新安装，先查看 README.txt 中的“无法继续安装时”。",
-    "zh-Hant": "有些項目可能不屬於 WinRei，因此保留下來。請先不要重新安裝，並參閱 README.txt 的「無法繼續安裝時」。"
+  "Some items stayed, because they may not be WinRei’s. Don’t install again yet. See “If setup can’t continue” in README.txt or NOTICES.txt.": {
+    "ja": "WinReiのものと確認できない項目は、そのまま残しました。まだ再インストールせず、README.txtまたはNOTICES.txtの「セットアップを続行できないとき」をご覧ください。",
+    "zh-Hans": "有些内容可能不属于 WinRei，因此没有删除。请先不要重新安装，先查看 README.txt 或 NOTICES.txt 中的“无法继续安装时”。",
+    "zh-Hant": "有些項目可能不屬於 WinRei，因此保留下來。請先不要重新安裝，並參閱 README.txt 或 NOTICES.txt 的「無法繼續安裝時」。"
   },
   "The WinRei service isn’t responding. Restart this PC and try again.": {
     "ja": "WinReiのサービスが応答しません。PCを再起動してから、もう一度お試しください。",

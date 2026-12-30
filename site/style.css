@@ -59,8 +59,8 @@ code { font-family: var(--mono) }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px }
 :any-link:hover { text-decoration-color: var(--red) }
 .wrap { padding-inline: var(--side) }
-.skip { position: absolute; left: var(--edge); top: -60px; z-index: 9; padding: 10px 16px; background: var(--ink); color: #fff }
-.skip:focus { top: 12px }
+.skip { position: absolute; left: var(--edge); top: 0; z-index: 9; transform: translateY(-100%); padding: 10px 16px; background: var(--ink); color: #fff }
+.skip:focus { top: 12px; transform: none }
 
 h1, h2, h3, [data-display] { font-family: var(--display); font-weight: 900; color: var(--ink); letter-spacing: -.008em }
 h2 { font-size: clamp(33px, 4.1vw, 58px); line-height: 1.12; text-wrap: balance }

@@ -27,7 +27,10 @@ func TestPages(t *testing.T) {
 	if err := render("../../site", dst, tag); err != nil {
 		t.Fatal(err)
 	}
-	unsigned := map[string]string{"en": "unsigned", "ko": "서명", "ja": "署名", "zh-Hans": "签名", "zh-Hant": "簽署"}
+	unsigned := map[string]*regexp.Regexp{
+		"en": regexp.MustCompile(`is unsigned|isn’t signed`), "ko": regexp.MustCompile(`서명되지 않아|서명이 없습니다`),
+		"ja": regexp.MustCompile(`署名がありません`), "zh-Hans": regexp.MustCompile(`没有签名`), "zh-Hant": regexp.MustCompile(`未經簽署`),
+	}
 	pages := map[string]string{}
 	for _, lang := range languages {
 		pages[home(lang)] = ""
@@ -49,7 +52,7 @@ func TestPages(t *testing.T) {
 	texts := map[string]string{"install.md": string(guide)}
 	for _, lang := range languages {
 		texts[home(lang)] = pages[home(lang)]
-		if !strings.Contains(pages[home(lang)], unsigned[lang]) || !strings.Contains(pages[docPath(lang, "install")], unsigned[lang]) {
+		if !unsigned[lang].MatchString(pages[home(lang)]) || !unsigned[lang].MatchString(pages[docPath(lang, "install")]) {
 			t.Errorf("missing unsigned warning in %s", lang)
 		}
 	}
@@ -94,17 +97,23 @@ func TestPages(t *testing.T) {
 		t.Fatal(err)
 	}
 	title := regexp.MustCompile(`(?s)<h[1-3][ >].*?</h[1-3]>|data-display>[^<]*`)
-	markup := regexp.MustCompile(`(?s)<.*?>|.*>`)
+	markup := regexp.MustCompile(`(?s)<.*?>|^data-display>`)
+	titles := map[string]string{}
 	for _, lang := range languages {
-		font := held[cmp.Or(map[string]string{"en": "ko"}[lang], lang)]
-		used := strings.Join(title.FindAllString(pages[home(lang)], -1), "")
+		var used string
+		for _, text := range title.FindAllString(pages[home(lang)], -1) {
+			used += markup.ReplaceAllString(text, "")
+		}
 		for _, page := range docs {
 			top, _, _ := strings.Cut(pages[docPath(lang, page)], "</h1>")
-			used += top[strings.LastIndex(top, "<h1>"):]
+			used += top[strings.LastIndex(top, "<h1>")+len("<h1>"):]
 		}
-		for _, c := range markup.ReplaceAllString(used, "") {
-			if c > 0x2E80 && !strings.ContainsRune(font, c) {
-				t.Errorf("no %c in the title font of %s", c, lang)
+		titles[cmp.Or(map[string]string{"en": "ko"}[lang], lang)] += used
+	}
+	for lang, used := range titles {
+		for _, c := range used + held[lang] {
+			if c > 0x2E80 && strings.ContainsRune(used, c) != strings.ContainsRune(held[lang], c) {
+				t.Errorf("run site/fonts/build.py: %c in the titles or the font of %s only", c, lang)
 			}
 		}
 	}
@@ -114,17 +123,8 @@ func TestPages(t *testing.T) {
 	code := regexp.MustCompile(`(?s)<code>.*?</code>`)
 	comment := regexp.MustCompile(`<i>.*?</i>`)
 	button := regexp.MustCompile(`<b>(.*?)</b>`)
-	var apps strings.Builder // their source, which holds every button
-	for _, pattern := range []string{"../../internal/macui/*.go", "../../internal/macui/words.json", "../../internal/host/locale/catalog_windows.go"} {
-		files, _ := filepath.Glob(pattern)
-		for _, file := range files {
-			raw, err := os.ReadFile(file)
-			if err != nil {
-				t.Fatal(err)
-			}
-			apps.Write(raw)
-		}
-	}
+	block := regexp.MustCompile(`<(?:p|li|tr|pre|summary)[ >]`)
+	buttons := appWords(t)
 	for _, page := range docs {
 		var tags, codes string
 		for _, lang := range languages {
@@ -133,8 +133,8 @@ func TestPages(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, m := range button.FindAllStringSubmatch(string(raw), -1) {
-				if name := strings.TrimSuffix(m[1], "…"); !strings.Contains(apps.String(), `"`+name) {
-					t.Errorf("%s in %s names a button that no app has: %s", page, lang, name)
+				if name := m[1]; !strings.Contains(buttons[lang], `"`+name+`"`) && !strings.Contains(buttons[lang], `"`+name+`…"`) {
+					t.Errorf("%s in %s names a button that the apps don’t have: %s", page, lang, name)
 				}
 			}
 			var blocks []string
@@ -143,8 +143,13 @@ func TestPages(t *testing.T) {
 					blocks = append(blocks, tag)
 				}
 			}
-			found := code.FindAllString(comment.ReplaceAllString(string(raw), ""), -1)
-			slices.Sort(found)
+			// A sentence may name its commands in another order.
+			var found []string
+			for _, text := range block.Split(comment.ReplaceAllString(string(raw), ""), -1) {
+				codes := code.FindAllString(text, -1)
+				slices.Sort(codes)
+				found = append(found, strings.Join(codes, " "))
+			}
 			if lang == languages[0] {
 				tags, codes = strings.Join(blocks, "\n"), strings.Join(found, "\n")
 			} else if tags != strings.Join(blocks, "\n") || codes != strings.Join(found, "\n") {
@@ -156,5 +161,64 @@ func TestPages(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(dst, file)); !os.IsNotExist(err) {
 			t.Errorf("unexpected %s", file)
 		}
+	}
+}
+
+// appWords has the texts of both apps by language, each in quotes.
+func appWords(t *testing.T) map[string]string {
+	read := func(name string) string {
+		raw, err := os.ReadFile(filepath.Join("../../internal", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	list := map[string]string{}
+	host := read("host/locale/catalog_windows.go")
+	for _, lang := range languages {
+		_, text, _ := strings.Cut(host, `Tag: "`+lang+`"`)
+		list[lang], _, _ = strings.Cut(text, "\n}\n")
+	}
+	files, _ := filepath.Glob("../../internal/macui/*.go")
+	for _, file := range files {
+		if !strings.HasSuffix(file, "_test.go") {
+			source := read("macui/" + filepath.Base(file))
+			list["en"] += source
+			list["ko"] += source
+		}
+	}
+	var words map[string]map[string]string
+	if err := json.Unmarshal([]byte(read("macui/words.json")), &words); err != nil {
+		t.Fatal(err)
+	}
+	for _, texts := range words {
+		for lang, text := range texts {
+			list[lang] += `"` + text + `"`
+		}
+	}
+	return list
+}
+
+// A symlink could publish a private file, also as a directory on the way.
+func TestSymlinks(t *testing.T) {
+	src := filepath.Join(t.TempDir(), "site")
+	if err := os.CopyFS(src, os.DirFS("../../site")); err != nil {
+		t.Fatal(err)
+	}
+	if err := render(src, filepath.Join(t.TempDir(), "public"), "v0.1.0-alpha.2"); err != nil {
+		t.Fatal(err)
+	}
+	for _, link := range []string{"img/docs/private", "img/private.webp"} {
+		to := "ja"
+		if path.Ext(link) != "" {
+			to = "docs/ja/pc-code.webp"
+		}
+		if err := os.Symlink(to, filepath.Join(src, link)); err != nil {
+			t.Fatal(err)
+		}
+		if err := render(src, filepath.Join(t.TempDir(), "public"), "v0.1.0-alpha.2"); err == nil || !strings.Contains(err.Error(), "invalid site asset") {
+			t.Errorf("published %s: %v", link, err)
+		}
+		os.Remove(filepath.Join(src, link))
 	}
 }

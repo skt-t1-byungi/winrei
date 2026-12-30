@@ -31,6 +31,10 @@ func render(src, dst, version string) error {
 	if err := os.Mkdir(dst, 0755); err != nil {
 		return err
 	}
+	root, err := filepath.EvalSymlinks(src)
+	if err != nil {
+		return err
+	}
 	// Explicit allowlist. Keep source tools, private files and symlinks out of Pages.
 	for _, pattern := range []string{"page.js", "*.css", "img/*.webp", "img/*.png", "img/*.svg", "img/docs/*/*.webp", "fonts/*.woff2", "fonts/OFL.txt"} {
 		files, err := filepath.Glob(filepath.Join(src, pattern))
@@ -38,14 +42,15 @@ func render(src, dst, version string) error {
 			return fmt.Errorf("missing %s", pattern)
 		}
 		for _, p := range files {
-			if st, err := os.Lstat(p); err != nil || !st.Mode().IsRegular() {
-				return fmt.Errorf("invalid site asset %s", p)
-			}
-			data, err := os.ReadFile(p)
+			name, err := filepath.Rel(src, p)
 			if err != nil {
 				return err
 			}
-			name, err := filepath.Rel(src, p)
+			// Neither the file nor a directory above it may be a symlink.
+			if real, err := filepath.EvalSymlinks(p); err != nil || real != filepath.Join(root, name) {
+				return fmt.Errorf("invalid site asset %s", p)
+			}
+			data, err := os.ReadFile(p)
 			if err != nil {
 				return err
 			}

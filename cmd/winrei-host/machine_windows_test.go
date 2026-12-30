@@ -153,6 +153,12 @@ func TestFailure(t *testing.T) {
 	start := service.At(service.StepStart, errors.Join(service.ErrStart, windows.ERROR_SERVICE_REQUEST_TIMEOUT))
 	port := service.At(service.StepPorts, errors.Join(setup.ErrPorts, windows.WSAEADDRINUSE))
 	records := service.At(service.StepRecords, service.ErrPreserved)
+	// What is left on the PC, and what not to do now, in the other languages.
+	left := map[string]map[state]string{
+		"ja":      {unchanged: "何も変更を加えていません", partial: "--machine-remove", idle: "--machine-remove", unverified: "まだ再インストールせず", restored: "前のバージョンに戻しました", updated: "更新は終わりました"},
+		"zh-Hans": {unchanged: "未作任何更改", partial: "--machine-remove", idle: "--machine-remove", unverified: "先不要重新安装", restored: "已恢复到之前的版本", updated: "更新已完成"},
+		"zh-Hant": {unchanged: "沒有任何變更", partial: "--machine-remove", idle: "--machine-remove", unverified: "先不要重新安裝", restored: "已還原成先前的版本", updated: "更新已完成"},
+	}
 	for _, tc := range []struct {
 		name, command string
 		err           error
@@ -182,7 +188,14 @@ func TestFailure(t *testing.T) {
 				}
 				for _, lang := range locale.Tags() {
 					heading, text := f.text(tc.command, lang)
-					for _, want := range append(map[string][]string{"en": tc.en, "ko": tc.ko}[lang], tc.number) {
+					wants := map[string][]string{"en": tc.en, "ko": tc.ko}[lang]
+					if said, ok := left[lang]; ok {
+						wants = []string{said[tc.state]}
+						if said[tc.state] == "" {
+							t.Error("no expectation", tc.state)
+						}
+					}
+					for _, want := range append(slices.Clone(wants), tc.number) {
 						if !strings.Contains(heading+"\n"+text, want) {
 							t.Errorf("%q missing in %s: %s", want, heading, text)
 						}
@@ -317,7 +330,7 @@ func TestWords(t *testing.T) {
 // The elevated options are for the program itself, and nothing works without
 // elevation.
 func TestMachineOptions(t *testing.T) {
-	for _, args := range [][]string{{"--machine-other"}, {installCommand, "--other"}, {installCommand, review, quiet}, {removeCommand, quiet}, {planCommand, quiet}, {removeCommand, quietIn + "ko"}, {installCommand, quietIn + "ko"}, {updateCommand, quietIn + "ko", review}, {updateCommand, quietIn}, {updateCommand, quietIn + "xx"}} {
+	for _, args := range [][]string{{"--machine-other"}, {installCommand, "--other"}, {installCommand, review, quiet}, {removeCommand, quiet}, {planCommand, quiet}, {removeCommand, quietIn + "ko"}, {installCommand, quietIn + "ko"}, {updateCommand, quietIn + "ko", review}, {updateCommand, quietIn}, {updateCommand, quietIn + "xx"}, {removeCommand, reviewIn}, {removeCommand, reviewIn + "xx"}, {planCommand, reviewIn + "ko"}} {
 		if err := machineSetup(args, io.Discard); err == nil || err.Error() != "invalid-options" {
 			t.Error(args, err)
 		}

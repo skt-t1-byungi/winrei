@@ -106,7 +106,7 @@ var advice = map[service.Step][2]string{
 	service.StepStartup:   {"Setup couldn’t use the startup entry “WinReiHost”. Check whether another program added it, then try again.", "시작 항목 ‘WinReiHost’를 쓸 수 없습니다. 다른 프로그램이 등록한 것인지 확인한 뒤 다시 시도하세요."},
 	service.StepUpdating:  {"Another update is running. Wait until it ends.", "다른 업데이트가 진행 중입니다. 끝날 때까지 기다리세요."},
 	service.StepAbsent:    {"WinRei Host isn’t on this PC. Open the setup file to install it.", "이 PC에 WinRei Host가 없습니다. 설치 파일을 열면 설치합니다."},
-	service.StepRecords:   {"WinRei Host on this PC is incomplete or was changed. See “If setup can’t continue” in README.txt.", "이 PC의 WinRei Host가 온전하지 않거나 바뀌었습니다. README.txt의 ‘설치할 수 없을 때’를 보세요."},
+	service.StepRecords:   {"WinRei Host on this PC is incomplete or was changed. See “If setup can’t continue” in README.txt or NOTICES.txt.", "이 PC의 WinRei Host가 온전하지 않거나 바뀌었습니다. README.txt나 NOTICES.txt의 ‘설치할 수 없을 때’를 보세요."},
 	service.StepFiles:     {"Setup couldn’t write its files. Check the free space and your security software, then try again.", "파일을 쓰지 못했습니다. 남은 공간과 보안 프로그램을 확인한 뒤 다시 시도하세요."},
 	service.StepChanged:   {"The account, the network or the setup file changed meanwhile. Try again.", "그사이 계정이나 네트워크, 설치 파일이 바뀌었습니다. 다시 시도하세요."},
 	service.StepPreview:   {"The earlier WinRei preview is still installed for this account. Quit it, run its setup file with --uninstall and try again.", "이 계정에 예전 WinRei 미리보기가 남아 있습니다. 종료하고 그 설치 파일을 --uninstall 옵션으로 실행한 뒤 다시 시도하세요."},
@@ -150,8 +150,8 @@ func (f *failure) text(command, lang string) (heading, text string) {
 		text = pick(lang, "Some items are still on this PC. Restart it, then run the setup file with --machine-remove.",
 			"일부 항목이 이 PC에 남아 있습니다. PC를 다시 시작한 뒤 설치 파일을 --machine-remove 옵션으로 실행하세요.")
 	case f.state == unverified:
-		text = pick(lang, "Some items stayed, because they may not be WinRei’s. Don’t install again yet. See “If setup can’t continue” in README.txt.",
-			"WinRei의 것인지 확실하지 않은 항목은 그대로 두었습니다. 아직 다시 설치하지 말고 README.txt의 ‘설치할 수 없을 때’를 보세요.")
+		text = pick(lang, "Some items stayed, because they may not be WinRei’s. Don’t install again yet. See “If setup can’t continue” in README.txt or NOTICES.txt.",
+			"WinRei의 것인지 확실하지 않은 항목은 그대로 두었습니다. 아직 다시 설치하지 말고 README.txt나 NOTICES.txt의 ‘설치할 수 없을 때’를 보세요.")
 	default:
 		text = reason
 	}

@@ -67,6 +67,11 @@ func (s *site) pages() error {
 			return fmt.Errorf("%s: %w", lang, err)
 		}
 		s.words[lang] = words
+		for key := range s.words[languages[0]] {
+			if words[key] == "" {
+				return fmt.Errorf("no word %q in %s", key, lang)
+			}
+		}
 	}
 	for _, lang := range languages {
 		at := home(lang)

@@ -11,6 +11,8 @@
 </ul>
 
 <h2 id="pc">1. PCの準備</h2>
+<p class="note"><strong>セットアップファイルには署名がありません。</strong>Windowsが警告を出したり、実行をブロックしたりすることがあります。開く前に、<a href="{{file "SHA256SUMS"}}">公開しているチェックサム</a>と一致するか確認してください。会社などで署名のないプログラムが禁止されている場合は、そのルールに従ってください。</p>
+<pre><code>Get-FileHash .\WinRei-Setup.exe -Algorithm SHA256</code></pre>
 <div class="with">
 <ol class="steps">
   <li>PCをMacと同じネットワークにつなぎ、コマンドの実行に使うアカウントでWindowsにサインインします。WinRei Hostは、このアカウントとこのネットワークでしか使えません。<a href="{{file "WinRei-Setup.exe"}}">{{word "windows"}}</a></li>
@@ -19,15 +21,13 @@
 </ol>
 <figure>{{shot "pc-first" "インストール直後のWinRei Host。接続済みのMacはまだなく、「Macを接続」ボタンが表示されている。"}}<figcaption>インストール直後のWinRei Host（PC）</figcaption></figure>
 </div>
-<p class="note"><strong>セットアップファイルには署名がありません。</strong>Windowsが警告を出したり、実行をブロックしたりすることがあります。開く前に、<a href="{{file "SHA256SUMS"}}">公開しているチェックサム</a>と一致するか確認してください。会社などで署名のないプログラムが禁止されている場合は、そのルールに従ってください。</p>
-<pre><code>Get-FileHash .\WinRei-Setup.exe -Algorithm SHA256</code></pre>
 <details>
 <summary>インストールするとPCの何が変わるか</summary>
 <table>
-  <tr><td><code>C:\Program Files\WinRei</code></td><td>プログラム本体</td></tr>
-  <tr><td>サービス <code>WinReiHost</code></td><td>Windowsの起動時に自動で起動し、Macからの接続を受け付けます</td></tr>
-  <tr><td>スタートアップ項目</td><td>サインインすると通知領域にアイコンを表示します</td></tr>
-  <tr><td>ファイアウォール規則2つ（TCP 49731、49732）</td><td>Macからの接続を、このネットワーク内からに限って通します</td></tr>
+  <tr><th scope="row"><code>C:\Program Files\WinRei</code></th><td>プログラム本体</td></tr>
+  <tr><th scope="row">サービス <code>WinReiHost</code></th><td>Windowsの起動時に自動で起動し、Macからの接続を受け付けます</td></tr>
+  <tr><th scope="row">スタートアップ項目</th><td>サインインすると通知領域にアイコンを表示します</td></tr>
+  <tr><th scope="row">ファイアウォール規則2つ（TCP 49731、49732）</th><td>Macからの接続を、このネットワーク内からに限って通します</td></tr>
 </table>
 <p>OpenSSH、お使いのSSH鍵、リモート デスクトップの設定は変更しません。変更内容を事前にすべて確認したいときは、PowerShellで次のコマンドを実行してください。表示するだけで、何も変更しません。</p>
 <pre><code>.\WinRei-Setup.exe --machine-plan | Out-String</code></pre>
@@ -49,6 +49,7 @@
 <figure><figcaption><strong>PC</strong>コードが表示されます</figcaption>{{shot "pc-code" "WinRei Hostの画面。6桁の接続コードと残り時間、このコードを入力したMacにできることが表示されている。"}}</figure>
 <figure><figcaption><strong>Mac</strong>ここに入力します</figcaption>{{shot "mac-code" "MacのWinReiに6桁の数字を入力したところ。"}}</figure>
 </div>
+<p class="note"><strong>コードはパスワードと同じように扱ってください。</strong>先に入力したMacがつながってしまいます。接続したMacは、お使いのWindowsアカウントで<a href="{{page "security"}}#rights">どんなコマンドでも実行できます</a>。チャットに書いたり、共有中の画面に映したりしないでください。</p>
 <ol class="steps">
   <li>PCで<b>Macを接続</b>を押します。コードの有効時間は2分です。ウィンドウを隠すとコードが無効になるので、開いたままにしておきます。</li>
   <li>Macの<b>近くのPC</b>の一覧で、つなぎたいPCを選び、<b>続ける</b>を押します。</li>
@@ -56,11 +57,10 @@
   <li>PCに、つながったMacの名前が表示されます。自分のMacなら<b>閉じる</b>を、心当たりがなければ<b>接続を解除</b>を押してください。</li>
 </ol>
 <figure>{{shot "pc-notice" "WinRei Hostに、いま接続したMacの名前と「接続を解除」「閉じる」のボタンが表示されている。"}}<figcaption>どのMacがつながったか、PCに表示されます</figcaption></figure>
-<p class="note"><strong>コードはパスワードと同じように扱ってください。</strong>先に入力したMacがつながってしまいます。接続したMacは、お使いのWindowsアカウントで<a href="{{page "security"}}#rights">どんなコマンドでも実行できます</a>。チャットに書いたり、共有中の画面に映したりしないでください。</p>
 
 <h2 id="try">4. 使ってみる</h2>
+<p>初回は、Gitが無視するファイルと秘密情報らしいファイルを除いてすべて送り、次からは変更した分だけを送ります。どのファイルを送るのか先に確かめたいときは、プロジェクトのフォルダで<code>winrei preview --json</code>を実行してください。一覧が出るだけで、何も送りません。</p>
 <p>MacのClaude CodeかCodexでプロジェクトを開いて、頼んでみましょう。</p>
 <blockquote>このアプリをWindows PCでビルドして、最初の画面を見せて。</blockquote>
 <p>いつものコマンドを、プロジェクトのフォルダで実行してもかまいません。</p>
 <pre><code>winrei run -- dotnet test</code></pre>
-<p>初回は、Gitが無視するファイルと秘密情報らしいファイルを除いてすべて送り、次からは変更した分だけを送ります。送る前にファイルの一覧を見たいときは、<code>winrei preview</code>を使ってください。</p>

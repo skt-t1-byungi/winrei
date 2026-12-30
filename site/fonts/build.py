@@ -84,7 +84,9 @@ def build(source, chars, out, features):
         elif record.nameID == 6:
             record.string = "WinReiDisplay-Black"
     font.save(out)
+    held = "".join(sorted(chr(c) for c in font.getBestCmap() if c > 0x2E80))
     print(f"{out.relative_to(ROOT)}  {len(chars)} characters  {out.stat().st_size / 1024:.0f} KB")
+    return held
 
 
 def titles(lang):
@@ -118,6 +120,5 @@ for source in map(pathlib.Path, sys.argv[1:]):
     else:
         build(source, latin | {c for c in texts(lang) if c > "~"}, ROOT / f"internal/design/assets/display-{lang}.ttf", ["kern", "liga"])
     chars = {c for c in chars if ord(c) > 0x2E80}
-    build(source, chars, SITE / f"fonts/display-{lang}.woff2", ["kern", "vert"])
-    have[lang] = "".join(sorted(chars))
+    have[lang] = build(source, chars, SITE / f"fonts/display-{lang}.woff2", ["kern", "vert"])
 listed.write_text(json.dumps(have, ensure_ascii=False, indent=2) + "\n")

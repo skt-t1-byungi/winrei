@@ -500,7 +500,7 @@
     "zh-Hant": "使用這台 PC"
   },
   "Use the password once on the Windows PC.": {
-    "ja": "PCで一度、パスワードでサインインしてください。",
+    "ja": "PCで一度パスワードを使ってください。",
     "zh-Hans": "请先在 Windows PC 上用密码登录一次。",
     "zh-Hant": "請先在 Windows PC 上用密碼登入一次。"
   },
@@ -515,7 +515,7 @@
     "zh-Hant": "已在 Windows PC 上開啟設定。"
   },
   "Unlock the Windows PC and try again.": {
-    "ja": "PCのロックを解除して、もう一度お試しください。",
+    "ja": "先にPCのロックを解除してください。",
     "zh-Hans": "请解锁 Windows PC 后重试。",
     "zh-Hant": "請解鎖 Windows PC，然後再試一次。"
   },
@@ -535,7 +535,7 @@
     "zh-Hant": "關閉後 Windows PC 會鎖定。"
   },
   "Set password…": {
-    "ja": "パスワードを設定…",
+    "ja": "パスワード設定…",
     "zh-Hans": "设置密码…",
     "zh-Hant": "設定密碼…"
   },
@@ -635,7 +635,7 @@
     "zh-Hant": "要中斷與這台 PC 的連線嗎？"
   },
   "No more commands, file transfers or captures. Returning needs a new code.": {
-    "ja": "コマンド、ファイル転送、スクリーンショットが使えなくなります。再接続には新しいコードが必要です。",
+    "ja": "コマンドも転送も撮影もできなくなります。再接続には新しいコードが必要です。",
     "zh-Hans": "这台 Mac 将无法再运行命令、传输文件或截图。再次连接需要新的连接码。",
     "zh-Hant": "這台 Mac 將無法再執行指令、傳輸檔案或截圖。若要再次使用，需要新的連線碼。"
   },

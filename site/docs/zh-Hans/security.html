@@ -21,7 +21,7 @@
 <ul>
   <li><strong>没有经过外部审计。</strong>到目前为止，连接和安装部分只由 AI 审查过。负责核对连接码的库 <a href="https://github.com/backkem/spake2-go"><code>spake2-go</code></a> 也从未经过审计。</li>
   <li><strong>Windows 安装文件没有签名。</strong>校验和一致，说明文件完好无损，但不能证明是谁制作的。</li>
-  <li><strong>机密内容按固定规则识别。</strong>WinRei 不发送 <code>.env</code> 之类的文件，也会隐藏疑似机密的值，但难免有遗漏。第一次运行某个项目之前，请先用 <code>winrei preview</code> 检查。</li>
+  <li><strong>机密内容按固定规则识别。</strong>WinRei 不发送 <code>.env</code> 之类的文件，也会隐藏疑似机密的值，但难免有遗漏。第一次运行某个项目之前，请先用 <code>winrei preview --json</code> 检查会发送哪些文件。</li>
   <li><strong>PC 的名称会出现在网络中。</strong>在专用网络中，只要没有暂停访问，其他设备就能看到计算机名。在公用网络中，WinRei 会改用通用名称，不会透露计算机名。</li>
   <li><strong>默认信任 PC 上的程序。</strong>以同一个 Windows 账户运行的程序，可以从屏幕上读取连接码，也可以关掉新 Mac 的通知。</li>
   <li><strong>Agent 能看到结果。</strong>它读取的输出和截图会发送到对应的 AI 服务。</li>

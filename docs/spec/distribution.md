@@ -71,10 +71,11 @@ instruction files. The repository's own AGENTS.md serves contributors.
 Ship the GUI text, the website and its user documentation in English, Korean,
 Japanese, Simplified Chinese and Traditional Chinese (Taiwan). Write each
 language for its readers instead of translating line by line, with the terms of
-macOS and Windows in that language. Both apps follow the language of the
-operating system, fall back to English and have no setting of their own. Use English CLI
-defaults, stable language-independent error identifiers, English technical
-docs and a README in each language. Deliver required WinRei runtimes with the installers.
+macOS and Windows in that language. Both apps take the first of these languages
+in the order that the user prefers in the operating system, or English if it has
+none of them. They have no setting of their own. Use English CLI defaults, stable
+language-independent error identifiers, English technical docs and a README in
+each language. Deliver required WinRei runtimes with the installers.
 Clearly identify OS and project prerequisites that require additional downloads.
 
 ## PKG-05

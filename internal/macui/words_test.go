@@ -65,7 +65,7 @@ func TestWords(t *testing.T) {
 		}
 		for english := range used {
 			text, ok := words()[english][lang]
-			if !ok || !slices.Equal(verbs.FindAllString(text, -1), verbs.FindAllString(english, -1)) {
+			if !ok || strings.TrimSpace(text) == "" && strings.TrimSpace(english) != "" || !slices.Equal(verbs.FindAllString(text, -1), verbs.FindAllString(english, -1)) {
 				t.Errorf("%s of %q: %q", lang, english, text)
 			}
 			for _, r := range text {
