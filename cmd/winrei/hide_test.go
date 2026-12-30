@@ -111,6 +111,8 @@ func TestHide(t *testing.T) {
 		{"새 토큰=a1 입니다", "새 토큰=[hidden] 입니다"},
 		{"パスワード：a1", "パスワード：[hidden]"},
 		{"初始密码：a1", "初始密码：[hidden]"},
+		{"密码：DB_PASSWORD=\n  synthetic", "密码：[hidden]\n  [hidden]"},
+		{"password: DB_PASSWORD={\n  a: synthetic\n}", "password: [hidden]\n  [hidden]\n}"},
 		{"오류 password=비밀 발생", "오류 password=[hidden] 발생"},
 		{"Authorization: Bearer abc.def", "Authorization: Bearer [hidden]"},
 		{"Authorization: Digest username=a, response=b", "Authorization: Digest [hidden]"},

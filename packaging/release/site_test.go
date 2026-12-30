@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"html"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -28,7 +29,7 @@ func TestPages(t *testing.T) {
 		t.Fatal(err)
 	}
 	unsigned := map[string]*regexp.Regexp{
-		"en": regexp.MustCompile(`is unsigned|isn’t signed`), "ko": regexp.MustCompile(`서명되지 않아|서명이 없습니다`),
+		"en": regexp.MustCompile(`is unsigned|isn’t signed|\*\*unsigned\*\*`), "ko": regexp.MustCompile(`서명되지 않아|서명이 없습니다`),
 		"ja": regexp.MustCompile(`署名がありません`), "zh-Hans": regexp.MustCompile(`没有签名`), "zh-Hant": regexp.MustCompile(`未經簽署`),
 	}
 	pages := map[string]string{}
@@ -63,13 +64,19 @@ func TestPages(t *testing.T) {
 			}
 		}
 	}
-	link := regexp.MustCompile(`(?:href|src)="([^"]*)"`)
-	for at, text := range pages {
+	if !unsigned["en"].MatchString(texts["install.md"]) {
+		t.Error("missing unsigned warning in install.md")
+	}
+	maps.Copy(texts, pages)
+	for name, text := range texts {
 		for _, bad := range []string{"No download", "source code only", "소스 코드로만", "/blob/main/", "<!-- distribution", "locally built", "ZgotmplZ", "<no value>"} {
 			if strings.Contains(text, bad) {
-				t.Errorf("stale %s in %s", bad, at)
+				t.Errorf("stale %s in %s", bad, name)
 			}
 		}
+	}
+	link := regexp.MustCompile(`(?:href|src)="([^"]*)"`)
+	for at, text := range pages {
 		for _, m := range link.FindAllStringSubmatch(text, -1) {
 			target, id, _ := strings.Cut(html.UnescapeString(m[1]), "#")
 			if strings.Contains(target, ":") {
@@ -179,12 +186,14 @@ func appWords(t *testing.T) map[string]string {
 		_, text, _ := strings.Cut(host, `Tag: "`+lang+`"`)
 		list[lang], _, _ = strings.Cut(text, "\n}\n")
 	}
+	pair := regexp.MustCompile(`\bt\(("(?:[^"\\]|\\.)*"), ("(?:[^"\\]|\\.)*")\)`) // t("Korean", "English")
 	files, _ := filepath.Glob("../../internal/macui/*.go")
 	for _, file := range files {
 		if !strings.HasSuffix(file, "_test.go") {
-			source := read("macui/" + filepath.Base(file))
-			list["en"] += source
-			list["ko"] += source
+			for _, m := range pair.FindAllStringSubmatch(read("macui/"+filepath.Base(file)), -1) {
+				list["ko"] += m[1]
+				list["en"] += m[2]
+			}
 		}
 	}
 	var words map[string]map[string]string
@@ -199,7 +208,7 @@ func appWords(t *testing.T) map[string]string {
 	return list
 }
 
-// A symlink could publish a private file, also as a directory on the way.
+// Neither a file, a directory on the way nor a template may be a symlink.
 func TestSymlinks(t *testing.T) {
 	src := filepath.Join(t.TempDir(), "site")
 	if err := os.CopyFS(src, os.DirFS("../../site")); err != nil {
@@ -208,17 +217,21 @@ func TestSymlinks(t *testing.T) {
 	if err := render(src, filepath.Join(t.TempDir(), "public"), "v0.1.0-alpha.2"); err != nil {
 		t.Fatal(err)
 	}
-	for _, link := range []string{"img/docs/private", "img/private.webp"} {
-		to := "ja"
-		if path.Ext(link) != "" {
-			to = "docs/ja/pc-code.webp"
-		}
-		if err := os.Symlink(to, filepath.Join(src, link)); err != nil {
+	for link, to := range map[string]string{"img/docs/private": "ja", "img/private.webp": "docs/ja/pc-code.webp", "docs.html": "landing.html", "docs/ja/use.html": "manage.html", "words/ja.json": "ko.json"} {
+		link := filepath.Join(src, link)
+		old, _ := os.ReadFile(link)
+		os.Remove(link)
+		if err := os.Symlink(to, link); err != nil {
 			t.Fatal(err)
 		}
-		if err := render(src, filepath.Join(t.TempDir(), "public"), "v0.1.0-alpha.2"); err == nil || !strings.Contains(err.Error(), "invalid site asset") {
+		if err := render(src, filepath.Join(t.TempDir(), "public"), "v0.1.0-alpha.2"); err == nil || !strings.Contains(err.Error(), "invalid site file") {
 			t.Errorf("published %s: %v", link, err)
 		}
-		os.Remove(filepath.Join(src, link))
+		os.Remove(link)
+		if old != nil {
+			if err := os.WriteFile(link, old, 0644); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 }

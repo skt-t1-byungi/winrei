@@ -11,11 +11,12 @@
 </ul>
 
 <h2 id="pc">1. 設定 PC</h2>
-<p class="note"><strong>安裝檔未經簽署。</strong>Windows 可能會顯示警告或封鎖執行。開啟之前，請先核對<a href="{{file "SHA256SUMS"}}">公布的檢查碼</a>。如果公司或學校禁止執行未簽署的程式，請遵守規定。</p>
-<pre><code>Get-FileHash .\WinRei-Setup.exe -Algorithm SHA256</code></pre>
+<p class="note"><strong>安裝檔未經簽署。</strong>Windows 可能會顯示警告或封鎖執行。如果公司或學校禁止執行未簽署的程式，請遵守規定。</p>
 <div class="with">
 <ol class="steps">
   <li>讓 PC 連上 Mac 所在的網路，再登入要用來執行指令的 Windows 帳戶。WinRei Host 只在這個帳戶和這個網路下運作。<a href="{{file "WinRei-Setup.exe"}}">{{word "windows"}}</a></li>
+  <li>在下載資料夾開啟 PowerShell，執行下面的指令。得到的雜湊值必須與<a href="{{file "SHA256SUMS"}}">公布的檢查碼</a>一致。
+    <pre><code>Get-FileHash .\WinRei-Setup.exe</code></pre></li>
   <li>按兩下 <code>WinRei-Setup.exe</code>，Windows 詢問是否允許變更時，選擇「是」。</li>
   <li>安裝完成後，WinRei Host 會自動開啟。PC 這邊就準備好了。</li>
 </ol>
@@ -27,7 +28,7 @@
   <tr><th scope="row"><code>C:\Program Files\WinRei</code></th><td>程式本身</td></tr>
   <tr><th scope="row">服務 <code>WinReiHost</code></th><td>隨 Windows 啟動，接受你的 Mac 連線</td></tr>
   <tr><th scope="row">啟動項目</th><td>登入後在通知區域顯示圖示</td></tr>
-  <tr><th scope="row">兩條防火牆規則（TCP 49731 和 49732）</th><td>只允許這個網路上的 Mac 連線</td></tr>
+  <tr><th scope="row">兩條防火牆規則（TCP 49731 和 49732）</th><td>只允許來自這個網路的連線</td></tr>
 </table>
 <p>OpenSSH、你自己的 SSH 金鑰和遠端桌面設定都不會更動。想先看完整清單，可以在 PowerShell 執行下面的指令。它只會顯示內容，不做任何變更。</p>
 <pre><code>.\WinRei-Setup.exe --machine-plan | Out-String</code></pre>

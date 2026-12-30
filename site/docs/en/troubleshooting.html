@@ -44,7 +44,7 @@
 </ul>
 
 <h2 id="missing">A file is missing on the PC</h2>
-<p>WinRei leaves out ignored files, dependencies and possible secrets, including ordinary files such as <code>appsettings.json</code> with a password in them. <code>winrei preview</code> shows them. Install dependencies on the PC itself. You can send a file such as <code>.env</code> for one run, but not if Git ignores it. In that case, create it in the project’s folder on the PC, which <code>winrei exec -- cmd /c cd</code> prints after the first run.</p>
+<p>WinRei leaves out ignored files, dependencies and files that seem to hold secrets. An ordinary file such as <code>appsettings.json</code> can be one of them if something in it looks like a password. <code>winrei preview</code> lists what is left out, but only counts what Git ignores. Install dependencies on the PC itself. You can send a file such as <code>.env</code> for one run, but not if Git ignores it. In that case, create it in the project’s folder on the PC, which <code>winrei exec -- cmd /c cd</code> prints after the first run.</p>
 <pre><code>winrei run -- cmd /c npm ci
 winrei run --allow-once .env -- dotnet test</code></pre>
 

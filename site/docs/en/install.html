@@ -11,11 +11,12 @@
 </ul>
 
 <h2 id="pc">1. Set up the PC</h2>
-<p class="note"><strong>The setup file isn’t signed.</strong> Windows may warn you or block it. Compare it with the <a href="{{file "SHA256SUMS"}}">published checksums</a> before you open it. If your organization blocks unsigned programs, follow its rules.</p>
-<pre><code>Get-FileHash .\WinRei-Setup.exe -Algorithm SHA256</code></pre>
+<p class="note"><strong>The setup file isn’t signed.</strong> Windows may warn you or block it. If your organization blocks unsigned programs, follow its rules.</p>
 <div class="with">
 <ol class="steps">
   <li>Connect the PC to the network of your Mac, then sign in to Windows with the account that should run your commands. WinRei Host works only with this account and this network. <a href="{{file "WinRei-Setup.exe"}}">{{word "windows"}}</a></li>
+  <li>Open PowerShell in the download folder and run this command. The hash must match the <a href="{{file "SHA256SUMS"}}">published checksum</a>.
+    <pre><code>Get-FileHash .\WinRei-Setup.exe</code></pre></li>
   <li>Double-click <code>WinRei-Setup.exe</code> and approve the change when Windows asks.</li>
   <li>WinRei Host opens when setup is done. The PC is ready.</li>
 </ol>
@@ -27,7 +28,7 @@
   <tr><th scope="row"><code>C:\Program Files\WinRei</code></th><td>The program</td></tr>
   <tr><th scope="row">Service <code>WinReiHost</code></th><td>Starts with Windows and accepts your Macs</td></tr>
   <tr><th scope="row">Startup entry</th><td>Shows the tray icon when you sign in</td></tr>
-  <tr><th scope="row">Two firewall rules, TCP 49731 and 49732</th><td>Let your Mac in, from this network only</td></tr>
+  <tr><th scope="row">Two firewall rules, TCP 49731 and 49732</th><td>Let in connections from this network only</td></tr>
 </table>
 <p>OpenSSH, your own SSH keys and the Remote Desktop settings stay as they are. To read the full list first, run this in PowerShell. It changes nothing.</p>
 <pre><code>.\WinRei-Setup.exe --machine-plan | Out-String</code></pre>

@@ -244,16 +244,22 @@ func TestRepeatedClickCannotDisconnect(t *testing.T) {
 		if cancel, ok := tt.Find(a.t("취소", "Cancel")); !ok || cancel != trigger {
 			t.Fatal("cancel is not where the button was", cancel, trigger)
 		}
-		if after, _ := tt.Find(a.t("다시 확인", "Check again")); after != below || !tt.HasText(phrase(a, "needs a new code", "새 코드가 필요합니다", "新しいコードが必要です", "需要新的连接码", "需要新的連線碼")) {
-			t.Fatal("the question moved the page or does not tell what follows", tt.Texts())
+		if after, _ := tt.Find(a.t("다시 확인", "Check again")); after != below {
+			t.Fatal("the question moved the page", tt.Texts())
+		}
+		var follows string
+		for _, text := range tt.Texts() {
+			if strings.Contains(text, phrase(a, "needs a new code", "새 코드가 필요합니다", "新しいコードが必要です", "需要新的连接码", "需要新的連線碼")) {
+				follows = text
+			}
 		}
 		for _, text := range []string{
 			phrase(a, "commands", "명령", "コマンド", "命令", "指令"),
-			phrase(a, "file transfer", "파일 전송", "ファイル転送", "传输文件", "傳輸檔案"),
-			phrase(a, "captures", "화면 캡처", "スクリーンショット", "截图", "截圖"),
+			phrase(a, "file transfer", "파일 전송", "転送", "传输文件", "傳輸檔案"),
+			phrase(a, "captures", "화면 캡처", "撮影", "截图", "截圖"),
 		} {
-			if !tt.HasText(text) {
-				t.Error("does not say what ends", text)
+			if !strings.Contains(follows, text) {
+				t.Errorf("does not say that %s end: %q", text, follows)
 			}
 		}
 		tt.ClickAt(trigger.Center())

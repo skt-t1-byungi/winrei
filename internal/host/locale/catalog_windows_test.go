@@ -33,7 +33,7 @@ func TestCatalog(t *testing.T) {
 	if !Valid("") || Valid("unknown") || For("unknown") != &english || For("KO_kr") != &korean {
 		t.Fatal("Windows default or fallback")
 	}
-	for tag, want := range map[string]*Text{"ja-JP": &japanese, "zh-CN": &simplified, "zh-SG": &simplified, "zh-TW": &traditional, "zh-HK": &traditional} {
+	for tag, want := range map[string]*Text{"ja-JP": &japanese, "zh-CN": &simplified, "zh-SG": &simplified, "zh-TW": &traditional, "zh-HK": &traditional, "zh-MO": &traditional} {
 		if For(tag) != want {
 			t.Error(tag, For(tag).Tag)
 		}

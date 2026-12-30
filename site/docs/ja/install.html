@@ -11,11 +11,12 @@
 </ul>
 
 <h2 id="pc">1. PCの準備</h2>
-<p class="note"><strong>セットアップファイルには署名がありません。</strong>Windowsが警告を出したり、実行をブロックしたりすることがあります。開く前に、<a href="{{file "SHA256SUMS"}}">公開しているチェックサム</a>と一致するか確認してください。会社などで署名のないプログラムが禁止されている場合は、そのルールに従ってください。</p>
-<pre><code>Get-FileHash .\WinRei-Setup.exe -Algorithm SHA256</code></pre>
+<p class="note"><strong>セットアップファイルには署名がありません。</strong>Windowsが警告を出したり、実行をブロックしたりすることがあります。会社などで署名のないプログラムが禁止されている場合は、そのルールに従ってください。</p>
 <div class="with">
 <ol class="steps">
   <li>PCをMacと同じネットワークにつなぎ、コマンドの実行に使うアカウントでWindowsにサインインします。WinRei Hostは、このアカウントとこのネットワークでしか使えません。<a href="{{file "WinRei-Setup.exe"}}">{{word "windows"}}</a></li>
+  <li>ダウンロードしたフォルダーでPowerShellを開き、次のコマンドを実行します。表示されたハッシュが<a href="{{file "SHA256SUMS"}}">公開しているチェックサム</a>と一致することを確認してください。
+    <pre><code>Get-FileHash .\WinRei-Setup.exe</code></pre></li>
   <li><code>WinRei-Setup.exe</code>をダブルクリックし、Windowsの確認画面で許可します。</li>
   <li>インストールが終わるとWinRei Hostが開きます。PC側はこれで完了です。</li>
 </ol>
@@ -27,7 +28,7 @@
   <tr><th scope="row"><code>C:\Program Files\WinRei</code></th><td>プログラム本体</td></tr>
   <tr><th scope="row">サービス <code>WinReiHost</code></th><td>Windowsの起動時に自動で起動し、Macからの接続を受け付けます</td></tr>
   <tr><th scope="row">スタートアップ項目</th><td>サインインすると通知領域にアイコンを表示します</td></tr>
-  <tr><th scope="row">ファイアウォール規則2つ（TCP 49731、49732）</th><td>Macからの接続を、このネットワーク内からに限って通します</td></tr>
+  <tr><th scope="row">ファイアウォール規則2つ（TCP 49731、49732）</th><td>このネットワークからの接続だけを通します</td></tr>
 </table>
 <p>OpenSSH、お使いのSSH鍵、リモート デスクトップの設定は変更しません。変更内容を事前にすべて確認したいときは、PowerShellで次のコマンドを実行してください。表示するだけで、何も変更しません。</p>
 <pre><code>.\WinRei-Setup.exe --machine-plan | Out-String</code></pre>

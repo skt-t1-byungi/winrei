@@ -7,10 +7,12 @@ import (
 	"fmt"
 	"html"
 	"html/template"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"golang.org/x/image/webp"
@@ -67,7 +69,7 @@ func (s *site) pages() error {
 			return fmt.Errorf("%s: %w", lang, err)
 		}
 		s.words[lang] = words
-		for key := range s.words[languages[0]] {
+		for _, key := range slices.AppendSeq(slices.Clone(docs), maps.Keys(s.words[languages[0]])) {
 			if words[key] == "" {
 				return fmt.Errorf("no word %q in %s", key, lang)
 			}
@@ -104,6 +106,7 @@ func (s *site) doc(lang string, i int) error {
 	if err != nil {
 		return err
 	}
+	body = bytes.ReplaceAll(body, []byte("<pre>"), []byte(`<pre tabindex="0">`)) // Safari can't scroll them by keyboard otherwise
 	top, end := heading.FindSubmatch(body), heading.FindIndex(body)
 	if top == nil {
 		return fmt.Errorf("%s: missing title or introduction", at)

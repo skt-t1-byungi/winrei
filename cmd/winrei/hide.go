@@ -455,6 +455,12 @@ func assigned(line string) (spans []span, open remainder) {
 			}
 		}
 		pos = max(end, to)
+		// A value up to the end can hold a name, whose value may start below.
+		if pos == len(text) && quote == 0 && !isQuote(text[value]) {
+			if names := assignment.FindAllStringIndex(text[to:], -1); len(names) > 0 {
+				pos = to + names[len(names)-1][0]
+			}
+		}
 	}
 	return spans, complete
 }

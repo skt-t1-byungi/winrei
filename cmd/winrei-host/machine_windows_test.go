@@ -153,11 +153,13 @@ func TestFailure(t *testing.T) {
 	start := service.At(service.StepStart, errors.Join(service.ErrStart, windows.ERROR_SERVICE_REQUEST_TIMEOUT))
 	port := service.At(service.StepPorts, errors.Join(setup.ErrPorts, windows.WSAEADDRINUSE))
 	records := service.At(service.StepRecords, service.ErrPreserved)
-	// What is left on the PC, and what not to do now, in the other languages.
+	// The other languages by state: what is left on the PC, or not to do now.
+	// An update that stopped halfway has a text of its own.
+	const halfway = lost
 	left := map[string]map[state]string{
-		"ja":      {unchanged: "何も変更を加えていません", partial: "--machine-remove", idle: "--machine-remove", unverified: "まだ再インストールせず", restored: "前のバージョンに戻しました", updated: "更新は終わりました"},
-		"zh-Hans": {unchanged: "未作任何更改", partial: "--machine-remove", idle: "--machine-remove", unverified: "先不要重新安装", restored: "已恢复到之前的版本", updated: "更新已完成"},
-		"zh-Hant": {unchanged: "沒有任何變更", partial: "--machine-remove", idle: "--machine-remove", unverified: "先不要重新安裝", restored: "已還原成先前的版本", updated: "更新已完成"},
+		"ja":      {unchanged: "何も変更を加えていません", partial: "このPCに残っています", halfway: "途中で止まりました", idle: "すでにインストール", unverified: "まだ再インストールせず", restored: "前のバージョンに戻しました", updated: "更新は終わりました"},
+		"zh-Hans": {unchanged: "未作任何更改", partial: "部分内容残留", halfway: "中途停止", idle: "已安装", unverified: "先不要重新安装", restored: "已恢复到之前的版本", updated: "更新已完成"},
+		"zh-Hant": {unchanged: "沒有任何變更", partial: "仍有部分項目", halfway: "中途停止", idle: "已經安裝", unverified: "先不要重新安裝", restored: "已還原成先前的版本", updated: "更新已完成"},
 	}
 	for _, tc := range []struct {
 		name, command string
@@ -190,9 +192,15 @@ func TestFailure(t *testing.T) {
 					heading, text := f.text(tc.command, lang)
 					wants := map[string][]string{"en": tc.en, "ko": tc.ko}[lang]
 					if said, ok := left[lang]; ok {
-						wants = []string{said[tc.state]}
-						if said[tc.state] == "" {
+						is := tc.state
+						if is == partial && tc.command == updateCommand {
+							is = halfway
+						}
+						if wants = []string{said[is]}; said[is] == "" {
 							t.Error("no expectation", tc.state)
+						}
+						if is == partial || is == halfway || is == idle {
+							wants = append(wants, "--machine-remove")
 						}
 					}
 					for _, want := range append(slices.Clone(wants), tc.number) {

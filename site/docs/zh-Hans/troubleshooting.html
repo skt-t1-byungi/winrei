@@ -44,7 +44,7 @@
 </ul>
 
 <h2 id="missing">PC 上缺少文件</h2>
-<p>WinRei 不会发送被忽略的文件、依赖和疑似机密的文件。<code>appsettings.json</code> 这样的普通文件，如果里面有密码，也不会发送。用 <code>winrei preview</code> 可以查看哪些文件不会发送。依赖请直接在 PC 上安装。<code>.env</code> 之类的文件可以在某一次运行时单独发送，但被 Git 忽略的文件不行，只能直接在 PC 的项目文件夹里创建。运行过一次之后，用 <code>winrei exec -- cmd /c cd</code> 可以查到这个文件夹的位置。</p>
+<p>WinRei 不会发送被忽略的文件、依赖和疑似机密的文件。<code>appsettings.json</code> 这样的普通文件，如果里面有疑似密码的内容，也可能不会发送。用 <code>winrei preview</code> 可以查看哪些文件不会发送，其中被 Git 忽略的只显示数量。依赖请直接在 PC 上安装。<code>.env</code> 之类的文件可以在某一次运行时单独发送，但被 Git 忽略的文件不行，只能直接在 PC 的项目文件夹里创建。运行过一次之后，用 <code>winrei exec -- cmd /c cd</code> 可以查到这个文件夹的位置。</p>
 <pre><code>winrei run -- cmd /c npm ci
 winrei run --allow-once .env -- dotnet test</code></pre>
 

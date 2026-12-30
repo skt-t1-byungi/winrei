@@ -3,6 +3,7 @@ package main
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -31,11 +32,16 @@ func render(src, dst, version string) error {
 	if err := os.Mkdir(dst, 0755); err != nil {
 		return err
 	}
-	root, err := filepath.EvalSymlinks(src)
-	if err != nil {
+	// A symlink could publish a private file, also as a template.
+	if err := filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && !d.Type().IsRegular() {
+			err = fmt.Errorf("invalid site file %s", p)
+		}
+		return err
+	}); err != nil {
 		return err
 	}
-	// Explicit allowlist. Keep source tools, private files and symlinks out of Pages.
+	// Explicit allowlist. Keep source tools and private files out of Pages.
 	for _, pattern := range []string{"page.js", "*.css", "img/*.webp", "img/*.png", "img/*.svg", "img/docs/*/*.webp", "fonts/*.woff2", "fonts/OFL.txt"} {
 		files, err := filepath.Glob(filepath.Join(src, pattern))
 		if err != nil || len(files) == 0 {
@@ -45,10 +51,6 @@ func render(src, dst, version string) error {
 			name, err := filepath.Rel(src, p)
 			if err != nil {
 				return err
-			}
-			// Neither the file nor a directory above it may be a symlink.
-			if real, err := filepath.EvalSymlinks(p); err != nil || real != filepath.Join(root, name) {
-				return fmt.Errorf("invalid site asset %s", p)
 			}
 			data, err := os.ReadFile(p)
 			if err != nil {

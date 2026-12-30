@@ -58,7 +58,7 @@
   "setup": "6桁のコードを入れるだけ",
   "setupText": "<span>MacとPCの両方にWinReiを入れて、PCに表示されたコードをMacで入力します。</span><span>残りの設定はWinReiが済ませます。</span>",
   "hostTitle": "Macを接続",
-  "left": "残り時間",
+  "left": "残り",
   "nav1": "ツールを導入",
   "nav2": "PCを選択",
   "nav3": "コードを入力",

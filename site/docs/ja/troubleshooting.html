@@ -44,7 +44,7 @@
 </ul>
 
 <h2 id="missing">PCにファイルがない</h2>
-<p>Gitが無視するファイル、依存パッケージ、秘密情報らしいファイルは送りません。<code>appsettings.json</code>のようなふつうのファイルも、中にパスワードがあれば送りません。送らないファイルは<code>winrei preview</code>で確認できます。依存パッケージはPC側でインストールしてください。<code>.env</code>のようなファイルは1回だけ送れますが、Gitが無視するものは送れません。その場合は、PCのプロジェクトフォルダーに直接作ってください。フォルダーの場所は、何かコマンドを一度実行したあと、<code>winrei exec -- cmd /c cd</code>で確認できます。</p>
+<p>Gitが無視するファイル、依存パッケージ、秘密情報らしいファイルは送りません。<code>appsettings.json</code>のようなふつうのファイルも、パスワードらしい値が入っていると送らないことがあります。送らないファイルは<code>winrei preview</code>で確認できます。Gitが無視するファイルは件数だけが表示されます。依存パッケージはPC側でインストールしてください。<code>.env</code>のようなファイルは1回だけ送れますが、Gitが無視するものは送れません。その場合は、PCのプロジェクトフォルダーに直接作ってください。フォルダーの場所は、何かコマンドを一度実行したあと、<code>winrei exec -- cmd /c cd</code>で確認できます。</p>
 <pre><code>winrei run -- cmd /c npm ci
 winrei run --allow-once .env -- dotnet test</code></pre>
 

@@ -69,7 +69,7 @@ func remaining(d screen, end time.Time) func() string {
 	left := countdown(end)
 	return func() string {
 		n := left.Get()
-		return fmt.Sprintf("%d:%02d %s", n/60, n%60, d.words.TimeLeft)
+		return fmt.Sprintf(d.words.TimeLeft, fmt.Sprintf("%d:%02d", n/60, n%60))
 	}
 }
 

@@ -11,11 +11,12 @@
 </ul>
 
 <h2 id="pc">1. PC에 설치하기</h2>
-<p class="note"><strong>설치 파일에 서명이 없습니다.</strong> Windows가 경고하거나 막을 수 있습니다. 열기 전에 <a href="{{file "SHA256SUMS"}}">공개한 체크섬</a>과 같은지 확인하세요. 회사에서 서명 없는 프로그램을 막는다면 회사 규칙을 따르세요.</p>
-<pre><code>Get-FileHash .\WinRei-Setup.exe -Algorithm SHA256</code></pre>
+<p class="note"><strong>설치 파일에 서명이 없습니다.</strong> Windows가 경고하거나 막을 수 있습니다. 회사에서 서명 없는 프로그램을 막는다면 회사 규칙을 따르세요.</p>
 <div class="with">
 <ol class="steps">
   <li>PC를 Mac과 같은 네트워크에 연결하고, 명령을 실행할 계정으로 Windows에 로그인하세요. WinRei Host는 이 계정과 이 네트워크에서만 동작합니다. <a href="{{file "WinRei-Setup.exe"}}">{{word "windows"}}</a></li>
+  <li>파일을 받은 폴더에서 PowerShell을 열고 아래 명령을 실행하세요. 나온 해시가 <a href="{{file "SHA256SUMS"}}">공개한 체크섬</a>과 같아야 합니다.
+    <pre><code>Get-FileHash .\WinRei-Setup.exe</code></pre></li>
   <li><code>WinRei-Setup.exe</code>를 더블클릭하고, Windows가 물으면 승인하세요.</li>
   <li>설치가 끝나면 WinRei Host가 열립니다. 이제 PC는 준비됐습니다.</li>
 </ol>

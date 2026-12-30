@@ -44,7 +44,7 @@
 </ul>
 
 <h2 id="missing">PC 上缺少檔案</h2>
-<p>WinRei 不會傳送被忽略的檔案、相依套件和疑似機密的檔案。<code>appsettings.json</code> 這類一般檔案，如果裡面有密碼，也不會傳送。用 <code>winrei preview</code> 可以查看哪些檔案不會傳送。相依套件請直接在 PC 上安裝。<code>.env</code> 之類的檔案可以在某一次執行時單獨傳送，但被 Git 忽略的檔案不行，只能直接在 PC 的專案資料夾裡建立。執行過一次之後，用 <code>winrei exec -- cmd /c cd</code> 可以查到這個資料夾的位置。</p>
+<p>WinRei 不會傳送被忽略的檔案、相依套件和疑似機密的檔案。<code>appsettings.json</code> 這類一般檔案，如果裡面有疑似密碼的內容，也可能不會傳送。用 <code>winrei preview</code> 可以查看哪些檔案不會傳送，其中被 Git 忽略的只顯示數量。相依套件請直接在 PC 上安裝。<code>.env</code> 之類的檔案可以在某一次執行時單獨傳送，但被 Git 忽略的檔案不行，只能直接在 PC 的專案資料夾裡建立。執行過一次之後，用 <code>winrei exec -- cmd /c cd</code> 可以查到這個資料夾的位置。</p>
 <pre><code>winrei run -- cmd /c npm ci
 winrei run --allow-once .env -- dotnet test</code></pre>
 

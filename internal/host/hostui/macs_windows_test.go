@@ -92,7 +92,7 @@ func TestRowsStandStill(t *testing.T) {
 							t.Error(lang, size, administrator, step, text, r, want, tt.Texts())
 						}
 					}
-					still("list", m.Connecting+" · 1:00")
+					still("list", m.Connecting+" · "+fmt.Sprintf(m.TimeLeft, "1:00"))
 					click(t, tt, m.Disconnect+"… · Studio · one")
 					question := m.DisconnectAsk
 					if administrator {

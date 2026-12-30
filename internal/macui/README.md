@@ -47,9 +47,8 @@ menu scene draws the flyout in a window of its own. Check the actual tray
 separately. Production builds contain neither the scenes nor the automation
 plugin.
 
-The texts of all languages except English are in [words.json](words.json), under
-their English text. `t` takes the English and Korean text and finds the others
-there. `TestWords` fails for a missing or unused text, and for a character that
+English and Korean texts are in the code, as the arguments of `t`. The other
+languages are in [words.json](words.json), under the English text. `TestWords` fails for a missing or unused text, and for a character that
 the title font of its language lacks.
 
 Shared artwork, colors and shapes are in `internal/design`. See

@@ -88,7 +88,7 @@ var english = Text{
 
 	Macs: "Connected Macs", NoMacs: "No Mac is connected yet.",
 	ConnectHint: "Press “Connect a Mac” to get a connection code. Then enter it in WinRei on your Mac.",
-	Since:       "Connected on %s", Undated: "Connected before dates were recorded", Connecting: "Connecting", TimeLeft: "left",
+	Since:       "Connected on %s", Undated: "Connected before dates were recorded", Connecting: "Connecting", TimeLeft: "%s left",
 	DisconnectAsk:   "It needs a new code to connect again. Programs it already started may keep running.",
 	DisconnectAdmin: "It needs a new code to connect again. A hostile Mac may keep administrator access.",
 	AdminLimit:      "This is an administrator account, so disconnecting may not stop a hostile Mac.",
@@ -145,7 +145,7 @@ var korean = Text{
 
 	Macs: "연결한 Mac", NoMacs: "아직 연결한 Mac이 없습니다.",
 	ConnectHint: "‘Mac 연결’을 누르면 연결 코드가 나옵니다. 그 코드를 Mac의 WinRei에 입력하세요.",
-	Since:       "%s 연결", Undated: "날짜를 기록하기 전에 연결", Connecting: "연결 중", TimeLeft: "남음",
+	Since:       "%s 연결", Undated: "날짜를 기록하기 전에 연결", Connecting: "연결 중", TimeLeft: "%s 남음",
 	DisconnectAsk:   "다시 연결하려면 새 코드가 필요합니다. 이미 실행한 프로그램은 계속 실행될 수 있습니다.",
 	DisconnectAdmin: "다시 연결하려면 새 코드가 필요합니다. 악의적인 Mac에는 관리자 권한이 남을 수 있습니다.",
 	AdminLimit:      "관리자 계정이라, 악의적인 Mac이면 연결을 해제해도 막지 못할 수 있습니다.",
@@ -202,7 +202,7 @@ var japanese = Text{
 
 	Macs: "接続済みのMac", NoMacs: "接続済みのMacはまだありません。",
 	ConnectHint: "「Macを接続」を押すと接続コードが表示されます。そのコードをMacのWinReiに入力してください。",
-	Since:       "%sに接続", Undated: "接続日の記録なし", Connecting: "接続処理中", TimeLeft: "残り時間",
+	Since:       "%sに接続", Undated: "接続日の記録なし", Connecting: "接続処理中", TimeLeft: "残り %s",
 	DisconnectAsk:   "再接続には新しいコードが必要です。起動済みのプログラムは動き続けることがあります。",
 	DisconnectAdmin: "再接続には新しいコードが必要です。悪意のあるMacに管理者権限が残るおそれがあります。",
 	AdminLimit:      "管理者権限のため、解除後も悪意あるMacを止めきれません。",
@@ -259,7 +259,7 @@ var simplified = Text{
 
 	Macs: "已连接的 Mac", NoMacs: "还没有连接任何 Mac。",
 	ConnectHint: "点击“连接 Mac”获取连接码，然后在 Mac 上的 WinRei 中输入。",
-	Since:       "连接于 %s", Undated: "连接日期未记录", Connecting: "正在连接", TimeLeft: "后失效",
+	Since:       "连接于 %s", Undated: "连接日期未记录", Connecting: "正在连接", TimeLeft: "%s 后失效",
 	DisconnectAsk:   "再次连接需要新的连接码。已经启动的程序可能会继续运行。",
 	DisconnectAdmin: "再次连接需要新的连接码。恶意 Mac 可能仍保留管理员权限。",
 	AdminLimit:      "这是管理员账户，断开连接也未必能阻止恶意 Mac。",
@@ -316,7 +316,7 @@ var traditional = Text{
 
 	Macs: "已連線的 Mac", NoMacs: "還沒有連接任何 Mac。",
 	ConnectHint: "按一下「連接 Mac」取得連線碼，再到 Mac 上的 WinRei 輸入。",
-	Since:       "%s 連線", Undated: "未記錄連線日期", Connecting: "連線中", TimeLeft: "後失效",
+	Since:       "%s 連線", Undated: "未記錄連線日期", Connecting: "連線中", TimeLeft: "%s 後失效",
 	DisconnectAsk:   "再次連線需要新的連線碼。已經啟動的程式可能會繼續執行。",
 	DisconnectAdmin: "再次連線需要新的連線碼。惡意的 Mac 可能仍保有系統管理員權限。",
 	AdminLimit:      "這是系統管理員帳戶，中斷連線未必擋得住惡意的 Mac。",
