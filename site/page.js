@@ -1,5 +1,5 @@
 const $ = (selector) => document.querySelector(selector);
-const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 
 // The shortcut to setup comes into the bar when the buttons of the first scene have left.
 new IntersectionObserver(([{ isIntersecting, boundingClientRect }]) => {
@@ -12,7 +12,7 @@ const settle = () => bar.classList.toggle("dense", scrollY > (bar.classList.cont
 addEventListener("scroll", settle, { passive: true });
 settle();
 
-if (!calm) {
+function startMotion() {
   // A part opens when its characters come up.
   const opening = new IntersectionObserver((entries) => {
     for (const { target, isIntersecting, boundingClientRect } of entries) {
@@ -25,7 +25,6 @@ if (!calm) {
 
   // First scene: the code goes over, the app answers, and what the sight has seen is put together on the Mac.
   const stage = $(".stage"), again = $(".again"), ground = lattice($(".scene"));
-  const score = stage.getAnimations({ subtree: true }).filter((part) => part.effect.getTiming().iterations === 1);
   // The recorder counts on, except in the picture on the Mac, which shows the moment when the sight closed.
   const clocks = document.querySelectorAll(":is(.desktop, .view) .time");
   let seconds, ticking;
@@ -42,7 +41,8 @@ if (!calm) {
     ticking = setInterval(tick, 1000);
     ground($(".pc .frame"), 560);
     assemble($(".shot"), 1950, 520, 1);
-    Promise.all(score.map((part) => part.finished)).then(() => (again.hidden = false));
+    // Changing the system motion preference can cancel CSS animations.
+    Promise.allSettled(score.map((part) => part.finished)).then(() => (again.hidden = false));
   };
   scene(stage, $(".screen.pc"), 0.6, 900, run);
   again.addEventListener("click", () => {
@@ -80,10 +80,20 @@ if (!calm) {
   meet($(".check"), 0.12);
   meet($(".crop"), 0.35);
   meet($("footer"), 0.4);
+
+  // The static page stays visible until the scenes have their observers.
+  const animations = () => stage.getAnimations({ subtree: true }).filter((part) => part.effect.getTiming().iterations === 1);
+  document.documentElement.classList.add("js");
+  let score = animations();
+  reduced.addEventListener("change", () => {
+    if (reduced.matches) return;
+    score = animations();
+    if (stage.classList.contains("play")) again.hidden = false;
+  });
 }
 
 function still() {
-  return document.documentElement.classList.contains("still");
+  return reduced.matches || document.documentElement.classList.contains("still");
 }
 
 // Plays a scene once, when enough of what it is about can be seen, after a rest.
@@ -94,7 +104,7 @@ function scene(el, subject, share, rest, begin) {
     since ??= time; // the first frame of the page
     if (intersectionRatio < share && intersectionRect.height < rootBounds.height * 0.6) return;
     watch.disconnect();
-    setTimeout(() => { begin(); el.classList.add("play"); }, Math.max(100, rest - (time - since)));
+    setTimeout(() => { if (!reduced.matches) begin(); el.classList.add("play"); }, Math.max(100, rest - (time - since)));
   }, { rootMargin: "-56px 0px -10% 0px", threshold: [0.1, 0.2, 0.3, 0.4, share] });
   watch.observe(subject);
 }
@@ -132,7 +142,7 @@ function decode() {
   let start, shown = -1;
   const step = (now) => {
     start ??= now;
-    const read = Math.floor((now - start - first) / each); // the digit that is being read
+    const read = reduced.matches ? 7 : Math.floor((now - start - first) / each); // the digit that is being read
     slots.forEach((slot, i) => {
       slot.firstChild.textContent = i < read ? digits[i] : (Math.floor((now - start) / 70) * 7 + i * 3) % 10;
       slot.classList.toggle("open", i >= read);
@@ -160,6 +170,7 @@ function assemble(el, delay, time, side) {
     cells.push({ x, y, at: 0.62 * way + 0.2 * ((x * 13.7 + y * 7.3) % 1) , red: (row * 5 + Math.round(x / w) * 3) % 11 === 0 });
   }
   const step = (now) => {
+    if (reduced.matches) return canvas.remove();
     const p = (now - start) / time;
     pen.clearRect(0, 0, width + 2, height + 2);
     for (const { x, y, at, red } of cells) {
@@ -188,6 +199,7 @@ function waves(flow) {
     return 80 - (44 + (1 - s) * (pc ? 12 : -4)) * (1 - 0.42 * s) * Math.sin(2 * Math.PI * (x * 5 - phase) + (pc ? (1 - s) * 2.5 : 0));
   };
   const step = (now) => {
+    if (reduced.matches) { frame = 0; return; }
     if (!still()) phase += (0.45 * Math.min(50, now - last)) / 1000;
     last = now;
     if (begun && sync < 1) {
@@ -211,6 +223,7 @@ function waves(flow) {
   const wake = () => { if (!frame && seen) { last = performance.now(); frame = requestAnimationFrame(step); } };
   new IntersectionObserver(([{ isIntersecting }]) => { seen = isIntersecting; wake(); }).observe(flow);
   addEventListener("still", wake);
+  reduced.addEventListener("change", wake);
   meet(flow, 0.6, () => { begun = performance.now(); wake(); });
 }
 
@@ -241,11 +254,11 @@ function gather() {
   for (const body of drop) Object.assign(body, { x: hand.x, y: hand.y + scrollY, vx: 0, vy: 0 });
 }
 function wake() {
-  if (hand.frame) return;
+  if (reduced.matches || hand.frame) return;
   hand.last = performance.now();
   hand.frame = requestAnimationFrame(warm);
 }
-if (!calm && matchMedia("(hover: hover)").matches) {
+if (matchMedia("(hover: hover)").matches) {
   addEventListener("pointermove", ({ clientX, clientY }) => {
     hand.x = clientX; hand.y = clientY;
     if (!hand.on) gather();
@@ -379,3 +392,6 @@ function lattice(part) {
     wake();
   }, delay);
 }
+
+if (reduced.matches) reduced.addEventListener("change", startMotion, { once: true });
+else startMotion();
