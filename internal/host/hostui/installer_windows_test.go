@@ -23,6 +23,13 @@ func TestProgress(t *testing.T) {
 						t.Fatalf("%q missing in %v", text, tt.Texts())
 					}
 				}
+				base, _ := tt.Find(m.SettingUpNote)
+				tt.Resize(2*progressWidth, 2*progressHeight)
+				tt.SetPreferences(ui.Preferences{TextScale: 2})
+				note, ok := tt.Find(m.SettingUpNote)
+				if !ok || note.H < 1.8*base.H || note.Y+note.H > 2*progressHeight {
+					t.Fatal("progress message at large text size", base, note)
+				}
 				if len(tt.Untracked())+len(tt.StaticEffects()) != 0 {
 					t.Fatal("invalid binding")
 				}

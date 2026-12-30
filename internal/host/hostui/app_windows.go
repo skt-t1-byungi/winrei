@@ -552,13 +552,13 @@ func Run(b Backend, id, title string) error {
 	mygo.App.WhenReady(func() {
 		tray, err := mygo.NewTray(mygo.TrayOptions{ID: "winrei-host", Icon: design.Glyph("offline", 16, false), ToolTip: title})
 		d := a.data.Peek()
-		h := d.preferredHeight()
-		if available := mygo.Screen.PrimaryDisplay().WorkArea.Height; available > 0 {
-			h = min(h, max(420, available-24))
-		}
+		scale := mygo.Theme.Preferences().TextScale
+		work := mygo.Screen.PrimaryDisplay().WorkArea
+		initialWidth := windowExtent(width, 500, work.Width, scale)
+		h := windowExtent(d.preferredHeight(), 420, work.Height, scale)
 		w := mygo.NewWindow(mygo.WindowOptions{
 			Title: title, TitleBarStyle: mygo.TitleBarHidden,
-			Width: width, Height: h, MinWidth: 500, MinHeight: 420,
+			Width: initialWidth, Height: h, MinWidth: 500, MinHeight: 420,
 			Hidden:  d.startHidden() && err == nil,
 			Content: ui.View(a.view),
 		})
@@ -582,11 +582,11 @@ func Run(b Backend, id, title string) error {
 		a.fitHeight = func(want int) {
 			// Leave a user-resized or maximized window alone.
 			r := w.Bounds()
-			if w.IsMaximized() || r.Height != h || r.Width != width {
+			if w.IsMaximized() || r.Height != h || r.Width != initialWidth {
 				return
 			}
 			work := mygo.Screen.DisplayMatching(r).WorkArea
-			target := max(420, min(want, work.Height-24))
+			target := windowExtent(want, 420, work.Height, mygo.Theme.Preferences().TextScale)
 			if target != r.Height {
 				h = target
 				r.Y = max(work.Y, min(r.Y-(target-r.Height)/2, work.Y+work.Height-target))

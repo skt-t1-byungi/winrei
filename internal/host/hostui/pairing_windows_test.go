@@ -140,18 +140,21 @@ func TestCodeShowsAuthority(t *testing.T) {
 	for _, lang := range []string{"en", "ko"} {
 		for _, warned := range []struct{ administrator, public bool }{{}, {administrator: true}, {public: true}, {true, true}} {
 			for _, failure := range []bool{false, true} {
-				for _, size := range [][2]float32{{484, 411}, {484, roomyCode - 1}, {484, roomyCode}, {484, roomyCode + failureLine}, {608, 631}, {1200, 411}} {
+				for _, size := range [][2]float32{{484, 411}, {484, roomyCode - 1}, {484, roomyCode}, {484, roomyCode + failureLine}, {608, 631}, {1200, 411}, {1089, 925}} {
 					for _, scale := range []float32{1, 1.5, 2, 2.25} {
 						f := code()
 						f.Administrator, f.Public = warned.administrator, warned.public
 						f.Address = "192.0.2.123"
 						a, tt := renderIn(t, lang, f, size[0], size[1])
 						tt.SetScale(scale)
-						// No effect today: the theme fixes every text size and only
-						// follows the display. This holds the rule if that changes.
 						tt.SetPreferences(ui.Preferences{TextScale: scale})
 						m := a.words
-						end := size[1] - 69
+						cancel, ok := tt.Find(m.Cancel)
+						if !ok || !inside(cancel, size[0]) || cancel.Y+cancel.H > size[1] {
+							t.Fatal("unreachable cancel", lang, size, scale, cancel)
+						}
+						zoom := cancel.H / 36
+						end := cancel.Y - 16*zoom
 						if failure {
 							a.failures.Set([]string{m.CancelFailure})
 							tt.Frame()
@@ -159,7 +162,7 @@ func TestCodeShowsAuthority(t *testing.T) {
 							if !ok {
 								t.Fatal("no failure line")
 							}
-							end = r.Y - 4
+							end = r.Y - 4*zoom
 						}
 						tt.Advance(time.Second)
 						labels := []string{"000 123", fmt.Sprintf(m.FromList, "Windows PC ABCD"), m.MacRights, m.RunCommand, m.Authority, m.Transfer, m.FileScope, m.Capture, m.WindowScope}
@@ -171,7 +174,7 @@ func TestCodeShowsAuthority(t *testing.T) {
 						}
 						for _, label := range labels {
 							r, ok := part(tt, label)
-							if !ok || r.Y < 40 || r.Y+r.H > end || r.X < 0 || r.X+r.W > size[0] || r.H < 10 {
+							if !ok || r.Y < 40*zoom || r.Y+r.H > end || r.X < 0 || r.X+r.W > size[0] || r.H < 10 {
 								t.Error(lang, size, scale, failure, warned, label, r, end)
 							}
 						}

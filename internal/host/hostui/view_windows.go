@@ -10,7 +10,7 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/design"
 )
 
-var secondary = s.Of(design.Outlined, s.MinHeight(36), s.MinWidth(96), s.PaddingX(16), s.Pressed(s.Background(design.Line)), s.Focused(s.BorderColor(design.Ink), s.BorderWidth(2)))
+var secondary = s.Of(design.Outlined, s.MinHeight(36), s.MinWidth(96), s.PaddingX(16), s.When(compact, s.PaddingX(8)), s.Pressed(s.Background(design.Line)), s.Focused(s.BorderColor(design.Ink), s.BorderWidth(2)))
 
 func (a *app) button(label string, primary bool, action func()) ui.Element {
 	return a.guardedButton(label, primary, nil, action)
@@ -34,6 +34,8 @@ func (a *app) guardedButton(label string, primary bool, blocked func() bool, act
 func (a *app) view() {
 	ui.Shortcut(ui.Ctrl, ui.KeyQ, a.quit)
 	design.Theme(14)
+	followTextSize(a.minimumPage)
+	size := ui.Current().Size()
 	// Avoid flashing a busy indicator on the usual short read.
 	slow := ui.NewSignal(false)
 	ui.Watch(a.busy.Get, func(busy, _ bool) {
@@ -45,7 +47,9 @@ func (a *app) view() {
 	})
 	ui.Row().DragWindow().Style(design.Row, design.Bottom, s.Height(40), s.PaddingX(20)).Children(func() {
 		design.Lockup(16, 54, 16)
-		ui.Text("Windows "+strings.TrimPrefix(a.title, "WinRei ")).Style(design.Small, s.MarginLeft(4))
+		ui.Show(func() bool { return !compact() || !slow.Get() }, func() {
+			ui.Text("Windows "+strings.TrimPrefix(a.title, "WinRei ")).Style(design.Small, s.MarginLeft(4))
+		})
 		ui.Show(slow, func() {
 			ui.Text(a.words.Working).Style(design.Small)
 		})
@@ -62,7 +66,6 @@ func (a *app) view() {
 	ui.Dynamic(func() {
 		d := a.data.Get()
 		complete := d.Installed && a.complete.Get()
-		size := ui.Current().Size()
 		small := func() bool { return size.Get().Height < 480 }
 		body := ui.ScrollView().Style(s.Height(0), s.Grow(1), s.Width(s.Fill)).ObserveInput(a.observe)
 		body.Children(func() {
@@ -70,9 +73,9 @@ func (a *app) view() {
 				a.pairing(d, body)
 				return
 			}
-			ui.Column().Style(s.Width(s.Fill), s.Padding(24, 32, 0), s.When(small, s.PaddingTop(12))).Children(func() { header(d, complete, small) })
+			ui.Column().Style(s.Width(s.Fill), s.Padding(24, 32, 0), s.When(small, s.PaddingTop(12)), s.When(compact, s.PaddingX(16))).Children(func() { header(d, complete, small) })
 			design.Hairline()
-			ui.Column().Style(s.Width(s.Fill), s.PaddingX(32)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.PaddingX(32), s.When(compact, s.PaddingX(16))).Children(func() {
 				if d.failed {
 					// Recovery must not share a double-click target with
 					// Install or Resume when a fast retry succeeds.
@@ -346,7 +349,7 @@ func (a *app) footerGuard() *ui.Signal[bool] {
 
 func (a *app) footer(guard *ui.Signal[bool]) {
 	button := func(label string, primary bool, action func()) { a.guardedButton(label, primary, guard.Get, action) }
-	ui.Row().Style(design.Row, s.Background(design.Rail), s.BorderWidth(1, 0, 0, 0), s.BorderColor(design.Line), s.Padding(16, 32)).Children(func() {
+	ui.Row().Style(design.Row, s.Background(design.Rail), s.BorderWidth(1, 0, 0, 0), s.BorderColor(design.Line), s.Padding(16, 32), s.When(compact, s.Padding(8, 16))).Children(func() {
 		ui.Dynamic(func() {
 			hint := ""
 			if d := a.data.Get(); d.pending() && !a.complete.Get() {
