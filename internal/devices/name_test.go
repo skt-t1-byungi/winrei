@@ -20,7 +20,7 @@ import (
 
 func TestDisplayName(t *testing.T) {
 	for in, want := range map[string]string{
-		"정현수의 MacBook Pro\n":    "정현수의 MacBook Pro",
+		"홍길동의 MacBook Pro\n":    "홍길동의 MacBook Pro",
 		" a\t b\r\n":            "a b",
 		"Mac\u202e\u200b\x00":   "Mac",
 		"\u3164\u2800\ufe0f":    "",
