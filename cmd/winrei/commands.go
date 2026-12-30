@@ -117,7 +117,7 @@ func remoteDesktop(state string) string {
 	return cmp.Or(map[string]string{"ready": "ready", "unavailable": "turned on, but it did not answer", "disabled": "turned off", "unsupported": "not part of this Windows edition"}[state], "not known")
 }
 
-func (c *console) desktop(ctx context.Context, cli client.Client) int {
+func (c *console) desktop(ctx context.Context, cli client.Client, open func(context.Context, devices.Device) error) int {
 	d := c.pc
 	if d.RDP != "ready" { // it may have been turned on since the last check
 		var err error
@@ -127,7 +127,10 @@ func (c *console) desktop(ctx context.Context, cli client.Client) int {
 	}
 	var err error
 	if d.RDP == "ready" {
-		if err = devices.OpenDesktop(ctx, d); errors.Is(err, devices.ErrRDPNoAnswer) {
+		if !c.json {
+			notice{text: "The PC usually stays locked after the Remote Desktop session. Unlock it before capturing a window."}.print(c.err)
+		}
+		if err = open(ctx, d); errors.Is(err, devices.ErrRDPNoAnswer) {
 			d.RDP = "unavailable"
 		}
 	}
@@ -144,13 +147,13 @@ func (c *console) desktop(ctx context.Context, cli client.Client) int {
 	}
 	if errors.Is(err, devices.ErrDesktop) {
 		n := notice{text: "Windows App did not open."}
-		n.hint("Install it from the App Store, or add the PC there yourself: %s", label(d.Address))
+		n.hint("Open Windows App from Applications. If it is missing, install it from the App Store.")
+		n.hint("To add the PC manually, use %s.", label(d.Address))
 		return c.stop("operation", n)
 	} else if err != nil {
 		return c.fail("operation", err)
 	}
-	n := notice{text: fmt.Sprintf("Opening %s in Windows App. Sign in there.", pcName(d))}
-	n.hint("The PC usually stays locked after the Remote Desktop session. Capturing windows then needs an unlock.")
+	n := notice{text: fmt.Sprintf("Asked Windows App to open %s. Sign in there.", pcName(d))}
 	return c.answer("Windows App handoff requested", n)
 }
 
