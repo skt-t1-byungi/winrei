@@ -52,7 +52,7 @@ Windows에서만 빌드되는 프로젝트도 코드는 Mac에 두고 작업할 
 Mac에서 Claude Code나 Codex로 프로젝트를 열고 아래 내용을 채팅에 붙여 넣으세요.
 
 ```text
-WinRei를 설치하고 이 앱을 Windows에서 실행해 줘.
+WinRei를 설치해 줘. Windows 쪽은 내가 뭘 하면 되는지 알려 줘.
 https://winrei.byungi.dev/install.md
 ```
 

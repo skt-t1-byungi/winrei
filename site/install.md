@@ -1,14 +1,14 @@
 # Set up WinRei with Codex or Claude Code
 
-Work from the user's project on an Apple Silicon Mac (macOS 14 or later).
-When the user asks to set up WinRei and run this app on Windows, keep
-working in the same chat. Reuse working tools and connections. Guide the
-user through Windows approval and private code entry only if needed. Never
-ask for a code in chat.
+Set up WinRei on the user's Apple Silicon Mac (macOS 14 or later).
+Reuse working tools and connections. Explain what the user needs to do on
+Windows, or tell them when there's nothing left to do there. Leave Windows
+approval and code entry to the user. Never ask for the code in chat.
 
-Once connected, build and run the project. For a GUI, show a screenshot
-of the actual app window. If the user asked only for setup, stop after
-checking the connection. See [Install WinRei](https://github.com/skt-t1-byungi/winrei/blob/main/docs/install.md) for manual setup.
+For the website's setup request, stop after checking the connection. Only
+transfer files or run the user's project if they ask. They can ask in the
+same chat. See [Install WinRei](https://github.com/skt-t1-byungi/winrei/blob/main/docs/install.md)
+for manual setup.
 
 ## Start with what is there
 
@@ -96,13 +96,13 @@ in a command or collect it in a log.
    with the installed CLI instead. Verify the Mac name on the PC.
 
 Ask only for confirmation that the connection is complete. Resume in this
-chat. Run `winrei inspect --json` from the project to check the selected PC,
+chat. Run `winrei inspect --json` to check the selected PC,
 command execution, temporary file round trip and desktop state. Report any
 blocker before attempting the project. A locked desktop can still allow a build.
 
-## Finish the requested project task
+## When the user asks to run a project
 
-Check the project's own build instructions and `winrei preview` before the
+Work from the project root. Check the project's own build instructions and `winrei preview` before the
 first transfer. Use Git on the Mac for a Git checkout. Keep secrets excluded.
 Check only project prerequisites that matter on this PC. Explain a missing
 SDK, the proposed version and changes, then ask before installing anything.

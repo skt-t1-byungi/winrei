@@ -48,7 +48,7 @@ Codex. You add nothing to CLAUDE.md.
 Open your project in Claude Code or Codex on your Mac and paste this into the chat.
 
 ```text
-Set up WinRei and run this app on Windows.
+Install WinRei and tell me what to do on Windows.
 https://winrei.byungi.dev/install.md
 ```
 

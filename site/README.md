@@ -16,7 +16,7 @@ Then open <http://localhost:4173/>.
 - **AI setup:** [install.md](install.md) is the agent guide. Serve it as
   Markdown at `/install.md` from the site root. Keep links inside it absolute.
   The [English](../README.md#set-up-with-ai) and [Korean](../README.ko.md#ai로-설치하기)
-  READMEs and the static pages use one sentence followed on the next line
+  READMEs and the static pages use a short request followed on the next line
   by `https://winrei.byungi.dev/install.md`. With JavaScript, the prompt uses
   the current site's guide link. Check both languages, including a preview
   on a local port, with clipboard access allowed and denied.
