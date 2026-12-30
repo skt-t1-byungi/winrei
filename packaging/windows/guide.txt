@@ -1,13 +1,17 @@
 WinRei Host · Windows 11 x64 · Private preview
 
 This build is unsigned. Follow Windows and organization policy if blocked.
+In PowerShell, check the publisher status from this folder.
+   Get-AuthenticodeSignature -LiteralPath .\WinRei-Setup.exe
+Expect NotSigned. A matching checksum alone cannot identify a publisher.
 
 1. Sign in with the account that will run commands from your Mac. Join the
    network that you share with the Mac. Continue only if you trust everyone
    on it.
 2. Double-click WinRei-Setup.exe in File Explorer and approve the change when
-   Windows asks. WinRei Host opens when setup is done. An update works the
-   same way and keeps approved Macs, the pause state and workspaces.
+   Windows asks. WinRei Host opens when setup is done. An update keeps
+   approved Macs, the pause state and workspaces. Setup asks first if a
+   command is running or if it cannot check.
 3. To add a Mac you trust, select Connect a Mac in WinRei Host. Enter the
    connection code only on that Mac. The code gives access without another
    question. Keep the window open until it is done.
@@ -38,12 +42,16 @@ A successful result says local-only and exit 0.
 WinRei Host · Windows 11 x64 · 비공개 미리보기
 
 서명되지 않은 빌드입니다. 차단되면 Windows와 조직의 보안 정책을 따르세요.
+이 폴더에서 PowerShell로 게시자 서명 상태를 확인하세요.
+   Get-AuthenticodeSignature -LiteralPath .\WinRei-Setup.exe
+이 버전의 상태는 NotSigned입니다. 체크섬만으로는 게시자를 확인할 수 없습니다.
 
 1. Mac에서 보낸 명령을 실행할 계정으로 로그인하고 Mac과 같은 네트워크에
    연결하세요. 이 네트워크의 다른 사용자를 신뢰할 때만 계속하세요.
 2. 파일 탐색기에서 WinRei-Setup.exe를 더블클릭하고 Windows가 물으면
-   승인하세요. 끝나면 WinRei Host가 열립니다. 업데이트도 똑같이 하며,
-   승인한 Mac과 일시 중지 상태, 작업 폴더는 그대로 유지됩니다.
+   승인하세요. 끝나면 WinRei Host가 열립니다. 업데이트해도 승인한 Mac과
+   일시 중지 상태, 작업 폴더는 그대로 유지됩니다. 실행 중인 명령이 있거나
+   확인할 수 없으면 업데이트를 계속할지 묻습니다.
 3. 신뢰하는 Mac을 추가하려면 WinRei Host에서 ‘Mac 연결’을 누르세요.
    연결 코드는 그 Mac에만 입력하세요. 코드를 입력하면 추가 확인 없이
    접근할 수 있습니다. 연결할 때까지 창을 열어 두세요.
