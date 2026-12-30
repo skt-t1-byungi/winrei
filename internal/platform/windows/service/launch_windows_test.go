@@ -124,6 +124,9 @@ func TestWorkerLaunchPinned(t *testing.T) {
 // The launcher learns why a helper ended early. A helper that still runs is
 // fine, and so is one that found another instance.
 func TestWorkerEarlyExit(t *testing.T) {
+	// The child requires a standard interactive token. If it skips, it exits
+	// successfully before it can return either of the expected failure codes.
+	syntheticSession(t)
 	self, err := pinProcess(windows.CurrentProcess())
 	if err != nil {
 		t.Fatal(err)
