@@ -4,6 +4,10 @@
 configure_signing() {
   app_id=$1
   if [[ -z ${WINREI_SIGN_IDENTITY+x} ]]; then
+    if [[ -n ${WINREI_VERSION:-} && ${WINREI_REHEARSAL:-} != 1 ]]; then
+      echo 'A distribution build requires a Developer ID.' >&2
+      exit 2
+    fi
     signer=-
     return
   fi
@@ -47,7 +51,9 @@ sign_component() {
   if [[ $signer == - ]]; then
     codesign --force --sign - "$path"
   else
-    codesign --force --sign "$signer" --options runtime --timestamp=none \
+    local timestamp=--timestamp=none
+    if [[ -n ${WINREI_VERSION:-} ]]; then timestamp=--timestamp; fi
+    codesign --force --sign "$signer" --options runtime "$timestamp" \
       --identifier "$id" -r="designated => $requirement" "$path"
   fi
   verify_component "$path" "$id"

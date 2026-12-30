@@ -16,6 +16,7 @@ Use a trusted copy of WinRei. Check for the Mac app, usually
 `/Applications/WinRei.app`. Never run an unknown program just because it is
 called `winrei`. If the user already has a working CLI, keep it and its PCs.
 
+<!-- distribution -->
 **No download is available yet.** For a missing app or Host, use the
 [WinRei source build instructions](https://github.com/skt-t1-byungi/winrei/blob/main/CONTRIBUTING.md#build). Build both apps
 from the same commit on their respective systems. If you lack repository or
@@ -23,6 +24,7 @@ Windows access, give the user the exact remaining step. Don't ask for a token,
 fetch a third-party installer or run a script from a web page. Explain any
 extra dependencies or signing steps and get approval first. Let the user
 handle system prompts. Never bypass a protection.
+<!-- /distribution -->
 
 For a new Mac install, verify the locally built DMG, open it and copy
 WinRei.app to Applications without replacing an existing app. Use the copy
