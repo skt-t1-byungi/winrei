@@ -73,7 +73,7 @@ const (
 	secretNames = `(?:pass(?:word|wd|phrase|code)|pwd|secret|token|credential|cookie|authorization|` +
 		`(?:api|access|private|secret|account|encryption|signing|shared|license)[-_ .]?key|비밀번호|패스워드|암호|토큰|인증키)`
 	easternNames = `[\p{Han}\p{Hiragana}\p{Katakana}ー]*(?:パスワード|パスフレーズ|トークン|シークレット(?:キー)?|(?:api|アクセス|秘密|認証)[ \t]?キー|秘密鍵|暗証番号|認証情報|` +
-		`密码|密碼|口令|令牌|权杖|權杖|密钥|密鑰|金鑰|私钥|私鑰|凭证|凭据|憑證)(?:は|是|为|為)?`
+		`密码|密碼|口令|令牌|权杖|權杖|密钥|密鑰|金鑰|私钥|私鑰|凭证|凭据)(?:は|是|为|為)?`
 )
 
 // rules are the patterns that depend on the names of secrets.
@@ -89,17 +89,18 @@ type rules struct {
 // Japanese, Chinese and full-width signs come second, in a text without the
 // secrets that the first rules found. So they can only hide more.
 var (
-	western = newRules(secretNames, ":=", []string{"pass", "pwd", "secret", "token", "key", "credential", "cookie", "auth", "sig", "비밀번호", "패스워드", "암호", "토큰", "인증키"},
+	western = newRules(secretNames, ":=", `\S+`, []string{"pass", "pwd", "secret", "token", "key", "credential", "cookie", "auth", "sig", "비밀번호", "패스워드", "암호", "토큰", "인증키"},
 		// After a colon, name.go:12 is a position. Only = accepts dots in the name.
 		`(?i)(?:`+secretNames+`[\w-]*|[_-]pass|_auth|[?&]sig)`+closers+`:=?|`+
 			`(?i)(?:`+secretNames+`[\w.-]*|[_-]pass|_auth|[?&]sig)`+closers+`(?:=>|={1,3})`)
-	eastern = newRules(easternNames, ":=：＝", []string{"パス", "トークン", "シークレット", "キー", "秘密鍵", "暗証番号", "認証情報", "密码", "密碼", "口令", "令牌", "权杖", "權杖", "密钥", "密鑰", "金鑰", "私钥", "私鑰", "凭证", "凭据", "憑證", "：", "＝"},
+	eastern = newRules(easternNames, ":=：＝", `\S*[!-~]\S*`, []string{"パス", "トークン", "シークレット", "キー", "秘密鍵", "暗証番号", "認証情報", "密码", "密碼", "口令", "令牌", "权杖", "權杖", "密钥", "密鑰", "金鑰", "私钥", "私鑰", "凭证", "凭据", "：", "＝"},
 		`(?i)`+easternNames+`[\w-]*[」』”]?`+closers+`:=?|`+
 			`(?i)`+easternNames+`[\w.-]*[」』”]?`+closers+`(?:：=?|=>|={1,3}|＝)|`+
 			`(?i)(?:`+secretNames+`[\w-]*|[_-]pass|_auth)`+closers+`[：＝]`)
 )
 
-func newRules(names, signs string, words []string, assignment string) *rules {
+// Help in Chinese has no spaces, so a word next to a name can be a sentence.
+func newRules(names, signs, word string, words []string, assignment string) *rules {
 	return &rules{
 		signs: signs, words: words, assignment: regexp.MustCompile(assignment),
 		option: regexp.MustCompile(`(?i)(?:^|[\s"'\[(,])--?[\w-]*` + names + `[\w-]*(?:["']?[ \t]+|["'],[ \t]*)`),
@@ -111,7 +112,7 @@ func newRules(names, signs string, words []string, assignment string) *rules {
 		// Values without = or : after the name. Every group is one of them.
 		unassigned: []*regexp.Regexp{
 			regexp.MustCompile(`^[ \t]*(?:[A-Z0-9]+_)*(?:PASS(?:WORD|WD|PHRASE)|PWD|SECRET|TOKEN|CREDENTIALS?|[A-Z0-9]+_(?:KEY|PASS))(?:_[A-Z0-9]+)*(?:[ \t]{2,}|\t)(\S.*?)[ \t]*$`), // a list of variables
-			regexp.MustCompile(`(?i)^[ \t]*[\w.-]*` + names + `[\w.-]*(?:[ \t]{2,}|\t)(\S+)[ \t]*$`),                                                                                 // a row of a table
+			regexp.MustCompile(`(?i)^[ \t]*[\w.-]*` + names + `[\w.-]*(?:[ \t]{2,}|\t)(` + word + `)[ \t]*$`),                                                                        // a row of a table
 			regexp.MustCompile(`(?i)^[ \t]*\|[^|]*` + names + `[^|]*\|[ \t]*([^| \t](?:[^|]*[^| \t])?)[ \t]*\|[ \t]*$`),                                                              // … in Markdown
 			regexp.MustCompile(`(?i)^[ \t]*[\w.-]*` + names + `[\w-]*[ \t]+("[^"]+"|'[^']+')[ \t]*$`),                                                                                // Gradle
 			regexp.MustCompile(`(?:\b(?:ENV|ARG)|(?i:\bsetx(?:\.exe)?))[ \t]+"?(?i:[\w-]*` + names + `[\w-]*)"?[ \t]+("[^"]+"|'[^']+'|\S+)`),

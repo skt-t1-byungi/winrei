@@ -93,6 +93,9 @@ func TestPages(t *testing.T) {
 				want = append(want, `hreflang="`+other+`" href="https://winrei.byungi.dev/`+in(other)+`"`,
 					fmt.Sprintf(`<a href="%s%s" lang="%[3]s" hreflang="%[3]s"%s>%s</a>`, root, in(other), other, here, word(t, other, "name")))
 			}
+			if lang != "en" && in("en") != "" && strings.Contains(pages[at], `href="`+root+`"`) {
+				t.Errorf("%s links to the English home page", at)
+			}
 			for _, text := range want {
 				if !strings.Contains(pages[at], text) {
 					t.Errorf("no %s in %s", text, at)

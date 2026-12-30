@@ -128,6 +128,8 @@ func TestHide(t *testing.T) {
 		{"キー: Enter", "キー: Enter"},
 		{"src/密码.go:12:5: undefined: x", "src/密码.go:12:5: undefined: x"},
 		{"パスワード.txt: not found", "パスワード.txt: not found"},
+		{"重置密码    重置用户的密码", "重置密码    重置用户的密码"},
+		{"error: 找不到憑證: C:\\app\\cert.cer", "error: 找不到憑證: C:\\app\\cert.cer"},
 		{"数据库密码\ta1", "数据库密码\t[hidden]"},
 		{"- name: 数据库密码\n  value: a1", "- name: 数据库密码\n  value: [hidden]"},
 		{"오류 password=비밀 발생", "오류 password=[hidden] 발생"},
@@ -195,7 +197,7 @@ func TestHide(t *testing.T) {
 }
 
 func TestHideNames(t *testing.T) {
-	for _, name := range []string{"password", "passwd", "PWD", "passphrase", "DB_PASS", "access_key", "PRIVATE_KEY", "private key", "apiKey", "x-api-key", "Authorization", "AWS_SECRET_ACCESS_KEY", "AccountKey", "SharedAccessKey", "credentials", "cookie", "GITHUB_TOKEN", "refreshToken", "패스워드", "암호", "인증키", "パスワード", "APIトークン", "密码", "密碼", "访问令牌", "API 金鑰", "シークレットキー", "服务器私钥", "登入憑證"} {
+	for _, name := range []string{"password", "passwd", "PWD", "passphrase", "DB_PASS", "access_key", "PRIVATE_KEY", "private key", "apiKey", "x-api-key", "Authorization", "AWS_SECRET_ACCESS_KEY", "AccountKey", "SharedAccessKey", "credentials", "cookie", "GITHUB_TOKEN", "refreshToken", "패스워드", "암호", "인증키", "パスワード", "APIトークン", "密码", "密碼", "访问令牌", "API 金鑰", "シークレットキー", "服务器私钥"} {
 		for _, form := range []string{"%=synthetic", "% = synthetic", "%: synthetic", "%:\n  synthetic", "%=\nsynthetic", "%: |\n  synthetic", "%：synthetic", "%：\n  synthetic", "% ＝ synthetic", `"%": "synthetic"`, `"%":"synthetic"`, `"%" : 'synthetic'`, "export %=synthetic", "-e %=synthetic", "로그 %=synthetic 끝"} {
 			text := strings.ReplaceAll(form, "%", name)
 			if got, n := hide(text); strings.Contains(got, "synthetic") || !strings.Contains(got, name) || n != 1 {
