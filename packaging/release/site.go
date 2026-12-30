@@ -19,21 +19,29 @@ func main() {
 		fmt.Fprintln(os.Stderr, "usage: release vX.Y.Z-alpha.N NEW_SITE_DIR")
 		os.Exit(2)
 	}
-	if err := render("site", os.Args[2], os.Args[1]); err != nil {
+	if err := render(os.DirFS("."), os.Args[2], os.Args[1]); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-func render(src, dst, version string) error {
+func render(root fs.FS, dst, version string) error {
 	if !alpha.MatchString(version) {
 		return fmt.Errorf("expected vX.Y.Z-alpha.N")
 	}
-	if err := os.Mkdir(dst, 0755); err != nil {
+	// WalkDir follows its root. Reject a linked site before walking its entries.
+	info, err := fs.Lstat(root, "site")
+	if err != nil {
 		return err
 	}
-	// A symlink could publish a private file, also as a template.
-	if err := filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
+	if !info.IsDir() {
+		return fmt.Errorf("invalid site file site")
+	}
+	src, err := fs.Sub(root, "site")
+	if err != nil {
+		return err
+	}
+	if err := fs.WalkDir(src, ".", func(p string, d fs.DirEntry, err error) error {
 		if err == nil && !d.IsDir() && !d.Type().IsRegular() {
 			err = fmt.Errorf("invalid site file %s", p)
 		}
@@ -41,18 +49,17 @@ func render(src, dst, version string) error {
 	}); err != nil {
 		return err
 	}
+	if err := os.Mkdir(dst, 0755); err != nil {
+		return err
+	}
 	// Explicit allowlist. Keep source tools and private files out of Pages.
 	for _, pattern := range []string{"page.js", "*.css", "img/*.webp", "img/*.png", "img/*.svg", "img/docs/*/*.webp", "fonts/*.woff2", "fonts/OFL.txt"} {
-		files, err := filepath.Glob(filepath.Join(src, pattern))
+		files, err := fs.Glob(src, pattern)
 		if err != nil || len(files) == 0 {
 			return fmt.Errorf("missing %s", pattern)
 		}
-		for _, p := range files {
-			name, err := filepath.Rel(src, p)
-			if err != nil {
-				return err
-			}
-			data, err := os.ReadFile(p)
+		for _, name := range files {
+			data, err := fs.ReadFile(src, name)
 			if err != nil {
 				return err
 			}
@@ -68,9 +75,9 @@ func render(src, dst, version string) error {
 }
 
 // guide fills in what the agents that set WinRei up may download.
-func guide(src, dst, version string) error {
+func guide(src fs.FS, dst, version string) error {
 	const name = "install.md"
-	raw, err := os.ReadFile(filepath.Join(src, name))
+	raw, err := fs.ReadFile(src, name)
 	if err != nil {
 		return err
 	}

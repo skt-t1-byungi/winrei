@@ -31,17 +31,12 @@ files out of the feature PR.
 
 ### Mac preview
 
-Use Apple Silicon, Go 1.27.5, Xcode command-line tools and Git. The DMG
-builder also uses `rsvg-convert` from librsvg for the icon. These are build
-dependencies. The app bundles the CLI and the [operational skill](../skills/winrei/SKILL.md).
+Use Apple Silicon, Go 1.27.5, Xcode command-line tools and Git. The app
+bundles the CLI and the [operational skill](../skills/winrei/SKILL.md).
 Build in a private directory outside your checkout.
 
 ```sh
-go mod verify
-go vet ./...
-go -C tools/mygo tool mygo vet ../../internal/macui
-go -C tools/mygo tool mygo vet ../../internal/design
-go test -race -shuffle=on ./...
+packaging/macos/check.sh
 go run ./cmd/winrei preview
 out=$(mktemp -d)
 packaging/macos/build.sh "$out/package"

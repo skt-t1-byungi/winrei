@@ -11,10 +11,13 @@ case $1 in
     win="$2/windows"
     out=$3
     mkdir "$out"
-    grep -Fq "vcs.revision=$GITHUB_SHA" "$win/BUILD.txt"
-    grep -Fq 'vcs.modified=false' "$win/BUILD.txt"
-    grep -Fxq 'Authenticode=NotSigned' <(tr -d '\r' < "$win/BUILD.txt")
-    (cd "$win" && tr -d '\r' < SHA256SUMS | shasum -a 256 -c -)
+    # PowerShell writes uppercase hashes and CRLF. Never follow paths from the manifest.
+    (cd "$win" && shasum -a 256 BUILD.txt NOTICES.txt README.txt WinRei-Setup.exe |
+      diff -iu <(tr -d '\r' < SHA256SUMS) -)
+    build=$(tr -d '\r' < "$win/BUILD.txt" | cut -f3-)
+    grep -Fxq "vcs.revision=$GITHUB_SHA" <<< "$build"
+    grep -Fxq 'vcs.modified=false' <<< "$build"
+    grep -Fxq 'Authenticode=NotSigned' <<< "$build"
     for path in "$win" "$mac"; do
       grep -Fq 'WinRei includes go.dedis.ch/fixbuf' "$path/NOTICES.txt"
     done
@@ -22,13 +25,12 @@ case $1 in
     {
       echo "$source_line"
       echo 'Windows setup (unsigned)'
-      sed -E "s/Private preview|비공개 미리보기|非公開プレビュー|非公开预览版|非公開預覽版/$WINREI_VERSION/g" "$win/README.txt"
+      sed -E "s/^(WinRei Host · Windows 11 x64 · ).*/\\1$WINREI_VERSION/" "$win/README.txt"
       echo
       cat "$win/BUILD.txt" "$win/NOTICES.txt"
       echo 'Mac app and CLI'
       cat "$mac/NOTICES.txt"
     } > "$out/NOTICES.txt"
-    (cd "$out" && shasum -a 256 "${files[@]}" > SHA256SUMS)
     ;;
   check) out=$2 ;;
   *) exit 2 ;;
@@ -36,6 +38,8 @@ esac
 cd "$out"
 for file in "${files[@]}"; do [[ -s $file && ! -L $file ]] || exit 1; done
 [[ $(head -n 1 NOTICES.txt) == "$source_line" ]] || exit 1
-# Recompute the exact list. Never interpret arbitrary paths from a downloaded file.
-shasum -a 256 "${files[@]}" | diff -u SHA256SUMS -
-shasum -a 256 SHA256SUMS
+if [[ $1 == assemble ]]; then
+  shasum -a 256 "${files[@]}" > SHA256SUMS
+else
+  shasum -a 256 "${files[@]}" | diff -u SHA256SUMS -
+fi

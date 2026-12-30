@@ -20,7 +20,7 @@ stage=$(mktemp -d)
 trap 'find "$stage" -depth -delete' EXIT
 app="$stage/image/WinRei.app"
 resources="$app/Contents/Resources"
-icons="$out/WinRei.iconset"
+icons="$stage/WinRei.iconset"
 mkdir -p "$app/Contents/MacOS" "$resources/skill" "$icons"
 cp packaging/macos/Info.plist "$app/Contents/"
 if [[ -n ${WINREI_VERSION:-} ]]; then
@@ -43,7 +43,8 @@ for size in 16 32 128 256 512; do
   for scale in 1 2; do
     suffix=""
     if [[ $scale == 2 ]]; then suffix=@2x; fi
-    rsvg-convert -w "$((size * scale))" -o "$icons/icon_${size}x${size}${suffix}.png" docs/design/assets/logo/app-icon-macos.svg
+    sips -s format png -Z "$((size * scale))" docs/design/assets/logo/app-icon-macos.svg \
+      --out "$icons/icon_${size}x${size}${suffix}.png" >/dev/null
   done
 done
 iconutil -c icns -o "$resources/WinRei.icns" "$icons"
@@ -52,18 +53,18 @@ build=(go build -mod=readonly -tags mygo_noinspector -trimpath -ldflags '-s -w')
 if [[ -n ${WINREI_VERSION:-} ]]; then build+=(-buildvcs=true); fi
 "${build[@]}" -o "$resources/winrei" ./cmd/winrei
 "${build[@]}" -o "$app/Contents/MacOS/WinRei" ./cmd/winrei-app
-go list -mod=readonly -tags mygo_noinspector -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}} {{.Dir}}{{end}}{{end}}' ./cmd/winrei ./cmd/winrei-app | sort -u > "$out/modules.txt"
 {
-  cat LICENSE
-  cat internal/design/assets/OFL.txt
-  cat "$(go env GOROOT)/LICENSE"
+  cat LICENSE internal/design/assets/OFL.txt "$(go env GOROOT)/LICENSE"
+  go list -mod=readonly -tags mygo_noinspector -deps \
+    -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}} {{.Dir}}{{end}}{{end}}' ./cmd/winrei ./cmd/winrei-app |
+    sort -u |
   while read -r name ver dir; do
     [[ -n "$name" ]] || continue
     printf '\n%s %s\n' "$name" "$ver"
     if [[ -f "$dir/LICENSE" ]]; then cat "$dir/LICENSE"; else cat "$dir/LICENSE.txt"; fi
     if [[ -f "$dir/NOTICE" ]]; then cat "$dir/NOTICE"; fi
     if [[ "$name" == go.dedis.ch/fixbuf ]]; then cat packaging/licenses/fixbuf.txt; fi
-  done < "$out/modules.txt"
+  done
 } > "$resources/Notices.txt"
 cp "$resources/Notices.txt" "$out/NOTICES.txt"
 sign_component "$resources/winrei" "$app_id.cli"

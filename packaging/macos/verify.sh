@@ -36,7 +36,7 @@ fi
 verify_component "$app" "$app_id"
 verify_component "$resources/winrei" "$app_id.cli"
 for file in "$app/Contents/MacOS/WinRei" "$resources/winrei"; do
-  lipo -verify_arch arm64 "$file"
+  lipo "$file" -verify_arch arm64
   if [[ -n ${GITHUB_SHA:-} && -n ${WINREI_VERSION:-} ]]; then
     info=$(go version -m "$file")
     grep -F "vcs.revision=$GITHUB_SHA" <<< "$info"

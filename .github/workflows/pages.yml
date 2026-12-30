@@ -33,8 +33,6 @@ jobs:
        github.event.release.prerelease && github.event.sender.login == github.repository_owner)
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    env:
-      WINREI_VERSION: ${{ github.event.release.tag_name || 'v0.1.0-alpha.1' }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -43,12 +41,13 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - run: |
-          packaging/release/test.sh
-          go run ./packaging/release "$WINREI_VERSION" public
-      - name: Verify the published downloads without credentials
+      - run: packaging/release/test.sh
+      - name: Render the release and verify public downloads without credentials
         if: github.event_name == 'release'
+        env:
+          WINREI_VERSION: ${{ github.event.release.tag_name }}
         run: |
+          go run ./packaging/release "$WINREI_VERSION" public
           mkdir assets
           for name in WinRei.dmg WinRei-Setup.exe NOTICES.txt SHA256SUMS; do
             curl --proto '=https' --fail --silent --show-error --location --retry 3 \

@@ -11,8 +11,8 @@ for dir in mac windows; do head -n 1 packaging/licenses/fixbuf.txt > "$tmp/$dir/
 cp packaging/windows/guide.txt "$tmp/windows/README.txt"
 (
   cd "$tmp/windows"
-  printf 'vcs.revision=%s\r\nvcs.modified=false\r\nAuthenticode=NotSigned\r\n' "$GITHUB_SHA" > BUILD.txt
-  shasum -a 256 BUILD.txt NOTICES.txt README.txt WinRei-Setup.exe | sed 's/$/\r/' > SHA256SUMS
+  printf '\tbuild\tvcs.revision=%s\r\n\tbuild\tvcs.modified=false\r\nAuthenticode=NotSigned\r\n' "$GITHUB_SHA" > BUILD.txt
+  shasum -a 256 BUILD.txt NOTICES.txt README.txt WinRei-Setup.exe | awk '{printf "%s  %s\r\n", toupper($1), $2}' > SHA256SUMS
 )
 assets=packaging/release/assets.sh
 "$assets" assemble "$tmp" "$tmp/out"
@@ -29,3 +29,5 @@ rm "$tmp/out/WinRei-Setup.exe"
 reject "$assets" check "$tmp/out"
 echo changed >> "$tmp/windows/WinRei-Setup.exe"
 reject "$assets" assemble "$tmp" "$tmp/tampered"
+sed -i.bak '$d' "$tmp/windows/SHA256SUMS"
+reject "$assets" assemble "$tmp" "$tmp/missing-digest"

@@ -11,6 +11,7 @@ on:
       - '!internal/platform/windows/**'
       - 'go.*'
       - 'packaging/macos/**'
+      - 'docs/design/assets/logo/app-icon-macos.svg'
       - 'packaging/licenses/**'
       - 'skills/winrei/**'
       - 'tools/mygo/**'
@@ -36,7 +37,8 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - name: Verify Mac client and disposable projects
-        run: |
-          packaging/macos/check.sh
-          go build -mod=readonly -tags mygo_noinspector -o "$RUNNER_TEMP/WinRei" ./cmd/winrei-app
+      - name: Test the Mac client and verify a mounted preview
+        env:
+          WINREI_VERSION: v0.1.0-alpha.1
+          WINREI_REHEARSAL: '1'
+        run: packaging/macos/check.sh

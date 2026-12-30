@@ -15,8 +15,8 @@ You need Go 1.27.5 and Git. Build both apps from the same commit.
 
 ### Mac app, CLI and skill
 
-Use an Apple Silicon Mac with the Xcode command-line tools and
-`rsvg-convert` (`brew install librsvg`). Choose how to sign before building.
+Use an Apple Silicon Mac with the Xcode command-line tools.
+Choose how to sign before building.
 
 - **Use the app and CLI together.** Set `WINREI_SIGN_IDENTITY` as described in the
   [Developer ID guide](packaging/macos/README.md). Keep it set for verification.
