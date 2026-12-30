@@ -316,7 +316,10 @@ account identifiers, registry data and ledger contents private.
   check on the installed Host.
 - If the connection of a Mac drops while it starts a program, that program can
   still start just after a pause that was already confirmed.
-- The window follows the display scale but not the text size setting of Windows.
+- The Host follows the Windows text size within the space available.
+  A small window can limit the increase so that the connection code and
+  permissions stay visible together. Check display and text scale separately
+  on a real desktop in [#83](https://github.com/skt-t1-byungi/winrei/issues/83).
 - Setup checks for work under the update lock. A new command can still
   start after the check. See [#82](https://github.com/skt-t1-byungi/winrei/issues/82)
   for the remaining multi-account check.
