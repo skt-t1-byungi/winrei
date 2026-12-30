@@ -62,7 +62,7 @@ type app struct {
 	load      func() (snapshot, error)
 	install   func(bool, bool, bool) (setup.Status, error)
 	browse    func(context.Context) ([]devices.Candidate, error)
-	desktop   func(context.Context, devices.Device) error
+	desktop   func(context.Context, *devices.Device) error
 	// signInOptions opens the page for the password on the screen of the PC.
 	signInOptions func(context.Context, devices.Device) error
 	openURL       func(string)
@@ -611,7 +611,7 @@ func (a *app) makeDefault(id string, failed func()) {
 
 func (a *app) handOff(pc devices.Device, failed func()) {
 	a.run(a.t("Windows App 여는 중…", "Opening Windows App…"), func(ctx context.Context) (func(), error) {
-		if err := a.desktop(ctx, pc); err != nil {
+		if err := a.desktop(ctx, &pc); err != nil {
 			return failed, err
 		}
 		return func() { a.next.Set(""); a.tried.Set(attempt(pc)) }, nil

@@ -43,8 +43,9 @@ WinRei never turns it on. Say before the handoff that the PC usually stays
 locked after the session ends. Window captures then wait for an unlock. In the
 app, the capture status says so.
 Fill in the user name that the PC reports and say which password belongs to it,
-because the PIN of Windows doesn't work there. Hand the name only to a PC that
-has just proved its identity, else the address alone. After an attempt, offer the
+because the PIN of Windows doesn't work there. Hand over the name only right
+after the PC at that address has proved its identity, else the address alone.
+Windows App then connects on its own. After an attempt, offer the
 place where that password is made or changed: Microsoft's page on the web for a
 Microsoft account, else the sign-in options in the Settings of the PC. An account
 of a domain or an organization is not named and gets no such help. Show the

@@ -778,7 +778,7 @@ func TestWindowsApp(t *testing.T) {
 			a.load = func() (snapshot, error) { return d, nil }
 			shown, opened := false, 0
 			a.show = func() { shown = true }
-			a.desktop = func(context.Context, devices.Device) error { opened++; return devices.ErrDesktop }
+			a.desktop = func(context.Context, *devices.Device) error { opened++; return devices.ErrDesktop }
 			tt, menu := render(t, a.window), render(t, a.menu)
 			_, open := tt.AccessNamed("Windows App · Open")
 			if !tt.HasText(want) || open != (state == "ready") || menu.HasText("Open in Windows App") != open {
@@ -829,7 +829,7 @@ func TestSignIn(t *testing.T) {
 				a.load = func() (snapshot, error) { return d, nil }
 				var handed devices.Device
 				asked, url := 0, ""
-				a.desktop = func(_ context.Context, pc devices.Device) error { handed = pc; return nil }
+				a.desktop = func(_ context.Context, pc *devices.Device) error { handed = *pc; return nil }
 				a.signInOptions = func(context.Context, devices.Device) error { asked++; return tc.err }
 				a.openURL = func(u string) { url = u }
 				tt := render(t, a.window)
@@ -862,7 +862,7 @@ func TestSignIn(t *testing.T) {
 			a := newApp(false, d)
 			a.load = func() (snapshot, error) { return d, nil }
 			var fail error
-			a.desktop = func(context.Context, devices.Device) error { return fail }
+			a.desktop = func(context.Context, *devices.Device) error { return fail }
 			a.signInOptions = func(context.Context, devices.Device) error { return fail }
 			tt := render(t, a.window)
 			fail = devices.ErrDesktop
@@ -906,6 +906,16 @@ func TestSignIn(t *testing.T) {
 				if a.data.Peek().pcs[0].Account != login || tt.HasText("Microsoft password, not the PIN") != login.Microsoft || tt.HasText("Set password…") || tt.HasText("Unlock the Windows PC and try again.") {
 					t.Fatal("advice for another account", tt.Texts())
 				}
+			}
+			// This time Windows App got the account that another check has
+			// learned meanwhile, so its password is the one to set.
+			d.pcs = slices.Clone(d.pcs)
+			d.pcs[0].Account = v1.Account{Name: "demo3"}
+			a.desktop = func(_ context.Context, pc *devices.Device) error { pc.Account = d.pcs[0].Account; return nil }
+			click(t, tt, "Windows App · Open")
+			settle(tt)
+			if !tt.HasText("demo3") || !tt.HasText("Set password…") {
+				t.Fatal("no way on for the account that was opened", tt.Texts())
 			}
 		})
 	})

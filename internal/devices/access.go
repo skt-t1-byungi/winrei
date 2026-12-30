@@ -605,7 +605,8 @@ func (s *Store) Check(ctx context.Context, id string) (Device, error) {
 
 // learn stores what the PC calls itself and its account. Both are only hints for
 // people, so nothing depends on whether they arrive or can be saved. What wasn't
-// heard stays as it is stored, because another check may have learned it.
+// heard stays as it is stored, because another check may have learned it. Either
+// way d gets what is stored then.
 func (s *Store) learn(d *Device, name string, login *v1.Account) {
 	_ = s.update(func(c *settings) error {
 		i := c.scope(d.Enrollment)

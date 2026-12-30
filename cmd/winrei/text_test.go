@@ -970,7 +970,7 @@ func TestDesktopWarningBeforeHandoff(t *testing.T) {
 		pc := devices.Device{Address: "studio.local", RDP: "ready", Account: login}
 		c := console{out: &out, err: &stderr, pc: pc, json: asJSON}
 		opened := false
-		code := c.desktop(t.Context(), client.Client{}, func(_ context.Context, d devices.Device) error {
+		code := c.desktop(t.Context(), client.Client{}, func(_ context.Context, d *devices.Device) error {
 			opened = true
 			if d.Address != pc.Address {
 				t.Fatal("wrong destination")
@@ -1002,11 +1002,17 @@ func TestDesktopText(t *testing.T) {
 			t.Fatal(stderr)
 		}
 	}
+	// The address may be another one by now.
+	var moved bytes.Buffer
+	c := console{out: io.Discard, err: &moved, pc: devices.Device{Address: "old.local", RDP: "ready"}}
+	if code := c.desktop(t.Context(), client.Client{}, func(_ context.Context, d *devices.Device) error { d.Address = "new.local"; return devices.ErrDesktop }); code != 1 || !strings.Contains(moved.String(), "use new.local.") {
+		t.Fatal(code, moved.String())
+	}
 	// It can turn out only when the PC is asked again.
 	for refused, want := range map[error]string{devices.ErrRDPOff: "turned off", devices.ErrRDPUnsupported: "not part of this Windows edition", devices.ErrRDPNoAnswer: "turned on, but it did not answer"} {
 		var stderr bytes.Buffer
 		c := console{out: io.Discard, err: &stderr, pc: devices.Device{RDP: "ready"}}
-		if code := c.desktop(t.Context(), client.Client{}, func(context.Context, devices.Device) error { return refused }); code != 1 || !strings.Contains(stderr.String(), ": "+want+".\n") {
+		if code := c.desktop(t.Context(), client.Client{}, func(context.Context, *devices.Device) error { return refused }); code != 1 || !strings.Contains(stderr.String(), ": "+want+".\n") {
 			t.Fatal(code, stderr.String())
 		}
 	}

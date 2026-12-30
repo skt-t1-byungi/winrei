@@ -260,7 +260,7 @@ func scene(name, lang string) (*app, func(), error) {
 		return nearby, nil
 	}
 	// Opens nothing, but answers as a PC would.
-	a.desktop, a.openURL = func(context.Context, devices.Device) error { return nil }, func(string) {}
+	a.desktop, a.openURL = func(context.Context, *devices.Device) error { return nil }, func(string) {}
 	a.signInOptions = func(_ context.Context, pc devices.Device) error {
 		if pc.Desktop != "ready" {
 			return devices.ErrScreen

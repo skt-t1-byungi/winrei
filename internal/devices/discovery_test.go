@@ -75,7 +75,7 @@ func TestOpenDesktop(t *testing.T) {
 			tc.ctx = t.Context()
 		}
 		asked, opened := false, false
-		err := openDesktop(tc.ctx, Device{Address: "pc.local", RDP: tc.rdp}, func(_ context.Context, address string) bool {
+		err := openDesktop(tc.ctx, &Device{Address: "pc.local", RDP: tc.rdp}, func(_ context.Context, address string) bool {
 			asked = address == "pc.local"
 			return tc.answers
 		}, new(Store).prove, func(string) error { opened = true; return tc.open })
@@ -111,11 +111,38 @@ func TestAccountOnlyForTheSamePC(t *testing.T) {
 	} {
 		tc.change()
 		asked, got := "", ""
-		err := openDesktop(t.Context(), d, func(_ context.Context, address string) bool { asked = address; return true }, s.prove, func(uri string) error { got = uri; return nil })
+		pc := d
+		err := openDesktop(t.Context(), &pc, func(_ context.Context, address string) bool { asked = address; return true }, s.prove, func(uri string) error { got = uri; return nil })
 		got = strings.TrimPrefix(got, "rdp://full%20address=s%3A")
 		if address, _, _ := strings.Cut(got, "&"); err != tc.want || got != strings.TrimPrefix(tc.uri, "s%3A") || asked != address {
 			t.Errorf("%s: %q after %q %v", tc.name, got, asked, err)
 		}
+		if name := pc.Account.Name; err == nil && (!strings.HasSuffix(got, "s%3A"+name) && name != "demo" || pc.Address != asked) {
+			t.Errorf("%s: told %q at %q", tc.name, name, pc.Address)
+		}
+	}
+}
+
+// slow lets something happen while the PC proves itself.
+type slow struct {
+	*fakeHost
+	during func()
+}
+
+func (h slow) connect(context.Context, pairing) (session, error) { return h, nil }
+func (h slow) status(context.Context) (status, error)            { h.during(); return h.facts, nil }
+
+func TestAccountClearedDuringTheProof(t *testing.T) {
+	s, h := testStore(t), host("one")
+	d := enroll(t, s, h)
+	d.RDP, h.facts.rdp = "ready", "ready"
+	s.learn(&d, "", &v1.Account{Name: "demo"})
+	s.host = slow{h, func() {
+		other := d
+		s.learn(&other, "", &v1.Account{})
+	}}
+	if now, err := s.prove(t.Context(), d); err != nil || now.Account.Name != "" {
+		t.Fatal("handed off a cleared account", err)
 	}
 }
 

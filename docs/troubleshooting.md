@@ -249,7 +249,7 @@ Remote Desktop takes the password of the Windows account, never the PIN. WinRei
 fills in the user name and says which password it is. If the name is missing,
 update both apps and choose **Check again** in WinRei on the Mac. WinRei doesn't
 name an account of a domain or an organization. Sign in to such a PC the way
-your administrator tells you.
+your administrator tells you. Type a name that contains `&` or `%` yourself.
 
 After **Open**, choose **Set password…** in the same row:
 

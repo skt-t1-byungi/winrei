@@ -117,7 +117,7 @@ func remoteDesktop(state string) string {
 	return cmp.Or(map[string]string{"ready": "ready", "unavailable": "turned on, but it did not answer", "disabled": "turned off", "unsupported": "not part of this Windows edition"}[state], "not known")
 }
 
-func (c *console) desktop(ctx context.Context, cli client.Client, open func(context.Context, devices.Device) error) int {
+func (c *console) desktop(ctx context.Context, cli client.Client, open func(context.Context, *devices.Device) error) int {
 	d := c.pc
 	if d.RDP != "ready" { // it may have been turned on since the last check
 		var err error
@@ -130,7 +130,7 @@ func (c *console) desktop(ctx context.Context, cli client.Client, open func(cont
 		if !c.json {
 			notice{text: "The PC usually stays locked after the Remote Desktop session. Unlock it before capturing a window."}.print(c.err)
 		}
-		switch err = open(ctx, d); {
+		switch err = open(ctx, &d); {
 		case errors.Is(err, devices.ErrRDPNoAnswer):
 			d.RDP = "unavailable"
 		case errors.Is(err, devices.ErrRDPOff):
