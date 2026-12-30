@@ -1,0 +1,21 @@
+# Local review boards, about 50 MB of pictures
+docs/design/flow/
+
+# Build output
+/dist/
+/winrei
+/winrei-app
+/winrei-host
+*.app/
+*.dmg
+*.exe
+*.iconset/
+*.test
+*.out
+
+# Local tools and editors
+.DS_Store
+.idea/
+.vscode/
+.claude/settings.local.json
+.claude/worktrees/
