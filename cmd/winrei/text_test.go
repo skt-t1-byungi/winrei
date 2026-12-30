@@ -962,12 +962,15 @@ func TestIDFindsProjectAndPC(t *testing.T) {
 }
 
 func TestDesktopWarningBeforeHandoff(t *testing.T) {
-	for _, asJSON := range []bool{false, true} {
+	said := map[string]bool{} // which must not depend on the account
+	accounts := []v1.Account{{}, {Name: "demo"}, {Name: "demo@example.com", Microsoft: true}}
+	for i := range 2 * len(accounts) {
+		login, asJSON := accounts[i/2], i%2 == 0
 		var out, stderr bytes.Buffer
-		pc := devices.Device{Address: "studio.local", RDP: "ready"}
+		pc := devices.Device{Address: "studio.local", RDP: "ready", Account: login}
 		c := console{out: &out, err: &stderr, pc: pc, json: asJSON}
 		opened := false
-		code := c.desktop(t.Context(), client.Client{}, func(_ context.Context, d devices.Device) error {
+		code := c.desktop(t.Context(), client.Client{}, func(_ context.Context, d *devices.Device) error {
 			opened = true
 			if d.Address != pc.Address {
 				t.Fatal("wrong destination")
@@ -983,6 +986,10 @@ func TestDesktopWarningBeforeHandoff(t *testing.T) {
 		if asJSON && (stderr.Len() != 0 || strings.TrimSpace(out.String()) != `"Windows App handoff requested"`) {
 			t.Fatal("unexpected JSON output", out.String(), stderr.String())
 		}
+		said[out.String()+stderr.String()] = true
+	}
+	if len(said) != 2 {
+		t.Fatal("tells the account", said)
 	}
 }
 
@@ -993,6 +1000,20 @@ func TestDesktopText(t *testing.T) {
 		_, stderr := r.call(1, "desktop")
 		if !strings.HasPrefix(stderr, "winrei: Remote Desktop on STUDIO-PC: "+want+".\n") || !strings.HasSuffix(stderr, "\n  Commands and file transfer work without it.\n") {
 			t.Fatal(stderr)
+		}
+	}
+	// The address may be another one by now.
+	var moved bytes.Buffer
+	c := console{out: io.Discard, err: &moved, pc: devices.Device{Address: "old.local", RDP: "ready"}}
+	if code := c.desktop(t.Context(), client.Client{}, func(_ context.Context, d *devices.Device) error { d.Address = "new.local"; return devices.ErrDesktop }); code != 1 || !strings.Contains(moved.String(), "use new.local.") {
+		t.Fatal(code, moved.String())
+	}
+	// It can turn out only when the PC is asked again.
+	for refused, want := range map[error]string{devices.ErrRDPOff: "turned off", devices.ErrRDPUnsupported: "not part of this Windows edition", devices.ErrRDPNoAnswer: "turned on, but it did not answer"} {
+		var stderr bytes.Buffer
+		c := console{out: io.Discard, err: &stderr, pc: devices.Device{RDP: "ready"}}
+		if code := c.desktop(t.Context(), client.Client{}, func(context.Context, *devices.Device) error { return refused }); code != 1 || !strings.Contains(stderr.String(), ": "+want+".\n") {
+			t.Fatal(code, stderr.String())
 		}
 	}
 	r.f.device.RDP, r.f.device.Address = "unknown", "studio.local"

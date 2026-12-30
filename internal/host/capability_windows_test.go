@@ -2,18 +2,23 @@ package host
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
+	"os/exec"
+	"os/user"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/skt-t1-byungi/winrei/internal/contract"
 	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
+	"github.com/skt-t1-byungi/winrei/internal/host/access"
 	"github.com/skt-t1-byungi/winrei/internal/host/local"
 	"github.com/skt-t1-byungi/winrei/internal/host/prereq"
 	"github.com/skt-t1-byungi/winrei/internal/host/process"
 	"github.com/skt-t1-byungi/winrei/internal/host/tree"
+	"github.com/skt-t1-byungi/winrei/internal/platform/windows/desktop"
 )
 
 // numbered is longer than both ends of a retained log.
@@ -209,6 +214,79 @@ func TestV1CodePage(t *testing.T) {
 		t.Fatal("pause")
 	}
 	p.receive(p.send("console", &v1.Empty{}), "paused")
+}
+
+// The test never opens Settings. Only the refusals are safe to repeat.
+func TestV1Account(t *testing.T) {
+	l := newLoopback(t, "exit-7")
+	earlier := l.connect("name")
+	earlier.receive(earlier.send("account", &v1.Empty{}), "unsupported")
+	earlier.receive(earlier.send("signin", &v1.Empty{}), "unsupported")
+	who, err := user.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	groups, err := exec.Command("whoami", "/groups", "/fo", "csv", "/nh").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	domain, name, _ := strings.Cut(who.Username, `\`)
+	want := v1.Account{Name: name}
+	if _, address, ok := strings.Cut(string(groups), `"MicrosoftAccount\`); ok {
+		want.Name, _, _ = strings.Cut(address, `"`)
+		want.Microsoft = true
+	}
+	p := l.connect("account")
+	if !strings.EqualFold(domain, os.Getenv("COMPUTERNAME")) { // a domain account, or a service on a build machine
+		p.receive(p.send("account", &v1.Empty{}), "unavailable")
+	} else if got := p.call("account", &v1.Empty{}).(*v1.Account); *got != want {
+		t.Fatal("wrong account")
+	}
+	if l.ledger.Pause(true) != nil {
+		t.Fatal("pause")
+	}
+	p.receive(p.send("account", &v1.Empty{}), "paused")
+	p.receive(p.send("signin", &v1.Empty{}), "paused")
+}
+
+// Access that was paused and resumed since the request is another one, so
+// nothing may appear on the screen for the old one.
+func TestSignInAfterPause(t *testing.T) {
+	if err := desktop.Ready(); err != nil {
+		t.Skip("needs an unlocked desktop:", err)
+	}
+	l := newLoopback(t, "exit-7")
+	_, epoch, err := l.ledger.Access(l.who)
+	if err != nil || l.ledger.Pause(true) != nil || l.ledger.Pause(false) != nil {
+		t.Fatal(err)
+	}
+	c := control{gate: l.gate, who: l.who}
+	c.epoch.Store(&epoch)
+	if _, err := c.dispatch(t.Context(), v1.Frame{Op: "signin", Body: &v1.Empty{}}); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("opened for the access before the pause", err)
+	}
+}
+
+func TestLogin(t *testing.T) {
+	const machine, here = "S-1-5-21-1-2-3", "S-1-5-21-1-2-3-1001"
+	for _, tc := range []struct{ name, user, address, want string }{
+		{"demo", here, "", "demo"},
+		{"demo_", here, "demo@example.com", "demo@example.com"},
+		{"demo", "S-1-5-21-1-2-30-1001", "", ""},                 // a domain
+		{"demo", "S-1-5-21-1-2-30-1001", "demo@example.com", ""}, // linked to an address
+		{"demo", "S-1-12-1-1-2-3-4", "", ""},                     // an organization
+		{"SYSTEM", "S-1-5-18", "", ""},
+		{"a\nb", here, "", ""},
+		{"demo", here, strings.Repeat("x", 60) + "@example.com", ""},
+	} {
+		a, err := login(tc.name, tc.user, machine, tc.address)
+		if (err == nil) != (tc.want != "") || err == nil && (a.Name != tc.want || a.Microsoft != (tc.address != "")) {
+			t.Error(tc, a, err)
+		}
+	}
+	if got := fault(desktop.ErrSettings); got != "unknown" {
+		t.Error("looks like a locked PC", got)
+	}
 }
 
 func TestV1RemoteDesktopSetting(t *testing.T) {

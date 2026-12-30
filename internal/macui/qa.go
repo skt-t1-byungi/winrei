@@ -17,6 +17,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/skt-t1-byungi/winrei/internal/activity"
 	"github.com/skt-t1-byungi/winrei/internal/client"
+	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
 	"github.com/skt-t1-byungi/winrei/internal/design"
 	"github.com/skt-t1-byungi/winrei/internal/devices"
 	"github.com/skt-t1-byungi/winrei/internal/setup"
@@ -80,7 +81,7 @@ func (f *previewData) Pair(ctx context.Context, address, code string, old *devic
 		return devices.Paired{}, devices.ErrCode
 	}
 	name := strings.TrimSuffix(address, ".local")
-	pc := devices.Paired{Device: devices.Device{ID: "demo-" + name, Alias: name, PCName: name, Address: address, OS: "Windows 11 Pro", Arch: "x64", State: "ready", Desktop: "locked", RDP: "ready", Checked: time.Now()}}
+	pc := devices.Paired{Device: devices.Device{ID: "demo-" + name, Alias: name, PCName: name, Address: address, OS: "Windows 11 Pro", Arch: "x64", State: "ready", Desktop: "locked", RDP: "ready", Account: v1.Account{Name: "demo"}, Checked: time.Now()}}
 	return pc, f.change(func(d *snapshot) {
 		if old != nil {
 			pc.Replaced = true
@@ -183,11 +184,11 @@ func scene(name, lang string) (*app, func(), error) {
 	d.setup = setup.Status{CLIState: setup.Installed, ClaudeState: setup.Installed, CodexState: setup.Missing, CLI: true, OnPath: true, CodexDetected: true, Claude: true, ClaudeDetected: true}
 	nearby := []devices.Candidate{{Name: "lab-pc", OS: "Windows 11 Pro", Address: "lab-pc.local", Arch: "x64"}, {Name: "test-arm", OS: "Windows 11 Home", Address: "test-arm.local", Arch: "ARM64"}, {Name: "DESKTOP-DEMO", OS: "Windows 11 Pro", Address: "192.0.2.20", Arch: "x64"}, {Name: "DESKTOP-DEMO", OS: "Windows 11 Pro", Address: "192.0.2.21", Arch: "x64"}}
 	pc := func(name, state, desktop, rdp string, age time.Duration) devices.Device {
-		return devices.Device{ID: "demo-" + name, Alias: name, PCName: name, OS: "Windows 11 Pro", Address: name + ".local", Arch: "x64", State: state, Desktop: desktop, RDP: rdp, Checked: now.Add(-age)}
+		return devices.Device{ID: "demo-" + name, Alias: name, PCName: name, OS: "Windows 11 Pro", Address: name + ".local", Arch: "x64", State: state, Desktop: desktop, RDP: rdp, Account: v1.Account{Name: "demo@example.com", Microsoft: true}, Checked: now.Add(-age)}
 	}
 	exit := func(code uint32) *uint32 { return &code }
 	first := pc("lab-pc", "ready", "locked", "ready", time.Minute)
-	first.Alias = "작업용 PC"
+	first.Alias, first.Account = "작업용 PC", v1.Account{Name: "demo"}
 	if lang != "ko" {
 		first.Alias = "Work PC"
 	}
@@ -215,6 +216,7 @@ func scene(name, lang string) (*app, func(), error) {
 	case "settings":
 		d.pcs = d.pcs[:1]
 	case "states":
+		d.pcs = append(d.pcs, pc("studio-pc", "ready", "ready", "ready", time.Minute))
 		for _, rdp := range []string{"disabled", "unsupported", "unavailable", "unknown"} {
 			d.pcs = append(d.pcs, pc("rdp-"+rdp, "ready", "ready", rdp, time.Minute))
 		}
@@ -257,7 +259,14 @@ func scene(name, lang string) (*app, func(), error) {
 		}
 		return nearby, nil
 	}
-	a.desktop = func(context.Context, devices.Device) error { return devices.ErrDesktop }
+	// Opens nothing, but answers as a PC would.
+	a.desktop, a.openURL = func(context.Context, *devices.Device) error { return nil }, func(string) {}
+	a.signInOptions = func(_ context.Context, pc devices.Device) error {
+		if pc.Desktop != "ready" {
+			return devices.ErrScreen
+		}
+		return nil
+	}
 	a.nearby.Set(nearby)
 	a.blocked.Set(name == "pick-blocked")
 	a.more = name == "connect" || name == "reconnect"

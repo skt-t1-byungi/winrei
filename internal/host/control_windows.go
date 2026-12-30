@@ -149,7 +149,7 @@ func fault(err error) string {
 		return "stale"
 	case errors.Is(err, os.ErrNotExist):
 		return "not-found"
-	case errors.Is(err, ErrLookup):
+	case errors.Is(err, ErrLookup), errors.Is(err, desktop.ErrSettings):
 		return "unknown"
 	}
 	return "unavailable"
@@ -208,7 +208,7 @@ func (c *control) answer(ctx context.Context, f v1.Frame) v1.Frame {
 	// Even an invalid control operation ends the preceding read slot.
 	pending := c.store.Next()
 	if c.hello.CheckRequest(f, f.Seq) != nil {
-		full := v1.Hello{DeviceID: c.hello.DeviceID, Capabilities: []string{"workspace", "foreground", "live", "desktop", "replace", "pull", "logs", "force", "label", "tail", "adopt", "name", "console"}}
+		full := v1.Hello{DeviceID: c.hello.DeviceID, Capabilities: []string{"workspace", "foreground", "live", "desktop", "replace", "pull", "logs", "force", "label", "tail", "adopt", "name", "console", "account"}}
 		if full.CheckRequest(f, f.Seq) == nil {
 			return fail("unsupported")
 		}
@@ -288,10 +288,24 @@ func (c *control) dispatch(ctx context.Context, f v1.Frame) (any, error) {
 		return c.lookup(q.Key, q.InputID, q.RunID)
 	case *v1.Label:
 		return &v1.Empty{}, c.gate.host.grants().SetLabel(c.who, q.Name)
-	case *v1.Empty: // name or console, the only operations without arguments that get here
-		if f.Op == "console" {
+	case *v1.Empty: // the operations without arguments
+		switch f.Op {
+		case "console":
 			number, _, _ := windows.NewLazySystemDLL("kernel32.dll").NewProc("GetOEMCP").Call()
 			return &v1.Console{CodePage: uint32(number)}, nil
+		case "account":
+			return account()
+		case "signin":
+			if err := desktop.Ready(); err != nil {
+				return nil, err
+			}
+			// Again right before it opens, for the same access as this request.
+			// Windows may take its time then, and a pause must not wait for
+			// that, so it stays out of the lock.
+			if err := c.authorize(); err != nil {
+				return nil, err
+			}
+			return &v1.Empty{}, desktop.OpenSignInOptions()
 		}
 		name, err := os.Hostname()
 		if err == nil && !v1.ValidName(name) {

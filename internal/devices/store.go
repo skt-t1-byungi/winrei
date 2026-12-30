@@ -41,6 +41,9 @@ type Device struct {
 	State      string `json:"state"`
 	Desktop    string `json:"desktop"`
 	RDP        string `json:"rdp"` // ready only after this Mac reached it
+	// Account signs in to Remote Desktop. It can be a private address, so it
+	// stays out of CLI output. Empty with an older Host.
+	Account v1.Account `json:"-"`
 	// Checked is when State was last observed. Zero in older settings.
 	Checked time.Time `json:"checked,omitzero"`
 }
@@ -55,7 +58,7 @@ type Store struct {
 	removeCredential func(string, []byte) error
 	keychainID       func(string) (string, error)
 	exchange         exchangeFunc
-	names            func(ctx context.Context, cfg sshwire.Config, introduce bool) string
+	names            func(ctx context.Context, cfg sshwire.Config, introduce bool) (pc string, login *v1.Account)
 	nearby           func(context.Context) ([]Candidate, error)
 	answers          func(ctx context.Context, address string) bool // Remote Desktop
 }
@@ -64,7 +67,8 @@ type Store struct {
 // do. It helps to find the PC again, so the user's own name stays apart.
 type pairing struct {
 	Scope string
-	Name  string `json:",omitempty"` // chosen by the user on this Mac
+	Name  string     `json:",omitempty"` // chosen by the user on this Mac
+	Login v1.Account `json:",omitzero"`
 	Device
 	HostKey       string
 	Credential    string
@@ -76,6 +80,7 @@ type pairing struct {
 func (p pairing) shown() Device {
 	d := p.Device
 	d.Alias = cmp.Or(p.Name, p.PCName, p.Alias)
+	d.Account = p.Login
 	return d
 }
 

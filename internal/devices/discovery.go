@@ -12,9 +12,13 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
 )
 
 var (
+	ErrScreen         = errors.New("the PC is locked or nobody uses it; unlock it and try again")
+	ErrSettings       = errors.New("the PC did not open its settings; open Settings > Accounts > Sign-in options there")
 	ErrRDP            = errors.New("Remote Desktop is not verified; check this PC again")
 	ErrRDPOff         = errors.New("Remote Desktop is turned off on the PC; turn it on in its Windows settings")
 	ErrRDPUnsupported = errors.New("this Windows edition does not support Remote Desktop")
@@ -81,10 +85,12 @@ func answersRDP(ctx context.Context, address string) bool {
 	return true
 }
 
-// OpenDesktop hands off only the address, once Remote Desktop answers there.
-// Signing in stays in Windows App.
-func OpenDesktop(ctx context.Context, d Device) error {
-	return openDesktop(ctx, d, answersRDP, func(uri string) error {
+// OpenDesktop hands off only the address and the account, once Remote Desktop
+// answers there. Signing in stays in Windows App. It puts both into d, because
+// they may differ from what was shown before. Without a proven account, the one
+// in d stays.
+func (s *Store) OpenDesktop(ctx context.Context, d *Device) error {
+	return openDesktop(ctx, d, answersRDP, s.prove, func(uri string) error {
 		if runtime.GOOS != "darwin" {
 			return errors.ErrUnsupported
 		}
@@ -92,11 +98,40 @@ func OpenDesktop(ctx context.Context, d Device) error {
 	})
 }
 
-func openDesktop(ctx context.Context, d Device, answers func(context.Context, string) bool, open func(string) error) error {
-	uri, err := desktopURI(d)
+// prove lets the account go only to a PC that answers as itself right now, and
+// only as it is stored after that. Another machine may have the address by then.
+// The address alone tells nothing.
+func (s *Store) prove(ctx context.Context, d Device) (Device, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	d.Account = v1.Account{}
+	now, err := s.live(ctx, d.ID, d.Enrollment)
+	switch {
+	case err == nil, errors.Is(err, ErrPaused):
+		d.Address = cmp.Or(now.Address, d.Address)
+		if now.RDP == "disabled" || now.RDP == "unsupported" {
+			d.RDP = now.RDP
+		}
+		s.learn(&d, "", nil)
+	case errors.Is(err, ErrIdentity), errors.Is(err, ErrPending):
+		return d, err
+	}
+	return d, nil
+}
+
+func openDesktop(ctx context.Context, d *Device, answers func(context.Context, string) bool, prove func(context.Context, Device) (Device, error), open func(string) error) error {
+	if _, err := desktopURI(*d); err != nil { // no need to ask
+		return err
+	}
+	now, err := prove(ctx, *d)
 	if err != nil {
 		return err
 	}
+	uri, err := desktopURI(now)
+	if err != nil {
+		return err
+	}
+	d.Address, d.Account = now.Address, cmp.Or(now.Account, d.Account)
 	if !answers(ctx, d.Address) {
 		return cmp.Or(ctx.Err(), ErrRDPNoAnswer)
 	}
@@ -104,6 +139,12 @@ func openDesktop(ctx context.Context, d Device, answers func(context.Context, st
 		return cmp.Or(ctx.Err(), ErrDesktop)
 	}
 	return nil
+}
+
+// escape leaves nothing that could end a value. macOS open treats a colon here
+// as a port separator, and a plus sign would stay one.
+func escape(value string) string {
+	return strings.ReplaceAll(url.QueryEscape(value), "+", "%20")
 }
 
 // https://learn.microsoft.com/windows-server/remote/remote-desktop-services/clients/remote-desktop-uri
@@ -127,6 +168,11 @@ func desktopURI(d Device) (string, error) {
 	if ip, err := netip.ParseAddr(address); err == nil && ip.Is6() {
 		address = "[" + address + "]"
 	}
-	// macOS open treats an unescaped colon here as a port separator.
-	return "rdp://full%20address=" + url.QueryEscape("s:"+address), nil
+	uri := "rdp://full%20address=" + escape("s:"+address)
+	// Windows App may split the text only after decoding it, so a name with one
+	// of these could add a property. The user types such a name.
+	if v1.ValidName(d.Account.Name) && !strings.ContainsAny(d.Account.Name, "&%") {
+		uri += "&username=" + escape("s:"+d.Account.Name)
+	}
+	return uri, nil
 }

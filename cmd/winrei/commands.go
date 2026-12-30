@@ -117,7 +117,7 @@ func remoteDesktop(state string) string {
 	return cmp.Or(map[string]string{"ready": "ready", "unavailable": "turned on, but it did not answer", "disabled": "turned off", "unsupported": "not part of this Windows edition"}[state], "not known")
 }
 
-func (c *console) desktop(ctx context.Context, cli client.Client, open func(context.Context, devices.Device) error) int {
+func (c *console) desktop(ctx context.Context, cli client.Client, open func(context.Context, *devices.Device) error) int {
 	d := c.pc
 	if d.RDP != "ready" { // it may have been turned on since the last check
 		var err error
@@ -130,8 +130,13 @@ func (c *console) desktop(ctx context.Context, cli client.Client, open func(cont
 		if !c.json {
 			notice{text: "The PC usually stays locked after the Remote Desktop session. Unlock it before capturing a window."}.print(c.err)
 		}
-		if err = open(ctx, d); errors.Is(err, devices.ErrRDPNoAnswer) {
+		switch err = open(ctx, &d); {
+		case errors.Is(err, devices.ErrRDPNoAnswer):
 			d.RDP = "unavailable"
+		case errors.Is(err, devices.ErrRDPOff):
+			d.RDP = "disabled"
+		case errors.Is(err, devices.ErrRDPUnsupported):
+			d.RDP = "unsupported"
 		}
 	}
 	if d.RDP != "ready" {
@@ -154,6 +159,8 @@ func (c *console) desktop(ctx context.Context, cli client.Client, open func(cont
 		return c.fail("operation", err)
 	}
 	n := notice{text: fmt.Sprintf("Asked Windows App to open %s. Sign in there.", pcName(d))}
+	// Agents read this, so it tells nothing about the account.
+	n.hint("Use the password of the Windows account, not the PIN.")
 	return c.answer("Windows App handoff requested", n)
 }
 
