@@ -398,3 +398,37 @@ func TestUninstallRejectsRedirectedParent(t *testing.T) {
 		t.Fatal("removed a redirected link", err)
 	}
 }
+
+func TestBundleResources(t *testing.T) {
+	root := t.TempDir()
+	contents := filepath.Join(root, "A moved copy.app", "Contents")
+	gui := filepath.Join(contents, "MacOS", "WinRei")
+	cli := filepath.Join(contents, "Resources", "winrei")
+	standalone := filepath.Join(root, "bin", "winrei")
+	for _, path := range []string{gui, cli, standalone, filepath.Join(root, "Contents", "Resources", "winrei")} {
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		write(t, path, "binary", 0700)
+	}
+	resources, err := filepath.EvalSymlinks(filepath.Dir(cli))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{gui, cli} {
+		if got := bundleResources(path); got != resources {
+			t.Errorf("%s: got %q, want %q", path, got, resources)
+		}
+	}
+	if err := os.Remove(cli); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(standalone, cli); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{standalone, cli, filepath.Join(root, "Contents", "Resources", "winrei")} {
+		if got := bundleResources(path); got != "" {
+			t.Errorf("standalone executable %s found %q", path, got)
+		}
+	}
+}

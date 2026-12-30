@@ -284,7 +284,7 @@ func (c *console) discover(ctx context.Context) int {
 }
 
 func (c *console) tools(st setup.Status, err error) int {
-	if err != nil {
+	if err != nil && (c.cmd != "link" || st.CLIState == "") {
 		return c.fail("operation", err)
 	}
 	n := notice{text: "WinRei tools on this Mac"}
@@ -293,7 +293,16 @@ func (c *console) tools(st setup.Status, err error) int {
 		n.rows = append(n.rows, []string{tool[0], cmp.Or(state, tool[1])})
 	}
 	if st.CLI && !st.OnPath {
-		n.hint("The winrei command is not on the PATH of this shell.")
+		n.hint("Use ~/.local/bin/winrei in this shell. It is not on PATH.")
+	}
+	if err != nil {
+		// A later link may have failed after another tool was installed.
+		n.text = sentence(err.Error())
+		n.facts = map[string]any{"setup": st}
+		if errors.Is(err, os.ErrPermission) {
+			n.hint("Choose the missing tools under Install tools in WinRei.app.")
+		}
+		return c.stop("operation", n)
 	}
 	n.hint("Change them in the WinRei app.")
 	return c.answer(st, n)

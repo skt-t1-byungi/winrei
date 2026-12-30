@@ -12,7 +12,8 @@ that it needs. `winrei jobs` lists recent commands with their IDs.
   [WinRei Host is gone](#the-winrei-host-window-is-gone) ·
   [The PC refuses or doesn't answer](#the-pc-refuses-or-doesnt-answer)
 - **Mac tools:** [No `winrei` in the terminal](#the-terminal-cant-find-winrei) ·
-  [The agent doesn't use WinRei](#the-agent-doesnt-use-winrei)
+  [The agent doesn't use WinRei](#the-agent-doesnt-use-winrei) ·
+  [Job record error](#the-agent-cant-save-a-job-record)
 - **Commands:** [npm and yarn](#npm-npx-yarn-or-pnpm-doesnt-start) ·
   [A file is missing](#a-file-is-missing-on-the-pc) ·
   [File conflict](#winrei-reports-a-conflict) ·
@@ -91,8 +92,8 @@ Click it to open the window. If there is no icon, double-click
 
 ## The terminal can't find `winrei`
 
-The command is at `~/.local/bin/winrei`. If your shell doesn't look there, add
-this line to `~/.zshrc` and open a new terminal:
+Use `"$HOME/.local/bin/winrei"` in this session. To use the shorter name in
+future terminals, you can add this line to `~/.zshrc` and open a new terminal:
 
 ```sh
 export PATH="$HOME/.local/bin:$PATH"
@@ -102,8 +103,20 @@ export PATH="$HOME/.local/bin:$PATH"
 
 1. Open WinRei on the Mac and check under **Install tools** that the skill for
    your agent is installed.
-2. Start a new session, so that the agent reads the skill.
-3. Name the tool once: "Use WinRei to run the tests on my Windows PC."
+2. Ask the agent to use WinRei. If the skill hasn't appeared, it can
+   [read the installed skill](agent-setup.md#install-only-the-missing-tools)
+   and continue in the same conversation. For automatic discovery, try a
+   new session with user skills enabled.
+3. If the agent could install only the command, select just its missing
+   skill in the app. Leave any conflicting files in place.
+
+## The agent can't save a job record
+
+If WinRei says it couldn't save a job record **and nothing ran**, check
+available disk space and write access to
+`~/Library/Application Support/WinRei/activity`. An agent may need approval
+to write there. Keep its sandbox enabled. If a command may already have
+started, check `winrei jobs` and `winrei status ID` before doing anything else.
 
 ## npm, npx, yarn or pnpm doesn't start
 

@@ -9,7 +9,7 @@ the [v1 control contract](wire-v1.md) and [common test exchange](../testdata/pha
 [First physical connection](first-pair.md) records the current state, the
 evidence from the real pair and the next work.
 
-New to WinRei? Start with [installing it](install.md), the
+New to WinRei? Start with [agent setup](agent-setup.md), [manual setup](install.md), the
 [command guide](cli.md) and [troubleshooting](troubleshooting.md). This page is
 for people who change WinRei.
 
@@ -65,7 +65,7 @@ identify test designs. They do not indicate completion.
 | [UI-02](spec/desktop.md#ui-02) | Launch and inspect a window | Alpha | AT-16, AT-17, AT-20 |
 | [UI-03](spec/desktop.md#ui-03) | Human inspection | Alpha | AT-02, AT-17 |
 | [UI-04](spec/desktop.md#ui-04) | Agent interaction | Later | AT-22 |
-| [PKG-01](spec/distribution.md#pkg-01) | Install on Mac | Alpha | AT-03 |
+| [PKG-01](spec/distribution.md#pkg-01) | Install on Mac | Alpha | AT-03, AT-18 |
 | [PKG-02](spec/distribution.md#pkg-02) | Install on Windows | Alpha | AT-03, AT-19 |
 | [PKG-03](spec/distribution.md#pkg-03) | One operational skill | Alpha | AT-18 |
 | [PKG-04](spec/distribution.md#pkg-04) | Language and packaging | Alpha | AT-03 |

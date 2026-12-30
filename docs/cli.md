@@ -45,6 +45,13 @@ the command was typed wrong. Everything else that fails returns 1.
 
 - `list` and `jobs` read saved state, `setup` checks tool links and `discover`
   looks for PCs on the network.
+- From the [Mac app's bundled command](agent-setup.md#install-only-the-missing-tools),
+  `link --cli --codex` installs the command and Codex skill. Use `--claude`
+  for Claude Code. Select any combination. This can repair or replace the
+  selected managed tools with the app's copies. Check `setup` first and
+  leave out working tools. A different payload (`update`) may be older.
+  After a link error, check the tool states under `setup` in the JSON error
+  if present, or run `setup` again.
 - `preview` lists what is sent and what is left out. It counts the permissions
   that are saved for the PC that `run` would use.
 - `inspect` checks a disposable command and a temporary file round trip

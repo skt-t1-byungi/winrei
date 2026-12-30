@@ -585,12 +585,31 @@ func TestRunIdentityCheckpoint(t *testing.T) {
 	}
 }
 
-func TestUnlinkRequiresSelection(t *testing.T) {
+func TestToolLinksRequireSelection(t *testing.T) {
 	r := newRig(t)
-	r.call(2, "unlink")
-	r.call(2, "unlink", "--all")
-	r.call(2, "unlink", "--cli", "--project", r.root)
+	for _, command := range []string{"link", "unlink"} {
+		r.call(2, command)
+		r.call(2, command, "--all")
+		r.call(2, command, "--cli=false")
+		r.call(2, command, "--cli", "--project", r.root)
+		r.call(2, command, "--cli", "--target", "lab")
+		r.call(2, command, "--cli", "extra")
+	}
+	r.call(2, "setup", "--cli")
 	r.call(0, "unlink", "--codex")
+}
+
+func TestLinkOutsideBundle(t *testing.T) {
+	r := newRig(t)
+	before, _ := r.call(0, "setup", "--json")
+	out, _ := r.call(1, "link", "--cli", "--codex", "--json")
+	if !json.Valid([]byte(out)) || !strings.Contains(out, "WinRei.app/Contents/Resources/winrei") {
+		t.Fatal(out)
+	}
+	after, _ := r.call(0, "setup", "--json")
+	if before != after {
+		t.Fatal(before, after)
+	}
 }
 
 type incompleteLookup struct{ *fake }

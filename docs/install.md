@@ -7,6 +7,11 @@ from the same commit. To pair in the app and use that connection from your
 agent, follow the [Mac signing guide](../packaging/macos/README.md) before building.
 With the default ad hoc build, pair in the terminal in [step 3](#3-connect-them).
 
+You can [ask Codex or Claude Code to set up WinRei](../README.md#set-up-with-ai)
+and keep working in the same chat. The [agent guide](agent-setup.md) also
+shows how to install individual Mac tools from a terminal. Approve Windows
+setup yourself and enter the code privately on the Mac.
+
 ## What you need
 
 - An Apple Silicon Mac with macOS 14 or later.
@@ -81,7 +86,8 @@ projects. If the terminal can't find `winrei`, see
      its address. Type the code and choose **Connect**.
    - **Ad hoc** — For agent or terminal use, skip pairing in the app. Run this
      in your own zsh terminal. Enter the PC address and then the code at the
-     prompts. The code stays out of the command history.
+     prompts. If the command is off PATH, replace `winrei` below with
+     `"$HOME/.local/bin/winrei"`. The code stays out of the command history.
 
      ```zsh
      (

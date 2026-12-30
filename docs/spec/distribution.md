@@ -15,6 +15,11 @@ content and explains permission recovery. Do not require manual shell edits on
 the normal path. A compact menu bar surface covers devices, readiness, jobs,
 Windows App handoff and settings. Closing it leaves the CLI usable.
 
+Before a CLI is installed, a person or agent can use the app's bundled
+command to inspect the same state and install explicitly selected tools.
+Keep inspection read-only. Report partial results when permissions prevent
+installation. Keep the app's existing setup and conflict protections.
+
 ## PKG-02
 
 **Install on Windows** · Alpha
@@ -52,7 +57,10 @@ the mounted DMG.
 | Claude Code | `~/.claude/skills/winrei/` |
 
 Support natural requests about Windows builds, tests, executables and screenshots.
-Offer explicit invocation guidance when client discovery differs. Keep rare
+Offer an [agent setup guide](../agent-setup.md) that continues to the first
+project in the same conversation. Leave system approvals and private code
+entry to the user. Support reading the trusted skill directly when automatic
+discovery is unavailable. Distinguish this from a persistent link. Keep rare
 options in on-demand CLI help. Do not generate or change customer project
 instruction files. The repository's own AGENTS.md serves contributors.
 

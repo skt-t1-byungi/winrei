@@ -89,3 +89,41 @@ func TestBundleUpgradeAndUnlink(t *testing.T) {
 	}
 	t.Log("upgraded CLI and both skills, ran packaged setup with isolated HOME, unlinked tools and preserved profile")
 }
+
+func TestBundleLink(t *testing.T) {
+	resources := os.Getenv("WINREI_TEST_RESOURCES")
+	if resources == "" {
+		t.Skip("set WINREI_TEST_RESOURCES to a mounted preview's Contents/Resources")
+	}
+	l := layout{t.TempDir(), resources}
+	t.Setenv("HOME", l.home)
+	t.Setenv("PATH", "/usr/bin:/bin")
+	run := func(args ...string) Status {
+		t.Helper()
+		cmd := exec.Command(filepath.Join(resources, "winrei"), append(args, "--json")...)
+		cmd.Dir = l.home
+		data, err := cmd.CombinedOutput()
+		var s Status
+		if err != nil || json.Unmarshal(data, &s) != nil || s != l.inspect() {
+			t.Fatal(args, err, string(data))
+		}
+		return s
+	}
+	if s := run("setup"); s.CLIState != Missing || s.CodexState != Missing || s.ClaudeState != Missing {
+		t.Fatal(s)
+	}
+	for range 2 {
+		if s := run("link", "--cli", "--codex"); !s.CLI || s.OnPath || !s.Codex || s.Claude {
+			t.Fatal(s)
+		}
+	}
+	t.Setenv("PATH", filepath.Dir(l.cli())+":"+os.Getenv("PATH"))
+	if s := run("link", "--claude"); !s.OnPath || !s.Claude || !s.Codex {
+		t.Fatal(s)
+	}
+	run("unlink", "--codex")
+	if err := exec.Command(l.cli(), "link", "--codex").Run(); err == nil {
+		t.Fatal("standalone CLI accepted link")
+	}
+	l.expect(t, Installed, Missing, Installed)
+}
