@@ -1,0 +1,40 @@
+<h1>管理与卸载</h1>
+<p class="intro">暂停访问、断开某台 Mac、更新两边的应用，或者把 WinRei 从电脑上卸载。</p>
+
+<h2 id="pause">暂停访问</h2>
+<div class="with">
+<div>
+<p>点击 PC 系统托盘中的 WinRei 图标，选择<b>暂停访问</b>。在你选择<b>恢复访问</b>之前，已连接的 Mac 不能再运行命令、发送文件或截图，重启 PC 之后也一样。</p>
+<p>已经在运行的程序不受影响。</p>
+</div>
+<figure>{{shot "pc-macs" "WinRei Host 状态为可用，下面是两台已连接的 Mac，每台都可以重命名或断开连接。"}}<figcaption>连接了两台 Mac 的 WinRei Host</figcaption></figure>
+</div>
+
+<h2 id="disconnect">断开连接</h2>
+<ul>
+  <li><strong>在 PC 上</strong>：在<b>已连接的 Mac</b> 中找到那台 Mac，点击<b>断开连接…</b>。它已经启动的程序可能会继续运行。</li>
+  <li><strong>在 Mac 上</strong>：在<b>设备</b>中选择 PC，点击<b>断开连接…</b>。如果 PC 没有开机，等它恢复连接后，WinRei 会清除 PC 上残留的访问权限。</li>
+</ul>
+<p>想再次连接，需要新的连接码。</p>
+
+<h2 id="change">更换账户或网络</h2>
+<p>WinRei Host 只在安装时的 Windows 账户和网络下工作。要更换其中任何一个，只需完成<a href="#remove">卸载</a>中的最后一步，再重新安装，然后用新的连接码连接 Mac。如果 Mac 上同一台 PC 出现了两次，请断开较早的一个。如果有多台 PC，还要重新选择默认 PC，并在单独指定过 PC 的项目里再运行一次 <code>winrei map</code>。下次运行时，项目会发送到 PC 上的新文件夹，所以依赖也要重新安装。</p>
+
+<h2 id="update">更新</h2>
+<p>两台电脑请一起更新。</p>
+<ol class="steps">
+  <li><strong>PC</strong>：打开新的 <code>WinRei-Setup.exe</code> 并允许更改。已连接的 Mac、暂停状态和 PC 上的项目副本都会保留。如果还有命令在运行，安装程序会先询问你。</li>
+  <li><strong>Mac</strong>：用新版本替换“应用程序”中的 WinRei 并打开，然后在<b>安装工具</b>中更新命令和技能。</li>
+</ol>
+
+<h2 id="remove">卸载</h2>
+<ol class="steps">
+  <li>确保 PC 都已开机，然后在 Mac 上逐一断开连接。</li>
+  <li>移除命令和技能。
+<pre><code>winrei unlink --cli --codex --claude</code></pre></li>
+  <li>退出 WinRei，把它移到废纸篓。</li>
+  <li>在 PC 上，右键点击系统托盘中的 WinRei 图标，选择<b>退出 WinRei Host</b>。在安装文件所在的文件夹中打开 PowerShell，运行下面的命令。
+<pre><code>.\WinRei-Setup.exe --machine-remove</code></pre></li>
+</ol>
+<p>这会移除程序、服务、启动项和防火墙规则，所有 Mac 都不能再连接。项目副本仍保留在 <code>%LOCALAPPDATA%\WinReiWorker</code>。请先确认里面有没有还需要的结果，再删除这个文件夹。Mac 上的设置和运行记录保存在 <code>~/Library/Application Support/WinRei</code>，请先断开所有 PC，再删除这个文件夹。</p>
+<p class="note">不要手动删除 <code>C:\Program Files\WinRei</code>。安装程序需要其中的记录才能清理其余部分。</p>

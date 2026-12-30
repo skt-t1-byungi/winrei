@@ -1,5 +1,8 @@
 @font-face { font-family: "WinRei Display"; src: url(fonts/display-latin.woff2) format("woff2"); font-weight: 900; font-display: block; unicode-range: U+0020-007E, U+00B7, U+2013-2026 }
-@font-face { font-family: "WinRei Display"; src: url(fonts/display-cjk.woff2) format("woff2"); font-weight: 900; font-display: block; unicode-range: U+2E80-9FFF, U+AC00-D7A3 }
+@font-face { font-family: "WinRei KR"; src: url(fonts/display-ko.woff2) format("woff2"); font-weight: 900; font-display: block; unicode-range: U+2E80-9FFF, U+AC00-D7A3 }
+@font-face { font-family: "WinRei JP"; src: url(fonts/display-ja.woff2) format("woff2"); font-weight: 900; font-display: block; unicode-range: U+2E80-9FFF, U+FF00-FFEF }
+@font-face { font-family: "WinRei SC"; src: url(fonts/display-zh-Hans.woff2) format("woff2"); font-weight: 900; font-display: block; unicode-range: U+2E80-9FFF, U+FF00-FFEF }
+@font-face { font-family: "WinRei TC"; src: url(fonts/display-zh-Hant.woff2) format("woff2"); font-weight: 900; font-display: block; unicode-range: U+2E80-9FFF, U+FF00-FFEF }
 /* Stands in while the font loads, at nearly the same width, so that no line breaks anew. */
 @font-face { font-family: "WinRei Wait"; src: local("Times New Roman Bold"), local("TimesNewRomanPS-BoldMT"); size-adjust: 92%; ascent-override: 115%; descent-override: 29% }
 /* One pixel of the real apps, for their windows on this page */
@@ -14,7 +17,7 @@
   --line: #dfe6ec;
   --panel: #f2f6f9;
   --red: #c8323c;
-  --display: "WinRei Display", "WinRei Wait", "AppleMyungjo", Batang, serif;
+  --display: "WinRei Display", "WinRei KR", "WinRei Wait", "AppleMyungjo", Batang, serif;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
   --mono: ui-monospace, "SF Mono", SFMono-Regular, "Cascadia Mono", Consolas, "Apple SD Gothic Neo", "Malgun Gothic", monospace;
   --edge: clamp(20px, 4.4vw, 64px);
@@ -24,6 +27,22 @@
   --ease: cubic-bezier(.22, 1, .36, 1); /* starts at once and lands softly */
   --sound: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 64' preserveAspectRatio='none'%3E%3Cpath fill='none' stroke='%23000' stroke-width='2' d='M1 22.2v19.5M5 13.6v36.8M9 8.5v47.0M13 11.1v41.8M17 18.9v26.2M21 16.9v30.3M25 13.0v38.0M29 11.6v40.9M33 14.9v34.2M37 13.5v37.1M41 9.0v46.0M45 12.2v39.6M49 19.6v24.8M53 23.5v17.0M57 21.6v20.9M61 22.1v19.7M65 25.3v13.3M69 25.6v12.8M73 19.6v24.8M77 15.9v32.2M81 17.4v29.2M85 22.3v19.5M89 18.1v27.9M93 12.2v39.7M97 9.5v45.0M101 13.5v36.9M105 11.2v41.7M109 7.4v49.2M113 11.3v41.5M117 18.5v27.0M121 20.7v22.6M125 16.2v31.5M129 15.1v33.8M133 19.1v25.9M137 24.1v15.8M141 23.3v17.4M145 23.4v17.2M149 23.0v18.0M153 25.2v13.7M157 19.9v24.2M161 13.7v36.5M165 11.4v41.3M169 15.8v32.3M173 13.0v37.9M177 10.3v43.5M181 13.1v37.8M185 18.3v27.5M189 17.6v28.7M193 10.3v43.5M197 8.1v47.8M201 13.7v36.6M205 19.7v24.7M209 17.9v28.2M213 19.7v24.6M217 23.2v17.6M221 27.2v9.5M225 24.0v16.1M229 19.3v25.4M233 17.5v28.9M237 20.8v22.4'/%3E%3C/svg%3E");
   --hex: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='42' height='72' viewBox='0 0 14 24'%3E%3Cpath d='M7 0L14 4V12L7 16L0 12V4ZM7 16V24' fill='none' stroke='%237F9AB3' stroke-opacity='.5' stroke-width='.34'/%3E%3C/svg%3E");
+}
+
+:is(:root, #langs a):lang(ja) {
+  --display: "WinRei Display", "WinRei JP", "WinRei Wait", "Hiragino Mincho ProN", "Yu Mincho", serif;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", Meiryo, "Noto Sans JP", sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, "Cascadia Mono", Consolas, "Hiragino Sans", "Yu Gothic UI", Meiryo, monospace;
+}
+:is(:root, #langs a):lang(zh-Hans) {
+  --display: "WinRei Display", "WinRei SC", "WinRei Wait", "Songti SC", SimSun, serif;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC", sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, "Cascadia Mono", Consolas, "PingFang SC", "Microsoft YaHei UI", monospace;
+}
+:is(:root, #langs a):lang(zh-Hant) {
+  --display: "WinRei Display", "WinRei TC", "WinRei Wait", "Songti TC", PMingLiU, serif;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Microsoft JhengHei UI", "Noto Sans TC", sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, "Cascadia Mono", Consolas, "PingFang TC", "Microsoft JhengHei UI", monospace;
 }
 
 *, ::before, ::after { box-sizing: border-box }
@@ -46,24 +65,33 @@ code { font-family: var(--mono) }
 h1, h2, h3, [data-display] { font-family: var(--display); font-weight: 900; color: var(--ink); letter-spacing: -.008em }
 h2 { font-size: clamp(33px, 4.1vw, 58px); line-height: 1.12; text-wrap: balance }
 :is(h1, h2, h3):lang(ko) { letter-spacing: -.02em }
-h2:lang(ko) { line-height: 1.24 }
+h2:is(:lang(ko), :lang(ja), :lang(zh)) { line-height: 1.24 }
+:is(h1, h2, h3):is(:lang(ja), :lang(zh)) { letter-spacing: 0 }
+:is(h1, h2, h3, main p, main li):lang(ja) { word-break: auto-phrase }
 h2 + p { max-width: 36em; margin-top: 16px }
 :is(.lead p, h2 + p) > span { display: block; text-wrap: balance }
 
 /* Bar: stays on top, and its seam shows how far the page has been read */
 /* The bar keeps its place in the page and only looks lower once the page has moved (.dense), so nothing below it jumps. */
 .bar { --tall: 80px; --less: 24px; position: sticky; top: 0; z-index: 5; pointer-events: none }
-.bar a { pointer-events: auto }
+.bar :is(a, button) { pointer-events: auto }
 .bar::before { content: ""; position: absolute; inset: 0; z-index: -1; background: #fff }
 .bar > div { display: flex; align-items: center; justify-content: space-between; height: var(--tall) }
 .logo { display: flex; align-items: center; gap: 12px; margin-left: -3px; transform-origin: 0 50% }
 .dense::before { translate: 0 calc(-1 * var(--less)) }
 .dense > div { translate: 0 calc(var(--less) / -2) }
 .dense .logo { scale: .86 }
-.bar nav { display: flex; align-items: center; font-size: 16px }
-.bar nav > a + a { margin-left: clamp(22px, 2.6vw, 38px) }
+.bar nav { display: flex; align-items: center; font-size: 16px; white-space: nowrap }
+.bar nav > * + :is(a, button) { margin-left: clamp(18px, 2.6vw, 38px) }
 .bar nav a { color: var(--ink); text-decoration: none; padding-block: 8px; background: linear-gradient(90deg, var(--ink) calc(100% - 7px), var(--red) 0) 0 100% / 0 2px no-repeat; transition: background-size .35s var(--ease) }
 .bar nav a:hover { background-size: 100% 2px }
+/* The languages, in a small sheet with the cut corner under the last word of the bar */
+.bar button { display: flex; align-items: center; gap: 8px; padding: 8px 0; border: 0; background: none; font: inherit; color: var(--ink); cursor: pointer }
+.bar button::after { content: ""; width: 6px; height: 6px; margin-top: -4px; border: solid; border-width: 0 1.5px 1.5px 0; rotate: 45deg }
+#langs { inset: 58px var(--side) auto auto; min-width: 168px; margin: 0; padding: 8px 0; border: 1.5px solid var(--ink); background: linear-gradient(45deg, #0000 calc(50% - 1.5px), var(--ink) 0) 100% 0 / 14px 14px no-repeat border-box, #fff; clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%); font-size: 16px }
+#langs a { display: block; padding: 7px 20px; background: none; font-family: var(--sans) }
+#langs a:is(:hover, :focus-visible) { background: var(--panel); outline-offset: -2px }
+#langs [aria-current] { font-weight: 600; box-shadow: inset 3px 0 var(--red) }
 /* The setup shortcut comes into the bar when the buttons of the first scene have left. */
 .bar .jump { visibility: hidden; opacity: 0 }
 .past .bar .jump { visibility: visible; opacity: 1 }
@@ -110,6 +138,7 @@ h2 + p { max-width: 36em; margin-top: 16px }
 .lead { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) clamp(21em, 37.3vw, 28.2em); align-items: end; gap: clamp(28px, 4vw, 64px); padding-block: clamp(30px, 4.6vw, 76px) clamp(34px, 3.9vw, 62px) }
 h1 { font-size: clamp(42px, 5.35vw, 82px); line-height: 1.06; white-space: nowrap }
 h1:lang(ko) { font-size: clamp(38px, 5.95vw, 86px); line-height: 1.2; letter-spacing: -.03em }
+h1:is(:lang(ja), :lang(zh)) { font-size: clamp(36px, 5.6vw, 82px); line-height: 1.22; letter-spacing: -.01em }
 h1 span { display: block }
 .buttons { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px }
 
@@ -393,7 +422,7 @@ footer nav a { font-size: 16px; text-decoration-color: transparent }
 }
 @media (max-width: 719px) {
   .bar .wide, .bar .jump { display: none }
-  .bar nav > .wide + a { margin-left: 0 }
+  .bar nav > .jump + a { margin-left: 0 }
   .agent-setup > div { flex-direction: column; align-items: stretch; padding: 16px }
   .two { grid-template-columns: minmax(0, 1fr) }
   .two > div + div { padding-left: 0; border-left: 0; border-top: 1px solid var(--line) }
@@ -426,6 +455,10 @@ footer nav a { font-size: 16px; text-decoration-color: transparent }
   .auto { grid-template-columns: repeat(2, minmax(0, 1fr)) }
   .auto li { padding-right: 10px; font-size: 16px }
   .crop { grid-column: 1 }
+}
+
+@media (max-width: 339px) {
+  .logo img + img { display: none }
 }
 
 /* Motion. Nothing flies. A signal runs from one machine to the other, and where it arrives something is read, locked or put together in its

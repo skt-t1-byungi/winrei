@@ -1,0 +1,45 @@
+<h1>Everyday use</h1>
+<p class="intro">Keep editing on your Mac. Ask your agent to build and run on Windows, and look at the result in the same chat.</p>
+
+<h2 id="ask">Ask your agent</h2>
+<p>You don’t have to explain how to reach the PC. The installed skill does that. Say what you want to see.</p>
+<ul class="says">
+  <li>Run the tests on Windows.</li>
+  <li>Open the app on my PC and check that nothing in the settings window is cut off.</li>
+  <li>Build a release on Windows and bring the installer back to my Mac.</li>
+</ul>
+<p>Edits you haven’t committed are sent along. WinRei leaves out what Git ignores, dependencies such as <code>node_modules</code>, and files that look like secrets, such as <code>.env</code>.</p>
+
+<h2 id="menu">See how the PC is doing</h2>
+<div class="with">
+<div>
+<p>Click the WinRei icon in the menu bar. It shows whether the PC can be used and how your recent jobs ended.</p>
+<p><b>All activity</b> opens the history. There you can copy the command that reads a log.</p>
+</div>
+<figure class="narrow">{{shot "mac-menu" "The WinRei menu on the Mac with the state of the PC, three recent jobs and links to the activity and the settings."}}<figcaption>The menu on the Mac</figcaption></figure>
+</div>
+
+<h2 id="conflicts">When a file changed on the PC</h2>
+<p>WinRei never overwrites edits on the PC without asking. If a file it wants to send was changed there, it stops before it sends or runs anything.</p>
+<figure>{{shot "mac-conflict" "The Mac and PC versions of Settings.cs side by side, with a choice of which one to keep."}}<figcaption>Compare both versions and choose one</figcaption></figure>
+<ol class="steps">
+  <li>Open WinRei on the Mac, go to <b>Activity</b> and choose <b>Resolve</b> on the job.</li>
+  <li>Choose <b>Use Mac version</b> or <b>Use PC version</b> for each file, then apply.</li>
+  <li>Run your command again. WinRei doesn’t repeat it for you.</li>
+</ol>
+<p>WinRei first moves every version it replaces to the Trash on your Mac, so you can get it back. In the terminal, <a href="{{page "commands"}}#files"><code>winrei resolve</code></a> does the same.</p>
+
+<h2 id="screen">Use the PC’s screen yourself</h2>
+<p>If Remote Desktop is on, <b>Open in Windows App</b> in the menu takes you to the PC. Closing it leaves the PC locked. Unlock the PC before your agent takes the next screenshot. Builds and file transfers also work while it’s locked.</p>
+<p>WinRei can open an app and capture its windows. It can’t click or type in them yet.</p>
+
+<h2 id="several">With more than one PC</h2>
+<div class="with">
+<div>
+<p>The first PC you connect becomes the default. To use another one, select it under <b>Devices</b> and choose <b>Use this PC</b>.</p>
+<p>A project can also have its own PC. Run this in the project folder.</p>
+<pre><code>winrei map STUDIO-PC</code></pre>
+<p>If a PC can’t be reached, WinRei stops. It never switches to another one on its own.</p>
+</div>
+<figure>{{shot "mac-devices" "The device page on the Mac with two connected PCs, their state and the connection of this Mac."}}<figcaption>Connected PCs under Devices</figcaption></figure>
+</div>

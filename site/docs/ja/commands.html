@@ -1,0 +1,62 @@
+<h1>コマンド</h1>
+<p class="intro">ふだんはエージェントが実行します。Macのターミナルでも、プロジェクトのフォルダから同じように使えます。</p>
+
+<h2 id="agent-loop">エージェントがしていること</h2>
+<p>基本の流れは、次の3つのコマンドです。結果にはPCの名前が出ます。続けて使うコマンドがあれば、<code>ID</code>を入れた形で表示します。実行したコマンドとIDの一覧は、<code>winrei jobs</code>で見られます。</p>
+<pre><code>winrei run -- dotnet build                     <i># 変更を送ってビルド</i>
+winrei run --gui -- '.\out\App.exe'            <i># PCでアプリを起動</i>
+winrei screenshot --out window.png ID          <i># ウィンドウを撮影</i></code></pre>
+<p>撮った画像を見て、おかしなところがあれば、<code>winrei cancel ID</code>でアプリを閉じ、Macのコードを直してもう一度はじめから試します。アプリやバックグラウンドのコマンドが動いている間は、同じプロジェクトで別のコマンドを実行できません。</p>
+
+<h2 id="run">実行</h2>
+<table>
+  <tr><td><code>winrei run -- PROGRAM …</code></td><td>変更を送ってコマンドを実行します</td></tr>
+  <tr><td><code>winrei run --gui -- PROGRAM</code></td><td>PCのデスクトップでアプリを開きます。すでに開いているアプリと入れ替えるときは<code>--replace</code>を付けます。</td></tr>
+  <tr><td><code>winrei run --background -- PROGRAM …</code></td><td>起動だけして、結果はあとで確認します</td></tr>
+  <tr><td><code>winrei exec -- PROGRAM …</code></td><td>変更を送らずに実行します</td></tr>
+  <tr><td><code>winrei status ID</code></td><td>コマンドの状態を見ます</td></tr>
+  <tr><td><code>winrei logs ID</code></td><td>出力を表示します。PCには、プロジェクトごとに直近8回分が残ります。</td></tr>
+  <tr><td><code>winrei cancel ID</code></td><td>コマンドに終了を要求します。<code>--force</code>を付けると、そこから起動したものも含めて強制終了します。</td></tr>
+  <tr><td><code>winrei jobs</code></td><td>最近のコマンドとIDを一覧表示します</td></tr>
+</table>
+
+<h2 id="windows">ウィンドウ</h2>
+<table>
+  <tr><td><code>winrei windows ID</code></td><td>アプリのウィンドウを一覧表示します</td></tr>
+  <tr><td><code>winrei screenshot --out FILE ID</code></td><td>ウィンドウを撮影します。複数あるときは<code>--window W</code>で選びます。</td></tr>
+  <tr><td><code>winrei place --window W --width W --height H ID</code></td><td>大きさと位置を変えます。<code>--x</code>と<code>--y</code>を省くと、画面の左上に移ります。</td></tr>
+</table>
+
+<h2 id="files">ファイル</h2>
+<table>
+  <tr><td><code>winrei preview</code></td><td>送るファイルと送らないファイルを確認します</td></tr>
+  <tr><td><code>winrei pull --out FILE PATH</code></td><td>PCのファイルを1つMacにコピーします</td></tr>
+  <tr><td><code>winrei conflict ID</code></td><td>PC側と食い違っているファイルを一覧表示します</td></tr>
+  <tr><td><code>winrei resolve --mac PATH --pc PATH ID</code></td><td>ファイルごとに残すほうを決めます。<code>all</code>ですべてのファイルを指定できます。</td></tr>
+  <tr><td><code>winrei run --allow-once PATH -- PROGRAM …</code></td><td><code>.env</code>など、ふだんは送らないファイルを1つ、今回だけ送ります。Gitが無視するファイルには使えません。</td></tr>
+</table>
+
+<h2 id="pcs">PC</h2>
+<table>
+  <tr><td><code>winrei list</code></td><td>接続済みのPCを一覧表示します</td></tr>
+  <tr><td><code>winrei inspect</code></td><td>実際にコマンドと小さなファイルを送って、接続を確かめます</td></tr>
+  <tr><td><code>winrei default NAME</code></td><td>指定がないときに使うPCを決めます</td></tr>
+  <tr><td><code>winrei map NAME</code></td><td>このプロジェクトでいつも使うPCを決めます</td></tr>
+  <tr><td><code>winrei desktop</code></td><td>PCの画面をWindows Appで開きます</td></tr>
+  <tr><td><code>winrei revoke NAME</code></td><td>PCとの接続を解除します</td></tr>
+</table>
+
+<h2 id="tips">知っておくと便利なこと</h2>
+<ul>
+  <li>WinReiのオプションは<code>--</code>の前に、実行するプログラムは後ろに書きます。</li>
+  <li><code>npm</code>、<code>npx</code>、<code>yarn</code>、<code>pnpm</code>は、Windowsではバッチファイルです。<code>cmd</code>から起動してください。
+<pre><code>winrei run -- cmd /c npm test</code></pre></li>
+  <li><code>ID</code>は先頭の6文字だけで通じます。</li>
+  <li><code>--target NAME</code>を付けると、そのコマンドだけ別のPCで実行できます。</li>
+  <li>終了コードは、実行したプログラムのものがそのまま返ります。WinRei自身のメッセージは<code>winrei:</code>で始まります。</li>
+  <li>常に除外したいファイルは、プロジェクトに<code>winrei.yaml</code>を置いて指定します。パスはプロジェクトのフォルダを起点に書きます。<code>*</code>は、サブフォルダの中のファイルには一致しません。
+<pre><code>exclude:
+  - docs
+  - design/*.psd</code></pre></li>
+</ul>
+<p>すべてのコマンドとオプションは<code>winrei help all</code>で確認できます。</p>

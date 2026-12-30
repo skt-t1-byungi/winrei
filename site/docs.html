@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} · WinRei</title>
+<meta name="description" content="{{.Intro}}">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="{{root}}img/mark.svg" type="image/svg+xml">
+{{template "tags" .}}<link rel="preload" href="{{root}}fonts/display-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="{{root}}fonts/display-{{word "cjk"}}.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{root}}style.css">
+<link rel="stylesheet" href="{{root}}docs.css">
+</head>
+<body class="docs">
+<a class="skip" href="#main">{{word "skip"}}</a>
+
+<header class="bar"><div class="wrap">
+  <a class="logo" href="{{home}}" aria-label="win:rei"><img src="{{root}}img/mark.svg" width="32" height="32" alt=""><img src="{{root}}img/wordmark.png" width="98" height="29" alt=""></a>
+  <nav aria-label="{{word "main"}}">
+    <a href="{{page "install"}}" aria-current="true">{{word "docs"}}</a>
+    <a class="wide" href="https://github.com/skt-t1-byungi/winrei">GitHub</a>
+    {{template "languages" .}}
+  </nav>
+</div></header>
+
+<div class="book wrap">
+<nav class="toc" aria-label="{{word "docs"}}">
+  <ol>
+{{range .Pages}}    <li><a href="{{root}}{{.Path}}"{{if .Here}} aria-current="page"{{end}}>{{.Name}}</a>{{if and .Here $.Sections}}
+      <ol>
+{{range $.Sections}}        <li><a href="#{{.ID}}">{{.Title}}</a></li>
+{{end}}      </ol>
+    {{end}}</li>
+{{end}}  </ol>
+</nav>
+<main id="main">
+{{.Top}}
+{{if .Sections}}<details class="parts">
+<summary>{{word "sections"}}</summary>
+<ol>
+{{range .Sections}}  <li><a href="#{{.ID}}">{{.Title}}</a></li>
+{{end}}</ol>
+</details>
+{{end}}{{.Body}}
+<nav class="turn" aria-label="{{word "turn"}}">
+{{with .Previous}}  <a rel="prev" href="{{root}}{{.Path}}"><small>{{word "previous"}}</small>{{.Name}}</a>
+{{end}}{{with .Next}}  <a rel="next" href="{{root}}{{.Path}}"><small>{{word "next"}}</small>{{.Name}}</a>
+{{end}}</nav>
+</main>
+</div>
+
+<footer class="wrap">
+  <nav aria-label="{{word "footer"}}">
+    <a href="{{home}}">WinRei</a>
+    <a href="https://github.com/skt-t1-byungi/winrei/issues">{{word "report"}}</a>
+    <a href="{{repo "LICENSE"}}">{{word "license"}}</a>
+    <a href="{{root}}fonts/OFL.txt">{{word "fonts"}}</a>
+  </nav>
+</footer>
+</body>
+</html>

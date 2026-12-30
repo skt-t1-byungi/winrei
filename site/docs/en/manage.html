@@ -1,0 +1,40 @@
+<h1>Manage and remove</h1>
+<p class="intro">Pause access, disconnect a Mac, update both apps or remove WinRei from both computers.</p>
+
+<h2 id="pause">Pause access</h2>
+<div class="with">
+<div>
+<p>Click the WinRei icon in the tray of the PC and choose <b>Pause access</b>. Connected Macs can’t send new commands or files or capture windows until you choose <b>Resume access</b>, even after a restart.</p>
+<p>Programs that are already running keep running.</p>
+</div>
+<figure>{{shot "pc-macs" "WinRei Host with access available and two connected Macs, each with Rename and Disconnect."}}<figcaption>WinRei Host with two connected Macs</figcaption></figure>
+</div>
+
+<h2 id="disconnect">Disconnect</h2>
+<ul>
+  <li><strong>On the PC</strong>, find the Mac under <b>Connected Macs</b> and choose <b>Disconnect…</b>. Programs it already started may keep running.</li>
+  <li><strong>On the Mac</strong>, select the PC under <b>Devices</b> and choose <b>Disconnect…</b>. If the PC is off, WinRei removes the remaining access once the PC is back online.</li>
+</ul>
+<p>To connect again, you need a new code.</p>
+
+<h2 id="change">Use another account or network</h2>
+<p>WinRei Host works with the Windows account and the network it was installed with. To change either, do only the last step of <a href="#remove">Remove</a>, install it again and connect your Mac with a new code. If the Mac then lists the PC twice, disconnect the older entry. If you use several PCs, choose the default again and repeat <code>winrei map</code> in projects with a PC of their own. The next run sends the project to a new folder on the PC, so install its dependencies there again.</p>
+
+<h2 id="update">Update</h2>
+<p>Update both computers together.</p>
+<ol class="steps">
+  <li><strong>PC.</strong> Open the new <code>WinRei-Setup.exe</code> and approve the change. Your connected Macs, the pause setting and your project copies are kept. If a command is still running, setup asks first.</li>
+  <li><strong>Mac.</strong> Replace WinRei in Applications and open it. Under <b>Install tools</b>, update the command and the skills.</li>
+</ol>
+
+<h2 id="remove">Remove</h2>
+<ol class="steps">
+  <li>Turn on your PCs and disconnect each one on the Mac.</li>
+  <li>Remove the command and the skills.
+<pre><code>winrei unlink --cli --codex --claude</code></pre></li>
+  <li>Quit WinRei and move it to the Trash.</li>
+  <li>On the PC, right-click the WinRei icon in the tray and choose <b>Quit WinRei Host</b>. Open PowerShell in the folder with the setup file and run this.
+<pre><code>.\WinRei-Setup.exe --machine-remove</code></pre></li>
+</ol>
+<p>This removes the program, the service, the startup entry and the firewall rules, and ends the access of every Mac. The copies of your projects stay in <code>%LOCALAPPDATA%\WinReiWorker</code>. Check them for results you still need, then delete the folder. The Mac keeps its settings and past jobs in <code>~/Library/Application Support/WinRei</code>. Delete that folder only after every PC is disconnected.</p>
+<p class="note">Don’t delete <code>C:\Program Files\WinRei</code> by hand. Setup needs the records in it to remove the rest.</p>

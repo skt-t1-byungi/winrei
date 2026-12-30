@@ -1,0 +1,103 @@
+/* The documentation. It borrows the ink, the seam and the cut corner of the
+   first page, but nothing here moves and titles stay small. */
+.docs { font-size: 17px; line-height: 1.7 }
+.docs main :is(p, li):lang(ja) { word-break: normal }
+.docs main :is(p, li) a:lang(ja) { word-break: auto-phrase }
+.docs .bar::after { translate: none }
+.docs .bar { --tall: 64px }
+.docs .bar nav a[aria-current] { background-size: 100% 2px }
+
+.book { display: grid; grid-template-columns: 13.75rem minmax(0, 1fr); gap: clamp(32px, 5vw, 76px); padding-block: clamp(28px, 4vw, 56px) 72px }
+.toc { position: sticky; top: 96px; align-self: start; max-height: calc(100vh - 120px); overflow-y: auto; font-size: 15px; line-height: 1.45 }
+.toc a { display: block; padding: 7px 0 7px 16px; color: var(--muted); text-decoration: none; border-left: 2px solid var(--line) }
+.toc a:hover { color: var(--ink); border-color: var(--faint) }
+.toc > ol > li > a { font-weight: 600; font-size: 16px }
+.toc [aria-current] { color: var(--ink); border-image: linear-gradient(var(--ink) calc(100% - 9px), var(--red) 0) 1 }
+.toc ol ol a { padding: 5px 0 5px 30px; font-size: 14px }
+
+.parts { display: none }
+
+.docs main { min-width: 0 }
+.docs main > :is(p, ul, ol, blockquote, details) { max-width: 46em }
+.docs h1 { font-size: clamp(32px, 3.6vw, 46px); line-height: 1.2; letter-spacing: -.01em; white-space: normal; text-wrap: balance }
+.docs .intro { margin-top: 14px; font-size: 19px; line-height: 1.6; color: var(--muted); text-wrap: pretty }
+.docs h2 { position: relative; margin: 60px 0 0; padding-top: 22px; border-top: 1px solid var(--rule); font: 700 25px/1.35 var(--sans); letter-spacing: -.01em; scroll-margin-top: 72px }
+.docs h2::before { content: ""; position: absolute; top: -2px; left: 0; width: 44px; height: 3px; background: linear-gradient(90deg, var(--ink) 36px, var(--red) 0) }
+.docs main :is(p, ul, ol, table, pre, blockquote, details, figure, .with, .both) { margin-top: 18px }
+.docs h2 + p { max-width: 46em }
+.docs main > :is(ul, ol) > li + li, .docs .with li + li, .docs .steps li + li { margin-top: 8px }
+.docs main ul { padding-left: 22px; list-style: disc }
+.docs main li::marker { color: var(--faint) }
+.docs :is(strong, b) { font-weight: 650; color: var(--ink) }
+
+.docs .steps { counter-reset: step; list-style: none }
+.docs .steps > li { counter-increment: step; position: relative; padding-left: 38px }
+.docs .steps > li::before { content: counter(step); position: absolute; left: 0; top: .22em; width: 24px; height: 24px; background: var(--ink); color: #fff; font: 600 13px/24px var(--sans); text-align: center; clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 0 100%) }
+
+.docs :not(pre) > code { padding: .12em .3em; background: var(--panel); font-size: .88em; color: var(--ink); white-space: nowrap }
+.docs td:first-child > code { white-space: normal }
+.docs pre { padding: 15px 18px; overflow-x: auto; background: var(--ink); color: #eef3f7; font: 400 14.5px/1.65 var(--mono); clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%) }
+.docs pre:focus-visible { outline-color: #fff; outline-offset: -5px }
+.docs pre i { font-style: normal; color: #93a6b7 }
+.docs blockquote { margin-inline: 0; padding: 2px 0 2px 18px; border-left: 2px solid var(--red); color: var(--ink); font-size: 18px }
+.docs .says { padding: 0; list-style: none }
+.docs .says li { padding: 2px 0 2px 18px; border-left: 2px solid var(--red); color: var(--ink) }
+.docs .note { padding: 15px 20px; background: var(--panel); font-size: 16px }
+
+.docs table { width: 100%; border-collapse: collapse; font-size: 16px; line-height: 1.55 }
+.docs td { padding: 11px 0; border-bottom: 1px solid var(--line); vertical-align: top }
+.docs td:first-child { width: 42%; padding-right: 24px; color: var(--ink) }
+.docs td:first-child:where(:has(code)) { width: 48% }
+.docs #setup ~ table:first-of-type td:first-child { width: 3.2em; font-weight: 650; font-variant-numeric: tabular-nums }
+.docs summary { cursor: pointer; font-weight: 600; color: var(--ink) }
+
+.docs figcaption { margin-top: 10px; font-size: 14px; line-height: 1.5; color: var(--muted) }
+.docs .both figcaption { margin: 0 0 10px; font-size: 16px }
+.docs .both strong { margin-right: .7em }
+.docs .shot { display: block; width: fit-content; border: 1px solid var(--rule); background: #fff }
+.docs .with { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 36px; align-items: start }
+.docs main .with > *, .docs main .with > div > :first-child { margin-top: 0 }
+.docs .narrow { max-width: 330px }
+.docs .both { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start }
+.docs main .both figure { margin-top: 0 }
+
+.docs .turn { display: flex; justify-content: space-between; gap: 24px; margin-top: 72px; padding-top: 22px; border-top: 1px solid var(--rule) }
+.docs .turn a { font-weight: 600; text-decoration: none }
+.docs .turn small { display: block; font-size: 14px; font-weight: 400; color: var(--muted) }
+.docs .turn [rel=next] { margin-left: auto; text-align: right }
+.docs footer nav { display: flex; flex-wrap: wrap; gap: 8px 28px; font-size: 15px }
+
+@media (min-width: 640px) {
+  .docs .intro:lang(ja) { word-break: auto-phrase }
+}
+@media (max-width: 959px) {
+  .docs .with { grid-template-columns: minmax(0, 1fr); gap: 22px }
+}
+@media (max-width: 859px) {
+  .book { grid-template-columns: minmax(0, 1fr); gap: 28px }
+  .toc { position: static; max-height: none; overflow: visible }
+  .toc > ol { display: flex; flex-wrap: wrap; gap: 4px 20px }
+  .toc ol ol { display: none }
+  .parts { display: block }
+  .docs main .parts ol { margin-top: 8px; padding-left: 18px }
+  .parts a { display: block; padding: 5px 0; text-decoration: none }
+  .toc a { padding: 4px 0; border: 0 }
+  .toc [aria-current] { border: 0; text-decoration: underline; text-decoration-color: var(--red); text-decoration-thickness: 2px; text-underline-offset: 6px }
+}
+@media (max-width: 639px) {
+  .docs { font-size: 16px }
+  .docs h1 { font-size: clamp(29px, 8.4vw, 32px) }
+  .docs .both { grid-template-columns: minmax(0, 1fr) }
+  .docs td, .docs tr { display: block }
+  .docs td:first-child { width: auto; padding: 12px 0 0; border: 0 }
+  .docs td:last-child { padding-top: 4px }
+  .docs :not(pre) > code { white-space: normal; overflow-wrap: anywhere }
+}
+@media print {
+  .docs :is(.bar, .toc, .parts, .turn, footer, .skip) { display: none }
+  .book { display: block; padding: 0 }
+  .docs pre, .docs .steps > li::before { print-color-adjust: exact; -webkit-print-color-adjust: exact }
+  .docs pre { white-space: pre-wrap }
+  .docs :is(figure, tr, pre) { break-inside: avoid }
+  .docs h2 { break-after: avoid }
+}

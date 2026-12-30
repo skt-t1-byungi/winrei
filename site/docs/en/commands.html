@@ -1,0 +1,62 @@
+<h1>Commands</h1>
+<p class="intro">Your agent runs these for you. They work the same in your own terminal, from the project folder on the Mac.</p>
+
+<h2 id="agent-loop">What your agent does</h2>
+<p>A typical round trip takes three commands. Each result names the PC. If there is a next step, WinRei prints that command with its <code>ID</code>. <code>winrei jobs</code> lists all of them.</p>
+<pre><code>winrei run -- dotnet build                     <i># send the edits and build</i>
+winrei run --gui -- '.\out\App.exe'            <i># open the app on the PC</i>
+winrei screenshot --out window.png ID          <i># capture its window</i></code></pre>
+<p>Then it looks at the picture. If something is wrong, it closes the app with <code>winrei cancel ID</code>, edits the code on the Mac and starts over. While an app or a background command is running, no other command can start in the same project.</p>
+
+<h2 id="run">Run</h2>
+<table>
+  <tr><td><code>winrei run -- PROGRAM …</code></td><td>Send your edits and run a command</td></tr>
+  <tr><td><code>winrei run --gui -- PROGRAM</code></td><td>Open an app on the PC’s desktop. Add <code>--replace</code> to replace the copy that is open.</td></tr>
+  <tr><td><code>winrei run --background -- PROGRAM …</code></td><td>Start it and come back later</td></tr>
+  <tr><td><code>winrei exec -- PROGRAM …</code></td><td>Run a command without sending edits</td></tr>
+  <tr><td><code>winrei status ID</code></td><td>See how a command is doing</td></tr>
+  <tr><td><code>winrei logs ID</code></td><td>Read its output. The PC keeps the last eight commands of a project.</td></tr>
+  <tr><td><code>winrei cancel ID</code></td><td>Ask it to close. <code>--force</code> ends it together with everything it started.</td></tr>
+  <tr><td><code>winrei jobs</code></td><td>List recent commands and their IDs</td></tr>
+</table>
+
+<h2 id="windows">Look at windows</h2>
+<table>
+  <tr><td><code>winrei windows ID</code></td><td>List the windows of an app</td></tr>
+  <tr><td><code>winrei screenshot --out FILE ID</code></td><td>Capture one. With several windows, name it with <code>--window W</code>.</td></tr>
+  <tr><td><code>winrei place --window W --width W --height H ID</code></td><td>Resize and move a window. Without <code>--x</code> and <code>--y</code> it goes to the top left corner.</td></tr>
+</table>
+
+<h2 id="files">Files</h2>
+<table>
+  <tr><td><code>winrei preview</code></td><td>See what is sent and what is left out</td></tr>
+  <tr><td><code>winrei pull --out FILE PATH</code></td><td>Bring one file back from the PC</td></tr>
+  <tr><td><code>winrei conflict ID</code></td><td>List the files that differ on the PC</td></tr>
+  <tr><td><code>winrei resolve --mac PATH --pc PATH ID</code></td><td>Keep one version of each file. <code>all</code> covers every file.</td></tr>
+  <tr><td><code>winrei run --allow-once PATH -- PROGRAM …</code></td><td>Send one withheld file, such as <code>.env</code>, this time only. It doesn’t work for files that Git ignores.</td></tr>
+</table>
+
+<h2 id="pcs">PCs</h2>
+<table>
+  <tr><td><code>winrei list</code></td><td>List your PCs</td></tr>
+  <tr><td><code>winrei inspect</code></td><td>Check the connection with a real command and a small file</td></tr>
+  <tr><td><code>winrei default NAME</code></td><td>Use this PC unless a command says otherwise</td></tr>
+  <tr><td><code>winrei map NAME</code></td><td>Always use this PC for this project</td></tr>
+  <tr><td><code>winrei desktop</code></td><td>Open the PC in Windows App</td></tr>
+  <tr><td><code>winrei revoke NAME</code></td><td>Disconnect a PC</td></tr>
+</table>
+
+<h2 id="tips">Good to know</h2>
+<ul>
+  <li>Put WinRei’s options before <code>--</code> and your program after it.</li>
+  <li><code>npm</code>, <code>npx</code>, <code>yarn</code> and <code>pnpm</code> are batch files on Windows. Start them through <code>cmd</code>.
+<pre><code>winrei run -- cmd /c npm test</code></pre></li>
+  <li>The first six characters of an <code>ID</code> are enough.</li>
+  <li>Add <code>--target NAME</code> to use a specific PC for one command.</li>
+  <li>The exit code is your program’s own. Every message from WinRei itself starts with <code>winrei:</code>.</li>
+  <li>To always leave certain files out, add a <code>winrei.yaml</code> to the project. A pattern starts at the project folder, and <code>*</code> doesn’t reach into subfolders.
+<pre><code>exclude:
+  - docs
+  - design/*.psd</code></pre></li>
+</ul>
+<p><code>winrei help all</code> lists every command and option.</p>

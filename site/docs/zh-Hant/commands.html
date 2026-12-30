@@ -1,0 +1,62 @@
+<h1>指令</h1>
+<p class="intro">這些指令平常由 Agent 執行。你也可以在 Mac 的終端機裡，從專案資料夾直接使用。</p>
+
+<h2 id="agent-loop">Agent 在做什麼</h2>
+<p>一輪通常只需要三個指令。每次的結果都會寫明是哪台 PC。如果有下一步，WinRei 會附上帶有 <code>ID</code> 的指令。所有 ID 都可以用 <code>winrei jobs</code> 查到。</p>
+<pre><code>winrei run -- dotnet build                     <i># 傳送修改並建置</i>
+winrei run --gui -- '.\out\App.exe'            <i># 在 PC 上開啟 App</i>
+winrei screenshot --out window.png ID          <i># 擷取 App 視窗</i></code></pre>
+<p>Agent 看過截圖，如果發現問題，就用 <code>winrei cancel ID</code> 關閉 App，在 Mac 上改好程式碼，再來一輪。App 或背景指令還在執行時，同一個專案裡不能再執行別的指令。</p>
+
+<h2 id="run">執行</h2>
+<table>
+  <tr><td><code>winrei run -- PROGRAM …</code></td><td>傳送修改並執行指令</td></tr>
+  <tr><td><code>winrei run --gui -- PROGRAM</code></td><td>在 PC 桌面上開啟 App。加上 <code>--replace</code> 可以換掉已經開著的那個。</td></tr>
+  <tr><td><code>winrei run --background -- PROGRAM …</code></td><td>先啟動，稍後再看結果</td></tr>
+  <tr><td><code>winrei exec -- PROGRAM …</code></td><td>不傳送修改，直接執行指令</td></tr>
+  <tr><td><code>winrei status ID</code></td><td>查看指令的狀態</td></tr>
+  <tr><td><code>winrei logs ID</code></td><td>查看輸出。PC 會為每個專案保留最近八個指令的輸出。</td></tr>
+  <tr><td><code>winrei cancel ID</code></td><td>要求程式結束。加上 <code>--force</code> 會強制結束它，以及它啟動的所有程式。</td></tr>
+  <tr><td><code>winrei jobs</code></td><td>列出最近的指令和 ID</td></tr>
+</table>
+
+<h2 id="windows">視窗</h2>
+<table>
+  <tr><td><code>winrei windows ID</code></td><td>列出 App 的視窗</td></tr>
+  <tr><td><code>winrei screenshot --out FILE ID</code></td><td>擷取視窗。有多個視窗時，用 <code>--window W</code> 指定。</td></tr>
+  <tr><td><code>winrei place --window W --width W --height H ID</code></td><td>調整視窗的大小和位置。省略 <code>--x</code> 和 <code>--y</code> 時，視窗會移到螢幕左上角。</td></tr>
+</table>
+
+<h2 id="files">檔案</h2>
+<table>
+  <tr><td><code>winrei preview</code></td><td>查看哪些檔案會傳送、哪些不會</td></tr>
+  <tr><td><code>winrei pull --out FILE PATH</code></td><td>從 PC 取回一個檔案</td></tr>
+  <tr><td><code>winrei conflict ID</code></td><td>列出 Mac 和 PC 上不一致的檔案</td></tr>
+  <tr><td><code>winrei resolve --mac PATH --pc PATH ID</code></td><td>為每個檔案決定保留哪個版本。<code>all</code> 代表所有檔案。</td></tr>
+  <tr><td><code>winrei run --allow-once PATH -- PROGRAM …</code></td><td>臨時傳送一個平常不會傳送的檔案，例如 <code>.env</code>，僅限這一次。被 Git 忽略的檔案無法這樣傳送。</td></tr>
+</table>
+
+<h2 id="pcs">PC</h2>
+<table>
+  <tr><td><code>winrei list</code></td><td>列出你的 PC</td></tr>
+  <tr><td><code>winrei inspect</code></td><td>實際執行指令並傳送一個小檔案，檢查連線</td></tr>
+  <tr><td><code>winrei default NAME</code></td><td>設定預設使用的 PC</td></tr>
+  <tr><td><code>winrei map NAME</code></td><td>這個專案固定使用這台 PC</td></tr>
+  <tr><td><code>winrei desktop</code></td><td>以 Windows App 打開 PC 的畫面</td></tr>
+  <tr><td><code>winrei revoke NAME</code></td><td>中斷一台 PC 的連線</td></tr>
+</table>
+
+<h2 id="tips">使用訣竅</h2>
+<ul>
+  <li>WinRei 的選項寫在 <code>--</code> 前面，要執行的程式寫在後面。</li>
+  <li><code>npm</code>、<code>npx</code>、<code>yarn</code> 和 <code>pnpm</code> 在 Windows 上是批次檔，要透過 <code>cmd</code> 啟動。
+<pre><code>winrei run -- cmd /c npm test</code></pre></li>
+  <li><code>ID</code> 只寫前六個字元就夠了。</li>
+  <li>加上 <code>--target NAME</code>，可以只讓這一個指令在指定的 PC 上執行。</li>
+  <li>結束代碼就是你執行的程式傳回的代碼。WinRei 自己的訊息都以 <code>winrei:</code> 開頭。</li>
+  <li>如果有些檔案永遠不想傳送，就在專案裡放一個 <code>winrei.yaml</code>。路徑從專案資料夾寫起，<code>*</code> 不包含子資料夾裡的內容。
+<pre><code>exclude:
+  - docs
+  - design/*.psd</code></pre></li>
+</ul>
+<p><code>winrei help all</code> 會列出所有指令和選項。</p>

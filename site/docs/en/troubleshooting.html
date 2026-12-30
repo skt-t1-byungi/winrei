@@ -1,0 +1,77 @@
+<h1>Troubleshooting</h1>
+<p class="intro">Find your symptom below. WinRei usually also prints the command that helps, with the <code>ID</code> it needs.</p>
+
+<h2 id="setup">Setup on the PC stops</h2>
+<p>The message says what to do and ends with an error number, such as <code>25-10048</code>. The first part tells you where it stopped.</p>
+<table>
+  <tr><td>23</td><td>Connect the PC to the same network as the Mac. Turn off a VPN if you don’t need it.</td></tr>
+  <tr><td>25</td><td>Another program uses port 49731 or 49732. Close it, then try again.</td></tr>
+  <tr><td>26</td><td>Windows Firewall blocks all incoming connections. Ask whoever manages the PC before you change that.</td></tr>
+  <tr><td>27</td><td>A policy on the PC ignores new firewall rules. Only its administrator can change that.</td></tr>
+  <tr><td>36</td><td>The account, the network or the setup file changed during setup. Start again.</td></tr>
+  <tr><td>38</td><td>Open the file with a double-click, not with “Run as administrator”.</td></tr>
+</table>
+<p>With any other number, do what the message says. If that doesn’t help, restart the PC, sign in with the same account and start setup again. If the message mentions README.txt, don’t install again yet. Read “If setup can’t continue” in <a href="{{file "NOTICES.txt"}}">NOTICES.txt</a> first. Don’t delete leftover files by hand. <a href="{{page "manage"}}#remove">Remove WinRei Host</a> with the setup file instead.</p>
+
+<h2 id="not-found">The Mac doesn’t find the PC</h2>
+<ol class="steps">
+  <li>On the PC, choose <b>Connect a Mac</b> in WinRei Host. If a Mac is already connected and access is paused, choose <b>Resume access</b> first. A paused PC stays hidden.</li>
+  <li>Check that both computers are on the network that WinRei Host was installed on.</li>
+  <li>On the Mac, open System Settings, then Privacy &amp; Security and Local Network, and allow WinRei.</li>
+  <li>Still nothing? Type the address that the PC shows with the code. Some networks keep devices from finding each other.</li>
+</ol>
+
+<h2 id="code">The code doesn’t work</h2>
+<p>A code is valid for two minutes, works once and allows five tries. Hiding the window, locking the PC or pausing access cancels it. Choose <b>Connect a Mac</b> again and leave the window open until the Mac is connected.</p>
+
+<h2 id="unreachable">The PC refuses or doesn’t answer</h2>
+<table>
+  <tr><td><code>Access is paused</code></td><td>Choose <b>Resume access</b> on the PC.</td></tr>
+  <tr><td>The PC <code>did not answer</code></td><td>Check that it is on, awake and on the same network.</td></tr>
+  <tr><td>WinRei <code>cannot use its key</code></td><td>Disconnect this Mac in WinRei Host on the PC, then <a href="{{page "install"}}#connect">connect again</a> with a new code.</td></tr>
+  <tr><td>The PC <code>does not accept this Mac</code></td><td>The Mac was disconnected there. <a href="{{page "install"}}#connect">Connect it again</a>.</td></tr>
+  <tr><td><code>Another PC answered</code></td><td>Nothing was sent. If you installed WinRei Host again, connect with a new code. If not, find out which PC has this address now.</td></tr>
+  <tr><td>WinRei on the PC <code>is too old</code></td><td><a href="{{page "manage"}}#update">Update the PC</a> to the version of the Mac.</td></tr>
+  <tr><td><code>Another command still uses this project</code></td><td>An app, a background command or something it started is still running. Close it, or end it with <code>winrei cancel ID</code>. Add <code>--force</code> if the command itself has already ended.</td></tr>
+</table>
+<p>If the WinRei Host window is gone after the PC was locked, click its tray icon. If the icon is gone too, open <code>C:\Program Files\WinRei\WinReiHost.exe</code>. Connected Macs keep working without the window.</p>
+
+<h2 id="tools">The terminal or the agent can’t find WinRei</h2>
+<ul>
+  <li>If the terminal can’t find <code>winrei</code>, add this line to <code>~/.zshrc</code> and open a new terminal.
+<pre><code>export PATH="$HOME/.local/bin:$PATH"</code></pre></li>
+  <li>If the agent ignores WinRei, open the app and check under <b>Install tools</b> that its skill is installed. Then start a new chat, or tell the agent to use WinRei.</li>
+</ul>
+
+<h2 id="missing">A file is missing on the PC</h2>
+<p>WinRei leaves out ignored files, dependencies and possible secrets, including ordinary files such as <code>appsettings.json</code> with a password in them. <code>winrei preview</code> shows them. Install dependencies on the PC itself. You can send a file such as <code>.env</code> for one run, but not if Git ignores it. In that case, create it in the project’s folder on the PC, which <code>winrei exec -- cmd /c cd</code> prints after the first run.</p>
+<pre><code>winrei run -- cmd /c npm ci
+winrei run --allow-once .env -- dotnet test</code></pre>
+
+<h2 id="hidden">The output is cut off or says <code>[hidden]</code></h2>
+<p><code>winrei run</code> shows the end of a long output. <code>winrei logs ID</code> prints everything the PC kept, up to 4 MiB each of normal output and errors. <code>[hidden]</code> stands for a value that may be a secret. <code>winrei logs --raw ID</code> shows it, so don’t paste that into a chat or a bug report.</p>
+
+<h2 id="lost">The connection dropped during a command</h2>
+<p>The command may still be running on the PC. Check before you run it again.</p>
+<pre><code>winrei status ID</code></pre>
+
+<h2 id="stuck">A command doesn’t stop</h2>
+<p><code>winrei cancel ID</code> asks a program to close, as if you had closed its window. Programs without a window don’t react to that. The next command ends it together with everything it started. Unsaved work is lost.</p>
+<pre><code>winrei cancel --force ID</code></pre>
+
+<h2 id="screenshot">There is no screenshot</h2>
+<ul>
+  <li><strong>The PC is locked.</strong> Unlock it and capture again. The app keeps running.</li>
+  <li><strong>The app has closed.</strong> WinRei names its exit code. <code>winrei logs ID</code> may show why.</li>
+  <li><strong>The app was started without <code>--gui</code>.</strong> Only <code>winrei run --gui</code> opens windows on the desktop.</li>
+</ul>
+
+<h2 id="password">Windows App doesn’t accept the password</h2>
+<p>Remote Desktop wants the password of the Windows account, never the PIN. In WinRei on the Mac, select the PC under <b>Devices</b> and choose <b>Open</b> next to Windows App. After that, <b>Set password…</b> appears in the same row. WinRei can’t help with the password of a work or domain account.</p>
+<ul>
+  <li><strong>Microsoft account.</strong> Change the password on the page that opens. Then sign in once on the PC with the new password instead of the PIN. If the PC offers no password there, turn off the Windows Hello-only setting in its sign-in options.</li>
+  <li><strong>Local account.</strong> Unlock the PC first. The sign-in options open on the PC’s own screen. An account without a password can’t sign in remotely.</li>
+</ul>
+
+<h2 id="report">Still stuck?</h2>
+<p><a href="https://github.com/skt-t1-byungi/winrei/issues/new/choose">Report a problem</a> on GitHub. Leave out connection codes, keys, addresses and raw logs.</p>
