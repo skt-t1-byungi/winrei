@@ -87,7 +87,8 @@ func answersRDP(ctx context.Context, address string) bool {
 
 // OpenDesktop hands off only the address and the account, once Remote Desktop
 // answers there. Signing in stays in Windows App. It puts both into d, because
-// they may differ from what was shown before.
+// they may differ from what was shown before. Without a proven account, the one
+// in d stays.
 func (s *Store) OpenDesktop(ctx context.Context, d *Device) error {
 	return openDesktop(ctx, d, answersRDP, s.prove, func(uri string) error {
 		if runtime.GOOS != "darwin" {

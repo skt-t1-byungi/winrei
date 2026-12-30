@@ -359,8 +359,8 @@ Never use a truncated response as evidence of failure before submission.
   a domain or an organization. Mac asks together with the name, keeps the answer
   in its private settings and leaves it out of CLI output. An unavailable or
   unsupported account clears it, and so does removing the PC. Without any answer
-  it stays. Mac hands it to Windows App only right after the PC has answered with
-  its pinned key.
+  it stays, also if the Host can't look it up and answers unknown. Mac hands it
+  to Windows App only right after the PC has answered with its pinned key.
 - Signin needs account too. It opens the sign-in options in Windows Settings on
   the unlocked desktop, takes no argument and changes nothing. A locked or
   missing desktop is unavailable. If Windows opens nothing, the answer is

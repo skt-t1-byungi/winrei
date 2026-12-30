@@ -117,9 +117,23 @@ func TestAccountOnlyForTheSamePC(t *testing.T) {
 		if address, _, _ := strings.Cut(got, "&"); err != tc.want || got != strings.TrimPrefix(tc.uri, "s%3A") || asked != address {
 			t.Errorf("%s: %q after %q %v", tc.name, got, asked, err)
 		}
-		if name := pc.Account.Name; err == nil && (!strings.HasSuffix(got, "s%3A"+name) && name != "demo" || pc.Address != asked) {
-			t.Errorf("%s: told %q at %q", tc.name, name, pc.Address)
+		told := "demo" // as shown before, unless another one was handed off
+		if _, name, ok := strings.Cut(got, "&username=s%3A"); ok {
+			told = name
 		}
+		if err == nil && (pc.Account.Name != told || pc.Address != asked) {
+			t.Errorf("%s: told %q at %q", tc.name, pc.Account.Name, pc.Address)
+		}
+	}
+}
+
+func TestEveryPCIsProven(t *testing.T) {
+	s, h := testStore(t), host("one")
+	d := enroll(t, s, h)
+	d.RDP, h.connectErr = "ready", ErrIdentity
+	err := openDesktop(t.Context(), &d, func(context.Context, string) bool { return true }, s.prove, func(string) error { t.Error("opened another PC"); return nil })
+	if err != ErrIdentity || d.Account.Name != "" {
+		t.Fatal(err)
 	}
 }
 
