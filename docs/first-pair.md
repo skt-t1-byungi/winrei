@@ -35,6 +35,11 @@ Later that day both devices moved to [`99eceba`](https://github.com/skt-t1-byung
 with the decisions [D-009 to D-015](changes.md#subsequent-decisions). The
 owner updated the Host first, then the Mac app, CLI and skills followed.
 The pairing survived. See the [checks](#checks-after-the-screen-review).
+On 2026-12-30 the same steps brought Korean output (D-016), the icon in the
+colors of the mark and the end of stale running jobs. The Host now runs
+`8042231` and the Mac [`39f7538`](https://github.com/skt-t1-byungi/winrei/commit/39f7538),
+with [these checks](#checks-of-korean-output-and-the-icon). Nothing in the
+Host changed between the two.
 Update both devices together, because an older Mac app may not find an
 updated Host after its address changes.
 
@@ -73,10 +78,7 @@ its pins needs a new review.
    a PC. With owner approval, unpair an offline test PC. When it returns, use
    `inspect` from the same build and check removal on Windows (AT-05, AT-06).
    An unconfirmed removal remains pending.
-3. **Korean output** ([#66](https://github.com/skt-t1-byungi/winrei/issues/66)).
-   Update the Host and the Mac app to a build with [D-016](changes.md#subsequent-decisions).
-   Check `ping` and a failing `cmd /c type`, and `--raw` for the original bytes.
-4. **Public alpha readiness** ([#24](https://github.com/skt-t1-byungi/winrei/issues/24)).
+3. **Public alpha readiness** ([#24](https://github.com/skt-t1-byungi/winrei/issues/24)).
    Verify the rest of the setup, installation on clean profiles and VoiceOver.
    Repeat both agent workflows on the release candidate and complete the
    remaining release checks.
@@ -254,3 +256,18 @@ windows were synthetic.
 | Locked PC ([#57](https://github.com/skt-t1-byungi/winrei/issues/57)) | `run --gui` started nothing and said why. With an app open, `windows` and `screenshot` said that it still runs. After the unlock only the capture was repeated. |
 | Tray ([#40](https://github.com/skt-t1-byungi/winrei/issues/40), [#42](https://github.com/skt-t1-byungi/winrei/issues/42)) | The icon came back without the window after two locks. A click opens and hides the window. Seen by the owner. |
 | Remote Desktop ([#47](https://github.com/skt-t1-byungi/winrei/issues/47), partial) | `inspect` says ready. Windows App was not installed on the Mac. |
+
+## Checks of Korean output and the icon
+
+On 2026-12-30, with the Host at `8042231` and the signed Mac app and CLI at
+`39f7538`, on the same pair and without a new code.
+
+| Check | Observed result |
+|---|---|
+| Update of the Host from `99eceba` | The installed file has the hash of the build. The service runs with automatic start, and `inspect` says ready. |
+| Korean output ([#66](https://github.com/skt-t1-byungi/winrei/issues/66)) | `ping` and the error of `cmd /c type` are readable. `--raw` still gives the original CP949 bytes. |
+| Icon ([#70](https://github.com/skt-t1-byungi/winrei/pull/70)) | Photographed on both devices in its normal state, in the colors of the mark. On this PC Windows keeps it among the hidden icons. |
+| Ended jobs ([#71](https://github.com/skt-t1-byungi/winrei/pull/71)) | Less than two minutes after the first start, all seven receipts that had stayed `running` since the day before had an outcome, and the menu bar icon left the running state. |
+
+Not seen on the devices: the other states of the icon and a switch between
+light and dark while the apps run.
