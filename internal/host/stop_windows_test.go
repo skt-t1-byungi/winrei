@@ -11,6 +11,8 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/contract"
 	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
 	"github.com/skt-t1-byungi/winrei/internal/host/access"
+	"github.com/skt-t1-byungi/winrei/internal/host/local"
+	"golang.org/x/sys/windows"
 )
 
 func background(p *peer, id, workspace string) *v1.Target {
@@ -136,6 +138,29 @@ func TestV1StopUnconfirmed(t *testing.T) {
 	if got.State != contract.Unknown || got.Exit != nil || got.Reason != "unknown" {
 		t.Fatal("claimed success", got.State)
 	}
+}
+
+// The command had returned when the Host was lost with children still running.
+// Only a restart of Windows shows that they are gone too.
+func TestV1StopAfterRestart(t *testing.T) {
+	l := newLoopback(t, "exit-7")
+	p := l.connect("workspace", "foreground", "live", "force")
+	lease := p.syncInput()
+	r := p.call("start", &v1.Start{LeaseID: lease.LeaseID, Request: p.req, Mode: "foreground"}).(*contract.Result)
+	p.call("close", lease)
+	path := filepath.Join(l.h.base(l.who, r.Key), "active")
+	if err := local.Write(path, executionFence{Key: r.Key, RunID: r.RunID, InputID: r.VerifiedInputID, Reserved: true, Boot: bootSequence(), Uptime: windows.DurationSinceBoot()}); err != nil {
+		t.Fatal(err)
+	}
+	target := &v1.Target{Key: r.Key, RunID: r.RunID}
+	if got := p.call("stop", target).(*contract.Result); got.State != contract.Unknown || got.Exit != nil {
+		t.Fatal("claimed that the children ended", got.State)
+	}
+	afterRestart(t, path)
+	if got := p.call("stop", target).(*contract.Result); got.State != contract.Exited || got.Exit == nil || got.Exit.Code != 7 {
+		t.Fatal("still unconfirmed after a restart", got.State)
+	}
+	p.call("close", p.acquire())
 }
 
 func TestV1AddedOperationsNeedConsent(t *testing.T) {
