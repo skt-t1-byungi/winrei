@@ -14,11 +14,11 @@ As of 2026-12-31:
 
 | | |
 |---|---|
-| Host on the PC | `v0.1.0-alpha.3` (`8bdac25`), starts with Windows, TCP 49731 for the code and 49732 for SSH |
-| App, CLI and skills on the Mac | `v0.1.0-alpha.3` (`8bdac25`), signed with a Developer ID and notarized |
+| Host on the PC | `v0.1.0-alpha.4` (`21119e2`), starts with Windows, TCP 49731 for the code and 49732 for SSH |
+| App, CLI and skills on the Mac | `v0.1.0-alpha.4` (`21119e2`), signed with a Developer ID and notarized |
 | Contract | wire v1 / D-016 |
 | Paired | The original Mac only. The [second one](#two-macs-and-windows-app) was removed on the PC |
-| Release | `v0.1.0-alpha.2` was the first public one. This pair runs the published files of `v0.1.0-alpha.3` |
+| Release | `v0.1.0-alpha.2` was the first public one. This pair runs the published files of `v0.1.0-alpha.4` |
 
 - The owner approves every install, update and removal and starts every pairing.
   Never ask for a code or an address.
@@ -29,11 +29,12 @@ As of 2026-12-31:
 - Keep the original binaries of any ad hoc pairing. A new signature
   [cannot read its key](../packaging/macos/README.md#existing-ad-hoc-pairings).
 
-On 2026-12-31 the published installers updated both sides in place. The pairing and
-the workspaces stayed. An edit then reached the next run, a failing program returned
-its exit code, a Go window was opened and captured, `pull` brought a file back and the
-next command ran right after `cancel --force`. This version does not have
-[winrei#104](https://github.com/skt-t1-byungi/winrei/pull/104) yet.
+On 2026-12-31 the installers of `v0.1.0-alpha.3`, then of `v0.1.0-alpha.4` updated both
+sides in place. The pairing and the workspaces stayed. With alpha.3 an edit reached the
+next run, a failing program returned its exit code, a Go window was opened and captured,
+`pull` brought a file back and the next command ran right after `cancel --force`. With
+alpha.4 the [example of the README](../README.md) worked on a WPF project without extra
+options, also with the display of the PC turned off.
 
 The help with the Windows App sign-in, Japanese and Chinese, and freeing a project
 after a restart are installed but have not been checked on this pair.
@@ -78,9 +79,9 @@ skipped, without names, addresses, codes, keys or private logs.
 
 **Windows and desktop**
 
-- With the updated Host: `dotnet build`, `run --gui` and `screenshot` one after
-  another on a WPF project, after the display of the PC has gone to sleep by itself
-  (AT-15, AT-16). A test Host has passed this with a display turned off by the test.
+- `dotnet build`, `run --gui` and `screenshot` one after another on a WPF project,
+  after the display of the PC has gone to sleep by itself (AT-15, AT-16). They passed
+  with a display that a command had turned off.
 - The same on a laptop with a closed lid, whose display may not turn on.
 - Opening Windows App from the Mac app. Only the CLI path has been used.
 - Text size, mixed display scales, screen readers and VoiceOver, and the name of the
@@ -105,10 +106,10 @@ Files, names and windows in these checks were synthetic.
 | Revocation · AT-06 | From the Mac in 0.3 s and from the PC, for one of two Macs. The other Mac kept its access |
 | Pause · AT-07 | New commands, transfers and captures were refused, also after a restart. An open window stayed open. Work resumed without a new code |
 | Files · AT-08 to AT-12 | Same-size edits with an unchanged time arrived. Fifteen edits in a row were each read by the next run. Conflicts stopped the run, and the replaced version was in the Trash. An interrupted transfer of 512 files left nothing behind. A sensitive file was withheld, sent once with `--allow-once` and removed from the PC with the next run |
-| Commands · AT-13 to AT-15 | Exact output and exit codes. After a killed CLI, a Wi-Fi outage or a restart, a lookup by request found the one execution, without a replay. `cancel --force` ended a program with all it started and nothing else |
-| Windows · AT-16, AT-17, AT-20 | A Go dialog was built, opened, captured, moved, resized, replaced and closed. After an edit the new capture showed the new Korean text. A locked PC gave no picture and said why, and the same run could be captured after the unlock |
+| Commands · AT-13 to AT-15 | Exact output and exit codes. After a killed CLI, a Wi-Fi outage or a restart, a lookup by request found the one execution, without a replay. `cancel --force` ended a program with all it started and nothing else. With `v0.1.0-alpha.4` the app ran right after a plain `dotnet build` (SDK 6.0.410), three times |
+| Windows · AT-16, AT-17, AT-20 | A Go dialog was built, opened, captured, moved, resized, replaced and closed. After an edit the new capture showed the new Korean text. A locked PC gave no picture and said why, and the same run could be captured after the unlock. With `v0.1.0-alpha.4` a WPF window was captured while the display was off, once as a new window and once again later. Both captures turned the display on and had no black border |
 | Agents · AT-18 | Claude Code 2.1.358 went from the build to the capture with the installed skill. Codex used the same CLI |
-| Host · PKG-02, AT-03 | Updates in place from `a16202a` to the published `v0.1.0-alpha.3`, once through an older build, removal and a new installation. On `8042231`, the service started about 20 s after boot, the worker before the first unlock and only the tray icon after it |
+| Host · PKG-02, AT-03 | Updates in place from `a16202a` to the published `v0.1.0-alpha.4`, once through an older build, removal and a new installation. On `8042231`, the service started about 20 s after boot, the worker before the first unlock and only the tray icon after it |
 | Korean output and icon · D-016 | `ping` and `cmd` errors were readable and `--raw` kept the CP949 bytes. Both icons had the colors of the mark |
 
 The WPF sample was skipped, because the PC had no .NET 10 SDK.
