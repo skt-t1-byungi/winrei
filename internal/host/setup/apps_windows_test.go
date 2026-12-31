@@ -53,7 +53,7 @@ func TestInstalledApps(t *testing.T) {
 }
 
 func TestAppsUpgrade(t *testing.T) {
-	for _, mode := range []string{"legacy", "short-write", "new-version", "interrupted", "repair"} {
+	for _, mode := range []string{"legacy", "short-write", "new-version", "preview", "interrupted", "repair"} {
 		t.Run(mode, func(t *testing.T) {
 			f := newUpdateFixture(t)
 			a := f.in.apps
@@ -65,10 +65,14 @@ func TestAppsUpgrade(t *testing.T) {
 				if mode == "short-write" {
 					err = errors.Join(err, os.WriteFile(filepath.Join(machine, appsReceipt+incoming), nil, 0600))
 				}
-			case "new-version":
+			case "new-version", "preview":
 				key := openApps(t, a)
 				id, e := readRecord(machine, appsReceipt)
-				err = errors.Join(e, key.SetStringValue(appsOwner, appsMarker(string(id), "0.0.0-alpha.1", f.old)), key.SetStringValue("DisplayVersion", "0.0.0-alpha.1"))
+				marker := appsMarker(string(id), "0.0.0-alpha.1", f.old)
+				if mode == "preview" {
+					marker = string(id) + " 0.0.0-alpha.1"
+				}
+				err = errors.Join(e, key.SetStringValue(appsOwner, marker), key.SetStringValue("DisplayVersion", "0.0.0-alpha.1"))
 			case "interrupted":
 				key := openApps(t, a)
 				err = errors.Join(key.DeleteValue("DisplayVersion"), key.DeleteValue("UninstallString"))

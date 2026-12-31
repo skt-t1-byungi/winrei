@@ -126,7 +126,8 @@ type installer struct {
 	login    loginEntry
 	apps     appsEntry
 	// Only the installed program needs Windows to retire a running image.
-	retire func(string) error
+	retire    func(string) error
+	keepImage string // approved destination for an unverified legacy replacement
 }
 
 func machineInstaller() installer {
@@ -252,7 +253,7 @@ func deploy(source string, image service.Installation, acl string) error {
 }
 
 // Remove runs elevated. It also finishes a removal that stopped halfway.
-func Remove(ctx context.Context, approve func(dir string, activity Activity) bool) error {
+func Remove(ctx context.Context, approve func(dir, backup string, activity Activity) bool) error {
 	if !windows.GetCurrentProcessToken().IsElevated() {
 		return at(service.StepElevate, access.ErrDenied)
 	}
@@ -276,19 +277,20 @@ func Remove(ctx context.Context, approve func(dir string, activity Activity) boo
 		return at(service.StepPlan, err)
 	}
 	installed := strings.EqualFold(exe, image.Path)
-	if installed {
-		if err := checkInstalledImage(image); err != nil {
-			return err
-		}
-		in.retire = deleteOnRestart
-	} else if _, e := os.Lstat(image.Path); !errors.Is(e, os.ErrNotExist) {
-		if err := checkExternalImage(image); err != nil {
+	if _, e := os.Lstat(image.Path); installed || !errors.Is(e, os.ErrNotExist) {
+		in.keepImage, err = removalBackup(image, !installed)
+		if err != nil {
 			return err
 		}
 	}
+	if installed {
+		in.retire = deleteOnRestart
+	}
 	machine, _ := loadMachine(root)
 	// An absent selection (e.g. final cleanup on a retry) has no usable SID.
-	if err := confirmRemoval(filepath.Dir(root), func() Activity { return workerActivity(machine.SID) }, approve); err != nil {
+	if err := confirmRemoval(filepath.Dir(root), func() Activity { return workerActivity(machine.SID) }, func(dir string, activity Activity) bool {
+		return approve != nil && approve(dir, in.keepImage, activity)
+	}); err != nil {
 		return err
 	}
 	return in.remove(ctx, image)

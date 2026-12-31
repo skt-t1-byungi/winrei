@@ -199,7 +199,7 @@ func TestRemovalNeedsBothImages(t *testing.T) {
 // Older rollback code consumed the pending receipt before trying to move
 // the newer EXE aside. Only an external setup may recover that exact state.
 func TestLegacyRollbackRemoval(t *testing.T) {
-	for _, mode := range []string{"legacy", "bad-backup", "new-install", "pending", "extra-stream"} {
+	for _, mode := range []string{"legacy", "edited", "collision", "bad-backup", "new-install", "pending", "extra-stream"} {
 		t.Run(mode, func(t *testing.T) {
 			f := newUpdateFixture(t)
 			root, receipt := machinePaths(f.old.Path)
@@ -224,8 +224,17 @@ func TestLegacyRollbackRemoval(t *testing.T) {
 			if !errors.Is(checkInstalledImage(f.old), service.ErrPreserved) {
 				t.Fatal("unverified self-removal")
 			}
-			err := checkExternalImage(f.old)
-			if mode != "legacy" {
+			if mode == "edited" {
+				if err := os.WriteFile(f.old.Path, []byte("user change"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before, err := digest(f.old.Path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			dest, err := removalBackup(f.old, true)
+			if mode != "legacy" && mode != "edited" && mode != "collision" {
 				if !errors.Is(err, service.ErrPreserved) {
 					t.Fatal("unverified removal", err)
 				}
@@ -234,8 +243,30 @@ func TestLegacyRollbackRemoval(t *testing.T) {
 			if err != nil {
 				t.Fatal("legacy uninstall blocked", err)
 			}
+			if filepath.Dir(dest) != filepath.Dir(f.dir) || filepath.Ext(dest) != ".bak" {
+				t.Fatal("unsafe backup")
+			}
+			f.in.keepImage = dest
+			if mode == "collision" {
+				if err := os.WriteFile(dest, []byte("mine"), 0600); err != nil {
+					t.Fatal(err)
+				}
+				if err := f.in.remove(t.Context(), f.old); !errors.Is(err, ErrLeftover) {
+					t.Fatal("overwrote backup", err)
+				}
+				if b, e := os.ReadFile(dest); e != nil || string(b) != "mine" {
+					t.Fatal("lost other file", e)
+				}
+				if got, e := digest(f.old.Path); e != nil || got != before {
+					t.Fatal("lost image", e)
+				}
+				return
+			}
 			if err := f.in.remove(t.Context(), f.old); err != nil {
 				t.Fatal(err)
+			}
+			if got, e := digest(dest); e != nil || got != before {
+				t.Fatal("lost unverified file", e)
 			}
 			if _, err := os.Lstat(f.dir); !errors.Is(err, os.ErrNotExist) {
 				t.Fatal("files remain", err)

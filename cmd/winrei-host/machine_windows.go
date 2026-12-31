@@ -119,8 +119,8 @@ func change(command string, ask bool, lang string) error {
 			err = nil
 		}
 	default:
-		err = setup.Remove(ctx, func(dir string, activity setup.Activity) bool {
-			return approveRemoval(dir, activity, lang, dialog)
+		err = setup.Remove(ctx, func(dir, backup string, activity setup.Activity) bool {
+			return approveRemoval(dir, backup, activity, lang, dialog)
 		})
 	}
 	return classify(err)
@@ -259,12 +259,15 @@ func loginText(lang string) string {
 		"Windows 시작 시 WinReiHost 서비스가 실행됩니다. PC 시작 프로그램이 로그인 계정을 확인하고 선택한 계정에서만 작업 프로세스와 트레이 앱을 엽니다. 일시 중지 상태는 유지됩니다.")
 }
 
-func approveRemoval(dir string, activity setup.Activity, lang string, show show) bool {
+func approveRemoval(dir, backup string, activity setup.Activity, lang string, show show) bool {
 	if activity == setup.ActivityBusy {
 		return false
 	}
 	title := pick(lang, "Remove WinRei Host?", "WinRei Host를 제거할까요?")
 	details := fmt.Sprintf(pick(lang, "This disconnects all Macs and deletes this PC’s WinRei identity, the WinReiHost service, its startup entry, two firewall rules and %s.\r\n\r\nProject copies stay on this PC. Windows may delete the last program file on the next restart.", "모든 Mac의 연결이 해제됩니다. 이 PC의 WinRei 식별 정보, WinReiHost 서비스, 시작 항목, 방화벽 규칙 2개와 %s 폴더가 삭제됩니다.\r\n\r\n프로젝트 사본은 PC에 남습니다. 마지막 프로그램 파일은 Windows를 다시 시작할 때 삭제될 수 있습니다."), dir)
+	if backup != "" {
+		details += "\r\n\r\n" + fmt.Sprintf(pick(lang, "Setup couldn’t verify the replacement program. It will be kept at %s.", "교체된 프로그램을 확인하지 못했습니다. 이 파일은 %s에 보관합니다."), backup)
+	}
 	if activity != setup.ActivityIdle {
 		details = pick(lang, "Setup couldn’t check for running commands", "실행 중인 명령이 있는지 확인하지 못했습니다") + "\r\n\r\n" + details
 	}

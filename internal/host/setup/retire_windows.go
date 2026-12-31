@@ -13,29 +13,32 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-func checkInstalledImage(image service.Installation) error { return checkImage(image, false) }
+func checkInstalledImage(image service.Installation) error {
+	_, err := removalBackup(image, false)
+	return err
+}
 
-func checkExternalImage(image service.Installation) error { return checkImage(image, true) }
-
-func checkImage(image service.Installation, external bool) error {
+// removalBackup returns a destination only for an external legacy recovery
+// where the original program is verified but the replacement cannot be.
+func removalBackup(image service.Installation, external bool) (string, error) {
 	got, err := installedDigest(image.Path)
 	if err != nil {
-		return at(service.StepRecords, errors.Join(service.ErrPreserved, err))
+		return "", at(service.StepRecords, errors.Join(service.ErrPreserved, err))
 	}
 	if got == image.Digest {
-		return nil
+		return "", nil
 	}
 	// An update may have placed the new EXE but not committed its receipt.
 	// Only recognize this state if BOTH programs match their own records.
 	old, err := installedDigest(image.Path + previous)
 	if err != nil || old != image.Digest {
-		return at(service.StepRecords, errors.Join(service.ErrPreserved, err))
+		return "", at(service.StepRecords, errors.Join(service.ErrPreserved, err))
 	}
 	root, receipt := machinePaths(image.Path)
 	for _, suffix := range []string{incoming, previous} {
 		next, err := readRecord(root, stageReceipt+suffix)
 		if err == nil && bytes.Equal(next, got[:]) {
-			return nil
+			return "", nil
 		}
 	}
 	// Legacy rollback could consume the pending receipt before moving the
@@ -44,12 +47,15 @@ func checkImage(image service.Installation, external bool) error {
 	if external {
 		for _, path := range []string{filepath.Join(root, appsReceipt), filepath.Join(root, appsReceipt+incoming), receipt + incoming, receipt + previous} {
 			if _, e := os.Lstat(path); !errors.Is(e, os.ErrNotExist) {
-				return at(service.StepRecords, service.ErrPreserved)
+				return "", at(service.StepRecords, service.ErrPreserved)
 			}
 		}
-		return nil
+		// The backup proves the installation, not the contents at the
+		// normal path. Keep that file for review outside the directory.
+		parent := filepath.Dir(filepath.Dir(image.Path))
+		return filepath.Join(parent, "WinReiHost-"+rand.Text()+".bak"), nil
 	}
-	return at(service.StepRecords, service.ErrPreserved)
+	return "", at(service.StepRecords, service.ErrPreserved)
 }
 
 func installedDigest(path string) ([32]byte, error) {
@@ -73,6 +79,10 @@ func (in installer) removeProgram(ctx context.Context, image service.Installatio
 	if in.retire == nil {
 		if err := in.apps.remove(image.Path); err != nil {
 			return err
+		}
+		if in.keepImage != "" {
+			// Do not overwrite another file, even after confirmation.
+			return windows.MoveFileEx(windows.StringToUTF16Ptr(image.Path), windows.StringToUTF16Ptr(in.keepImage), windows.MOVEFILE_WRITE_THROUGH)
 		}
 		return discard(ctx, image.Path)
 	}

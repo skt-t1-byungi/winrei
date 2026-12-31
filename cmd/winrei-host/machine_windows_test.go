@@ -394,7 +394,7 @@ func TestRemovalApproval(t *testing.T) {
 		for _, activity := range []setup.Activity{setup.ActivityIdle, setup.ActivityBusy, setup.ActivityUnknown} {
 			for _, choice := range []int{-1, 1, 0} {
 				asked := false
-				ok := approveRemoval(dir, activity, lang, func(icon uint32, title, body string, buttons ...string) int {
+				ok := approveRemoval(dir, "", activity, lang, func(icon uint32, title, body string, buttons ...string) int {
 					if asked || icon != iconWarning || !strings.Contains(title, "WinRei Host") || !strings.Contains(body, dir) || !strings.Contains(body, "Mac") || !strings.Contains(body, "WinReiHost") || strings.Contains(body, "%!") ||
 						!slices.Equal(buttons, []string{pick(lang, "Remove", "제거"), pick(lang, "Cancel", "취소")}) {
 						t.Fatal("removal consent", lang)
@@ -409,6 +409,15 @@ func TestRemovalApproval(t *testing.T) {
 					t.Fatal(lang, activity, choice)
 				}
 			}
+		}
+		const keep = `C:\Program Files\WinReiHost-fixture.bak`
+		if approveRemoval(dir, keep, setup.ActivityIdle, lang, func(_ uint32, _ string, body string, _ ...string) int {
+			if !strings.Contains(body, keep) || strings.Contains(body, "%!") {
+				t.Fatal("missing backup warning", lang)
+			}
+			return 1
+		}) {
+			t.Fatal("accepted decline")
 		}
 		for _, e := range []error{errors.Join(setup.ErrApps, service.At(service.StepRecords, windows.ERROR_ACCESS_DENIED)), service.At(service.StepBusy, setup.ErrChanged), setup.ErrLeftover} {
 			err := fromExit(uint32(exitCode(classify(e))))

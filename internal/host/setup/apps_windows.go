@@ -80,9 +80,15 @@ func appsVersion(key registry.Key, image, id string, staged bool) (string, error
 	}
 	marker, _, err := key.GetStringValue(appsOwner)
 	tail, ok := strings.CutPrefix(marker, id+" ")
-	hash, version, _ := strings.Cut(tail, " ")
-	digest, decodeErr := hex.DecodeString(hash)
-	if err != nil || id == "" || !ok || version == "" || decodeErr != nil || len(digest) != 32 {
+	version := tail // early preview markers have no image digest
+	if hash, v, hasDigest := strings.Cut(tail, " "); hasDigest {
+		digest, decodeErr := hex.DecodeString(hash)
+		if decodeErr != nil || len(digest) != 32 {
+			return "", service.ErrPreserved
+		}
+		version = v
+	}
+	if err != nil || id == "" || !ok || version == "" {
 		return "", errors.Join(service.ErrPreserved, err)
 	}
 	fields := appsStrings(image, version)

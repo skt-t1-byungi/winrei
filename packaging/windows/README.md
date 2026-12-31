@@ -149,7 +149,9 @@ If removal is interrupted, address the reported cause and try again. If the
 entry is missing, quit the tray app and run a current setup EXE with
 `--machine-remove`. Do not use an older build that predates the registration.
 An external setup also handles an interrupted rollback from an older build
-that kept only its original receipt and matching backup. The installed
+that kept only its original receipt and matching backup. Setup shows the
+destination before approval and saves the unverified replacement as
+`WinReiHost-<random>.bak` under Program Files for review. The installed
 program always requires a matching receipt for the running image.
 
 ### Failures and error numbers

@@ -129,6 +129,11 @@
     "zh-Hans": "无法确认是否有命令正在运行",
     "zh-Hant": "無法確認是否有指令正在執行"
   },
+  "Setup couldn’t verify the replacement program. It will be kept at %s.": {
+    "ja": "置き換えられたプログラムを確認できませんでした。ファイルは %s に保存されます。",
+    "zh-Hans": "无法验证替换后的程序。该文件将保留在 %s。",
+    "zh-Hant": "無法驗證替換後的程式。此檔案將保留在 %s。"
+  },
   "A command is still running": {
     "ja": "実行中のコマンドがあります",
     "zh-Hans": "仍有命令正在运行",
