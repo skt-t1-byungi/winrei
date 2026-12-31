@@ -44,6 +44,7 @@ type syncHost interface {
 // Only an attached watcher can reuse a successful in-memory checkpoint.
 // Never reset the full reconciliation deadline on incremental success.
 type watchBase struct {
+	audit     *watchAudit
 	poll      func(bool) watchEvents
 	manifest  workspace.Manifest
 	fullAfter time.Time
@@ -178,7 +179,7 @@ func (c Client) sync(ctx context.Context, job activity.Entry, previous *watchBas
 		return nil
 	}
 	peer := syncPeer{host: h, target: t, base: base.Files}
-	if _, remoteHost := h.(*remote); remoteHost && len(paths) != 0 && base.InputID != "" && time.Now().Before(previous.fullAfter) {
+	if _, remoteHost := h.(*remote); remoteHost && len(paths) != 0 && base.InputID != "" && (previous.poll != nil || time.Now().Before(previous.fullAfter)) {
 		lease, e := peer.Acquire(ctx, k.DeviceID, k.WorkspaceID)
 		if e != nil {
 			return result, e
@@ -195,6 +196,9 @@ func (c Client) sync(ctx context.Context, job activity.Entry, previous *watchBas
 		if e == nil {
 			if verified.InputID != "" {
 				previous.manifest = next
+				if a := previous.audit; a != nil {
+					a.history = append(a.history, next.InputID)
+				}
 				result = SyncResult{RunID: t.RunID, InputID: verified.InputID, Sent: verified.Sent, Bytes: verified.Bytes, Scope: "changes", Paths: l.paths}
 			}
 			return result, nil
@@ -209,6 +213,9 @@ func (c Client) sync(ctx context.Context, job activity.Entry, previous *watchBas
 			w.LastVerified = ""
 			peer.base = nil
 		}
+	}
+	if previous != nil {
+		previous.stopAudit()
 	}
 	err = workspace.Sync(ctx, w, peer, func(v workspace.Verified) error {
 		result = SyncResult{RunID: t.RunID, InputID: v.InputID, Sent: v.Sent, Deleted: v.Deleted, Bytes: v.Bytes}
@@ -229,7 +236,7 @@ func (c Client) sync(ctx context.Context, job activity.Entry, previous *watchBas
 		return SyncResult{}, err
 	}
 	if previous != nil {
-		*previous = watchBase{manifest: proposed, fullAfter: time.Now().Add(30 * time.Second)}
+		*previous = watchBase{poll: previous.poll, manifest: proposed, fullAfter: time.Now().Add(auditInterval)}
 	}
 	return result, nil
 }
@@ -257,6 +264,7 @@ func (c Client) Watch(ctx context.Context, id string, emit func(SyncResult) erro
 	defer stop()
 	var paths []string
 	var previous watchBase
+	defer previous.stopAudit()
 	retries, sourceRetries := 0, 0
 	for {
 		if err := ctx.Err(); err != nil {
@@ -266,6 +274,7 @@ func (c Client) Watch(ctx context.Context, id string, emit func(SyncResult) erro
 		r, err := c.sync(ctx, t, &previous, paths)
 		paths = nil
 		if err != nil {
+			previous.stopAudit()
 			previous = watchBase{} // require a new confirmation even if the last reply was lost
 			// Every retry starts with a new reservation and full inventory. Never
 			// replay a commit, resolve a conflict, or submit another command.
@@ -296,28 +305,12 @@ func (c Client) Watch(ctx context.Context, id string, emit func(SyncResult) erro
 				return err
 			}
 		}
-		for {
-			delay := 2 * time.Second
-			if changed != nil {
-				delay = 25 * time.Millisecond
-			}
-			select {
-			case <-ctx.Done():
-				// Stopping between verified batches has no pending transfer.
-				if ctx.Err() == context.Canceled {
-					return nil
-				}
-				return ctx.Err()
-			case <-time.After(delay):
-			}
-			if changed == nil || !time.Now().Before(previous.fullAfter) {
-				break
-			}
-			batch := changed(false).withoutTransient(root, previous.manifest)
-			if batch.full || len(batch.paths) != 0 {
-				paths = batch.paths
-				break
-			}
+		paths, err = previous.wait(ctx, c, t, root)
+		if err == context.Canceled {
+			return nil
+		}
+		if err != nil {
+			return err
 		}
 	}
 }
