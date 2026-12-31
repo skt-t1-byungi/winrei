@@ -94,6 +94,18 @@ func TestLiveSyncChanges(t *testing.T) {
 	if !slices.Equal(got.Owned, next) || !slices.Equal(got.Current, next) {
 		t.Fatal("ledger after incremental commit")
 	}
+	// A sharing violation can happen before any observable write.
+	// A later request cannot skip the required new full baseline.
+	lock, err := os.OpenFile(filepath.Join(dir, next[1].Path), os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	func() {
+		defer lock.Close()
+		inspect(false)
+	}()
+	inspect(false)
+	q.call("inspect", full)
 	// A same-length Windows edit to another managed path must force
 	// an ordinary inventory, including when its mtime is restored.
 	pc := filepath.Join(dir, next[0].Path)

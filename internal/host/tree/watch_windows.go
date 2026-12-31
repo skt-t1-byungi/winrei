@@ -201,6 +201,12 @@ func (w *Watch) clean(t *Tree, writes map[string]ws.File) bool {
 	return false
 }
 
+// Never opt a path into a move whose own notification the observer
+// cannot distinguish from a short name, malformed UTF-16 or a stream.
+func unambiguous(name string) bool {
+	return !strings.ContainsAny(name, "~:\x00\ufffd") && valid(name)
+}
+
 // Ignore only exact paths being independently rehashed and unrelated output
 // files. Short names, streams, malformed records and aliases require a scan.
 func (w *Watch) expected(b []byte, writes map[string]ws.File, checks map[string]mode) bool {
@@ -214,7 +220,7 @@ func (w *Watch) expected(b []byte, writes map[string]ws.File, checks map[string]
 			u[i] = binary.LittleEndian.Uint16(b[12+2*i:])
 		}
 		name := filepath.ToSlash(string(utf16.Decode(u)))
-		if strings.ContainsAny(name, "~:\x00\ufffd") || !valid(name) {
+		if !unambiguous(name) {
 			return false
 		}
 		if _, ok := writes[name]; !ok {

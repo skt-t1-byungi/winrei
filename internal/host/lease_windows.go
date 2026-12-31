@@ -339,17 +339,25 @@ func (l *Lease) inspectChanges(d v1.Changes, b Budget) (v1.ChangesInventory, err
 	}
 	var base []workspace.File
 	if err := local.Read(filepath.Join(l.base, "accepted.dat"), &base); err != nil {
+		w.Invalidate()
 		return miss, nil
 	}
 	q, ok := d.Expand(base)
 	if !ok {
+		w.Invalidate()
 		return miss, nil
 	}
 	if !fitsInspection(q.Files, b) {
 		return miss, ErrCapacity
 	}
 	v := l.tree.ObserveChanges(base, d.Updates)
-	if v == nil || !w.Check(l.tree, d.BaseID, nil) {
+	if v == nil {
+		// Never forget a known discrepancy, even if the file system
+		// supplied no notification (e.g. an open writer).
+		w.Invalidate()
+		return miss, nil
+	}
+	if !w.Check(l.tree, d.BaseID, nil) {
 		return miss, nil
 	}
 	if err := l.Check(); err != nil {

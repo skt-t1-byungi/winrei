@@ -170,3 +170,17 @@ func TestLiveSyncWatchNestedMoves(t *testing.T) {
 	}
 	t.Fatal("too many notifications")
 }
+
+func TestLiveSyncWatchAmbiguousEdits(t *testing.T) {
+	tr, dir := workspace(t)
+	f := file("backup~1", "old")
+	put(t, dir, f.Name, f.Data)
+	if err := tr.save(state{Owned: inventory{f.Name: f.Digest}, Sizes: map[string]int64{f.Name: 3}}); err != nil {
+		t.Fatal(err)
+	}
+	old := describe(f.Name, f.Digest, 3)
+	next := describe(f.Name, file(f.Name, "new").Digest, 3)
+	if tr.ObserveChanges([]ws.File{old}, []ws.File{next}) != nil {
+		t.Fatal("allowed ambiguous short name")
+	}
+}

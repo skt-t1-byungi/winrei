@@ -142,7 +142,7 @@ func (t *Tree) ObserveChanges(base, updates []ws.File) *View {
 		}
 	}
 	for _, f := range updates {
-		if !valid(f.Path) || !s.Owned.version(f.Path).Present {
+		if !unambiguous(f.Path) || !s.Owned.version(f.Path).Present {
 			return nil
 		}
 		v.changes = append(v.changes, f.Path)
