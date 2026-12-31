@@ -579,7 +579,9 @@ Keep `inspect-delta` and ordinary inspection semantics unchanged.
    A scoped commit can also return conflict if observation fails during
    upload. Reconcile once on a fresh lease to distinguish this from actual
    divergence. The Host checks watch age on admission, never as a timeout
-   for a transfer already in progress.
+   for a transfer already in progress. Once live moves begin, notification
+   loss alone invalidates the next scoped inspection. It cannot undo a move.
+   Recheck every target, the job and access generation through publication.
 
 Notifications can arrive late. Never use them as proof of content or as
 authority to remove a file. Reconcile the whole tree periodically even if

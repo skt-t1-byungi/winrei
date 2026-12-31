@@ -493,15 +493,24 @@ func (l *Lease) Commit(ctx context.Context, q v1.Commit, uploads map[string]io.R
 			return empty, errors.Join(err, tr.Close())
 		}
 	}
+	// A scoped commit always starts with a nonempty move batch. Once it
+	// succeeds, a notification alone must not roll the app back to old
+	// files. Still authorize every batch and publication, and independently
+	// verify each preimage, installed path and the complete ownership record.
+	moved := false
 	admit := func(op func() error) error {
-		if d := l.changes; d != nil && !l.live.syncGrant.watch.CheckCommit(l.tree, d.BaseID, writes) {
+		if d := l.changes; d != nil && !moved && !l.live.syncGrant.watch.CheckCommit(l.tree, d.BaseID, nil) {
 			return ErrConflict
 		}
 		return l.admit(func() error {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
-			return op()
+			if err := op(); err != nil {
+				return err
+			}
+			moved = true
+			return nil
 		})
 	}
 	err = tr.ResolveAdmitted(admit, approved...)
@@ -526,8 +535,13 @@ func (l *Lease) Commit(ctx context.Context, q v1.Commit, uploads map[string]io.R
 	}); err != nil {
 		return empty, err
 	}
-	if l.changes != nil {
-		l.live.syncGrant.watch.Advance(q.InputID)
+	if d := l.changes; d != nil {
+		// Lost coverage, including a temporary output that vanished,
+		// forces the next inspection to reconcile the complete input.
+		watch := &l.live.syncGrant.watch
+		if watch.CheckCommit(l.tree, d.BaseID, writes) {
+			watch.Advance(q.InputID)
+		}
 		l.changes = nil
 	}
 	l.verified = q.InputID
