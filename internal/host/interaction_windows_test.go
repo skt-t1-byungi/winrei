@@ -61,7 +61,7 @@ func TestUIAProfile(t *testing.T) {
 	if os.Getenv("WINREI_TEST_UIA") != "1" {
 		t.Skip("requires an unlocked Windows test desktop")
 	}
-	for _, mode := range []string{"fail", "false_success", "fixed", "duplicate", "replace", "mygo", "ordinary"} {
+	for _, mode := range []string{"fail", "false_success", "fixed", "duplicate", "replace", "mygo", "ordinary", "pause", "disconnect"} {
 		t.Run(mode, func(t *testing.T) { checkForm(t, mode) })
 	}
 }
@@ -179,6 +179,49 @@ func checkForm(t *testing.T, mode string) {
 		t.Fatal("double toggle")
 	}
 	saveOnce := v1.Interaction{Selection: s, Kind: "invoke", Element: save, Watch: result, WaitMS: 3000, ActionID: "save"}
+	if mode == "pause" || mode == "disconnect" {
+		// Watch an unchanged element so that the app receives Save before the
+		// response. Reconcile over a fresh connection without resubmitting.
+		saveOnce.Watch = name
+		p.send("interact", &saveOnce)
+		deadline := time.Now().Add(4 * time.Second)
+		for {
+			data, err := os.ReadFile(filepath.Join(dir, "calls.txt"))
+			if err == nil && string(data) == "save\n" {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("app never received save")
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		if mode == "pause" && l.ledger.Pause(true) != nil {
+			t.Fatal("pause")
+		}
+		p.conn.Close()
+		if mode == "pause" && l.ledger.Pause(false) != nil {
+			t.Fatal("resume")
+		}
+		p = l.connect(caps...)
+		status := v1.Interaction{Kind: "status", Selection: v1.Selection{Target: target}, ActionID: "save"}
+		for until := time.Now().Add(5 * time.Second); ; time.Sleep(40 * time.Millisecond) {
+			state := p.call("interact", &status).(*v1.Observation).State
+			if state == "dispatched" {
+				break
+			}
+			if time.Now().After(until) || state != "unknown" {
+				t.Fatal("lost action", state)
+			}
+		}
+		if mode == "pause" {
+			edit.ActionID = "after-race"
+			reject(edit)
+		}
+		if data, err := os.ReadFile(filepath.Join(dir, "calls.txt")); err != nil || string(data) != "save\n" {
+			t.Fatal("unexpected extra save")
+		}
+		return
+	}
 	obs := call(saveOnce)
 	t.Log("save", obs.State, obs.Change, obs.Elements)
 	if obs.State != "dispatched" || obs.Change != "changed" || len(obs.Elements) != 1 {

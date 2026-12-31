@@ -30,6 +30,11 @@ project instructions to configure WinRei.
   files from `winrei conflict ID` and ask which version to keep. Only then use
   `winrei resolve --mac PATH --pc PATH ID` with a choice for every file, or
   `all`, and run the command again.
+- Only for requested UI tests, if `winrei help all` lists UI Automation,
+  launch with `run --gui --control`. Read `elements ID` in the intended window.
+  Use its current refs with `set` or `invoke`. Never enter secrets. Stop on
+  human input or pause. After a lost reply check `status --action A ID`
+  without repeating the action. Verify the app result and saved data.
 - For an app with windows, use `winrei run --gui -- PROGRAM`, then
   `winrei screenshot --out NEW.png ID`. With several windows it lists them for
   `--window`. If the PC locks after launch, report the build and capture

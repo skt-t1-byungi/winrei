@@ -545,3 +545,34 @@ desktop and the approved interactive session. Wire modes are lowercase
    delay the reply by a few seconds. On locked, minimized or unavailable targets
    report a blocker independently of the command result. Never fall back to a
    display capture.
+
+## Experimental interaction (UIA-1)
+
+The `winrei_uia` build tag gates capability `control`, which requires
+`desktop`. The ordinary v1 records and golden transcript stay unchanged.
+Only `Start.Mode = "control"` grants a managed GUI run this capability.
+Do not downgrade the mode or attach to an existing app on refusal.
+
+- `interact` takes an [Interaction](../internal/contract/v1/interaction.go).
+  Its Observation echoes the full selection and action ID. The status
+  request omits the window. All other requests require a live window.
+- `elements` issues new opaque references. Scope by run, grant, window
+  lifetime and UIA identity. Bound the walk to 256 nodes, depth 32 and
+  128 returned controls. Skip password subtrees and offscreen controls.
+  No coordinate, keyboard or other-process fallback.
+- `value`, `checked` and `invoke` require a fresh action ID, one selector
+  and optionally a watched reference plus a deadline. Reserve the ID
+  before dispatch. Reject duplicates without executing them. Store only
+  delivery state, up to 4096 IDs per live run. Never evict an earlier ID
+  to make room. Loss of the job or worker also ends this authority.
+- `status` queries the same live job. A missing receipt cannot prove
+  non-delivery. `unknown` includes in-flight calls. `dispatched` means the
+  pattern returned successfully. `unchanged` means no toggle was needed.
+  A refused call can be recorded as `rejected`. Only a watched change
+  returns an updated element. Observation failure preserves delivery.
+- Check the launch pause generation and the session's last input tick
+  before dispatch and while waiting. An observed input conflict stops
+  control for this run. A pause invalidates the grant even after resume.
+  An already issued provider call may finish. The worker bounds its wait
+  independently of access checks and refuses overlapping operations.
+  A hung provider can keep the desktop slot busy until it returns.

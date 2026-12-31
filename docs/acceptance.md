@@ -48,7 +48,7 @@ window screenshot and safe handling of an unavailable desktop.
 | Check | Contract | Exercise | Required evidence |
 |---|---|---|---|
 | AT-21 | [WS-07](spec/workspace.md#ws-07) · [CON-06](spec/connection.md#con-06) · [CON-07](spec/connection.md#con-07) | Exercise live edits, a Windows original, wake support and two parallel targets. | Preserve remote originals. Report unsupported wake clearly. Keep concurrent evidence distinct. |
-| AT-22 | [UI-04](spec/desktop.md#ui-04) · [CON-05](spec/connection.md#con-05) | Exercise element-based interaction, human input and pause during control. | Stop on conflict or pause. Respect scope and secure prompts. Keep private windows out of context. |
+| AT-22 | [UI-04](spec/desktop.md#ui-04) · [CON-05](spec/connection.md#con-05) | Exercise [semantic interaction](../testdata/uia/README.md), a false success, duplicate and stale selectors, a lost reply, human input and pause during control. | Stop on conflict or pause. Respect scope and secure prompts. Keep private windows out of context. |
 | AT-23 | [PKG-06](spec/distribution.md#pkg-06) | Offer an incompatible update, a tampered package and a recoverable installation failure during active work. | Reject untrusted updates, protect jobs and demonstrate rollback before enabling an updater. |
 
 ## Performance targets
