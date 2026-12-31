@@ -12,8 +12,8 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/design"
 )
 
-// macs lists who can use this PC. Connecting another one is a button of the
-// footer.
+// macs lists who can use this PC. Connecting another one is the last row, like
+// "Connect a PC" of the Mac app.
 func (a *app) macs(d screen) {
 	m := d.words
 	if len(d.Macs) == 0 {
@@ -31,7 +31,17 @@ func (a *app) macs(d screen) {
 	for _, mac := range d.Macs {
 		a.mac(d, mac)
 	}
+	if d.offers() && !d.urges() {
+		ui.ButtonBase().Label(m.ConnectMac).Style(design.Row, design.Bottom, s.Width(s.Fill), s.Height(52), s.Justify(s.Start), s.Pressed(s.Background(design.Panel)), s.Focused(s.Background(design.Panel)), s.Disabled(s.Opacity(.62))).OnClick(a.connect).Disabled(a.busy).Children(func() {
+			design.Icon("plus", 16)
+			ui.Text(m.ConnectMac)
+		})
+	}
 }
+
+// urges tells whether connecting a Mac is the next step: there is none yet, or
+// the last code ended without one.
+func (d screen) urges() bool { return len(d.Macs) == 0 || d.ended() != "" }
 
 func (m Mac) title() string { return cmp.Or(m.Alias, m.Label, m.Name) }
 

@@ -220,18 +220,27 @@ func TestFooterAndLongNames(t *testing.T) {
 		d := a.data.Peek()
 		check(d.words.Install)
 		check(d.words.Cancel)
-		d.Installed, d.Pair = true, &access.PairView{}
 		d.Macs = []Mac{{ID: "one", Name: strings.Repeat("기기", 100)}}
+		// A code that ended without a Mac makes connecting the next step.
+		d.Installed, d.Pair = true, &access.PairView{Expired: true}
 		a.data.Set(d)
 		tt.Frame()
 		fixed := check(d.toggle())
-		if check(d.words.ConnectMac).Intersect(fixed).W > 0 {
-			t.Fatal("buttons overlap")
+		if next := check(d.words.ConnectMac); next.Y != fixed.Y || next.Intersect(fixed).W > 0 {
+			t.Fatal("buttons", next, fixed)
 		}
+		// Otherwise it is the last row of the list, which scrolls.
+		d.Pair = &access.PairView{}
+		a.data.Set(d)
+		tt.Frame()
+		fixed = check(d.toggle())
 		tt.Scroll(ui.Point{X: 100, Y: 205}, 0, 1000)
 		tt.Advance(400 * time.Millisecond)
 		if check(d.toggle()) != fixed {
 			t.Fatal("footer moved")
+		}
+		if row := check(d.words.ConnectMac); row.Y+row.H > fixed.Y {
+			t.Fatal("row under the footer", row, fixed)
 		}
 	}
 }
