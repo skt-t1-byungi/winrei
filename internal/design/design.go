@@ -1,7 +1,7 @@
 // Package design holds what the Mac app and the Windows Host draw alike: the
 // palette, the artwork, the title face and the shapes made from them. Sizes
-// that suit one platform stay with its app. docs/design has the boards and
-// the sources of the artwork.
+// that suit one platform stay with its app. docs/design has the design
+// baseline and the sources of the artwork.
 package design
 
 import (

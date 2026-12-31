@@ -1,87 +1,28 @@
-# Windows Host · native evidence
+# Checks on Windows
 
-[Current state](handoff.md#current-state) · [What the Mac saw](../../docs/first-pair.md#evidence-from-the-physical-pair) · [Setup](README.md)
+[Current state and open checks](../../docs/first-pair.md) · [Setup](README.md)
 
-## On the real PC
+## Evidence
 
-The [two-Mac check](../../docs/first-pair.md#second-mac-on-the-same-pc)
-on 2026-12-30 used installed Host `8042231`. The owner signed in through
-Windows App and saw the PC lock after disconnect. Removing the second Mac
-in WinRei Host left the first Mac's access intact.
+On the owner's Windows 11 Pro x64 PC (build 26300), with synthetic data. What the
+paired Mac saw is in the [first pair](../../docs/first-pair.md#evidence). The dated
+reports are in the [full version at `67812db`](https://github.com/skt-t1-byungi/winrei/blob/67812db/packaging/windows/verification.md).
 
-On 2026-12-22, Windows 11 Pro 26300 x64, signed in and unlocked. The Host came
-from the trial branch, with enrollment on. These checks belong to parts of
-PKG-02, PKG-05, CON-02, CON-03, CON-05 and RUN-05.
-
-| Check | Result on Windows |
+| Area | Result on Windows |
 |---|---|
-| Update in place from `a16202a` to `7be83a5` | Pass at the first try, exit 0. The installed file has the approved SHA-256 |
-| Service after the update | Running, both ports listening, not paused, as before |
-| Window and worker | New processes, opened without a further step |
-| Leftovers | None in the program folder. The folder that only the service may read was not checked |
-| Firewall rules and worker files | Same as before the update |
-| Service registration | Equal to the one setup creates, compared before the update with the service running |
-| Pairing after the update | One Mac listed before the update and after it |
-| Removal from the Mac | The list became empty. The open window followed a few seconds later |
-| New pairing | One request ended without a grant and stored nothing. The next one worked. The notice to confirm on the Mac appeared and went away |
-| Mac name | The Mac's own name is in the list with the generated one under it |
-| During the Mac's tests | Same service, worker and window processes throughout. No error or warning about WinRei in the Windows logs |
+| Update in place · PKG-02 | Pass. The installed file had the approved SHA-256. Service registration, firewall rules, workspaces and the paired Mac stayed, and nothing was left in the program folder |
+| Removal and new installation · PKG-02 | Pass. Service, rules, program folder and processes were gone. Workspaces and other rules stayed. Windows kept the empty profile folder of the service account |
+| Dialogs and progress window of setup · AT-03 | Shown at 100% in Korean with synthetic data. With a replaced installer, a close request removed the window and the process went on |
+| Pairing with the code only · CON-02, CON-03, AT-04, AT-05 | Pass at `7fe6742` with the ten conditions of [Grant without a click](../../docs/wire-v1.md#grant-without-a-click). Two AI reviews found no way to a grant without the code or without a notice. Each of 66 rules broken on purpose was caught by a test |
+| Remote Desktop sign-in · UI-03, AT-17 | The right account for a Microsoft account, and the sign-in options opened on the screen of the unlocked PC. Local, domain and organization accounts have only been tested as made-up names |
+| Many files and late starts · CON-05 | While 3,000 files of 1 KiB were being applied, an isolated ledger answered Pause and revocation in about 3 ms, one sample each, and nothing was committed. The installed service has not been timed |
+| Text size · AT-03 | In rendered images with an injected preference, text and controls grew at 150%. A small window limits the increase. No system setting was changed |
+| Native suite | Pass at `56a34c8`, 399 tests in 17 packages, 13 skipped |
 
-Two samples of `ping.exe` during the forced stops belonged to the worker, and
-none was left at the end. No foreign `ping.exe` ran, so this doesn't show that
-one would survive.
+The local runs before the first pair, with their screenshots and measurements, are
+in [the tree at `96cff9c`](https://github.com/skt-t1-byungi/winrei/tree/96cff9c/packaging/windows).
 
-**Not tested here:** the way back after a failed update on a real
-installation, a start with Windows, a second Mac, and a removal while a
-command runs.
-
-Two builds of `7be83a5` from separate clean checkouts on this PC and one on
-the Mac were identical with CRLF files. With LF files the Mac saw a difference
-only in the Go build ID.
-
-On 2026-12-23 the same PC ran the setup EXE built from `aee471d`:
-
-| Check | Result on Windows |
-|---|---|
-| Update in place from `0d08bf3` | Pass at the first try. Same service registration and firewall rules, window and worker reopened |
-| Pairing across that update | Not tested. The list was empty afterwards, but the ledger had last changed four hours before the update |
-| Service stop, then start | Pass. Process ID 0 right after `Stopped`, nothing left while stopped. The window opened again from Explorer |
-| Removal | Pass. The window closed together with the service. Service, both rules, program folder and processes gone. Workspaces, other rules and the network label unchanged. Windows kept the profile folder of the service account |
-| New installation from the same file | Pass. Same registration and rules as before, started paused with an empty list |
-
-## Signing in to Remote Desktop
-
-On 2026-12-31, uncommitted edits on the same PC through WinRei. A test Host
-answered over SSH on a loopback port. The installed Host stayed as it was. The
-checks belong to parts of UI-03 and AT-17.
-
-| Check | Result on Windows |
-|---|---|
-| Tests of `host`, `platform/windows`, `contract` and `cmd/winrei-host` | Pass |
-| Account of a PC with a Microsoft account | Pass. The address, without a prefix. The PC's own log shows an earlier Windows App sign-in with the same form |
-| Settings showed another page, then the Mac's request came | Pass. Settings turned to the sign-in options, on the screen of the unlocked PC |
-| User name in Windows App on a second Mac | Pass with a synthetic short name. The login window showed it |
-
-**Not tested here:** a login window filled in with the address of a Microsoft
-account, a PC with a local account or one of a domain or an organization, the
-request on a locked PC, and the button in the installed apps. Only a table of
-synthetic names tests which accounts are named.
-
-## Opening the setup file
-
-On 2026-12-29, uncommitted edits on the same PC through WinRei, never
-elevated and nothing installed. They belong to parts of PKG-02 and AT-03.
-
-| Check | Result on Windows |
-|---|---|
-| Tests of `cmd/winrei-host`, `hostui`, `setup`, `locale`, `service` and the busy check in `host` | Pass |
-| Dialogs with synthetic data in Korean: port in use, previous version back, running command, Host not open, Host can't open, plan and removal | Shown by Windows as task dialogs with the named buttons, the last one preselected. Read at 100 % |
-| Progress window with a replaced installer | Shown at 100 %. The close button is off. A close request from outside removes the window, and the process goes on |
-
-**Not tested here:** everything in the next section, 150 %, English dialogs
-and a screen reader.
-
-### Check on a real installation
+## Check on a real installation
 
 The owner approves each run. Use a build from a clean checkout and compare its
 SHA-256 first. Note every error number.
@@ -124,50 +65,6 @@ SHA-256 first. Note every error number.
     hides it. A double click only opens it. The right-click menu says the same
     as the window.
 13. Update with the icon running. No old `WinReiHost.exe` stays.
-
-## Pairing with the code only
-
-On 2026-12-24, commit `7fe6742` on the same PC, not installed. Local runs with
-synthetic identities. They belong to parts of CON-02, CON-03, AT-04 and AT-05
-and to the ten conditions of
-[Grant without a click](../../docs/wire-v1.md#grant-without-a-click).
-
-| Check | Result on Windows |
-|---|---|
-| Module check, `go vet`, `mygo vet`, setup build | Pass |
-| [Native checks](#run-the-native-checks) with installer, desktop and self-build cases | Pass, 19 packages |
-| The same packages as a race run | Pass, no race reported |
-| `TestNativeSamples` | Console and Go dialog pass. WPF skipped without an SDK |
-| 66 rules of this change broken on purpose | Each caught by a test |
-| Window of the isolated preview | Minimize and close cancel an open code. Notice and code page read in both languages at 484 × 411 and 608 × 631 |
-| Two AI security reviews | No way to a grant without the code, to two grants from one code or to a grant without a notice. One [known gap](README.md#known-gaps) of medium weight stays open: an operation of a Mac can hold up the window |
-
-Skipped, because the Host is installed on this PC or a switch was left off:
-`TestNativePlan`, `TestPinIDChanges`, `TestNativeProfiles`,
-`TestInstalledRegistration` and one way back in `TestUpdateInterrupted`.
-
-**Not tested here:** the real pair with a new Mac, an update of the installed
-Host, a real lock of the PC with an open code, a second virtual desktop and
-screen readers.
-
-## Before the first pair
-
-Local runs on the same PC with synthetic identities, temporary stores and
-loopback connections. No row closes a paired acceptance check. The dated
-reports, their screenshots of earlier interfaces and the measurements stay in
-[the tree at `96cff9c`](https://github.com/skt-t1-byungi/winrei/tree/96cff9c/packaging/windows).
-
-| IDs | Shown locally | Open before the first pair |
-|---|---|---|
-| CON-01–06 · AT-04–08 | Consent, refusal, expiry, five attempts, pinned identity, revocation on a reused channel, persisted pause. Record creation and withdrawal with injected registration | A changed identity and a second Mac on real devices |
-| WS-01–06 · AT-09–12 | Byte round trip, same-size edits, conflict review, aliases, junctions, alternate streams, hard links. Forced exits during upload, copy, ownership, commit and fence | Real network cuts, slow or full disks, other filesystems, power loss |
-| RUN-01–05 · AT-13–15 | Verified launch, exact streams and exits, lookup by original key, no replay, cancellation, surviving descendants, log rotation, no-retain, worker crash at every journal step | A real restart, session loss, long workloads. A fence stays when the end of the old process can't be proved |
-| UI-01–03 · AT-16, 17, 20 | Launch, list, place, capture, replace and refuse a stale window over a pinned SSH connection. Go and WPF samples. The Host built its own candidate | Locked, secure and disconnected sessions, elevated and GPU-only windows, RDP handoff |
-| PKG-02, 04, 05 · AT-03, 19 | Install, language, repair, conflicting startup entry, locked and modified files, selective removal in temporary folders and an isolated registry key | A clean standard profile, Windows Home, ARM64, signing |
-
-The interface was exercised in both languages at 500 × 420 and at 100, 150 and
-200% MyGo scale. Actions of the native right-click menu, physical mixed DPI,
-input methods and screen readers remain unverified.
 
 ## Run the native checks
 

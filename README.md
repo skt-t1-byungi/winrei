@@ -2,7 +2,8 @@
 
 **English** · [한국어](README.ko.md) · [日本語](README.ja.md) · [简体中文](README.zh-Hans.md) · [繁體中文](README.zh-Hant.md)
 
-[Install](docs/install.md) · [Commands](docs/cli.md) · [Troubleshooting](docs/troubleshooting.md) · [Security](SECURITY.md)
+[Install](https://winrei.byungi.dev/docs/) · [Commands](https://winrei.byungi.dev/docs/commands/) ·
+[Troubleshooting](https://winrei.byungi.dev/docs/troubleshooting/) · [Security](https://winrei.byungi.dev/docs/security/)
 
 **Remote Windows development from Claude Code or Codex, without the usual setup.**
 
@@ -29,7 +30,7 @@ You do this once per PC. After that, you ask in the chat you already have open:
 The agent sends your latest edits, builds on the PC and looks at a screenshot of
 the window. If a button is cut off, it fixes the code and checks again.
 
-[Set up with AI](#set-up-with-ai) · [Manual setup](docs/install.md)
+[Set up with AI](#set-up-with-ai) · [Set up by hand](#set-up-by-hand)
 
 ## What you no longer do
 
@@ -54,9 +55,21 @@ Install WinRei and tell me what to do on Windows.
 https://winrei.byungi.dev/install.md
 ```
 
-Look for both installers in [Releases](https://github.com/skt-t1-byungi/winrei/releases).
-Until the first alpha is published, [build from source](CONTRIBUTING.md#build).
-See the [installation guide](docs/install.md) for requirements and manual setup.
+Your agent sets up the Mac and tells you what to do on the PC.
+
+## Set up by hand
+
+You need an Apple Silicon Mac with macOS 14 or later and a Windows 11 x64 PC on
+the same network.
+
+1. Download `WinRei.dmg` and `WinRei-Setup.exe` from the same
+   [release](https://github.com/skt-t1-byungi/winrei/releases).
+2. Double-click `WinRei-Setup.exe` on the PC. On the Mac, open `WinRei.dmg`, drag
+   WinRei to Applications, open it and choose **Install selected**.
+3. Choose **Connect a Mac** on the PC. On the Mac, pick that PC and type the six
+   digits.
+
+The [installation guide](https://winrei.byungi.dev/docs/) shows every step with pictures.
 
 ## Contribute
 

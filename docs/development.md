@@ -31,7 +31,8 @@ files out of the feature PR.
 
 ### Mac preview
 
-Use Apple Silicon, Go 1.27.5, Xcode command-line tools and Git. The app
+Use Apple Silicon, Go 1.27.5, Xcode command-line tools, Python 3.11 or newer
+and Git. The Python that comes with the tools is older. The app
 bundles the CLI and the [operational skill](../skills/winrei/SKILL.md).
 Build in a private directory outside your checkout.
 
@@ -45,8 +46,9 @@ open "$out/package/WinRei.dmg"
 ```
 
 The local image defaults to ad hoc signatures. See the [Mac signing guide](../packaging/macos/README.md)
-for Developer ID builds and the disposable Keychain test. Notarization and
-release validation remain open. Open the app for per-user setup. Review the
+for Developer ID builds and the disposable Keychain test, and
+[Prepare an alpha](../packaging/README.md) for signed and notarized installers.
+Open the app for per-user setup. Review the
 selected tools, then install them. Healthy installations show their status.
 Reinstall is offered for missing or unusable managed components. Check
 unexpected paths in Finder before deciding how to handle existing files.
@@ -61,7 +63,7 @@ shell profiles intact. A GUI launched by Finder may have a different PATH.
 - Run `WINREI_TEST_BONJOUR=1 go test -count=1 -v ./internal/devices` for the
   local discovery check. The proposed Bonjour service is `_winrei._tcp`.
   Discovery alone gives no authority.
-- Follow the [view QA guide](../internal/macui/README.md) for bilingual scenes.
+- Follow the [view QA guide](../internal/macui/README.md) for scenes in all five languages.
   The `e2e` tag uses synthetic data. The normal app reads local device
   and job metadata and asks a ready PC about running jobs. The rest of its
   menu reflects the last saved observations.
@@ -180,7 +182,8 @@ merged build on real devices afterwards.** Keep pending device checks on
 the linked issue so they survive the merge.
 
 1. Review the implementation, dependencies and contract against current
-   `main`. Check the relevant automated results on each affected platform.
+   `main`. Check the relevant results on each affected platform. The
+   [Mac and Windows workflows](../packaging/README.md#run) run only on demand.
    For coupled changes, test the combined source in an independent checkout.
    Record the tested heads and revision. Retest affected behavior if the
    base, code or contract changes. For docs only, check links, IDs, templates
@@ -189,7 +192,7 @@ the linked issue so they survive the merge.
    Keep each revision usable. If neither half is safe alone, merge one
    reviewed combined PR and link it from the superseded PRs. Verify the
    resulting `main` tree against the tested source.
-3. For changes that need a [physical check](first-pair.md#next-work), run the
+3. For changes that need a [physical check](first-pair.md#open-checks), run the
    relevant [acceptance cases](acceptance.md) on the merged revision with
    the required device approvals. Record the build, environment, commands
    and results on the issue. Leave blocked or skipped checks open.

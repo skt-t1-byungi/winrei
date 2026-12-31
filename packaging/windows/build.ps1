@@ -1,4 +1,4 @@
-# Produce an unsigned private preview in a new folder outside the checkout.
+# Produce the unsigned setup file in a new folder outside the checkout.
 [CmdletBinding()]
 param([Parameter(Mandatory)][string]$OutputDirectory)
 $ErrorActionPreference = 'Stop'

@@ -3,8 +3,7 @@
 [Roadmap](roadmap.md) · [Requirements](README.md) · [Change process](../CONTRIBUTING.md)
 
 **Joint acceptance remains open.** See the [first pair](first-pair.md)
-for the initial AT-04 and AT-13 results and the [second Mac](first-pair.md#second-mac-on-the-same-pc)
-for selective revocation on one PC and the CLI handoff to Windows App.
+for what the real devices have shown and what nobody has checked yet.
 Each row describes the required evidence. Record outcomes per candidate
 and device in a PR or a linked test report.
 Use pass, fail, blocked or skipped. Keep the original run and attach a new

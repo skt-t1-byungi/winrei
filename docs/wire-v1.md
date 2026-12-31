@@ -274,7 +274,7 @@ Two separate AI reviews of the
 version 1 profile at `426f885` on 2026-12-22 accepted it
 with conditions. They are not a formal audit. On 2026-12-22 the owner accepted
 these reviews for private use ([D-006](changes.md#subsequent-decisions)).
-The review by a person stays a [release gate](https://github.com/skt-t1-byungi/winrei/issues/24). The exchange bytes matched a second
+The review by a person stays a [release gate](acceptance.md#release-gates). The exchange bytes matched a second
 implementation and the RFC vectors. Keep the provider and its dependencies
 at their exact pins and keep the [reference peer](../internal/transport/enroll/reference_test.go)
 passing on both platforms.
@@ -286,7 +286,7 @@ owner, and native evidence. A third separate AI review, at `35ea45e` on
 2026-12-22, found these in place for private use and no way to a grant without
 approval on the PC. It ran the consent logic with substitutes for Windows
 storage and accounts, so only the native tests and the
-[real pair](first-pair.md#evidence-from-the-physical-pair) cover those. The
+[real pair](first-pair.md#evidence) cover those. The
 native tests at `ec5d179` pass, each condition included, except that no test
 fails if the launch pipe's owner is not checked at all.
 The earlier review noted that a pause just after approval could leave a

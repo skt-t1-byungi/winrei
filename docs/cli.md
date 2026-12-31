@@ -2,12 +2,10 @@
 
 [Specification map](README.md) · [Run contract](spec/execution.md) · [Skill distribution](spec/distribution.md)
 
-**Private Mac preview.** `winrei help` shows the everyday commands and
-`winrei help all` the whole grammar. The CLI
-and the app share the [authenticated v1 client](wire-v1.md), and the Mac app
-installs both. Pairing has AI reviews only,
-[accepted for private use](wire-v1.md#review-status). Never import a test key
-or personal SSH identity.
+Everyday use is in the [command guide](https://winrei.byungi.dev/docs/commands/) on
+the website. This page has the exact behavior for agents and people who change
+WinRei. `winrei help` shows the everyday commands and `winrei help all` the whole
+grammar. The CLI and the app share the [authenticated v1 client](wire-v1.md).
 
 ## What it prints
 
@@ -45,7 +43,7 @@ the command was typed wrong. Everything else that fails returns 1.
 
 - `list` and `jobs` read saved state, `setup` checks tool links and `discover`
   looks for PCs on the network.
-- From the [Mac app's bundled command](../site/install.md#install-only-the-missing-tools),
+- From the [Mac app's bundled command](../site/install.md#install-the-missing-tools),
   `link --cli --codex` installs the command and Codex skill. Use `--claude`
   for Claude Code. Select any combination. This can repair or replace the
   selected managed tools with the app's copies. Check `setup` first and

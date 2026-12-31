@@ -47,8 +47,8 @@ func TestPages(t *testing.T) {
 		t.Fatal(err)
 	}
 	unsigned := map[string]*regexp.Regexp{
-		"en": regexp.MustCompile(`is unsigned|isn’t signed|\*\*unsigned\*\*`), "ko": regexp.MustCompile(`서명되지 않아|서명이 없습니다`),
-		"ja": regexp.MustCompile(`署名がありません`), "zh-Hans": regexp.MustCompile(`没有签名`), "zh-Hant": regexp.MustCompile(`未經簽署`),
+		"en": regexp.MustCompile(`isn’t signed yet`), "ko": regexp.MustCompile(`아직 서명이 없는`),
+		"ja": regexp.MustCompile(`まだ署名のない`), "zh-Hans": regexp.MustCompile(`还没有签名`), "zh-Hant": regexp.MustCompile(`還沒有簽署`),
 	}
 	pages := map[string]string{}
 	names := map[string]string{}
@@ -65,8 +65,8 @@ func TestPages(t *testing.T) {
 			pages[at] = string(read(t, filepath.Join(dst, at, "index.html")))
 		}
 		texts[home(lang)] = pages[home(lang)]
-		if !unsigned[lang].MatchString(pages[home(lang)]) || !unsigned[lang].MatchString(pages[docPath(lang, "install")]) {
-			t.Errorf("missing unsigned warning in %s", lang)
+		if !unsigned[lang].MatchString(pages[docPath(lang, "install")]) {
+			t.Errorf("the installation guide in %s doesn’t say that the setup file is unsigned", lang)
 		}
 	}
 	files := []string{"WinRei.dmg", "WinRei-Setup.exe", "NOTICES.txt", "SHA256SUMS"}
@@ -77,12 +77,12 @@ func TestPages(t *testing.T) {
 			}
 		}
 	}
-	if !unsigned["en"].MatchString(texts["install.md"]) {
-		t.Error("missing unsigned warning in install.md")
+	if !strings.Contains(texts["install.md"], "not signed yet") {
+		t.Error("install.md doesn’t say that the setup file is unsigned")
 	}
 	maps.Copy(texts, pages)
 	for name, text := range texts {
-		for _, bad := range []string{"No download", "source code only", "소스 코드로만", "/blob/main/", "<!-- distribution", "locally built", "ZgotmplZ", "<no value>"} {
+		for _, bad := range []string{"No download", "source code only", "소스 코드로만", "/blob/main/", "{{", "ZgotmplZ", "<no value>"} {
 			if strings.Contains(text, bad) {
 				t.Errorf("stale %s in %s", bad, name)
 			}

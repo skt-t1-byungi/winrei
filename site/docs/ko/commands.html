@@ -16,7 +16,7 @@ winrei screenshot --out window.png ID          <i># 앱 창 캡처</i></code></p
   <tr><th scope="row"><code>winrei exec -- PROGRAM …</code></th><td>파일을 보내지 않고 명령만 실행합니다</td></tr>
   <tr><th scope="row"><code>winrei status ID</code></th><td>명령이 어떻게 됐는지 봅니다</td></tr>
   <tr><th scope="row"><code>winrei logs ID</code></th><td>끝난 명령의 출력을 봅니다. PC에는 프로젝트마다 최근 명령 여덟 개의 출력이 남습니다.</td></tr>
-  <tr><th scope="row"><code>winrei cancel ID</code></th><td>끝내 달라고 요청합니다. <code>--force</code>를 붙이면 그 명령이 띄운 프로그램까지 모두 강제로 끝냅니다.</td></tr>
+  <tr><th scope="row"><code>winrei cancel ID</code></th><td>프로그램에 종료를 요청합니다. <code>--force</code>를 붙이면 그 명령이 띄운 프로그램까지 모두 강제로 끝냅니다.</td></tr>
   <tr><th scope="row"><code>winrei jobs</code></th><td>최근 명령과 ID를 봅니다</td></tr>
 </table>
 
@@ -40,7 +40,7 @@ winrei screenshot --out window.png ID          <i># 앱 창 캡처</i></code></p
 <table>
   <tr><th scope="row"><code>winrei list</code></th><td>연결한 PC를 봅니다</td></tr>
   <tr><th scope="row"><code>winrei inspect</code></th><td>실제로 명령을 실행하고 작은 파일을 보내 연결을 확인합니다</td></tr>
-  <tr><th scope="row"><code>winrei default NAME</code></th><td>따로 정하지 않은 명령과 프로젝트에 쓸 PC를 고릅니다</td></tr>
+  <tr><th scope="row"><code>winrei default NAME</code></th><td>기본 PC를 정합니다. PC를 따로 정하지 않은 명령과 프로젝트에 씁니다.</td></tr>
   <tr><th scope="row"><code>winrei map NAME</code></th><td>이 프로젝트에서 항상 쓸 PC를 정합니다</td></tr>
   <tr><th scope="row"><code>winrei desktop</code></th><td>Windows App으로 PC를 엽니다</td></tr>
   <tr><th scope="row"><code>winrei revoke NAME</code></th><td>PC 연결을 해제합니다</td></tr>

@@ -36,7 +36,8 @@ deploy from the alpha tags. Public downloads require a public repository.
 
 1. Choose **Actions → Release → Run workflow**, select `main` and enter a
    new version such as `v0.1.0-alpha.1`. The Mac version is `0.1.0`, build
-   `1`. Both downloads and the notices refer to that release.
+   `1`. Both downloads and the notices refer to that release, and the Windows file
+   properties show it. No number in it may exceed 65535.
 2. With **rehearse** enabled on the private repository, the workflow uses
    an ad hoc Mac preview. It exercises both native jobs and assembly without
    Apple credentials, upload to Apple, draft or tag. This still uses hosted
@@ -53,6 +54,10 @@ deploy from the alpha tags. Public downloads require a public repository.
    and the two lines starting with `Source commit` and `SHA256SUMS digest`.
    Publishing a draft triggers Pages without rebuilding either installer.
    Verify the live domain and both downloads while signed out.
+
+The website is built from the tagged commit. A change of its text on `main` reaches
+readers with the next release, and a draft keeps the text of the commit it was
+built from.
 
 A failed check leaves the site untouched. A published release remains visible
 even if Pages fails. For a transient Pages problem fix the configuration and

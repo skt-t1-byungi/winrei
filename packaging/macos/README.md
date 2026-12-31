@@ -46,6 +46,21 @@ signed component, check readiness with the other, then rebuild, update both
 components and check the same PC again without a new code. Confirm removal
 from both lists after disconnecting.
 
+## Pair an ad hoc build
+
+The app and the CLI of an ad hoc build cannot read each other's keys. To use the CLI,
+skip pairing in the app and run this in your own zsh terminal. The code stays out of
+the command history. Use the same CLI for everything after that.
+
+```zsh
+(
+  read -r 'pc_address?PC address: ' || exit 1
+  read -rs 'pair_code?Connection code: ' || exit 1
+  printf '\n' >&2
+  printf '%s\n' "$pair_code" | winrei pair --code-stdin "$pc_address"
+)
+```
+
 ## Existing ad hoc pairings
 
 A new signature cannot inherit an ad hoc key. Keep the original binary.

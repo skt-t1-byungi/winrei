@@ -2,11 +2,11 @@
 
 [Specification map](README.md) · [Acceptance checks](acceptance.md) · [Decision history](decisions.md)
 
-**Private integration build.** Both sides accepted the
-[foreground examples](contracts.md#phase-0-go-draft) and the
-[v1 control revision](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7917675913).
-The [first physical connection](first-pair.md) works with builds from `main`.
-Its [next work](first-pair.md#next-work) is in order there.
+Both apps work together on [real devices](first-pair.md), and the installers of
+`v0.1.0-alpha.1` are saved as an unpublished draft. The release workflow has not
+completed a full run yet. The
+[open checks](first-pair.md#open-checks) and the owner's decision come before
+publication.
 
 ## The first public alpha
 
@@ -43,17 +43,13 @@ checkpoints below in issues and [run them after merge](development.md#5-integrat
 | 2 · Onboarding | Discover, select and remember devices. Implement code entry, manual address and readiness checks. | Configure prerequisites, advertise, grant by code, authenticate, revoke and pause access. | Pair clean installs without manual SSH edits. Verify rejection, discovery recovery and independent RDP state. AT-03 through AT-07. |
 | 3 · Reliability | Sync eligible edits, resolve conflicts, reconnect to a run and retrieve bounded logs. | Enforce workspace ownership, persist results, manage processes and handle cancellation. | Simulate interrupted transfer and lost acknowledgement. Prove no duplicated execution or lost edits. AT-08 through AT-15. |
 | 4 · Agent loop | Provide the skill, CLI window operations, artifact retrieval and Windows App handoff. | Launch into the interactive session, identify windows, adjust placement and capture current evidence. | Test Claude Code and Codex separately. Check both unlocked and unavailable desktops. AT-16 through AT-18 and AT-20. |
-| 5 · Public alpha readiness | Sign and notarize DMG, verify onboarding, performance, notices and dual-language docs. | Validate EXE installation, upgrade preparation, permissions and removal on clean Windows profiles. | Review AT-01 through AT-20 against the release candidate, document gaps and request a publication decision. |
+| 5 · Public alpha readiness | Sign and notarize DMG, verify onboarding, performance, notices and the docs in five languages. | Validate EXE installation, upgrade preparation, permissions and removal on clean Windows profiles. | Review AT-01 through AT-20 against the release candidate, document gaps and request a publication decision. |
 | 6 · Expansion | Add approved client controls for later work, one feature at a time. | Supply corresponding Host capabilities and native evidence. | Promote each feature separately after its applicable checks in AT-21 through AT-23. |
 
 ## Integration checkpoint
 
-[Mac #4](https://github.com/skt-t1-byungi/winrei/issues/4) and
-[combined QA #5](https://github.com/skt-t1-byungi/winrei/issues/5) preserve
-the platform work. The Phase 1 command and file round trip passed on the real
-pair. Phase 2 is partly shown there, since 2026-12-23 with builds from `main`.
-Continue with the
-[next work](first-pair.md#next-work). Trial builds close no joint milestone.
+Phases 1 to 4 have run on the real pair in part. The [evidence](first-pair.md#evidence)
+names the acceptance cases. No joint milestone is closed yet.
 
 Use WinRei to build a **separate test instance** of its own Windows Host as soon
 as the loop works. Do not replace the active connection while testing a candidate.

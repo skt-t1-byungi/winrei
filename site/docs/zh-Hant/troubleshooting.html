@@ -12,13 +12,14 @@
   <tr><th scope="row">38</th><td>請直接按兩下開啟安裝檔，不要使用「以系統管理員身分執行」。</td></tr>
 </table>
 <p>如果是其他代碼，請依照訊息操作。如果問題仍未解決，請重新啟動 PC，用同一個帳戶登入，再重新執行安裝檔。如果訊息要你參閱 README.txt，請先不要重新安裝，先閱讀 <a href="{{file "NOTICES.txt"}}">NOTICES.txt</a> 的「無法繼續安裝時」。不要手動刪除殘留的檔案，請用安裝檔<a href="{{page "manage"}}#remove">移除 WinRei Host</a>。</p>
+<p>如果 Windows 封鎖了安裝檔本身，請先<a href="{{page "install"}}#pc">核對下載的檔案</a>。如果是公司的電腦，請向 IT 管理員確認能否執行。</p>
 
 <h2 id="not-found">Mac 找不到 PC</h2>
 <ol class="steps">
   <li>在 PC 的 WinRei Host 按一下<b>連接 Mac</b>。如果之前連接過 Mac，而且存取已暫停，請先按一下<b>恢復存取</b>。已暫停的 PC 不會出現在清單裡。</li>
   <li>確認兩台電腦都連上安裝 WinRei Host 時使用的網路。</li>
   <li>在 Mac 上打開「系統設定」>「隱私權與安全性」>「區域網路」，允許 WinRei。</li>
-  <li>還是找不到？請把 PC 上和連線碼一起顯示的位址輸入到 Mac。有些網路會讓裝置之間互相看不到。</li>
+  <li>還是找不到？請把 PC 上和連線碼一起顯示的位址，輸入 Mac 上的「清單裡沒有？」欄位。有些網路會讓裝置之間互相看不到。</li>
 </ol>
 
 <h2 id="code">連線碼無效</h2>
@@ -32,7 +33,7 @@
   <tr><th scope="row">PC 不接受這台 Mac<br><code>does not accept this Mac</code></th><td>PC 上已中斷這台 Mac 的連線。請<a href="{{page "install"}}#connect">重新連線</a>。</td></tr>
   <tr><th scope="row">回應的是另一台 PC<br><code>Another PC answered</code></th><td>沒有傳送任何內容。如果你重新安裝過 WinRei Host，請用新的連線碼連線；如果沒有，請查一下現在是哪台 PC 在用這個位址。</td></tr>
   <tr><th scope="row">PC 上的 WinRei 版本太舊<br><code>is too old</code></th><td>把 <a href="{{page "manage"}}#update">PC 更新</a>到和 Mac 相同的版本。</td></tr>
-  <tr><th scope="row">另一個指令正在使用這個專案<br><code>Another command still uses this project</code></th><td>App、背景指令或它們啟動的程式還在執行。請關閉它，或用 <code>winrei cancel ID</code> 要求關閉。如果沒有反應，或指令本身已經結束，請加上 <code>--force</code>，但未儲存的內容會遺失。如果指令執行到一半時 PC 重新啟動過，直接執行下一個指令即可。如果某個指令結果不明，專案又一直被占用，請先儲存 PC 上的工作，再重新啟動 PC。</td></tr>
+  <tr><th scope="row">另一個指令正在使用這個專案<br><code>Another command still uses this project</code></th><td>App、背景指令或它們啟動的程式還在執行。請關閉它，或用 <code>winrei cancel ID</code> 要求關閉。如果沒有反應，或指令本身已經結束，請加上 <code>--force</code>，但未儲存的內容會遺失。如果指令執行到一半時 PC 重新啟動過，直接執行下一個指令即可。如果某個指令結果不明，專案又一直被佔用，請先儲存 PC 上的工作，再重新啟動 PC。要選「重新啟動」，不要選「關機」。</td></tr>
 </table>
 <p>如果鎖定 PC 之後 WinRei Host 的視窗不見了，按一下通知區域的圖示即可。如果圖示也不見了，請開啟 <code>C:\Program Files\WinRei\WinReiHost.exe</code>。沒有視窗時，已連線的 Mac 仍然可以使用。</p>
 
@@ -44,12 +45,18 @@
 </ul>
 
 <h2 id="missing">PC 上缺少檔案</h2>
-<p>WinRei 不會傳送被忽略的檔案、相依套件和疑似機密的檔案。<code>appsettings.json</code> 這類一般檔案，如果裡面有疑似密碼的內容，也可能不會傳送。用 <code>winrei preview</code> 可以查看哪些檔案不會傳送，其中被 Git 忽略的大多只顯示數量。相依套件請直接在 PC 上安裝。<code>.env</code> 之類的檔案可以在某一次執行時單獨傳送，但被 Git 忽略的檔案不行（可以用 <code>git check-ignore .env</code> 確認），只能直接在 PC 的專案資料夾裡建立。執行過一次之後，用 <code>winrei exec -- cmd /c cd</code> 可以查到這個資料夾的位置。</p>
-<pre><code>winrei run -- cmd /c npm ci
-winrei run --allow-once .env -- dotnet test</code></pre>
+<p>WinRei 不會傳送 Git 忽略的檔案、相依套件，以及可能含有機密資訊的檔案。<code>appsettings.json</code> 這類一般檔案，如果裡面有疑似密碼的內容，也可能不會傳送。用 <code>winrei preview</code> 可以查看哪些檔案沒有傳送。</p>
+<ul>
+  <li>相依套件請直接在 PC 上安裝。
+<pre><code>winrei run -- cmd /c npm ci</code></pre></li>
+  <li><code>.env</code> 之類的檔案可以只在這一次執行時一起傳送。被 Git 忽略的檔案不能用這個方法。
+<pre><code>winrei run --allow-once .env -- dotnet test</code></pre></li>
+  <li>被 Git 忽略的檔案，請直接在 PC 的專案資料夾裡建立。專案執行過一次之後，用下面的指令可以查到這個資料夾的位置。
+<pre><code>winrei exec -- cmd /c cd</code></pre></li>
+</ul>
 
 <h2 id="hidden">輸出不完整，或顯示 <code>[hidden]</code></h2>
-<p>輸出很長時，<code>winrei run</code> 只顯示最後一部分，用 <code>winrei logs ID</code> 可以看到 PC 上保留的全部輸出，標準輸出和錯誤輸出最多各保留 4 MiB。<code>[hidden]</code> 代表可能是機密的值。<code>winrei logs --raw ID</code> 會顯示原值，所以別把它貼到對話、聊天室或問題回報裡。</p>
+<p>輸出很長時，<code>winrei run</code> 只顯示最後一部分，用 <code>winrei logs ID</code> 可以看到 PC 上保留的全部輸出，標準輸出和錯誤輸出最多各保留 4 MiB。<code>[hidden]</code> 表示這裡可能是機密資訊，所以先隱藏起來。<code>winrei logs --raw ID</code> 會顯示原值，所以別把它貼到對話、聊天室或問題回報裡。</p>
 
 <h2 id="lost">執行指令時連線中斷</h2>
 <p>指令可能還在 PC 上執行。重新執行之前，先查看一下。</p>
@@ -67,10 +74,10 @@ winrei run --allow-once .env -- dotnet test</code></pre>
 </ul>
 
 <h2 id="password">Windows App 不接受密碼</h2>
-<p>遠端桌面要的是 Windows 帳戶的密碼，不是 PIN。在 Mac 的 WinRei 裡，從<b>裝置</b>選取 PC，按 Windows App 那一列的<b>打開</b>，之後同一列會出現<b>設定密碼…</b>。公司或網域帳戶的密碼無法透過 WinRei 設定。</p>
+<p>遠端桌面要的是 Windows 帳戶的密碼，不是 PIN。在 Mac 的 WinRei 裡，從<b>裝置</b>選取 PC，按 Windows App 那一列的<b>打開</b>，之後同一列會出現<b>設定密碼…</b>。按一下它，再依帳戶類型操作。公司或網域帳戶的密碼無法透過 WinRei 設定。</p>
 <ul>
   <li><strong>Microsoft 帳戶。</strong>在開啟的網頁變更密碼，然後在 PC 上用新密碼（不是 PIN）登入一次。如果 PC 上沒有輸入密碼的選項，請在「登入選項」找到只允許使用 Windows Hello 登入的那一項，把它關閉。</li>
-  <li><strong>本機帳戶。</strong>請先解鎖 PC。PC 的螢幕上會開啟「登入選項」。沒有密碼的帳戶無法從遠端登入。</li>
+  <li><strong>本機帳戶。</strong>「登入選項」會在 PC 的螢幕上開啟，所以請先解鎖 PC，再到那裡設定或變更密碼。沒有密碼的帳戶無法從遠端登入。</li>
 </ul>
 
 <h2 id="report">問題還是沒解決？</h2>

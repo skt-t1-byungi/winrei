@@ -8,7 +8,7 @@
   <li>在 PC 上打开应用，看看设置窗口里有没有显示不全的地方。</li>
   <li>在 Windows 上构建发布版，把安装包拿回 Mac。</li>
 </ul>
-<p>还没提交的改动也会一起发送。Git 忽略的文件、<code>node_modules</code> 之类的依赖，以及 <code>.env</code> 这类看起来像机密的文件不会发送。</p>
+<p>还没提交的改动也会一起发送。Git 忽略的文件、<code>node_modules</code> 之类的依赖，以及 <code>.env</code> 这类可能含有敏感信息的文件都不会发送。</p>
 
 <h2 id="menu">查看 PC 的状态</h2>
 <div class="with">
@@ -28,10 +28,9 @@
   <li>重新运行命令。WinRei 不会自动重跑。</li>
 </ol>
 <p>被替换的版本会先放进 Mac 的废纸篓，需要时还能找回来。在终端里，用 <a href="{{page "commands"}}#files"><code>winrei resolve</code></a> 也能做到。</p>
-<p>WinRei 不发送的文件不能选择版本，例如用 <code>--allow-once</code> 临时发送过的 <code>.env</code>。这种文件只能删除 PC 上的那一份，Mac 上的不受影响。</p>
 
 <h2 id="screen">自己操作 PC 的屏幕</h2>
-<p>如果 PC 已开启远程桌面，Mac 上也装有 Windows App，点击菜单里的<b>用 Windows App 打开</b>就能进入 PC。关闭后 PC 通常仍处于锁定状态，所以在 Agent 下次截图之前，请先解锁 PC。锁定时仍然可以构建和传输文件。</p>
+<p>如果 PC 已开启远程桌面，Mac 上也装有 Windows App，点击菜单里的<b>用 Windows App 打开</b>就能进入 PC。关闭 Windows App 后，PC 通常仍处于锁定状态，所以在 Agent 下次截图之前，请先解锁 PC。锁定时仍然可以构建和传输文件。</p>
 <p>WinRei 可以打开应用并截取它的窗口，但目前还不能点击或输入文字。</p>
 
 <h2 id="several">有多台 PC 时</h2>

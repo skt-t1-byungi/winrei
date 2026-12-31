@@ -8,7 +8,7 @@
   <li>在 PC 上開啟 App，看看設定視窗有沒有被切掉的地方。</li>
   <li>在 Windows 上建置正式版，把安裝檔拿回 Mac。</li>
 </ul>
-<p>還沒 commit 的修改也會一起傳送。Git 忽略的檔案、<code>node_modules</code> 之類的相依套件，以及 <code>.env</code> 這類看起來像機密的檔案不會傳送。</p>
+<p>還沒 commit 的修改也會一起傳送。Git 忽略的檔案、<code>node_modules</code> 之類的相依套件，以及 <code>.env</code> 這類可能含有機密資訊的檔案都不會傳送。</p>
 
 <h2 id="menu">查看 PC 的狀態</h2>
 <div class="with">
@@ -28,10 +28,9 @@
   <li>重新執行指令。WinRei 不會自動重跑。</li>
 </ol>
 <p>被取代的版本會先放進 Mac 的垃圾桶，需要時還能拿回來。在終端機裡，用 <a href="{{page "commands"}}#files"><code>winrei resolve</code></a> 也能做到。</p>
-<p>WinRei 不傳送的檔案不能選擇版本，例如用 <code>--allow-once</code> 臨時傳送過的 <code>.env</code>。這種檔案只能刪除 PC 上的那一份，Mac 上的不受影響。</p>
 
 <h2 id="screen">自己操作 PC 的畫面</h2>
-<p>如果 PC 已開啟遠端桌面，Mac 上也裝有 Windows App，按選單裡的<b>以 Windows App 打開</b>就能進入 PC。關閉後 PC 通常仍是鎖定狀態，所以在 Agent 下次截圖之前，請先解鎖 PC。鎖定時仍然可以建置和傳輸檔案。</p>
+<p>如果 PC 已開啟遠端桌面，Mac 上也裝有 Windows App，按選單裡的<b>以 Windows App 打開</b>就能進入 PC。關閉 Windows App 後，PC 通常仍是鎖定狀態，所以在 Agent 下次截圖之前，請先解鎖 PC。鎖定時仍然可以建置和傳輸檔案。</p>
 <p>WinRei 可以開啟 App 並擷取它的視窗，但目前還不能點按或輸入文字。</p>
 
 <h2 id="several">有多台 PC 時</h2>

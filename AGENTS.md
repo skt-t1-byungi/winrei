@@ -26,7 +26,7 @@ No runtime, installer or passing test is implied by a document.
 
 | Task | Read first |
 |---|---|
-| Current state, next work and evidence of the first physical pair | [First pair](docs/first-pair.md) |
+| Current state, open checks and evidence from real devices | [First pair](docs/first-pair.md) |
 | Pick a task, resolve ownership or hand off | [Development](docs/development.md), [phase plan](docs/roadmap.md) |
 | Change a shared interface or test double | [Contracts](docs/contracts.md) |
 | Scope, client support, release boundary | [Product](docs/spec/product.md), [roadmap](docs/roadmap.md) |
