@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -13,21 +14,37 @@ import (
 )
 
 func checkInstalledImage(image service.Installation) error {
-	f, err := machineFile(image.Path, "", false)
+	got, err := installedDigest(image.Path)
 	if err != nil {
 		return at(service.StepRecords, errors.Join(service.ErrPreserved, err))
+	}
+	if got == image.Digest {
+		return nil
+	}
+	// An update may have placed the new EXE but not committed its receipt.
+	// Only recognize this state if BOTH programs match their own records.
+	root, _ := machinePaths(image.Path)
+	next, err := readRecord(root, stageReceipt+incoming)
+	if err == nil && bytes.Equal(next, got[:]) {
+		if old, err := installedDigest(image.Path + previous); err == nil && old == image.Digest {
+			return nil
+		}
+	}
+	return at(service.StepRecords, service.ErrPreserved)
+}
+
+func installedDigest(path string) ([32]byte, error) {
+	f, err := machineFile(path, "", false)
+	if err != nil {
+		return [32]byte{}, err
 	}
 	defer f.Close()
 	h := windows.Handle(f.Fd())
 	var info windows.ByHandleFileInformation
 	if windows.GetFileInformationByHandle(h, &info) != nil || info.NumberOfLinks != 1 || !local.SingleStream(h) || info.FileAttributes&windows.FILE_ATTRIBUTE_READONLY != 0 {
-		return at(service.StepRecords, service.ErrPreserved)
+		return [32]byte{}, service.ErrPreserved
 	}
-	got, err := fileDigest(f)
-	if err != nil || got != image.Digest {
-		return at(service.StepRecords, errors.Join(service.ErrPreserved, err))
-	}
-	return nil
+	return fileDigest(f)
 }
 
 // A running image can be renamed but cannot be deleted. Retire it only after

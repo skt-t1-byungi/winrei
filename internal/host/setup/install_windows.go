@@ -354,10 +354,9 @@ func (in installer) remove(ctx context.Context, image service.Installation) erro
 	if err := in.login.remove(image.Path); err != nil {
 		return errors.Join(ErrLeftover, err)
 	}
-	for _, name := range slices.Concat(updateCopies(image.Path), []string{
+	for _, name := range []string{
 		filepath.Join(ledger, access.HostKeyFile), filepath.Join(ledger, "access.dat"), filepath.Join(ledger, "access.lock"), filepath.Join(ledger, "records.lock"), ledger,
-		receipt + incoming, // from an interrupted update
-	}) {
+	} {
 		if err := discard(ctx, name); err != nil {
 			return deletionError(err)
 		}
@@ -365,7 +364,12 @@ func (in installer) remove(ctx context.Context, image service.Installation) erro
 	if err := in.removeProgram(ctx, image); err != nil {
 		return deletionError(err)
 	}
-	for _, name := range []string{filepath.Join(machine, appsReceipt), filepath.Join(machine, loginReceipt), filepath.Join(machine, selectionFile), receipt, machine, filepath.Dir(image.Path)} {
+	// Keep the pending receipt and previous EXE until the running image is
+	// gone. A failed removal during an interrupted update still needs both.
+	for _, name := range slices.Concat(updateCopies(image.Path), []string{
+		receipt + incoming, filepath.Join(machine, appsReceipt+incoming), filepath.Join(machine, appsReceipt),
+		filepath.Join(machine, loginReceipt), filepath.Join(machine, selectionFile), receipt, machine, filepath.Dir(image.Path),
+	}) {
 		if err := discard(ctx, name); err != nil {
 			return deletionError(err)
 		}

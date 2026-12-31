@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/skt-t1-byungi/winrei/internal/platform/windows/service"
+	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
 
@@ -122,8 +123,18 @@ func (a appsEntry) register(image, owner string) (err error) {
 		return err
 	}
 	if id == "" {
+		// A short write must never publish an invalid ownership record.
+		// Like the update receipt, .new is reserved for staging.
+		tmp := filepath.Join(dir, appsReceipt+incoming)
+		if err := os.Remove(tmp); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
 		id = rand.Text()
-		if err := writeRecord(dir, appsReceipt, []byte(id), "O:"+owner+"D:P(A;;FA;;;SY)(A;;FA;;;"+owner+")"); err != nil {
+		if err := writeRecord(dir, appsReceipt+incoming, []byte(id), "O:"+owner+"D:P(A;;FA;;;SY)(A;;FA;;;"+owner+")"); err != nil {
+			return err
+		}
+		dst := filepath.Join(dir, appsReceipt)
+		if err := windows.MoveFileEx(windows.StringToUTF16Ptr(tmp), windows.StringToUTF16Ptr(dst), windows.MOVEFILE_WRITE_THROUGH); err != nil {
 			return err
 		}
 	}

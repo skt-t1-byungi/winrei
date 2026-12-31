@@ -165,3 +165,33 @@ func TestInstalledImageAdditionalData(t *testing.T) {
 		t.Fatal("changed file", err)
 	}
 }
+
+// Neither a backup alone nor a pending receipt alone proves that a changed
+// program belongs to an interrupted update.
+func TestRemovalNeedsBothImages(t *testing.T) {
+	for _, mismatch := range []string{"backup", "pending"} {
+		t.Run(mismatch, func(t *testing.T) {
+			f := newUpdateFixture(t)
+			_, receipt := machinePaths(f.old.Path)
+			if err := os.Rename(f.old.Path, f.old.Path+previous); err != nil {
+				t.Fatal(err)
+			}
+			if err := deploy(f.source, f.next, imageFileACL(f.in.owner)); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(receipt+incoming, f.next.Digest[:], 0600); err != nil {
+				t.Fatal(err)
+			}
+			path := f.old.Path + previous
+			if mismatch == "pending" {
+				path = receipt + incoming
+			}
+			if err := os.WriteFile(path, []byte("changed"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if !errors.Is(checkInstalledImage(f.old), service.ErrPreserved) {
+				t.Fatal("accepted changed " + mismatch)
+			}
+		})
+	}
+}

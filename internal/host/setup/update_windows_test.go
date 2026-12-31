@@ -457,6 +457,21 @@ func TestUpdateInterrupted(t *testing.T) {
 						t.Fatal("not restored")
 					}
 				case "remove":
+					if step != "moved" {
+						if err := checkInstalledImage(recorded); err != nil {
+							t.Fatal("removal preflight", err)
+						}
+					}
+					if step == "placed" {
+						f.in.retire = func(string) error { return errors.New("queue unavailable") }
+						if err := f.in.remove(t.Context(), recorded); !errors.Is(err, ErrLeftover) {
+							t.Fatal("expected failed retirement", err)
+						}
+						if err := checkInstalledImage(recorded); err != nil {
+							t.Fatal("lost evidence for retry", err)
+						}
+						f.in.retire = func(string) error { return nil }
+					}
 					if err := f.in.remove(t.Context(), recorded); err != nil {
 						t.Fatal(err)
 					}

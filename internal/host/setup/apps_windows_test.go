@@ -53,15 +53,18 @@ func TestInstalledApps(t *testing.T) {
 }
 
 func TestAppsUpgrade(t *testing.T) {
-	for _, mode := range []string{"legacy", "new-version", "interrupted", "repair"} {
+	for _, mode := range []string{"legacy", "short-write", "new-version", "interrupted", "repair"} {
 		t.Run(mode, func(t *testing.T) {
 			f := newUpdateFixture(t)
 			a := f.in.apps
 			machine, _ := machinePaths(f.old.Path)
 			var err error
 			switch mode {
-			case "legacy":
+			case "legacy", "short-write":
 				err = errors.Join(registry.DeleteKey(a.root, a.path), os.Remove(filepath.Join(machine, appsReceipt)))
+				if mode == "short-write" {
+					err = errors.Join(err, os.WriteFile(filepath.Join(machine, appsReceipt+incoming), nil, 0600))
+				}
 			case "new-version":
 				key := openApps(t, a)
 				id, e := readRecord(machine, appsReceipt)
