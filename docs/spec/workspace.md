@@ -104,7 +104,24 @@ their continued existence does not silently authorize an overwrite.
 
 **Watch mode and remote originals** · Later
 
-Offer opt-in live transfer for watchers and hot reload. Transfer completion
-does not prove application readiness. A Windows-original project uses the
+**Mac originals, development builds.** A person or agent may grant a
+background or GUI job permission to receive source updates. Bind that
+permission to the direct process, launch, pairing and access generation.
+Only an explicit [sync request](../cli.md#live-sync) uses it. One request
+can check once or keep watching. Stopping the watcher leaves the job alone.
+Keep the launch input ID immutable. Report each verified update separately.
+
+Keep WS-01–06 in force. Reserve a single writer while the job retains its
+lock. Recheck source selection, hashes, permissions and the PC inventory.
+Never infer deletion from a missed event. Stop on conflicting PC edits,
+an excluded managed path, an attempt to retire the whole input or a changed
+project selection policy. Preserve both copies for review. A missing reply
+requires fresh inspection. Never launch, replace or restart as part of sync.
+
+The application may see intermediate states during moves or rollback.
+Use a program that tolerates this and checks for stable input. Transfer
+completion alone does not establish readiness or successful hot reload.
+
+**Windows originals, deferred.** A Windows-original project uses the
 same execution and collection paths without Mac mirroring, ownership cleanup
 or forced Git setup. Keep it explicitly distinct from managed copies.

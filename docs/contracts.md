@@ -14,6 +14,7 @@ Use the reviewed Git revision and shared examples together.
 |---|---|---|---|
 | Enrollment and readiness | Stable device identity, chosen route, command, transfer and desktop capability states | Pairing code, verified identity, scoped credentials, pause and revocation | CON-01–05 · AT-04–07 |
 | Workspace | Source selection, accepted input identity, conflict and transfer status | Isolation, preservation of Windows edits and refusal to launch incomplete input | WS-01–06 · AT-09–12 |
+| [Live sync](wire-v1.md#live-sync) | Grant at launch and reconcile one named job | Verify the direct process and grant at every admission, preserve the launch receipt | WS-07 · AT-21 (Mac originals) |
 | Execution | Arguments, working directory, request identity, run reference, state, stdout, stderr, exit and log reference | Native process outcome, ownership and reconnect behavior | RUN-01–05 · AT-13–15 |
 | Desktop | Session availability, target window, evidence reference or explicit blocker | Correct current window, unrelated windows protected, independent RDP status | UI-01–03 · AT-16–18 |
 

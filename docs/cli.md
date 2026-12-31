@@ -34,6 +34,7 @@ grammar. The CLI and the app share the [authenticated v1 client](wire-v1.md).
 - In a terminal, one line shows what WinRei waits for and for how long. It
   disappears before the result. Pipes and `--json` never get it.
 - `--json` answers with one object or list, full IDs and the name of the PC.
+  [Continuous sync](#live-sync) streams one object per line.
   Errors have `error`, a stable code, and `message`.
 
 Exit codes: a finished program returns its own code, or 1 above 255. 2 means that
@@ -166,6 +167,82 @@ troubleshooting and unusual options in `winrei help all`.
    Report a blocked visual check separately.
 5. Name the actual device, architecture and verification status. A Mac, WSL or
    emulated run is no native Windows pass.
+
+## Live sync
+
+Development builds only. Build both peers with `-tags winrei_sync`. Include
+`winrei_uia` as well for the [optional GUI controls](#qa-of-a-running-app).
+Use a project command that already reloads files.
+
+```sh
+winrei run --live --background -- dotnet watch run
+winrei sync --watch --json ID
+```
+
+The first call verifies the initial tree, starts the command and returns
+its ID. Use that ID from any directory. The second call runs in the foreground
+on the Mac. It catches up immediately, then sends eligible edits automatically.
+Use `winrei sync --json ID` instead for a single verified checkpoint.
+An agent can keep a watcher open and consume its output after each save.
+Keep stdout and logs outside the watched tree.
+
+```sh
+winrei run --live --gui --control -- '.\out\Editor.exe'
+winrei sync --json ID
+winrei elements ID
+winrei screenshot --out after.png ID
+```
+
+For an app that reloads a resource, edit it between the first two commands.
+Observe the changed value or save a new capture before judging the result.
+Use fresh elements for interaction. Only the direct program's own windows
+are in scope. A child of a development server may have a different PID.
+
+- `--live` permits later writes. It requires `run` with either `--gui` or
+  `--background`. It cannot extend a one-time allowance or exclusion.
+  Review `preview` first. Use the project's exclusions for a stable selection.
+  A change in configured exclusions, requested architecture, Git presence,
+  selected `.gitignore` files or remembered grants requires a fresh live run.
+  Standard Git eligibility still applies to new and newly tracked files.
+- `sync` reports `state=verified`, `pc`, `run`, `input`, `sent`, `deleted`
+  and `bytes` (source payload of the confirmed transaction). Control frames,
+  earlier attempts and application work are separate. A watcher suppresses
+  unchanged polls. The launch receipt shown by `status` keeps its input.
+- Ctrl-C between batches exits 0 and leaves the app running. A transfer
+  interrupted before confirmation exits 1. Use `status ID` to check the job,
+  then `sync ID` to recheck the files. The watcher tries a fresh transaction
+  after a source race and backs off for 1, 2 and 4 seconds on a lost
+  connection or busy writer. It never starts the command again.
+- On a conflict follow the new review ID with `winrei conflict REVIEW_ID`.
+  Let the running job finish before resolving. Ask the user before choosing
+  versions. Pause on the PC invalidates the grant for this job, including
+  after resume. Do not switch to another PC or automatically restart.
+
+### Why separate the grant and the watcher
+
+| Task | Repeat run or replace | Keep a watcher inside the launch command | Grant and attach by ID |
+|---|---|---|---|
+| Edit one file | Busy, or loses app state | Works while attached | One sync or no further calls after attach |
+| Change a resource, inspect a form and act | Window and process may change | Needs a second way to address the running app | Reuse the run ID and refresh the controls |
+| Recover after disconnection | Risks a second launch | Needs an attach operation anyway | Inspect the job and reattach to the same grant |
+
+[Compose Watch](https://docs.docker.com/compose/how-tos/file-watch/) separates
+sync, restart and rebuild and supports initial reconciliation. WinRei leaves
+those build choices to the project. [Mutagen](https://mutagen.io/documentation/synchronization/)
+uses a common ancestor for [reconciliation](https://github.com/mutagen-io/mutagen/blob/master/pkg/synchronization/core/reconcile.go).
+Keep the WinRei ownership ledger and treat a deletion on the PC as a conflict
+when the Mac still has the file. Mutagen's one-way-safe mode can restore it.
+
+[Syncthing](https://docs.syncthing.net/users/syncing.html) combines [event
+aggregation](https://github.com/syncthing/syncthing/blob/main/lib/watchaggregator/aggregator.go)
+and full scans. [FSEvents](https://developer.apple.com/library/archive/documentation/Darwin/Conceptual/FSEvents_ProgGuide/UsingtheFSEventsFramework/UsingtheFSEventsFramework.html)
+can drop or combine notifications. Use a single recursive stream and coalesce
+events in one bit, checked every 100 ms. Recheck after 30 seconds of quiet,
+or poll every two seconds without the stream. Scan work is proportional to
+the selected tree even for one edit. Reuse verified payloads and skip
+unchanged watch commits. These intervals are scheduling choices, not latency
+guarantees. Locked binaries and applications that cannot tolerate transient
+missing files or multiple rename events should use a stopped copy and `run`.
 
 ## Example evidence
 

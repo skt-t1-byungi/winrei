@@ -482,6 +482,41 @@ before indexing workspace or request. Never accept a caller-supplied principal.
   path with equal bytes, which only records ownership. Reinspect after
   recovery. Pull issues a read slot for a selected safe artifact under lease.
 
+## Live sync
+
+WS-07, Mac originals only. Both builds need `winrei_sync`. Existing v1
+records and golden frames stay byte-compatible. The optional `sync-v1`
+capability requires `workspace`. It has two uses.
+
+1. **Grant at launch.** Add it to the usual capabilities for a background,
+   GUI, control or input launch. On this channel an ordinary `acquire`
+   plus a successful transaction and `start` grants live writes to that job.
+   No foreground launch or `current`. Capabilities for desktop inspection and
+   input stay independent. A peer lacking support refuses before transfer.
+2. **Update.** On a new channel request `workspace` and `sync-v1`. Send
+   `sync` with the [Sync record](../internal/contract/v1/frame.go) and
+   receive a Lease. Example request body with synthetic identities
+
+   ```json
+   {"Target":{"Key":{"DeviceID":"pc","WorkspaceID":"ws","RequestID":"req"},"RunID":"job"}}
+   ```
+
+The Host reserves the writer. Check the authenticated principal, generation,
+registry entry, full key, run and direct process before admitting writes,
+including each move batch. A surviving descendant grants nothing. Keep the
+job's workspace lock. Reuse `inspect`, zero or more `stage` uploads, `commit`,
+`inspect` and `close`. No `start`, `current`, `pull`, `read`, adoption or
+replacement through this lease. UseMac can only record convergence of
+previously owned content already identical on both sides. Never recover a
+pending journal under a live reservation. After commit the accepted input
+may advance while lookup still identifies the original launch input.
+
+A competing writer returns busy. An absent grant or dead job returns stale.
+Pause or revocation blocks writes and a new access generation cannot revive
+an old grant. A lost commit response can mean files already moved. Start
+a new transaction on the same target, inspect both sides and reconcile.
+Do not replay a commit or infer that an application observed the update.
+
 ## Jobs and evidence
 
 RUN-01–05, UI-01–03, AT-13–17, AT-20. The sole command entry is start.
