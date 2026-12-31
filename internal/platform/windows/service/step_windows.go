@@ -55,6 +55,7 @@ const (
 	StepChanged
 	StepPreview
 	StepOrdinary
+	StepBusy
 	setupEnd
 )
 
@@ -63,7 +64,7 @@ var stepNames = [...]string{"", "stored selection", "receipt", "ledger", "key pr
 	StepElevate: "administrator approval", StepResult: "no result from setup", StepPlan: "account and setup file", StepRoute: "network in use", StepInstalled: "already installed",
 	StepPorts: "ports 49731 and 49732", StepBlocked: "firewall blocks all incoming connections", StepPolicy: "policy ignores local firewall rules", StepRules: "firewall rules",
 	StepStartup: "startup entry", StepUpdating: "another update in progress", StepAbsent: "not installed", StepRecords: "setup records", StepFiles: "program files", StepDelete: "deleting files",
-	StepService: "service registration", StepChanged: "changed during setup", StepPreview: "per-user preview installed", StepOrdinary: "setup file opened as administrator"}
+	StepService: "service registration", StepChanged: "changed during setup", StepPreview: "per-user preview installed", StepOrdinary: "setup file opened as administrator", StepBusy: "command in progress"}
 
 // StepError keeps the step and the Windows code of a failure, if known.
 type StepError struct {

@@ -60,11 +60,18 @@ func (f fakeControls) Remove(context.Context) error { return f.step("remove-serv
 func syntheticInstaller(t *testing.T, dir string, control func(service.Installation) controls) installer {
 	t.Helper()
 	s, _, _ := isolatedInstall(t)
+	apps := appsEntry{registry.CURRENT_USER, s.runKey + `\Apps`}
+	t.Cleanup(func() {
+		if err := registry.DeleteKey(apps.root, apps.path); err != nil && !errors.Is(err, registry.ErrNotExist) {
+			t.Error(err)
+		}
+	})
 	user, err := windows.GetCurrentProcessToken().GetTokenUser()
 	if err != nil {
 		t.Fatal(err)
 	}
 	return installer{
+		apps:  apps,
 		login: loginEntry{registry.CURRENT_USER, s.runKey},
 		run:   func(context.Context, string) (int, error) { return 0, nil },
 		stage: func(_ context.Context, d [32]byte, record func(service.Installation) error) error {

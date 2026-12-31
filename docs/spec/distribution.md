@@ -42,6 +42,13 @@ or when a new Mac waits to be seen. Settings can close. Record owned changes for
 including managed credentials, services, tasks, firewall rules and workspace
 cleanup. Protect pre-existing tools, user edits and personal SSH configuration.
 
+Register WinRei Host in Windows Settings under **Apps → Installed apps**.
+An update adds a missing entry. Removal works without the downloaded EXE
+and without quitting the tray app first. Ask before revoking all Macs, keep
+project copies, and let a running command finish. Report uncertainty before
+asking if activity cannot be determined. Never schedule deletion of a path
+that a new installation can reuse.
+
 ## PKG-03
 
 **One operational skill** · Alpha

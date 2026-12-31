@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 	"unsafe"
 
@@ -87,7 +88,7 @@ func NewPlan(ctx context.Context) (Plan, error) {
 	if err := p.check(ctx, systemShell); err != nil {
 		return p, err
 	}
-	return p, machineInstaller().login.check(p.Image(), p.Account)
+	return p, machineInstaller().checkEntries(p.Image(), p.Account)
 }
 
 // check finds conflicts before anyone is asked to approve.
@@ -123,6 +124,9 @@ type installer struct {
 	control  func(service.Installation) controls
 	owner    string // of machine files, as an SDDL SID
 	login    loginEntry
+	apps     appsEntry
+	// Only the installed program needs Windows to retire a running image.
+	retire func(string) error
 }
 
 func machineInstaller() installer {
@@ -130,6 +134,7 @@ func machineInstaller() installer {
 		run: systemShell, stage: service.StageDisabled, identity: virtualSID,
 		control: func(i service.Installation) controls { return service.Controls{Image: i} },
 		owner:   "BA",
+		apps:    appsEntry{registry.LOCAL_MACHINE, appsKey},
 		login:   loginEntry{registry.LOCAL_MACHINE, `Software\Microsoft\Windows\CurrentVersion\Run`},
 	}
 }
@@ -163,7 +168,7 @@ func Install(ctx context.Context, approve func(Plan) bool) error {
 }
 
 func (in installer) install(ctx context.Context, p Plan, source string) (err error) {
-	if err := in.login.check(p.Image(), p.Account); err != nil {
+	if err := in.checkEntries(p.Image(), p.Account); err != nil {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
@@ -208,7 +213,17 @@ func (in installer) install(ctx context.Context, p Plan, source string) (err err
 	if err = control.Start(ctx); err != nil {
 		return at(service.StepService, err)
 	}
-	return in.enableLogin(image, p.Account)
+	if err := in.enableLogin(image, p.Account); err != nil {
+		return err
+	}
+	return in.apps.register(image.Path, in.owner)
+}
+
+func (in installer) checkEntries(image, account string) error {
+	if err := in.login.check(image, account); err != nil {
+		return err
+	}
+	return in.apps.check(image)
 }
 
 func imageFileACL(owner string) string {
@@ -237,7 +252,7 @@ func deploy(source string, image service.Installation, acl string) error {
 }
 
 // Remove runs elevated. It also finishes a removal that stopped halfway.
-func Remove(ctx context.Context, approve func(dir string) bool) error {
+func Remove(ctx context.Context, approve func(dir string, activity Activity) bool) error {
 	if !windows.GetCurrentProcessToken().IsElevated() {
 		return at(service.StepElevate, access.ErrDenied)
 	}
@@ -249,10 +264,52 @@ func Remove(ctx context.Context, approve func(dir string) bool) error {
 	if err != nil {
 		return at(service.StepRecords, err)
 	}
-	if approve == nil || !approve(filepath.Dir(root)) {
+	in := machineInstaller()
+	if err := in.apps.check(image.Path); err != nil {
+		return err
+	}
+	if err := in.login.checkRemoval(image.Path); err != nil {
+		return err
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return at(service.StepPlan, err)
+	}
+	installed := strings.EqualFold(exe, image.Path)
+	if _, e := os.Lstat(image.Path); installed || !errors.Is(e, os.ErrNotExist) {
+		if err := checkInstalledImage(image); err != nil {
+			return err
+		}
+	}
+	if installed {
+		in.retire = deleteOnRestart
+	}
+	machine, _ := loadMachine(root)
+	// An absent selection (e.g. final cleanup on a retry) has no usable SID.
+	if err := confirmRemoval(filepath.Dir(root), func() Activity { return workerActivity(machine.SID) }, approve); err != nil {
+		return err
+	}
+	return in.remove(ctx, image)
+}
+
+// A job can start while the user reads the warning. Never act on an earlier
+// idle result after it has become uncertain.
+func confirmRemoval(dir string, check func() Activity, approve func(string, Activity) bool) error {
+	before := check()
+	if before == ActivityBusy {
+		return service.At(service.StepBusy, ErrChanged)
+	}
+	if approve == nil || !approve(dir, before) {
 		return ErrDeclined
 	}
-	return machineInstaller().remove(ctx, image)
+	after := check()
+	if after == ActivityBusy {
+		return service.At(service.StepBusy, ErrChanged)
+	}
+	if before == ActivityIdle && after != ActivityIdle {
+		return service.At(service.StepChanged, ErrChanged)
+	}
+	return nil
 }
 
 // installation identifies what to remove. Without a receipt only the end of
@@ -300,16 +357,27 @@ func (in installer) remove(ctx context.Context, image service.Installation) erro
 	for _, name := range slices.Concat(updateCopies(image.Path), []string{
 		filepath.Join(ledger, access.HostKeyFile), filepath.Join(ledger, "access.dat"), filepath.Join(ledger, "access.lock"), filepath.Join(ledger, "records.lock"), ledger,
 		receipt + incoming, // from an interrupted update
-		image.Path, filepath.Join(machine, loginReceipt), filepath.Join(machine, selectionFile), receipt, machine, filepath.Dir(image.Path),
 	}) {
 		if err := discard(ctx, name); err != nil {
-			if errors.Is(err, windows.ERROR_DIR_NOT_EMPTY) {
-				err = errors.Join(ErrManual, err) // an unknown file stays on every try
-			}
-			return errors.Join(ErrLeftover, at(service.StepDelete, err))
+			return deletionError(err)
+		}
+	}
+	if err := in.removeProgram(ctx, image); err != nil {
+		return deletionError(err)
+	}
+	for _, name := range []string{filepath.Join(machine, appsReceipt), filepath.Join(machine, loginReceipt), filepath.Join(machine, selectionFile), receipt, machine, filepath.Dir(image.Path)} {
+		if err := discard(ctx, name); err != nil {
+			return deletionError(err)
 		}
 	}
 	return nil
+}
+
+func deletionError(err error) error {
+	if errors.Is(err, windows.ERROR_DIR_NOT_EMPTY) {
+		err = errors.Join(ErrManual, err) // an unknown file stays on every try
+	}
+	return errors.Join(ErrLeftover, at(service.StepDelete, err))
 }
 
 // discard deletes one file or empty directory without following links. A

@@ -13,6 +13,7 @@ import (
 )
 
 var (
+	ErrApps     = errors.New("the installed service is running but Installed apps registration is incomplete")
 	ErrAbsent   = errors.New("no WinRei Host installation to update")
 	ErrCurrent  = errors.New("this version is already installed")
 	ErrRestored = errors.New("the update failed and the previous version is back")
@@ -93,7 +94,7 @@ func Update(ctx context.Context, approve func(old, next service.Installation, ac
 // Do not change startup until the new service is known to run. In
 // particular a failed update to a legacy installation stays manual.
 func (in installer) upgrade(ctx context.Context, old, next service.Installation, exe, account string) error {
-	if err := in.login.check(next.Path, account); err != nil {
+	if err := in.checkEntries(next.Path, account); err != nil {
 		return err
 	}
 	err := in.update(ctx, old, next, exe)
@@ -102,6 +103,9 @@ func (in installer) upgrade(ctx context.Context, old, next service.Installation,
 	}
 	if e := in.enableLogin(next, account); e != nil {
 		return errors.Join(ErrLogin, e)
+	}
+	if e := in.apps.register(next.Path, in.owner); e != nil {
+		return errors.Join(ErrApps, e)
 	}
 	return err
 }

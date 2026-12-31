@@ -1,0 +1,167 @@
+package setup
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/skt-t1-byungi/winrei/internal/platform/windows/service"
+	"golang.org/x/sys/windows/registry"
+)
+
+// Use a real mapped Windows image. Only the registry location, service,
+// firewall and restart queue are isolated from the machine.
+func TestRemoveRunningImage(t *testing.T) {
+	for _, mode := range []string{"ok", "schedule-failure", "registration-changed", "changed-image", "move-blocked"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newUpdateFixture(t)
+			f.runnable(t)
+			f.runnableOld(t)
+			parent := filepath.Dir(f.dir)
+			workspace := filepath.Join(parent, "work.txt")
+			if err := os.WriteFile(workspace, []byte("keep"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			release := hold(t, f.old.Path)
+			var queued string
+			var blocked *os.File
+			if mode == "move-blocked" {
+				var err error
+				blocked, err = os.Open(f.old.Path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer blocked.Close()
+			}
+			f.in.retire = func(path string) error {
+				if filepath.Dir(path) != parent || !strings.HasPrefix(filepath.Base(path), "WinRei-") || filepath.Ext(path) != ".tmp" {
+					t.Fatal("unsafe restart target")
+				}
+				if info, err := os.Stat(path); err != nil || info.Size() != 0 {
+					t.Fatal("restart path was not reserved", err)
+				}
+				if got, err := digest(f.old.Path); err != nil || got != f.old.Digest {
+					t.Fatal("moved before scheduling", err)
+				}
+				if mode == "schedule-failure" {
+					return errors.New("restart queue unavailable")
+				}
+				if mode == "registration-changed" {
+					if err := openApps(t, f.in.apps).SetStringValue("DisplayName", "edited"); err != nil {
+						t.Fatal(err)
+					}
+				}
+				queued = path
+				return nil
+			}
+			if mode == "changed-image" {
+				changed := f.old
+				changed.Digest[0]++
+				if err := f.in.removeProgram(t.Context(), changed); !errors.Is(err, service.ErrPreserved) || queued != "" {
+					t.Fatal("moved changed image", err)
+				}
+				return
+			}
+			err := f.in.remove(t.Context(), f.old)
+			if mode != "ok" {
+				if !errors.Is(err, ErrLeftover) {
+					t.Fatal("did not report remaining files", err)
+				}
+				if got, e := digest(f.old.Path); e != nil || got != f.old.Digest {
+					t.Fatal("no retry target", e)
+				}
+				if _, e := installation(filepath.Join(f.dir, "Machine"), func() (bool, error) { return false, nil }); e != nil {
+					t.Fatal("no retry receipt", e)
+				}
+				if blocked != nil {
+					blocked.Close()
+				}
+				key := openApps(t, f.in.apps)
+				if ok, e := registration(key, "UninstallString", "\""+f.old.Path+"\" --machine-remove"); e != nil || !ok {
+					t.Fatal("no retry command", e)
+				}
+				if mode == "registration-changed" {
+					if s, _, e := key.GetStringValue("DisplayName"); s != "edited" || e != nil {
+						t.Fatal("edited field lost", e)
+					}
+					return
+				}
+				f.in.retire = func(path string) error { queued = path; return nil }
+				err = f.in.remove(t.Context(), f.old)
+			}
+			if err != nil || queued == "" {
+				t.Fatal(err)
+			}
+			if _, e := os.Stat(f.dir); !errors.Is(e, os.ErrNotExist) {
+				t.Fatal("installation remained", e)
+			}
+			if k, e := registry.OpenKey(f.in.apps.root, f.in.apps.path, registry.READ); !errors.Is(e, registry.ErrNotExist) {
+				k.Close()
+				t.Fatal("stale entry", e)
+			}
+			if got, err := digest(queued); err != nil || got != f.old.Digest {
+				t.Fatal("retired the wrong file", err)
+			}
+			// Reinstall before the simulated restart.
+			if e := os.Mkdir(f.dir, 0700); e != nil {
+				t.Fatal(e)
+			}
+			if e := os.WriteFile(f.old.Path, []byte("new"), 0600); e != nil {
+				t.Fatal(e)
+			}
+			release()
+			if e := discard(t.Context(), queued); e != nil {
+				t.Fatal(e)
+			}
+			for path, want := range map[string]string{f.old.Path: "new", workspace: "keep"} {
+				if got, e := os.ReadFile(path); e != nil || string(got) != want {
+					t.Fatal("lost file", e)
+				}
+			}
+		})
+	}
+}
+
+func TestConfirmRemoval(t *testing.T) {
+	for _, before := range []Activity{ActivityIdle, ActivityUnknown, ActivityBusy} {
+		for _, after := range []Activity{ActivityIdle, ActivityUnknown, ActivityBusy} {
+			for _, yes := range []bool{true, false} {
+				n := 0
+				asked := false
+				err := confirmRemoval("dir", func() Activity {
+					n++
+					if n == 1 {
+						return before
+					}
+					return after
+				}, func(dir string, a Activity) bool {
+					if asked || dir != "dir" || a != before {
+						t.Fatal("wrong confirmation")
+					}
+					asked = true
+					return yes
+				})
+				allowed := yes && before != ActivityBusy && after != ActivityBusy && !(before == ActivityIdle && after == ActivityUnknown)
+				if (err == nil) != allowed || asked != (before != ActivityBusy) || (asked && !yes && (!errors.Is(err, ErrDeclined) || n != 1)) {
+					t.Fatal(before, after, yes, n, err)
+				}
+			}
+		}
+	}
+}
+
+func TestInstalledImageAdditionalData(t *testing.T) {
+	f := newUpdateFixture(t)
+	path := f.old.Path + ":notes"
+	if err := os.WriteFile(path, []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if !errors.Is(checkInstalledImage(f.old), service.ErrPreserved) {
+		t.Fatal("accepted additional data")
+	}
+	if b, err := os.ReadFile(path); err != nil || string(b) != "keep" {
+		t.Fatal("changed file", err)
+	}
+}

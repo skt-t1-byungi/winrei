@@ -53,10 +53,22 @@ func machineSetup(args []string, out io.Writer) error {
 		return err
 	case !slices.Contains([]string{installCommand, updateCommand, removeCommand}, command), mode != "" && mode != review && mode != quiet, command == removeCommand && mode == quiet:
 		return errors.New("invalid-options")
-	case command != installCommand && fromInstalled():
-		// A running program cannot delete or replace its own file.
+	case command == updateCommand && fromInstalled():
+		// An update must come from the new file.
 		return errors.New("run a WinRei setup file with this option, not the installed program")
-	case mode != "":
+	}
+	// Settings can start us with our own installation directory as the
+	// working directory. Release it in both processes before removal.
+	if command == removeCommand && fromInstalled() {
+		sys, err := windows.GetSystemDirectory()
+		if err == nil {
+			err = os.Chdir(sys)
+		}
+		if err != nil {
+			return finish(command, nil, classify(service.At(service.StepPlan, err)), lang, dialog, openHost)
+		}
+	}
+	if mode != "" {
 		return change(command, mode == review, lang)
 	}
 	var err, opened error
@@ -77,6 +89,17 @@ func machineSetup(args []string, out io.Writer) error {
 // change needs elevation and shows nothing but the review. The process that
 // waits for it tells the user how it ended.
 func change(command string, ask bool, lang string) error {
+	// Hold one machine-wide guard through consent and cleanup, including
+	// removal retries after the selection record has gone.
+	if windows.GetCurrentProcessToken().IsElevated() {
+		guard, err := windows.CreateMutex(nil, false, windows.StringToUTF16Ptr(`Global\WinReiHost-MachineSetup`))
+		if guard != 0 {
+			defer windows.CloseHandle(guard)
+		}
+		if err != nil {
+			return classify(service.At(service.StepUpdating, err))
+		}
+	}
 	agreed := func(text, action string) bool {
 		question, details, _ := strings.Cut(text, "\r\n\r\n")
 		return !ask || dialog(iconWarning, question, details, action, pick(lang, "Cancel", "취소")) == 0
@@ -96,7 +119,9 @@ func change(command string, ask bool, lang string) error {
 			err = nil
 		}
 	default:
-		err = setup.Remove(ctx, func(dir string) bool { return agreed(removalText(dir, lang), pick(lang, "Remove", "제거")) })
+		err = setup.Remove(ctx, func(dir string, activity setup.Activity) bool {
+			return approveRemoval(dir, activity, lang, dialog)
+		})
 	}
 	return classify(err)
 }
@@ -115,7 +140,7 @@ func finish(command string, opened, err error, lang string, show show, open func
 	case failed:
 		title, text := f.text(command, lang)
 		show(iconError, title, text, pick(lang, "Close", "닫기"))
-		if f.state != restored && f.state != updated {
+		if f.state != restored && f.state != updated && f.state != unlisted {
 			return err
 		}
 		// The service runs again and needs its helpers.
@@ -225,7 +250,7 @@ func planText(p setup.Plan, lang string) string {
 	line("- Discovery on this network under the name \"%s\"", "- 이 네트워크에 \"%s\"라는 이름으로 표시", p.Network.PublicName(computer, "…"))
 	line("", "")
 	line("Unsigned preview. Program SHA-256: %X", "서명되지 않은 미리보기입니다. 프로그램 SHA-256: %X", p.Digest)
-	line("To undo everything, run this program with --machine-remove.", "모두 되돌리려면 이 프로그램을 --machine-remove 옵션으로 실행하세요.")
+	line("Remove WinRei Host from Installed apps in Windows Settings or run this program with --machine-remove.", "Windows 설정의 설치된 앱에서 WinRei Host를 제거하거나 이 프로그램을 --machine-remove 옵션으로 실행하세요.")
 	return b.String()
 }
 
@@ -234,9 +259,16 @@ func loginText(lang string) string {
 		"Windows 시작 시 WinReiHost 서비스가 실행됩니다. PC 시작 프로그램이 로그인 계정을 확인하고 선택한 계정에서만 작업 프로세스와 트레이 앱을 엽니다. 일시 중지 상태는 유지됩니다.")
 }
 
-func removalText(dir string, lang string) string {
-	return fmt.Sprintf(pick(lang, "Remove WinRei Host?\r\n\r\nFirst quit WinRei Host from its tray icon.\r\n\r\nThis permanently deletes the WinReiHost service, its startup entry, its two firewall rules, %s, this PC's WinRei identity and every approved Mac. Workspaces stay in your profile. Windows may keep the empty profile folder of the service account.",
-		"WinRei Host를 제거할까요?\r\n\r\n먼저 알림 영역의 WinRei Host를 종료하세요.\r\n\r\nWinReiHost 서비스, 시작 항목, 방화벽 규칙 2개, %s, 이 PC의 WinRei 식별 정보와 승인한 모든 Mac을 영구 삭제합니다. 작업 폴더는 사용자 프로필에 남습니다. 서비스 계정의 프로필 폴더는 Windows에 남을 수 있습니다."), dir)
+func approveRemoval(dir string, activity setup.Activity, lang string, show show) bool {
+	if activity == setup.ActivityBusy {
+		return false
+	}
+	title := pick(lang, "Remove WinRei Host?", "WinRei Host를 제거할까요?")
+	details := fmt.Sprintf(pick(lang, "This disconnects all Macs and deletes this PC’s WinRei identity, the WinReiHost service, its startup entry, two firewall rules and %s.\r\n\r\nProject copies stay on this PC. Windows may delete the last program file on the next restart.", "모든 Mac의 연결이 해제됩니다. 이 PC의 WinRei 식별 정보, WinReiHost 서비스, 시작 항목, 방화벽 규칙 2개와 %s 폴더가 삭제됩니다.\r\n\r\n프로젝트 사본은 PC에 남습니다. 마지막 프로그램 파일은 Windows를 다시 시작할 때 삭제될 수 있습니다."), dir)
+	if activity != setup.ActivityIdle {
+		details = pick(lang, "Setup couldn’t check for running commands", "실행 중인 명령이 있는지 확인하지 못했습니다") + "\r\n\r\n" + details
+	}
+	return show(iconWarning, title, details, pick(lang, "Remove", "제거"), pick(lang, "Cancel", "취소")) == 0
 }
 
 // The command line always asks once with both digests. Double-click setup

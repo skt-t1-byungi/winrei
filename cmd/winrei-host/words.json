@@ -119,20 +119,10 @@
     "zh-Hans": "未签名的预览版。程序 SHA-256：%X",
     "zh-Hant": "未簽署的預覽版。程式 SHA-256：%X"
   },
-  "To undo everything, run this program with --machine-remove.": {
-    "ja": "すべて元に戻すには、このプログラムに --machine-remove を付けて実行してください。",
-    "zh-Hans": "如需全部撤销，请加上 --machine-remove 选项运行此程序。",
-    "zh-Hant": "若要全部還原，請加上 --machine-remove 執行這個程式。"
-  },
   "WinReiHost starts with Windows. A machine startup entry checks the account at sign-in and opens the worker and tray only for the selected account. A paused Host stays paused.": {
     "ja": "WinReiHostサービスはWindowsの起動時に自動で起動します。サインインすると、PCのスタートアップ項目がアカウントを確認し、選択したアカウントの場合だけ作業プロセスを起動し、通知領域にアイコンを表示します。一時停止はそのまま維持されます。",
     "zh-Hans": "WinReiHost 服务随 Windows 启动。登录时，启动项会检查账户，仅为所选账户启动工作进程并显示系统托盘图标。暂停状态会保留。",
     "zh-Hant": "WinReiHost 服務會隨 Windows 啟動。登入時，啟動項目會檢查帳戶，只為選定的帳戶開啟背景程式和通知區域圖示。暫停狀態會保留。"
-  },
-  "Remove WinRei Host?\r\n\r\nFirst quit WinRei Host from its tray icon.\r\n\r\nThis permanently deletes the WinReiHost service, its startup entry, its two firewall rules, %s, this PC's WinRei identity and every approved Mac. Workspaces stay in your profile. Windows may keep the empty profile folder of the service account.": {
-    "ja": "WinRei Hostを削除しますか？\r\n\r\n先に通知領域のアイコンからWinRei Hostを終了してください。\r\n\r\nWinReiHostサービス、スタートアップ項目、2つのファイアウォール規則、%s、このPCのWinRei識別情報、接続済みのMacの登録情報をすべて完全に削除します。作業フォルダーはユーザープロファイルに残ります。サービスアカウントの空のプロファイルフォルダーがWindowsに残ることがあります。",
-    "zh-Hans": "要卸载 WinRei Host 吗？\r\n\r\n请先通过系统托盘图标退出 WinRei Host。\r\n\r\n此操作会永久删除 WinReiHost 服务、启动项、两条防火墙规则、%s、这台 PC 的 WinRei 身份信息以及所有 Mac 的访问权限。项目副本会保留在你的用户文件夹中。Windows 可能会留下服务账户的空用户文件夹。",
-    "zh-Hant": "要移除 WinRei Host 嗎？\r\n\r\n請先從通知區域圖示結束 WinRei Host。\r\n\r\n這會永久刪除 WinReiHost 服務、啟動項目、兩條防火牆規則、%s、這台 PC 的 WinRei 識別資訊，以及所有 Mac 的存取權。專案副本會保留在你的使用者設定檔中。Windows 可能會留下服務帳戶的空設定檔資料夾。"
   },
   "Setup couldn’t check for running commands": {
     "ja": "実行中のコマンドがあるか確認できませんでした",
@@ -208,11 +198,6 @@
     "ja": "スタートアップ項目「WinReiHost」を使えませんでした。別のプログラムが追加したものでないか確認してから、もう一度お試しください。",
     "zh-Hans": "无法使用启动项“WinReiHost”。请检查它是否由其他程序添加，然后重试。",
     "zh-Hant": "無法使用啟動項目「WinReiHost」。請檢查是否由其他程式加入，然後再試一次。"
-  },
-  "Another update is running. Wait until it ends.": {
-    "ja": "別の更新を実行中です。終わるまでお待ちください。",
-    "zh-Hans": "另一个更新正在进行，请等它结束。",
-    "zh-Hant": "另一個更新正在進行，請等它結束。"
   },
   "WinRei Host isn’t on this PC. Open the setup file to install it.": {
     "ja": "このPCにはWinRei Hostがインストールされていません。インストールするには、セットアップファイルを開いてください。",
@@ -333,5 +318,40 @@
     "ja": "WinRei Hostは開いたあと、すぐに終了しました。もう一度開いてください。直らない場合はPCを再起動してください。",
     "zh-Hans": "WinRei Host 打开后又关闭了。请再打开一次。如果仍然不行，请重启 PC。",
     "zh-Hant": "WinRei Host 開啟後又關閉了。請再開啟一次。如果問題仍未解決，請重新啟動 PC。"
+  },
+  "Remove WinRei Host from Installed apps in Windows Settings or run this program with --machine-remove.": {
+    "ja": "Windowsの設定の「インストールされているアプリ」からWinRei Hostをアンインストールするか、このプログラムに --machine-remove を付けて実行してください。",
+    "zh-Hans": "在 Windows 设置的“已安装的应用”中卸载 WinRei Host，或使用 --machine-remove 参数运行此程序。",
+    "zh-Hant": "請在 Windows 設定的「已安裝的應用程式」中解除安裝 WinRei Host，或使用 --machine-remove 參數執行此程式。"
+  },
+  "Remove WinRei Host?": {
+    "ja": "WinRei Hostをアンインストールしますか？",
+    "zh-Hans": "要卸载 WinRei Host 吗？",
+    "zh-Hant": "要解除安裝 WinRei Host 嗎？"
+  },
+  "This disconnects all Macs and deletes this PC’s WinRei identity, the WinReiHost service, its startup entry, two firewall rules and %s.\r\n\r\nProject copies stay on this PC. Windows may delete the last program file on the next restart.": {
+    "ja": "すべてのMacとの接続が解除されます。このPCのWinRei識別情報、WinReiHostサービス、スタートアップ項目、2つのファイアウォール規則、%s を削除します。\r\n\r\nプロジェクトのコピーはPCに残ります。最後のプログラムファイルは次の再起動時に削除されることがあります。",
+    "zh-Hans": "将断开所有 Mac 的连接，并删除这台 PC 的 WinRei 身份信息、WinReiHost 服务、启动项、两条防火墙规则和 %s。\r\n\r\n项目副本会留在这台 PC 上。Windows 可能会在下次重启时删除最后一个程序文件。",
+    "zh-Hant": "將中斷所有 Mac 的連線，並刪除這部電腦的 WinRei 識別資訊、WinReiHost 服務、啟動項目、兩條防火牆規則和 %s。\r\n\r\n專案副本會保留在這部電腦上。Windows 可能會在下次重新啟動時刪除最後一個程式檔案。"
+  },
+  "A command is running. Wait until it finishes, then try removing WinRei Host again.": {
+    "ja": "コマンドを実行中です。終了してからもう一度アンインストールしてください。",
+    "zh-Hans": "正在运行命令。请等命令结束后再卸载。",
+    "zh-Hant": "指令正在執行中。請等指令結束後再解除安裝。"
+  },
+  "Another installation, update or removal is in progress. Try again when it finishes.": {
+    "ja": "インストール、更新、またはアンインストールの完了後にもう一度お試しください。",
+    "zh-Hans": "正在安装、更新或卸载。请在完成后重试。",
+    "zh-Hant": "正在安裝、更新或解除安裝。請在完成後再試一次。"
+  },
+  "Restart this PC and try removing WinRei Host again from Installed apps. If it isn’t listed, run the setup file with --machine-remove.": {
+    "ja": "PCを再起動し、「インストールされているアプリ」からもう一度削除してください。表示されない場合はセットアップファイルに --machine-remove を付けて実行してください。",
+    "zh-Hans": "请重启电脑，然后在“已安装的应用”中再次卸载。若找不到此应用，请使用 --machine-remove 参数运行安装文件。",
+    "zh-Hant": "請重新啟動電腦，再從「已安裝的應用程式」解除安裝。若找不到此應用程式，請使用 --machine-remove 參數執行安裝檔。"
+  },
+  "WinRei Host was updated but Windows couldn’t list it in Installed apps. Open the setup file again to finish.": {
+    "ja": "更新は終わりましたが、「インストールされているアプリ」に登録できませんでした。セットアップファイルを開き直してください。",
+    "zh-Hans": "已完成更新，但未能注册到“已安装的应用”。请重新打开安装文件。",
+    "zh-Hant": "更新已完成，但無法登錄至「已安裝的應用程式」。請重新開啟安裝檔。"
   }
 }

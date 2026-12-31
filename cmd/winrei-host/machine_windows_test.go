@@ -243,6 +243,7 @@ func TestForeignExit(t *testing.T) {
 // dialog after a failure. Only a Host that stopped is opened again.
 func TestFinish(t *testing.T) {
 	restarted := classify(errors.Join(service.ErrStart, setup.ErrRestored))
+	missing := classify(errors.Join(setup.ErrApps, service.At(service.StepRecords, windows.ERROR_ACCESS_DENIED)))
 	for _, tc := range []struct {
 		name, command string
 		opened, err   error
@@ -255,6 +256,7 @@ func TestFinish(t *testing.T) {
 		{"declined", installCommand, nil, setup.ErrDeclined, nil, nil, true},
 		{"removed", removeCommand, nil, nil, nil, []int{0}, false},
 		{"failed", installCommand, nil, classify(setup.ErrPorts), nil, []int{0}, true},
+		{"missing registration", updateCommand, nil, missing, []error{nil}, []int{0}, true},
 		{"restored", updateCommand, nil, restarted, []error{nil}, []int{0}, true},
 		{"restored but closed", updateCommand, nil, restarted, []error{windows.ERROR_FILE_NOT_FOUND, nil}, []int{0, 0}, true},
 		{"didn't open", installCommand, windows.ERROR_FILE_NOT_FOUND, nil, []error{windows.ERROR_FILE_NOT_FOUND, nil}, []int{0, 0}, false},
@@ -382,6 +384,49 @@ func TestHostFileResources(t *testing.T) {
 		data, err := windows.LoadResourceData(0, res)
 		if err != nil || len(data) == 0 {
 			t.Fatal(kind, "empty resource", err)
+		}
+	}
+}
+
+func TestRemovalApproval(t *testing.T) {
+	const dir = `C:\Program Files\WinRei`
+	for _, lang := range locale.Tags() {
+		for _, activity := range []setup.Activity{setup.ActivityIdle, setup.ActivityBusy, setup.ActivityUnknown} {
+			for _, choice := range []int{-1, 1, 0} {
+				asked := false
+				ok := approveRemoval(dir, activity, lang, func(icon uint32, title, body string, buttons ...string) int {
+					if asked || icon != iconWarning || !strings.Contains(title, "WinRei Host") || !strings.Contains(body, dir) || !strings.Contains(body, "Mac") || !strings.Contains(body, "WinReiHost") || strings.Contains(body, "%!") ||
+						!slices.Equal(buttons, []string{pick(lang, "Remove", "제거"), pick(lang, "Cancel", "취소")}) {
+						t.Fatal("removal consent", lang)
+					}
+					if strings.Contains(body, working[lang][2]) != (activity == setup.ActivityUnknown) {
+						t.Fatal("wrong activity warning", lang, body)
+					}
+					asked = true
+					return choice
+				})
+				if asked != (activity != setup.ActivityBusy) || ok != (asked && choice == 0) {
+					t.Fatal(lang, activity, choice)
+				}
+			}
+		}
+		for _, e := range []error{errors.Join(setup.ErrApps, service.At(service.StepRecords, windows.ERROR_ACCESS_DENIED)), service.At(service.StepBusy, setup.ErrChanged), setup.ErrLeftover} {
+			err := fromExit(uint32(exitCode(classify(e))))
+			f, failed := errors.AsType[*failure](err)
+			if !failed {
+				t.Fatal(err)
+			}
+			command := removeCommand
+			if errors.Is(e, setup.ErrApps) {
+				command = updateCommand
+				if f.state != unlisted {
+					t.Fatal("missing registration failure", f)
+				}
+			}
+			title, body := f.text(command, lang)
+			if title == "" || body == "" || strings.Contains(body, "%!") {
+				t.Fatal("missing advice", lang)
+			}
 		}
 	}
 }

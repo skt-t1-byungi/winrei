@@ -1,0 +1,167 @@
+package setup
+
+import (
+	"crypto/rand"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/skt-t1-byungi/winrei/internal/platform/windows/service"
+	"golang.org/x/sys/windows/registry"
+)
+
+const (
+	appsKey     = `Software\Microsoft\Windows\CurrentVersion\Uninstall\WinReiHost`
+	appsReceipt = "installed-apps.dat"
+	appsOwner   = "WinReiInstall"
+)
+
+// The packager sets this to the same version as the Host's version resource.
+var displayVersion = "0.0.1-preview"
+
+type appsEntry struct {
+	root registry.Key
+	path string
+}
+
+func appsStrings(image, version string) map[string]string {
+	return map[string]string{
+		"DisplayName":     "WinRei Host",
+		"DisplayIcon":     image,
+		"InstallLocation": filepath.Dir(image),
+		"Publisher":       "WinRei",
+		"DisplayVersion":  version,
+		"UninstallString": `"` + image + `" --machine-remove`,
+	}
+}
+
+// The first value binds the key to a random ID in the protected installation
+// directory and records the version we wrote. Allow missing fields after an
+// interruption, but never adopt another key or replace an edited field.
+func appsVersion(key registry.Key, image, id string) (string, error) {
+	info, err := key.Stat()
+	if err != nil || info.SubKeyCount != 0 || info.MaxValueLen > 2*260 || info.ValueCount > 9 {
+		return "", errors.Join(service.ErrPreserved, err)
+	}
+	marker, _, err := key.GetStringValue(appsOwner)
+	version, ok := strings.CutPrefix(marker, id+" ")
+	if err != nil || id == "" || !ok || version == "" {
+		return "", errors.Join(service.ErrPreserved, err)
+	}
+	fields := appsStrings(image, version)
+	fields[appsOwner] = marker
+	names, err := key.ReadValueNames(-1)
+	if err != nil {
+		return "", err
+	}
+	for _, name := range names {
+		switch name {
+		case "NoModify", "NoRepair":
+			v, typ, err := key.GetIntegerValue(name)
+			if err != nil || typ != registry.DWORD || v != 1 {
+				return "", errors.Join(service.ErrPreserved, err)
+			}
+		default:
+			want, known := fields[name]
+			if ok, err := registration(key, name, want); !known || !ok || err != nil {
+				return "", errors.Join(service.ErrPreserved, err)
+			}
+		}
+	}
+	return version, nil
+}
+
+func appsID(dir string) (string, error) {
+	if _, err := os.Lstat(filepath.Join(dir, appsReceipt)); errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	id, err := readRecord(dir, appsReceipt)
+	// rand.Text is base32 with at least 128 bits.
+	if err != nil || len(id) < 26 || strings.Trim(string(id), "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567") != "" {
+		return "", errors.Join(service.ErrPreserved, err)
+	}
+	return string(id), nil
+}
+
+func (a appsEntry) check(image string) error {
+	return a.inspect(image, false)
+}
+
+func (a appsEntry) remove(image string) error {
+	return a.inspect(image, true)
+}
+
+func (a appsEntry) inspect(image string, remove bool) (err error) {
+	defer func() { err = at(service.StepRecords, err) }()
+	dir, _ := machinePaths(image)
+	id, err := appsID(dir)
+	if err != nil {
+		return err
+	}
+	key, err := registry.OpenKey(a.root, a.path, registry.READ)
+	if errors.Is(err, registry.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer key.Close()
+	_, err = appsVersion(key, image, id)
+	if err == nil && remove {
+		err = registry.DeleteKey(a.root, a.path)
+	}
+	return err
+}
+
+func (a appsEntry) register(image, owner string) (err error) {
+	defer func() { err = at(service.StepRecords, err) }()
+	dir, _ := machinePaths(image)
+	id, err := appsID(dir)
+	if err != nil {
+		return err
+	}
+	if id == "" {
+		id = rand.Text()
+		if err := writeRecord(dir, appsReceipt, []byte(id), "O:"+owner+"D:P(A;;FA;;;SY)(A;;FA;;;"+owner+")"); err != nil {
+			return err
+		}
+	}
+	key, exists, err := registry.CreateKey(a.root, a.path, registry.READ|registry.SET_VALUE)
+	if err != nil {
+		return err
+	}
+	defer key.Close()
+	if exists {
+		version, err := appsVersion(key, image, id)
+		if err != nil {
+			return err
+		}
+		// Delete the old version before changing the marker, so a retry
+		// never mistakes our interrupted update for a user edit.
+		if version != displayVersion {
+			if err := key.DeleteValue("DisplayVersion"); err != nil && !errors.Is(err, registry.ErrNotExist) {
+				return err
+			}
+		}
+	}
+	if err := key.SetStringValue(appsOwner, id+" "+displayVersion); err != nil {
+		if !exists {
+			if info, e := key.Stat(); e == nil && info.ValueCount == 0 && info.SubKeyCount == 0 {
+				return errors.Join(err, registry.DeleteKey(a.root, a.path))
+			}
+		}
+		return err
+	}
+	for name, value := range appsStrings(image, displayVersion) {
+		if err := key.SetStringValue(name, value); err != nil {
+			return err
+		}
+	}
+	for _, name := range []string{"NoModify", "NoRepair"} {
+		if err := key.SetDWordValue(name, 1); err != nil {
+			return err
+		}
+	}
+	return nil
+}

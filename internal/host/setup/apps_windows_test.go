@@ -1,0 +1,137 @@
+package setup
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/skt-t1-byungi/winrei/internal/platform/windows/service"
+	"golang.org/x/sys/windows/registry"
+)
+
+func openApps(t *testing.T, a appsEntry) registry.Key {
+	t.Helper()
+	if a.root != registry.CURRENT_USER {
+		t.Fatal("not an isolated key")
+	}
+	key, err := registry.OpenKey(a.root, a.path, registry.ALL_ACCESS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { key.Close() })
+	return key
+}
+
+func TestInstalledApps(t *testing.T) {
+	f := newUpdateFixture(t)
+	a := f.in.apps
+	t.Run("values", func(t *testing.T) {
+		key := openApps(t, a)
+		for name, want := range map[string]string{
+			"DisplayName": "WinRei Host", "Publisher": "WinRei", "DisplayVersion": displayVersion,
+			"InstallLocation": f.dir, "DisplayIcon": f.old.Path,
+			"UninstallString": `"` + filepath.Join(f.dir, "WinReiHost.exe") + `" --machine-remove`,
+		} {
+			if ok, err := registration(key, name, want); !ok || err != nil {
+				t.Error(name, err)
+			}
+		}
+		for _, name := range []string{"NoModify", "NoRepair"} {
+			if n, typ, err := key.GetIntegerValue(name); n != 1 || typ != registry.DWORD || err != nil {
+				t.Error(name, err)
+			}
+		}
+	})
+	if err := f.in.remove(t.Context(), f.old); err != nil {
+		t.Fatal(err)
+	}
+	if k, err := registry.OpenKey(a.root, a.path, registry.READ); !errors.Is(err, registry.ErrNotExist) {
+		k.Close()
+		t.Fatal("Installed apps entry survived removal", err)
+	}
+}
+
+func TestAppsUpgrade(t *testing.T) {
+	for _, mode := range []string{"legacy", "new-version", "interrupted", "repair"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newUpdateFixture(t)
+			a := f.in.apps
+			machine, _ := machinePaths(f.old.Path)
+			var err error
+			switch mode {
+			case "legacy":
+				err = errors.Join(registry.DeleteKey(a.root, a.path), os.Remove(filepath.Join(machine, appsReceipt)))
+			case "new-version":
+				key := openApps(t, a)
+				id, e := readRecord(machine, appsReceipt)
+				err = errors.Join(e, key.SetStringValue(appsOwner, string(id)+" 0.0.0-alpha.1"), key.SetStringValue("DisplayVersion", "0.0.0-alpha.1"))
+			case "interrupted":
+				key := openApps(t, a)
+				err = errors.Join(key.DeleteValue("DisplayVersion"), key.DeleteValue("UninstallString"))
+			case "repair":
+				err = registry.DeleteKey(a.root, a.path)
+				f.next = f.old
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = f.in.upgrade(t.Context(), f.old, f.next, f.source, synthetic().Account)
+			if mode == "repair" && !errors.Is(err, ErrCurrent) || mode != "repair" && err != nil {
+				t.Fatal(err)
+			}
+			key := openApps(t, a)
+			if ok, err := registration(key, "UninstallString", `"`+f.old.Path+`" --machine-remove`); err != nil || !ok {
+				t.Fatal("removal command missing", err)
+			}
+			if ok, err := registration(key, "DisplayVersion", displayVersion); err != nil || !ok {
+				t.Fatal("stale version", err)
+			}
+		})
+	}
+}
+
+func TestAppsPreserveConflicts(t *testing.T) {
+	for _, mode := range []string{"unowned", "foreign", "command", "type", "version", "flag", "extra", "subkey"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newUpdateFixture(t)
+			a := f.in.apps
+			key := openApps(t, a)
+			var err error
+			switch mode {
+			case "unowned":
+				err = os.Remove(filepath.Join(f.dir, "Machine", appsReceipt))
+			case "foreign":
+				err = key.SetStringValue(appsOwner, "another installation")
+			case "command":
+				err = key.SetStringValue("UninstallString", "something else")
+			case "type":
+				err = key.SetExpandStringValue("UninstallString", `"`+f.old.Path+`" --machine-remove`)
+			case "version":
+				err = key.SetStringValue("DisplayVersion", "edited")
+			case "flag":
+				err = key.SetQWordValue("NoRepair", 1)
+			case "extra":
+				err = key.SetStringValue("note", "mine")
+			case "subkey":
+				k, _, e := registry.CreateKey(key, "mine", registry.READ)
+				if e != nil {
+					t.Fatal(e)
+				}
+				k.Close()
+				t.Cleanup(func() { registry.DeleteKey(key, "mine") })
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = f.in.upgrade(t.Context(), f.old, f.next, f.source, synthetic().Account)
+			if !errors.Is(err, service.ErrPreserved) || len(f.log) != 0 || f.state(t) != f.old {
+				t.Fatal("upgrade changed a conflicting installation", err, f.log)
+			}
+			if err := a.remove(f.old.Path); !errors.Is(err, service.ErrPreserved) {
+				t.Fatal("removed a conflicting entry", err)
+			}
+			openApps(t, a)
+		})
+	}
+}

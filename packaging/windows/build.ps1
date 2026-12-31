@@ -16,7 +16,12 @@ try {
     if ($LASTEXITCODE) { throw 'Git status failed.' }
     New-Item -ItemType Directory -Path $out | Out-Null
     $exe = Join-Path $out 'WinRei-Setup.exe'
-    go build -mod=readonly -buildvcs=true -trimpath -tags mygo_noinspector -ldflags '-H windowsgui -s -w' -o $exe ./cmd/winrei-host
+    $link = '-H windowsgui -s -w'
+    if ($env:WINREI_VERSION) {
+        if ($env:WINREI_VERSION -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+$') { throw 'Invalid release version.' }
+        $link += " -X github.com/skt-t1-byungi/winrei/internal/host/setup.displayVersion=$($env:WINREI_VERSION.Substring(1))"
+    }
+    go build -mod=readonly -buildvcs=true -trimpath -tags mygo_noinspector -ldflags $link -o $exe ./cmd/winrei-host
     if ($LASTEXITCODE) { throw 'Build failed.' }
     $product = '0.0.1-preview'
     if ($env:WINREI_VERSION) {

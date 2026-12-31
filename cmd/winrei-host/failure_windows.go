@@ -20,9 +20,10 @@ const (
 	partial                 // the same command can finish
 	unverified              // a person has to look
 	lost                    // the elevated process gave no answer
+	unlisted                // update succeeded but Installed apps registration failed
 )
 
-var stateNames = [...]string{"nothing was changed", "the previous version is back", "updated without automatic startup", "the installed service doesn't run", "left unfinished", "items left for review", "unknown result"}
+var stateNames = [...]string{"nothing was changed", "the previous version is back", "updated without automatic startup", "the installed service doesn't run", "left unfinished", "items left for review", "unknown result", "updated without Installed apps registration"}
 
 // failure is all that the elevated process reports, as its exit code. No
 // program without elevation can change that, and the process that waits for
@@ -56,6 +57,8 @@ func classify(err error) error {
 		f.state = partial
 	case is(setup.ErrIdle):
 		f.state = idle
+	case is(setup.ErrApps):
+		f.state = unlisted
 	case is(setup.ErrLogin):
 		f.state = updated
 	case is(setup.ErrRestored):
@@ -85,7 +88,7 @@ func fromExit(code uint32) error {
 		return nil
 	case code == uint32(windows.ERROR_CANCELLED):
 		return setup.ErrDeclined
-	case step == 0 || state >= lost:
+	case step == 0 || state == lost || state > unlisted:
 		step, state = service.StepResult, lost
 	}
 	return &failure{state, &service.StepError{Step: step, Code: uint16(code)}}
@@ -104,7 +107,8 @@ var advice = map[service.Step][2]string{
 	service.StepPolicy:    {"A policy on this PC ignores new firewall rules. Ask the person who manages this PC.", "이 PC의 정책이 새 방화벽 규칙을 막고 있습니다. PC 관리자에게 문의하세요."},
 	service.StepRules:     {"Setup couldn’t add its firewall rules. Look for “WinRei Host” in Windows Firewall, then try again.", "방화벽 규칙을 추가하지 못했습니다. Windows 방화벽에 ‘WinRei Host’ 규칙이 남아 있는지 확인한 뒤 다시 시도하세요."},
 	service.StepStartup:   {"Setup couldn’t use the startup entry “WinReiHost”. Check whether another program added it, then try again.", "시작 항목 ‘WinReiHost’를 쓸 수 없습니다. 다른 프로그램이 등록한 것인지 확인한 뒤 다시 시도하세요."},
-	service.StepUpdating:  {"Another update is running. Wait until it ends.", "다른 업데이트가 진행 중입니다. 끝날 때까지 기다리세요."},
+	service.StepBusy:      {"A command is running. Wait until it finishes, then try removing WinRei Host again.", "명령을 실행 중입니다. 끝난 뒤 WinRei Host를 다시 제거하세요."},
+	service.StepUpdating:  {"Another installation, update or removal is in progress. Try again when it finishes.", "설치, 업데이트 또는 제거가 진행 중입니다. 끝나면 다시 시도하세요."},
 	service.StepAbsent:    {"WinRei Host isn’t on this PC. Open the setup file to install it.", "이 PC에 WinRei Host가 없습니다. 설치 파일을 열면 설치합니다."},
 	service.StepRecords:   {"WinRei Host on this PC is incomplete or was changed. See “If setup can’t continue” in README.txt or NOTICES.txt.", "이 PC의 WinRei Host가 온전하지 않거나 바뀌었습니다. README.txt나 NOTICES.txt의 ‘설치할 수 없을 때’를 보세요."},
 	service.StepFiles:     {"Setup couldn’t write its files. Check the free space and your security software, then try again.", "파일을 쓰지 못했습니다. 남은 공간과 보안 프로그램을 확인한 뒤 다시 시도하세요."},
@@ -117,6 +121,8 @@ func (f *failure) text(command, lang string) (heading, text string) {
 	switch {
 	case f.state == updated:
 		heading = pick(lang, "WinRei Host won’t open by itself", "WinRei Host가 저절로 열리지 않습니다")
+	case f.state == unlisted:
+		heading = pick(lang, "WinRei Host was updated", "WinRei Host를 업데이트했습니다")
 	case command == updateCommand:
 		heading = pick(lang, "WinRei Host wasn’t updated", "업데이트하지 못했습니다")
 	case command == removeCommand:
@@ -146,6 +152,10 @@ func (f *failure) text(command, lang string) (heading, text string) {
 	case f.state == partial && command == updateCommand:
 		text = pick(lang, "The update stopped halfway. Open the setup file again. If that fails too, run it with --machine-remove and install again.",
 			"업데이트가 중간에 멈췄습니다. 설치 파일을 다시 여세요. 또 실패하면 --machine-remove 옵션으로 실행해 제거한 뒤 다시 설치하세요.")
+	case f.state == unlisted:
+		text = pick(lang, "WinRei Host was updated but Windows couldn’t list it in Installed apps. Open the setup file again to finish.", "업데이트는 끝났지만 Windows의 설치된 앱에 등록하지 못했습니다. 설치 파일을 다시 열어 마무리하세요.")
+	case f.state == partial && command == removeCommand:
+		text = pick(lang, "Restart this PC and try removing WinRei Host again from Installed apps. If it isn’t listed, run the setup file with --machine-remove.", "PC를 다시 시작하고 설치된 앱에서 WinRei Host를 다시 제거하세요. 목록에 없으면 설치 파일을 --machine-remove 옵션으로 실행하세요.")
 	case f.state == partial:
 		text = pick(lang, "Some items are still on this PC. Restart it, then run the setup file with --machine-remove.",
 			"일부 항목이 이 PC에 남아 있습니다. PC를 다시 시작한 뒤 설치 파일을 --machine-remove 옵션으로 실행하세요.")
