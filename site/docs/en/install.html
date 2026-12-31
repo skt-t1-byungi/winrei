@@ -6,16 +6,16 @@
 <h2 id="need">What you need</h2>
 <ul>
   <li><strong>Mac</strong> with Apple Silicon, macOS 14 or later<br><a href="{{file "WinRei.dmg"}}">{{word "mac"}}</a></li>
-  <li><strong>PC</strong> with Windows 11 x64, tested on Pro<br><a href="{{file "WinRei-Setup.exe"}}">{{word "windows"}}</a></li>
+  <li><strong>PC</strong> with Windows 11 x64<br><a href="{{file "WinRei-Setup.exe"}}">{{word "windows"}}</a></li>
 </ul>
-<p>Connect both to the same network, such as your home or office Wi-Fi. The PC also needs the tools your project builds with, such as the .NET SDK.</p>
+<p>Connect both to the same network, such as your home or office Wi-Fi.</p>
 
 <h2 id="pc">1. Set up the PC</h2>
 <div class="with">
 <ol class="steps">
-  <li>Connect the PC to the same network as your Mac and sign in with the Windows account you use for development. WinRei Host, the app on the PC, is tied to that account and network. You can <a href="{{page "manage"}}#change">change them later</a>.</li>
+  <li>On the PC, sign in with the Windows account you use for development.</li>
   <li>Double-click <code>WinRei-Setup.exe</code> and choose Yes when Windows asks. The file isn’t signed yet, so Windows shows an unknown publisher. If Windows blocks it, check the download as described below before you decide whether to run it.</li>
-  <li>WinRei Host opens when setup is done. The PC is ready.</li>
+  <li>WinRei Host, the app for the PC, opens when setup is done. The PC is ready.</li>
 </ol>
 <figure>{{shot "pc-first" "WinRei Host right after setup. No Mac is connected yet, and the Connect a Mac button is ready."}}<figcaption>WinRei Host on the PC, right after setup</figcaption></figure>
 </div>
@@ -45,7 +45,6 @@
 </ol>
 <figure>{{shot "mac-tools" "The first step in WinRei on the Mac, with checkboxes for the winrei command, Claude Code and Codex."}}<figcaption>WinRei on the Mac, first step</figcaption></figure>
 </div>
-<p>Your agents get a short skill that tells them how to use WinRei. Your shell profile and your projects’ instruction files stay untouched.</p>
 
 <h2 id="connect">3. Connect them</h2>
 <div class="both">
@@ -66,5 +65,4 @@
 <blockquote>Build this app on my Windows PC and show me its first window.</blockquote>
 <p>You can also use the terminal. In the project folder, put <code>winrei run --</code> in front of a command you already use.</p>
 <pre><code>winrei run -- dotnet test</code></pre>
-<p>WinRei sends your project without files that Git ignores or that look like secrets. After that, it sends only what changed. <code>winrei preview --json</code> lists the files without sending them.</p>
 <p>If the terminal can’t find <code>winrei</code>, <a href="{{page "troubleshooting"}}#tools">add its folder to your PATH</a> first.</p>

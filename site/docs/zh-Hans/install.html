@@ -6,16 +6,16 @@
 <h2 id="need">准备工作</h2>
 <ul>
   <li><strong>Mac</strong>：搭载 Apple 芯片，macOS 14 或更高版本<br><a href="{{file "WinRei.dmg"}}">{{word "mac"}}</a></li>
-  <li><strong>PC</strong>：Windows 11 x64，已在专业版上测试<br><a href="{{file "WinRei-Setup.exe"}}">{{word "windows"}}</a></li>
+  <li><strong>PC</strong>：Windows 11 x64<br><a href="{{file "WinRei-Setup.exe"}}">{{word "windows"}}</a></li>
 </ul>
-<p>两台电脑要接入同一个网络，比如家里或办公室的 Wi-Fi。PC 上还要装好构建项目所需的工具，例如 .NET SDK。</p>
+<p>两台电脑要接入同一个网络，比如家里或办公室的 Wi-Fi。</p>
 
 <h2 id="pc">1. 设置 PC</h2>
 <div class="with">
 <ol class="steps">
-  <li>让 PC 接入 Mac 所在的网络，再用你平时开发用的账户登录 Windows。PC 上的应用 WinRei Host 会绑定这个账户和网络，<a href="{{page "manage"}}#change">以后也可以更换</a>。</li>
+  <li>用你平时开发用的账户登录 Windows。</li>
   <li>双击 <code>WinRei-Setup.exe</code>，在 Windows 弹出提示时点击“是”。安装文件目前还没有签名，所以会显示“未知发布者”。如果 Windows 阻止运行，请先按下面的“核对下载的文件”确认，再决定是否运行。</li>
-  <li>安装完成后，WinRei Host 会自动打开。PC 这边就准备好了。</li>
+  <li>安装完成后，PC 端应用 WinRei Host 会自动打开。PC 这边就准备好了。</li>
 </ol>
 <figure>{{shot "pc-first" "刚装好的 WinRei Host。还没有连接任何 Mac，可以点击“连接 Mac”。"}}<figcaption>PC 上刚装好的 WinRei Host</figcaption></figure>
 </div>
@@ -45,7 +45,6 @@
 </ol>
 <figure>{{shot "mac-tools" "Mac 上 WinRei 的第一步，可以勾选 winrei 命令、Claude Code 和 Codex。"}}<figcaption>Mac 上 WinRei 的第一步</figcaption></figure>
 </div>
-<p>WinRei 会为 Agent 安装一个简短的技能，教它怎么使用 WinRei。你的 shell 配置和项目里的指令文件都不会改动。</p>
 
 <h2 id="connect">3. 连接两台电脑</h2>
 <div class="both">
@@ -66,5 +65,4 @@
 <blockquote>在我的 Windows PC 上构建这个应用，把打开后的第一个窗口给我看看。</blockquote>
 <p>也可以直接用终端。在项目文件夹里，给平时用的命令前面加上 <code>winrei run --</code> 就行。</p>
 <pre><code>winrei run -- dotnet test</code></pre>
-<p>除了 Git 忽略的文件和可能含有敏感信息的文件，WinRei 会把整个项目发送过去，之后只发送改动的部分。想知道会发送哪些文件，可以运行 <code>winrei preview --json</code>。它只列出文件，不会发送。</p>
 <p>如果终端找不到 <code>winrei</code>，请先<a href="{{page "troubleshooting"}}#tools">把它所在的文件夹加入 PATH</a>。</p>

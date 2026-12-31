@@ -11,7 +11,7 @@
   <tr><th scope="row">36</th><td>The account, the network or the setup file changed during setup. Start again.</td></tr>
   <tr><th scope="row">38</th><td>Open the file with a double-click, not with “Run as administrator”.</td></tr>
 </table>
-<p>With any other number, do what the message says. If that doesn’t help, restart the PC, sign in with the same account and start setup again. If the message mentions README.txt, don’t install again yet. Read “If setup can’t continue” in <a href="{{file "NOTICES.txt"}}">NOTICES.txt</a> first. Don’t delete leftover files by hand. <a href="{{page "manage"}}#remove">Remove WinRei Host</a> with the setup file instead.</p>
+<p>With any other number, do what the message says. If that doesn’t help, restart the PC, sign in with the same account and start setup again. If the message mentions README.txt, restart the PC and <a href="{{page "manage"}}#remove">remove WinRei Host</a> before you install it again.</p>
 <p>If Windows blocks the setup file itself, <a href="{{page "install"}}#pc">check the download</a> first. On a work PC, ask your IT team whether you may run it.</p>
 
 <h2 id="not-found">The Mac doesn’t find the PC</h2>
@@ -33,7 +33,7 @@
   <tr><th scope="row">The PC <code>does not accept this Mac</code></th><td>The Mac was disconnected there. <a href="{{page "install"}}#connect">Connect it again</a>.</td></tr>
   <tr><th scope="row"><code>Another PC answered</code></th><td>Nothing was sent. If you installed WinRei Host again, connect with a new code. If not, find out which PC has this address now.</td></tr>
   <tr><th scope="row">WinRei on the PC <code>is too old</code></th><td><a href="{{page "manage"}}#update">Update the PC</a> to the version of the Mac.</td></tr>
-  <tr><th scope="row"><code>Another command still uses this project</code></th><td>An app, a background command or something it started is still running. Close it, or ask it to close with <code>winrei cancel ID</code>. If it doesn’t react or the command itself has already ended, add <code>--force</code>. Unsaved work is lost then. If the PC restarted in the middle of a command, just run the next one. If a command whose result stays unknown keeps the project in use, save your work on the PC and restart it. Choose Restart, not Shut down.</td></tr>
+  <tr><th scope="row"><code>Another command still uses this project</code></th><td>An app or a background command is still running. Close it, or ask it to close with <code>winrei cancel ID</code>. If it doesn’t react, add <code>--force</code>. Unsaved work is lost then. If the project stays in use, save your work on the PC and restart it. Choose Restart, not Shut down.</td></tr>
 </table>
 <p>If the WinRei Host window is gone after the PC was locked, click its tray icon. If the icon is gone too, open <code>C:\Program Files\WinRei\WinReiHost.exe</code>. Connected Macs keep working without the window.</p>
 

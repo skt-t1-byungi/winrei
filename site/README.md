@@ -117,7 +117,8 @@ The order of the languages and pages is in [pages.go](../packaging/release/pages
 
 ## After a release
 
-- [Publishing a release](../packaging/README.md#run) puts its site online.
+- [Publishing a release](../packaging/README.md#run) puts its site online. The same
+  page tells how to update only the texts.
 - Signed out, open the site at `https://winrei.byungi.dev`, both downloads, the
   language links, `/install.md` and the links to GitHub.
 - Compare the signing status on the installation page with the files of the release.

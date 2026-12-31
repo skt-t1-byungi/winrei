@@ -2,7 +2,7 @@
 <p class="intro">代码照常在 Mac 上写。需要在 Windows 上构建和运行时，交给 Agent，在同一个对话里看结果。</p>
 
 <h2 id="ask">交给 Agent</h2>
-<p>不用解释怎么连接 PC，安装好的技能里都写着。只要说出想看到什么就行。</p>
+<p>不用解释怎么连接 PC，只要说出想看到什么就行。</p>
 <ul class="says">
   <li>在 Windows 上跑一遍测试。</li>
   <li>在 PC 上打开应用，看看设置窗口里有没有显示不全的地方。</li>
@@ -20,17 +20,17 @@
 </div>
 
 <h2 id="conflicts">文件在 PC 上被改过</h2>
-<p>WinRei 不会悄悄覆盖你在 PC 上的改动。如果发送过的文件在 PC 上被修改或删除，即使你没有在 Mac 上改过它，WinRei 也会先停下来，不发送文件，也不运行命令。</p>
+<p>WinRei 不会悄悄覆盖你在 PC 上的改动。如果发送过的文件在 PC 上被修改或删除，WinRei 会先停下来，不发送文件，也不运行命令。</p>
 <figure>{{shot "mac-conflict" "Settings.cs 的 Mac 版本和 PC 版本左右并排，可以选择保留哪一个。"}}<figcaption>对比两个版本，选择保留哪一个</figcaption></figure>
 <ol class="steps">
   <li>在 Mac 上打开 WinRei，进入<b>运行记录</b>，在对应的记录中点击<b>解决冲突</b>。</li>
   <li>为每个文件选择<b>使用 Mac 版本</b>或<b>使用 PC 版本</b>，然后应用所选版本。</li>
-  <li>重新运行命令。WinRei 不会自动重跑。</li>
+  <li>重新运行命令。</li>
 </ol>
-<p>被替换的版本会先放进 Mac 的废纸篓，需要时还能找回来。在终端里，用 <a href="{{page "commands"}}#files"><code>winrei resolve</code></a> 也能做到。</p>
+<p>被替换的版本会先放进 Mac 的废纸篓，需要时还能找回来。</p>
 
 <h2 id="screen">自己操作 PC 的屏幕</h2>
-<p>如果 PC 已开启远程桌面，Mac 上也装有 Windows App，点击菜单里的<b>用 Windows App 打开</b>就能进入 PC。关闭 Windows App 后，PC 通常仍处于锁定状态，所以在 Agent 下次截图之前，请先解锁 PC。锁定时仍然可以构建和传输文件。</p>
+<p>如果 PC 已开启远程桌面，Mac 上也装有 Windows App，点击菜单里的<b>用 Windows App 打开</b>就能进入 PC。关闭 Windows App 后，PC 通常仍处于锁定状态，所以在 Agent 下次截图之前，请先解锁 PC。</p>
 <p>WinRei 可以打开应用并截取它的窗口，但目前还不能点击或输入文字。</p>
 
 <h2 id="several">有多台 PC 时</h2>
@@ -39,7 +39,6 @@
 <p>第一台连接的 PC 会成为默认 PC。想换一台，就在<b>设备</b>中选中它，点击<b>使用这台 PC</b>。</p>
 <p>也可以为某个项目指定 PC。在项目文件夹里运行：</p>
 <pre><code>winrei map STUDIO-PC</code></pre>
-<p>如果连不上 PC，WinRei 会停下来，绝不会自己换到另一台。</p>
 </div>
 <figure>{{shot "mac-devices" "Mac 上的设备页面，显示两台已连接的 PC、它们的状态以及这台 Mac 的连接。"}}<figcaption>“设备”中已连接的 PC</figcaption></figure>
 </div>

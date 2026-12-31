@@ -2,11 +2,11 @@
 <p class="intro">Your agent runs these for you. They work the same in your own terminal, from the project folder on the Mac.</p>
 
 <h2 id="agent-loop">What your agent does</h2>
-<p>A typical round trip takes three commands. Each result names the PC. If there is a next step, WinRei prints that command with its <code>ID</code>. <code>winrei jobs</code> lists the latest 20.</p>
+<p>A typical round trip takes three commands. If there is a next step, WinRei prints that command with its <code>ID</code>.</p>
 <pre><code>winrei run -- dotnet build                     <i># send the edits and build</i>
 winrei run --gui -- '.\out\App.exe'            <i># open the app on the PC</i>
 winrei screenshot --out window.png ID          <i># capture its window</i></code></pre>
-<p>Then it looks at the picture. If something is wrong, it asks the app to close with <code>winrei cancel ID</code>, edits the code on the Mac and starts over. Each picture needs a new file name. While an app or a background command is running, no other command can start in the same project. <code>winrei pull</code> and <code>winrei resolve</code> have to wait as well.</p>
+<p>Then it looks at the picture. If something is wrong, it asks the app to close with <code>winrei cancel ID</code>, edits the code on the Mac and starts over. While an app or a background command is running, no other command can start in the same project.</p>
 
 <h2 id="run">Run</h2>
 <table>
@@ -29,7 +29,7 @@ winrei screenshot --out window.png ID          <i># capture its window</i></code
 
 <h2 id="files">Files</h2>
 <table>
-  <tr><th scope="row"><code>winrei preview</code></th><td>See how many files would be sent and which ones are left out. Most files that Git ignores are only counted. <code>--json</code> lists everything.</td></tr>
+  <tr><th scope="row"><code>winrei preview</code></th><td>See how many files would be sent and which ones are left out. <code>--json</code> lists everything.</td></tr>
   <tr><th scope="row"><code>winrei pull --out FILE PATH</code></th><td>Bring one file back from the PC</td></tr>
   <tr><th scope="row"><code>winrei conflict ID</code></th><td>List the files that were changed on the PC</td></tr>
   <tr><th scope="row"><code>winrei resolve --mac PATH --pc PATH ID</code></th><td>Keep one version of each file. <code>all</code> covers every file.</td></tr>
@@ -53,7 +53,7 @@ winrei screenshot --out window.png ID          <i># capture its window</i></code
 <pre><code>winrei run -- cmd /c npm test</code></pre></li>
   <li>The first six characters of an <code>ID</code> are usually enough. If two commands share them, type a few more.</li>
   <li>Add <code>--target NAME</code> to use a specific PC for one command.</li>
-  <li><code>winrei run</code> returns the exit code of your program, or 1 if it is above 255. With <code>--gui</code> or <code>--background</code> it returns 0 as soon as the program has started. Every message from WinRei itself starts with <code>winrei:</code>.</li>
+  <li><code>winrei run</code> returns the exit code of your program.</li>
   <li>To always leave certain files out, add a <code>winrei.yaml</code> to the project. A pattern starts at the project folder, and <code>*</code> doesn’t reach into subfolders.
 <pre><code>exclude:
   - docs
