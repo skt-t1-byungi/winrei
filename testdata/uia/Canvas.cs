@@ -105,9 +105,32 @@ class DrawingBoard : FrameworkElement
     bool hover, guides = true, menu, shortcut, loaded;
     int leftRow = 20, rightRow = 40;
 
+#if INPUT_TEST
+    // Give focus back to the test launcher before any input grants exist.
+    // This helper can only focus its own test window.
+    static int Prepare(IntPtr owner)
+    {
+        var app = new Application();
+        var setup = new Window { Width = 360, Height = 90, Title = "WinRei drawing QA",
+            Content = new TextBlock { Text = "Starting the input test", Margin = new Thickness(15) } };
+        var interop = new System.Windows.Interop.WindowInteropHelper(setup);
+        interop.Owner = owner;
+        setup.ContentRendered += async delegate {
+            var self = interop.Handle;
+            try {
+                await System.Threading.Tasks.Task.Run(delegate { AutomationElement.FromHandle(self).SetFocus(); });
+            } catch (InvalidOperationException) { }
+            app.Shutdown(GetForegroundWindow() == self ? 0 : 1);
+        };
+        return app.Run(setup);
+    }
+#endif
     [STAThread]
     static int Main(string[] args)
     {
+#if INPUT_TEST
+        if (args.Length == 2 && args[0] == "--prepare") return Prepare(new IntPtr(long.Parse(args[1])));
+#endif
         int layout = 0;
         string mode = args.Length > 1 ? args[1] : "normal";
         if (args.Length < 1 || args.Length > 3 || !Regex.IsMatch(args[0], @"\A[A-Za-z0-9_-]{1,64}\z") ||

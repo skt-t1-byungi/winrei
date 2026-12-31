@@ -13,7 +13,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
-	"syscall"
+
 	"testing"
 	"time"
 	"unsafe"
@@ -49,7 +49,7 @@ func TestPhysicalDesktop(t *testing.T) {
 	}
 	exe := filepath.Join(t.TempDir(), "Canvas.exe")
 	fx := filepath.Join(os.Getenv("SystemRoot"), "Microsoft.NET", "Framework64", "v4.0.30319")
-	cmd := exec.Command(filepath.Join(fx, "csc.exe"), "/nologo", "/target:winexe", "/codepage:65001", "/out:"+exe, "/lib:"+filepath.Join(fx, "WPF"), "/r:WindowsBase.dll,PresentationCore.dll,PresentationFramework.dll,System.Xaml.dll", filepath.Join("..", "..", "testdata", "uia", "Canvas.cs"))
+	cmd := exec.Command(filepath.Join(fx, "csc.exe"), "/nologo", "/target:winexe", "/codepage:65001", "/define:INPUT_TEST", "/out:"+exe, "/lib:"+filepath.Join(fx, "WPF"), "/r:WindowsBase.dll,PresentationCore.dll,PresentationFramework.dll,System.Xaml.dll,UIAutomationClient.dll,UIAutomationTypes.dll", filepath.Join("..", "..", "testdata", "uia", "Canvas.cs"))
 	if b, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%s %v", b, err)
 	}
@@ -58,7 +58,7 @@ func TestPhysicalDesktop(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("fixture SHA256=%x", sha256.Sum256(b))
-	testLauncher(t)
+	testLauncher(t, exe)
 	for _, name := range strings.Fields("see0 see1 see2 uifake uiwrong denied observe scope stale invoke drag0 element visual typing pointer fake wrong obscure0 pause0 lost0 drag1 drag2 obscure1 obscure2 pause1 pause2 lost1 lost2") {
 		if !t.Run(name, func(t *testing.T) { checkCanvas(t, exe, name) }) {
 			break
@@ -491,10 +491,10 @@ func (a *canvasTest) pointer(r *v1.Shot, pos [4]int32) {
 // The launcher belongs to this test process, not the product. Windows may
 // account for UI Automation's SetFocus as input, so request foreground on
 // our own launcher once before granting any control. No refocusing in a run.
-func testLauncher(t *testing.T) {
+func testLauncher(t *testing.T, exe string) {
 	t.Helper()
 	u := windows.NewLazySystemDLL("user32.dll")
-	ready := make(chan [2]windows.HWND, 1)
+	ready := make(chan windows.HWND, 1)
 	stop, closed := make(chan struct{}), make(chan struct{})
 	go func() {
 		runtime.LockOSThread()
@@ -503,14 +503,11 @@ func testLauncher(t *testing.T) {
 		name, _ := windows.UTF16PtrFromString("WinRei   |   Drawing QA   |   Input test")
 		h, _, _ := u.NewProc("CreateWindowExW").Call(0, dialogClass, uintptr(unsafe.Pointer(name)), 0x90c00000, 16, 18, 360, 64, 0, 0, 0, 0)
 		if h == 0 {
-			ready <- [2]windows.HWND{}
+			ready <- 0
 			return
 		}
 		defer u.NewProc("DestroyWindow").Call(h)
-		class, _ := windows.UTF16PtrFromString("BUTTON")
-		label, _ := windows.UTF16PtrFromString("Testing the drawing fixture")
-		button, _, _ := u.NewProc("CreateWindowExW").Call(0, uintptr(unsafe.Pointer(class)), uintptr(unsafe.Pointer(label)), 0x50010000, 8, 2, 330, 25, h, 0, 0, 0)
-		ready <- [2]windows.HWND{windows.HWND(h), windows.HWND(button)}
+		ready <- windows.HWND(h)
 		peek, dispatch := u.NewProc("PeekMessageW"), u.NewProc("DispatchMessageW")
 		for {
 			select {
@@ -527,17 +524,14 @@ func testLauncher(t *testing.T) {
 		}
 	}()
 	t.Cleanup(func() { close(stop); <-closed })
-	pair := <-ready
-	h := pair[0]
-	if h == 0 || pair[1] == 0 {
+	h := <-ready
+	if h == 0 {
 		t.Fatal("cannot create test launcher")
 	}
 	if windows.GetForegroundWindow() != h {
-		cmd := exec.Command(filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe"), "-NoProfile", "-NonInteractive", "-Command", fmt.Sprintf(
-			"$ErrorActionPreference='Stop'; try { Add-Type -AssemblyName UIAutomationClient; $w=[System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]::new([long]%d)); if($w.Current.ProcessId -ne %d){exit 2}; $w.SetFocus() } catch {Write-Output $_.Exception.GetBaseException().Message;exit 3}", pair[1], os.Getpid()))
-		cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW}
-		if b, err := cmd.CombinedOutput(); err != nil {
-			t.Log("launcher focus request", err, string(b))
+		cmd := exec.CommandContext(t.Context(), exe, "--prepare", fmt.Sprint(uintptr(h)))
+		if err := cmd.Run(); err != nil {
+			t.Fatal("test setup", err)
 		}
 	}
 	time.Sleep(250 * time.Millisecond)
