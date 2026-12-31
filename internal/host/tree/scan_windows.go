@@ -64,14 +64,23 @@ func scanFiles(root *os.File, names []string, live, bounded bool) iter.Seq2[stri
 		workers := min(4, runtime.GOMAXPROCS(0))
 		var results [batchSize]observation
 		for batch := range slices.Chunk(names, batchSize) {
+			// A failure invalidates its suffix. Finish only earlier checks
+			// so errors are still reported in manifest order.
+			var end atomic.Int32
+			end.Store(int32(len(batch)))
 			var wg sync.WaitGroup
 			for i := range workers {
 				wg.Go(func() {
 					buf := scratch.Get().(*copyBuffer)
 					defer buf.release()
-					for j := i; j < len(batch); j += workers {
+					for j := i; j < int(end.Load()); j += workers {
 						results[j] = inspect(root, batch[j], buf, total)
 						if results[j].err != nil {
+							for n := end.Load(); int32(j) < n; n = end.Load() {
+								if end.CompareAndSwap(n, int32(j)) {
+									break
+								}
+							}
 							return
 						}
 					}

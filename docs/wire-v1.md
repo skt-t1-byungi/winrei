@@ -545,6 +545,11 @@ This extension grants no access. Only a live update lease accepts
   replies and transport faults fail the inspection. Never infer a successful
   commit from a missing reply.
 
+For 256 or more paths, the Windows Host can use up to four readers during
+live inspection and pre/post-move checks. Each pass shares a single byte
+budget. Join the readers before processing results in order. Keep move
+batches, journal transitions, final handle pinning and authorization serial.
+
 ## Jobs and evidence
 
 RUN-01–05, UI-01–03, AT-13–17, AT-20. The sole command entry is start.
