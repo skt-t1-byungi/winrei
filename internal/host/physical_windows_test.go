@@ -55,7 +55,7 @@ func TestPhysicalDesktop(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("fixture SHA256=%x", sha256.Sum256(b))
-	for _, name := range strings.Fields("see0 see1 see2 uifake uiwrong denied observe scope stale invoke element visual drag0 typing pointer fake wrong obscure0 pause0 lost0 drag1 drag2 obscure1 obscure2 pause1 pause2 lost1 lost2") {
+	for _, name := range strings.Fields("see0 see1 see2 uifake uiwrong denied observe scope stale invoke drag0 element visual typing pointer fake wrong obscure0 pause0 lost0 drag1 drag2 obscure1 obscure2 pause1 pause2 lost1 lost2") {
 		if !t.Run(name, func(t *testing.T) { checkCanvas(t, exe, name) }) {
 			break
 		}
@@ -157,7 +157,7 @@ func checkCanvas(t *testing.T, exe, name string) {
 		a.noEffect()
 		return
 	}
-	if !strings.Contains(ready, " active=1") || !strings.Contains(a.text("events"), "id=board") {
+	if !strings.Contains(ready, " active=1") || !strings.Contains(ready, "boardFocus=1") {
 		t.Fatal("test editor did not receive foreground")
 	}
 	index, _ := strconv.Atoi(layout)

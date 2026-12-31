@@ -14,6 +14,14 @@ using System.Windows.Threading;
 // Independent UI-04 input witness. Only observes events routed through its own WPF window.
 class DrawingBoard : FrameworkElement
 {
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern IntPtr GetForegroundWindow();
+
+    bool IsForeground()
+    {
+        return GetForegroundWindow() == new System.Windows.Interop.WindowInteropHelper(window).Handle;
+    }
+
     const string Editor = @"
 <Window xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'
     Title='벡터 편집기 · WPF' FontFamily='Malgun Gothic' FontSize='13'
@@ -200,8 +208,13 @@ class DrawingBoard : FrameworkElement
         window.SizeChanged += delegate { Record("resized"); };
         window.Closed += delegate { Record("closed"); };
         if (mode == "reopen") Record(loaded ? "reload" : "reload-failed");
-        if (window.ShowActivated && window.Activate()) Focus();
-        Record("ready", " mode=" + mode + " active=" + (window.IsActive ? "1" : "0"));
+        if (window.ShowActivated)
+        {
+            if (!IsForeground()) window.Activate();
+            if (IsForeground()) Focus();
+        }
+        Record("ready", " mode=" + mode + " active=" + (IsForeground() ? "1" : "0")
+            + " boardFocus=" + (IsKeyboardFocused ? "1" : "0"));
         if (mode == "reopen") return;
         var marker = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(60) };
         marker.Tick += delegate {
