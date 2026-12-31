@@ -12,13 +12,14 @@
   <tr><th scope="row">38</th><td>Open the file with a double-click, not with “Run as administrator”.</td></tr>
 </table>
 <p>With any other number, do what the message says. If that doesn’t help, restart the PC, sign in with the same account and start setup again. If the message mentions README.txt, don’t install again yet. Read “If setup can’t continue” in <a href="{{file "NOTICES.txt"}}">NOTICES.txt</a> first. Don’t delete leftover files by hand. <a href="{{page "manage"}}#remove">Remove WinRei Host</a> with the setup file instead.</p>
+<p>If Windows blocks the setup file itself, <a href="{{page "install"}}#pc">check the download</a> first. On a work PC, ask your IT team whether you may run it.</p>
 
 <h2 id="not-found">The Mac doesn’t find the PC</h2>
 <ol class="steps">
   <li>On the PC, choose <b>Connect a Mac</b> in WinRei Host. If a Mac is already connected and access is paused, choose <b>Resume access</b> first. A paused PC stays hidden.</li>
   <li>Check that both computers are on the network that WinRei Host was installed on.</li>
   <li>On the Mac, open System Settings, then Privacy &amp; Security and Local Network, and allow WinRei.</li>
-  <li>Still nothing? Type the address that the PC shows with the code. Some networks keep devices from finding each other.</li>
+  <li>Still nothing? On the Mac, type the address that the PC shows with the code under “Not in the list?”. Some networks keep devices from finding each other.</li>
 </ol>
 
 <h2 id="code">The code doesn’t work</h2>
@@ -32,7 +33,7 @@
   <tr><th scope="row">The PC <code>does not accept this Mac</code></th><td>The Mac was disconnected there. <a href="{{page "install"}}#connect">Connect it again</a>.</td></tr>
   <tr><th scope="row"><code>Another PC answered</code></th><td>Nothing was sent. If you installed WinRei Host again, connect with a new code. If not, find out which PC has this address now.</td></tr>
   <tr><th scope="row">WinRei on the PC <code>is too old</code></th><td><a href="{{page "manage"}}#update">Update the PC</a> to the version of the Mac.</td></tr>
-  <tr><th scope="row"><code>Another command still uses this project</code></th><td>An app, a background command or something it started is still running. Close it, or ask it to close with <code>winrei cancel ID</code>. If it doesn’t react or the command itself has already ended, add <code>--force</code>. Unsaved work is lost then. If the PC restarted in the middle of a command, just run the next one. If a command whose result stays unknown keeps the project in use, save your work on the PC and restart it.</td></tr>
+  <tr><th scope="row"><code>Another command still uses this project</code></th><td>An app, a background command or something it started is still running. Close it, or ask it to close with <code>winrei cancel ID</code>. If it doesn’t react or the command itself has already ended, add <code>--force</code>. Unsaved work is lost then. If the PC restarted in the middle of a command, just run the next one. If a command whose result stays unknown keeps the project in use, save your work on the PC and restart it. Choose Restart, not Shut down.</td></tr>
 </table>
 <p>If the WinRei Host window is gone after the PC was locked, click its tray icon. If the icon is gone too, open <code>C:\Program Files\WinRei\WinReiHost.exe</code>. Connected Macs keep working without the window.</p>
 
@@ -44,9 +45,15 @@
 </ul>
 
 <h2 id="missing">A file is missing on the PC</h2>
-<p>WinRei leaves out ignored files, dependencies and files that seem to hold secrets. An ordinary file such as <code>appsettings.json</code> can be one of them if something in it looks like a password. <code>winrei preview</code> lists what is left out, but only counts most files that Git ignores. Install dependencies on the PC itself. You can send a file such as <code>.env</code> for one run, but not if Git ignores it, which <code>git check-ignore .env</code> tells you. In that case, create it in the project’s folder on the PC, which <code>winrei exec -- cmd /c cd</code> prints after the first run.</p>
-<pre><code>winrei run -- cmd /c npm ci
-winrei run --allow-once .env -- dotnet test</code></pre>
+<p>WinRei leaves out files that Git ignores, dependencies and files that seem to hold secrets. Even an ordinary file such as <code>appsettings.json</code> can stay behind if something in it looks like a password. <code>winrei preview</code> shows what is left out.</p>
+<ul>
+  <li>Install dependencies on the PC itself.
+<pre><code>winrei run -- cmd /c npm ci</code></pre></li>
+  <li>Send a file such as <code>.env</code> for a single run. This doesn’t work for files that Git ignores.
+<pre><code>winrei run --allow-once .env -- dotnet test</code></pre></li>
+  <li>If Git ignores the file, create it in the project’s folder on the PC. After the first run, this command prints the folder.
+<pre><code>winrei exec -- cmd /c cd</code></pre></li>
+</ul>
 
 <h2 id="hidden">The output is cut off or says <code>[hidden]</code></h2>
 <p><code>winrei run</code> shows the end of a long output. <code>winrei logs ID</code> prints everything the PC kept, up to 4 MiB each of normal output and errors. <code>[hidden]</code> stands for a value that may be a secret. <code>winrei logs --raw ID</code> shows it, so don’t paste that into a chat or a bug report.</p>
@@ -67,10 +74,10 @@ winrei run --allow-once .env -- dotnet test</code></pre>
 </ul>
 
 <h2 id="password">Windows App doesn’t accept the password</h2>
-<p>Remote Desktop wants the password of the Windows account, never the PIN. In WinRei on the Mac, select the PC under <b>Devices</b> and choose <b>Open</b> next to Windows App. After that, <b>Set password…</b> appears in the same row. WinRei can’t help with the password of a work or domain account.</p>
+<p>Remote Desktop wants the password of the Windows account, never the PIN. In WinRei on the Mac, select the PC under <b>Devices</b> and choose <b>Open</b> next to Windows App. After that, <b>Set password…</b> appears in the same row. Choose it and continue with the kind of account you have. WinRei can’t help with the password of a work or domain account.</p>
 <ul>
   <li><strong>Microsoft account.</strong> Change the password on the page that opens. Then sign in once on the PC with the new password instead of the PIN. If the PC offers no password there, turn off the Windows Hello-only setting in its sign-in options.</li>
-  <li><strong>Local account.</strong> Unlock the PC first. The sign-in options open on the PC’s own screen. An account without a password can’t sign in remotely.</li>
+  <li><strong>Local account.</strong> Unlock the PC first, because the sign-in options open on its own screen. Set or change the password there. An account without a password can’t sign in remotely.</li>
 </ul>
 
 <h2 id="report">Still stuck?</h2>

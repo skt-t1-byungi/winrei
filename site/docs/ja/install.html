@@ -1,27 +1,29 @@
 <h1>インストールと接続</h1>
-<p class="intro">MacとWindows PCにWinReiを入れ、6桁のコードでつなぎます。この作業はPC1台につき一度だけです。</p>
+<p class="intro">MacとWindows PCにWinReiを入れて、6桁のコードを入力すれば準備は完了です。PC1台につき一度だけで済みます。</p>
 
 <p class="note">エージェントに任せることもできます。<a href="{{home}}#get-started">Claude CodeやCodexに依頼文を貼り付ける</a>だけで、Macのセットアップを進め、PC側でやることも案内してくれます。</p>
 
 <h2 id="need">用意するもの</h2>
 <ul>
-  <li><strong>Mac</strong>　Appleシリコン搭載、macOS 14以降</li>
-  <li><strong>PC</strong>　Windows 11 x64。.NET SDKなど、プロジェクトのビルドに使うツールも入れておきます。Windows Homeではまだ動作を確認していません。</li>
-  <li><strong>同じネットワーク</strong>　MacとPCの両方をつなぎます。ほかの利用者も信頼できるネットワークを使ってください。</li>
+  <li><strong>Mac</strong>　Appleシリコン搭載、macOS 14以降<br><a href="{{file "WinRei.dmg"}}">{{word "mac"}}</a></li>
+  <li><strong>PC</strong>　Windows 11 x64（Proで動作確認済み）<br><a href="{{file "WinRei-Setup.exe"}}">{{word "windows"}}</a></li>
 </ul>
+<p>2台とも、自宅やオフィスのWi-Fiなど同じネットワークにつないでおきます。PCには、.NET SDKなど、プロジェクトのビルドに使うツールも入れておいてください。</p>
 
 <h2 id="pc">1. PCの準備</h2>
-<p class="note"><strong>セットアップファイルには署名がありません。</strong>Windowsが警告を出したり、実行をブロックしたりすることがあります。会社などで署名のないプログラムが禁止されている場合は、そのルールに従ってください。</p>
 <div class="with">
 <ol class="steps">
-  <li>PCをMacと同じネットワークにつなぎ、コマンドの実行に使うアカウントでWindowsにサインインします。WinRei Hostは、このアカウントとこのネットワークでしか使えません。<a href="{{file "WinRei-Setup.exe"}}">{{word "windows"}}</a></li>
-  <li>ダウンロードしたフォルダーでPowerShellを開き、次のコマンドを実行します。表示されたハッシュが<a href="{{file "SHA256SUMS"}}">公開しているチェックサム</a>と一致することを確認してください。大文字と小文字の違いは問題ありません。
-    <pre><code>Get-FileHash .\WinRei-Setup.exe</code></pre></li>
-  <li><code>WinRei-Setup.exe</code>をダブルクリックし、Windowsの確認画面で許可します。</li>
+  <li>PCをMacと同じネットワークにつなぎ、ふだん開発に使っているアカウントでWindowsにサインインします。PC側のアプリ「WinRei Host」は、このアカウントとこのネットワークで動きます。<a href="{{page "manage"}}#change">あとで変えることもできます</a>。</li>
+  <li><code>WinRei-Setup.exe</code>をダブルクリックし、Windowsの確認画面で「はい」を選びます。まだ署名のないファイルなので「不明な発行元」と表示されます。Windowsにブロックされたときは、下の「ダウンロードしたファイルを確認する」の手順で確かめてから、実行するかどうかを決めてください。</li>
   <li>インストールが終わるとWinRei Hostが開きます。PC側はこれで完了です。</li>
 </ol>
 <figure>{{shot "pc-first" "インストール直後のWinRei Host。接続済みのMacはまだなく、「Macを接続」ボタンが表示されている。"}}<figcaption>インストール直後のWinRei Host（PC）</figcaption></figure>
 </div>
+<details>
+<summary>ダウンロードしたファイルを確認する</summary>
+<p>開く前に確かめたいときは、ダウンロードしたフォルダーでPowerShellを開き、次のコマンドを実行します。結果が<a href="{{file "SHA256SUMS"}}">SHA256SUMS</a>に書かれた値と同じなら大丈夫です。大文字と小文字の違いは気にしなくてかまいません。</p>
+<pre><code>Get-FileHash .\WinRei-Setup.exe</code></pre>
+</details>
 <details>
 <summary>インストールするとPCの何が変わるか</summary>
 <table>
@@ -37,7 +39,7 @@
 <h2 id="mac">2. Macの準備</h2>
 <div class="with">
 <ol class="steps">
-  <li><code>WinRei.dmg</code>を開き、WinReiを「アプリケーション」フォルダにドラッグして、そこから起動します。<a href="{{file "WinRei.dmg"}}">{{word "mac"}}</a></li>
+  <li><code>WinRei.dmg</code>を開き、WinReiを「アプリケーション」フォルダにドラッグして、そこから起動します。</li>
   <li><code>winrei</code>コマンドと、使っているエージェントにチェックを付けたまま、<b>選択した項目をインストール</b>を押します。終わったら<b>続ける</b>を押します。</li>
   <li>ローカルネットワーク上のデバイスを探す許可を求められたら、許可してください。PCを見つけるために使います。</li>
 </ol>
@@ -50,19 +52,19 @@
 <figure><figcaption><strong>PC</strong>コードが表示されます</figcaption>{{shot "pc-code" "WinRei Hostの画面。6桁の接続コードと残り時間、このコードを入力したMacにできることが表示されている。"}}</figure>
 <figure><figcaption><strong>Mac</strong>ここに入力します</figcaption>{{shot "mac-code" "MacのWinReiに6桁の数字を入力したところ。"}}</figure>
 </div>
-<p class="note"><strong>コードはパスワードと同じように扱ってください。</strong>先に入力したMacがつながってしまいます。接続したMacは、お使いのWindowsアカウントで<a href="{{page "security"}}#rights">どんなコマンドでも実行できます</a>。チャットに書いたり、共有中の画面に映したりしないでください。</p>
 <ol class="steps">
-  <li>PCで<b>Macを接続</b>を押します。コードの有効時間は2分です。ウィンドウを隠すとコードが無効になるので、開いたままにしておきます。</li>
+  <li>PCで<b>Macを接続</b>を押すと、コードが表示されます。使えるのは一度だけで、有効時間は2分です。つながるまで、ウィンドウは開いたままにしておきます。</li>
   <li>Macの<b>近くのPC</b>の一覧で、つなぎたいPCを選び、<b>続ける</b>を押します。</li>
   <li>6桁の数字を入力して、<b>接続</b>を押します。</li>
-  <li>PCに、つながったMacの名前が表示されます。自分のMacなら<b>閉じる</b>を、心当たりがなければ<b>接続を解除</b>を押してください。</li>
+  <li>PCに自分のMacの名前が表示されたら、<b>閉じる</b>を押します。ほかのMacだった場合は、<b>接続を解除</b>を押してください。</li>
 </ol>
 <figure>{{shot "pc-notice" "WinRei Hostに、いま接続したMacの名前と「接続を解除」「閉じる」のボタンが表示されている。"}}<figcaption>どのMacがつながったか、PCに表示されます</figcaption></figure>
+<p>接続したMacからは、お使いのWindowsアカウントの権限でPCのコマンドを実行できます。そのため、つなぐのは自分のMacだけにしてください。詳しくは<a href="{{page "security"}}#rights">接続したMacにできること</a>をご覧ください。</p>
 
 <h2 id="try">4. 使ってみる</h2>
-<p>初回は、Gitが無視するファイルと秘密情報らしいファイルを除いてすべて送り、次からは変更した分だけを送ります。どのファイルを送るのか先に確かめたいときは、プロジェクトのフォルダで<code>winrei preview --json</code>を実行してください。一覧が出るだけで、何も送りません。</p>
 <p>MacのClaude CodeかCodexでプロジェクトを開いて、頼んでみましょう。</p>
 <blockquote>このアプリをWindows PCでビルドして、最初の画面を見せて。</blockquote>
-<p>いつものコマンドを、プロジェクトのフォルダで実行してもかまいません。</p>
+<p>ターミナルから使うこともできます。プロジェクトのフォルダで、いつものコマンドの前に<code>winrei run --</code>を付けて実行します。</p>
 <pre><code>winrei run -- dotnet test</code></pre>
+<p>WinReiは、Gitが無視するファイルと、機密情報を含みそうなファイルを除いて、プロジェクトを送ります。2回目からは、変更した分だけです。<code>winrei preview --json</code>を実行すると、送るファイルの一覧だけを確認できます。</p>
 <p>ターミナルで<code>winrei</code>が見つからないときは、先に<a href="{{page "troubleshooting"}}#tools">PATHにフォルダを追加</a>してください。</p>

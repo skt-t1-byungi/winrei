@@ -6,12 +6,11 @@
 revised questions. The [Phase 0 examples](contracts.md#phase-0-go-draft)
 cover agreed foreground outcomes. The Mac client and Windows Host share
 the [v1 control contract](wire-v1.md) and [common test exchange](../testdata/phase1/control.jsonl).
-[First physical connection](first-pair.md) records the current state, the
-evidence from the real pair and the next work.
+The [first physical pair](first-pair.md) records the current state, the open
+checks and the evidence from real devices.
 
-New to WinRei? Start with [agent setup](../site/install.md), [manual setup](install.md), the
-[command guide](cli.md) and [troubleshooting](troubleshooting.md). This page is
-for people who change WinRei.
+This page is for people who change WinRei. To use it, start with the
+[guides on the website](https://winrei.byungi.dev/docs/).
 
 ## Which document answers my question?
 

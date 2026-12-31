@@ -4,7 +4,7 @@ One window shows this PC, its state and the connected Macs. A left click on the
 tray icon opens it, or hides it if it is in front. A right click opens the
 native menu with pause, resume and quit. Ctrl+Q quits too. Closing the window
 hides it. The external installer opens
-[machine setup](../../../packaging/windows/README.md#machine-setup-for-the-first-trial).
+[machine setup](../../../packaging/windows/README.md#machine-setup).
 Use `--preview` for the separate per-user settings preview.
 
 The language follows Windows. English is the fallback. To add one, register a
@@ -103,4 +103,4 @@ the real installation need a check by hand.
 ## Artwork
 
 Shared artwork, colors and shapes are in `internal/design`. See the
-[design boards and attribution](../../../docs/design/README.md#artwork-and-attribution).
+[design baseline and attribution](../../../docs/design/README.md#artwork-and-attribution).

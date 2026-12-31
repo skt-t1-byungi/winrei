@@ -54,6 +54,10 @@ deploy from the alpha tags. Public downloads require a public repository.
    Publishing a draft triggers Pages without rebuilding either installer.
    Verify the live domain and both downloads while signed out.
 
+The website is built from the tagged commit. A change of its text on `main` reaches
+readers with the next release, and a draft keeps the text of the commit it was
+built from.
+
 A failed check leaves the site untouched. A published release remains visible
 even if Pages fails. For a transient Pages problem fix the configuration and
 rerun the failed job for the current release. If the package changes, make a

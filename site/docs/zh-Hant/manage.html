@@ -18,15 +18,14 @@
 <p>想再次連線，需要新的連線碼。重新連線後，專案會傳送到 PC 上的新資料夾，相依套件需要重新安裝。你在 PC 上建立的檔案（例如 <code>.env</code>）仍留在舊資料夾裡。</p>
 
 <h2 id="change">更換帳戶或網路</h2>
-<p>WinRei Host 只在安裝時的 Windows 帳戶和網路下運作。要更換其中任何一個，只要完成<a href="#remove">移除</a>的最後一步，再重新安裝，然後用新的連線碼連接 Mac。</p>
-<p>如果 Mac 上已經儲存了這個位址的 PC，輸入連線碼的畫面會顯示它的名稱。如果就是剛重新安裝的這台，請繼續。它會取代原來那一筆，預設 PC 和專案指定的 PC 也都會保留。如果是另一台 PC，請按<b>取消</b>。先將那台 PC 開機，用新的連線碼重新連線，然後再連接這台。</p>
-<p>連線之後，如果 Mac 上同一台 PC 出現兩次，請中斷較舊那一筆的連線，重新選擇預設 PC，並在個別指定過 PC 的專案裡再執行一次 <code>winrei map</code>。</p>
-<p>無論哪種情況，都和重新連線後一樣，專案會傳送到 PC 上的新資料夾。</p>
+<p>WinRei Host 綁定的是安裝時的 Windows 帳戶和網路。要更換其中任何一個，只要完成<a href="#remove">移除</a>的最後一步，再重新安裝，然後用新的連線碼連接 Mac。</p>
+<p>如果 Mac 裡已有一台 PC 使用同一個位址，輸入連線碼的畫面會顯示那台 PC 的名稱。如果就是剛重新安裝的這台，直接繼續即可，預設 PC 和專案指定的 PC 都會保留。如果是另一台 PC，請按<b>取消</b>，先用新的連線碼重新連接那台，再回來連接這台。</p>
+<p>連線之後，如果同一台 PC 出現兩次，請中斷較舊那一筆的連線，重新選擇預設 PC，並在個別指定過 PC 的專案裡再執行一次 <code>winrei map</code>。和每次重新連線一樣，專案會傳送到 PC 上的新資料夾。</p>
 
 <h2 id="update">更新</h2>
-<p>兩台電腦請一起更新。</p>
+<p>兩台電腦請一起更新。新的安裝檔可以在<a href="{{page "install"}}#need">安裝與連線</a>下載。</p>
 <ol class="steps">
-  <li><strong>PC</strong>：開啟新的 <code>WinRei-Setup.exe</code> 並允許變更。已連線的 Mac、暫停狀態和 PC 上的專案副本都會保留。如果還有指令在執行，安裝程式會先詢問你。如果繼續更新，在指令結束並重新開啟 WinRei Host 之前，Mac 無法使用這台 PC。</li>
+  <li><strong>PC</strong>：按兩下新的 <code>WinRei-Setup.exe</code>，Windows 詢問是否允許變更時，選擇「是」。已連線的 Mac、暫停狀態和 PC 上的專案副本都會保留。如果還有指令在執行，安裝程式會先詢問你。如果選擇繼續，請在指令結束後重新開啟 WinRei Host。在那之前，Mac 無法使用這台 PC。</li>
   <li><strong>Mac</strong>：用新版本取代「應用程式」裡的 WinRei 並打開，然後在<b>安裝工具</b>裡更新指令和技能。</li>
 </ol>
 
@@ -40,4 +39,4 @@
 <pre><code>.\WinRei-Setup.exe --machine-remove</code></pre></li>
 </ol>
 <p>這會移除程式、服務、啟動項目和防火牆規則，所有 Mac 都無法再連線。專案副本仍留在 <code>%LOCALAPPDATA%\WinReiWorker</code>。請先確認裡面有沒有還需要的結果，再刪除這個資料夾。Mac 上的設定和執行記錄存放在 <code>~/Library/Application Support/WinRei</code>，請先中斷所有 PC 的連線，再刪除這個資料夾。</p>
-<p class="note">請不要手動刪除 <code>C:\Program Files\WinRei</code>。安裝程式需要其中的記錄才能清理其餘部分。</p>
+<p>請用安裝檔移除 <code>C:\Program Files\WinRei</code>，不要手動刪除。清理其餘部分時，會用到裡面的記錄。</p>

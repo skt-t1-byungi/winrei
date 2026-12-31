@@ -1,22 +1,16 @@
-# Windows Host · private preview
+# Windows Host
 
-[Continue here](handoff.md#current-state) · [Evidence](verification.md) · [Quick start in five languages](guide.txt) · [View QA](../../internal/host/hostui/README.md) · [First physical connection](../../docs/first-pair.md)
+[Current state and open checks](../../docs/first-pair.md) · [Checks on Windows](verification.md) · [Text in the package, in five languages](guide.txt) · [View QA](../../internal/host/hostui/README.md)
 
-Double-click `WinRei-Setup.exe` as a normal user for
-[machine setup](#machine-setup-for-the-first-trial). It installs on a new PC
-and updates when it finds both the service and the installation folder. The
-approval by Windows is normally the only question. A small window shows the progress,
-then it closes and WinRei Host opens. Setup leaves OpenSSH, personal
-credentials and RDP policy untouched.
+How to build `WinRei-Setup.exe` and what it does in detail. People who want to use
+WinRei start with the [installation guide](https://winrei.byungi.dev/docs/).
 
-Other windows appear only for a [failure](#failures-and-error-numbers), a
-busy or uncertain update, or a Host that did not open.
-The [command line](#machine-setup-for-the-first-trial) shows every detail and
-asks before it changes anything.
-
-Connecting a new Mac is on for [private use only](../../docs/wire-v1.md#review-status).
-A person must review it before any public release. The code from the Host
-window is the [only confirmation](#a-new-mac) that a new Mac needs.
+A double-click as a normal user installs on a new PC, or updates if the service
+and the installation folder are there. The approval by Windows is normally the only
+question. A small window shows the progress, then it closes and WinRei Host opens.
+Other windows appear only for a [failure](#failures-and-error-numbers), a busy or
+uncertain update, or a Host that did not open. OpenSSH, personal credentials and
+the RDP policy stay untouched.
 
 ## Build
 
@@ -36,8 +30,7 @@ Get-AuthenticodeSignature -LiteralPath $exe | Select-Object Status, SignerCertif
 
 The read-only `--pair-check` reports local prerequisites. It never reports
 `Ready` and still names enrollment as unsupported and under review. Use only
-its other entries. A successful probe alone grants no access. See the
-[next work](../../docs/first-pair.md#next-work).
+its other entries. A successful probe alone grants no access.
 
 The build runs a fixed local self-check against the packaged binary before
 writing checksums. It uses a temporary policy, the two-file proposal from
@@ -48,45 +41,18 @@ It makes no network connection.
 suggested next checks. It neither starts a service nor authorizes access.
 
 Keep the EXE with `NOTICES.txt`, `BUILD.txt`, `README.txt` and `SHA256SUMS`.
-The checksum detects changes but cannot authenticate a publisher. The private
-preview build checks the EXE before running it and records
-`Authenticode=NotSigned` in `BUILD.txt`. A different result stops packaging.
-Verify the EXE again before distribution and review the notices in
-[#84](https://github.com/skt-t1-byungi/winrei/issues/84).
-**Unsigned**. Windows may warn or block execution. Follow device policy.
+The build expects an unsigned EXE, records `Authenticode=NotSigned` in `BUILD.txt`
+and stops at any other result. Windows therefore shows an unknown publisher and
+may block the file. A checksum shows that it is intact, not who made it.
 
 After a change of `cmd/winrei-host/app.manifest`, run `go run manifest_gen.go`
 in that folder and commit `rsrc_windows_amd64.syso` too. It needs only Go and
 always gives the same bytes. `TestManifest` fails until the two match.
 
-## Per-user setup
+## Machine setup
 
-The settings-only preview cannot connect to a Mac. To use it separately,
-run `.\WinRei-Setup.exe --preview`. Install registers the current user's
-sign-in entry. Select Done to leave the app in the tray. For diagnostics
-before setup, use `--inspect`.
-The installed path is `%LOCALAPPDATA%\WinRei\WinRei-Host.exe`. Click the
-tray icon to open or hide the window. Right-click for pause, resume and quit.
-
-When the original receipt and binary match, Repair can restore a missing
-sign-in entry. The same external build can restore a missing app file.
-The external installer's `--install` option starts the tray and can restore
-a missing executable or registration from the same build. Use PowerShell
-`Start-Process -Wait -PassThru` to check the GUI installer's exit code.
-A changed binary, conflicting sign-in entry or damaged receipt can block
-setup. Preserve affected files and inspect ownership before proceeding.
-
-Quit the Host before running the **external** installer with `--uninstall`.
-Removal checks the binary digest and exact registration, removes only
-owned entries and pauses retained policy. State, receipts, logs, workspaces
-and unrelated files remain for review. A newer build requires deliberate
-removal of the old build. No automatic rollback or migration is claimed.
-
-## Machine setup for the first trial
-
-Follows [wire v1](../../docs/wire-v1.md). Separate from the
-per-user preview above. Use a setup EXE for these commands, never the
-installed program.
+Follows [wire v1](../../docs/wire-v1.md). Use a setup EXE for these commands, never
+the installed program.
 
 | Command | Effect |
 |---|---|
@@ -292,20 +258,26 @@ account identifiers, registry data and ledger contents private.
    directory or recursively remove the program folder. Leave unfamiliar
    files, workspaces, SSH settings and Windows profiles in place.
 
+### Earlier per-user preview
+
+`--preview`, `--install` and `--uninstall` belong to a settings-only preview in
+`%LOCALAPPDATA%\WinRei` that cannot connect to a Mac. Machine setup stops with step
+37 while it is installed. Quit it and run its own setup file with `--uninstall`.
+That removes only the entries it can verify and keeps state, logs, workspaces and
+unrelated files.
+
 ### Known gaps
 
 - The service keeps the default privileges of a virtual account, including
   impersonation. `RequiredPrivileges` is not set, because its exact stored
   form is unproven and a mismatch would strand a first install.
-- Seen on one real PC: install, removal, one update in place, service start,
-  DPAPI, process access, network lookup, both listeners, the firewall rules,
-  the worker and the window. See the [evidence](verification.md#on-the-real-pc).
-- The way back after a failed update has run only with real files in a
-  temporary folder and a replaced service manager.
-- On the first PC the panel failed during locked sign-in on `f30f5a5`.
-  [First unlock on `8042231`](../../docs/first-pair.md#sign-in-after-the-update)
-  brought the tray icon back without opening a window. Sign-in with a
-  different account still needs a check.
+- One real PC has gone through installation, updates and removal. The
+  [open checks](../../docs/first-pair.md#open-checks) list what is left, such as the
+  way back after a failed update and sign-in with another account.
+- An older Host reads the ledger of a newer one, but drops dates and notices with
+  its next change. Look at the list before you go back to an older version.
+- Too many registered Macs would not fit into one message to the window, by estimate
+  from about 70 with the longest names. Each needs a code from this PC.
 - The code is not hidden from screen capture. A program that runs as the same
   account, or somebody who watches a shared screen, can read it while it is
   open.
@@ -317,29 +289,24 @@ account identifiers, registry data and ledger contents private.
   and rechecks access for at most 32 changes at once. A pause or revocation
   between batches stops the next batch and triggers journal recovery.
   A blocked system call or a suspended worker can still delay the window.
-  [#80](https://github.com/skt-t1-byungi/winrei/issues/80) tracks a timed
-  check on the installed Host.
 - Just before resuming a suspended child, the worker confirms access with
   the service. A lost Mac connection before confirmation blocks the start.
   After confirmation, Pause waits for the worker's decision. Already running
-  jobs continue. See [#81](https://github.com/skt-t1-byungi/winrei/issues/81)
-  for the installed service check.
+  jobs continue.
 - The Host follows the Windows text size within the space available.
   A small window can limit the increase so that the connection code and
-  permissions stay visible together. Check display and text scale separately
-  on a real desktop in [#83](https://github.com/skt-t1-byungi/winrei/issues/83).
+  permissions stay visible together.
 - Setup checks for work under the update lock. A new command can still
-  start after the check. See [#82](https://github.com/skt-t1-byungi/winrei/issues/82)
-  for the remaining multi-account check.
-- The EXE is unsigned, so Windows shows an unknown publisher.
-- The service code had reviews by AI only.
+  start after the check.
+- Only AI has reviewed the service and setup code. See the
+  [review status](../../docs/wire-v1.md#review-status).
 
 ## Local execution boundary
 
 The harness accepts a principal and selected manifest. It reuses the
 repository input calculation and foreground examples. The v1 adapter tests
 use ephemeral SSH keys, approved synthetic identities and an isolated Windows worker.
-A real Mac uses the [machine setup](#machine-setup-for-the-first-trial).
+A real Mac uses the [machine setup](#machine-setup).
 Approved programs run with the signed-in user's permissions. Workspaces are not a sandbox.
 
 - Policy, accepted manifests, receipts and logs use per-user DPAPI. New

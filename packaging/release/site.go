@@ -2,12 +2,12 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
-	"strings"
 )
 
 const repo = "https://github.com/skt-t1-byungi/winrei"
@@ -74,32 +74,14 @@ func render(root fs.FS, dst, version string) error {
 	return guide(src, dst, version)
 }
 
-// guide fills in what the agents that set WinRei up may download.
+// guide names the release in the instructions for agents that set WinRei up.
 func guide(src fs.FS, dst, version string) error {
 	const name = "install.md"
 	raw, err := fs.ReadFile(src, name)
 	if err != nil {
 		return err
 	}
-	before, rest, ok := strings.Cut(string(raw), "<!-- distribution -->")
-	_, after, end := strings.Cut(rest, "<!-- /distribution -->")
-	if !ok || !end || strings.Contains(after, "<!-- distribution -->") {
-		return fmt.Errorf("check distribution markers in %s", name)
-	}
-	base := repo + "/releases/download/" + version + "/"
-	text := before + fmt.Sprintf(`Use the **%s** release for both computers.
-
-- [Mac DMG](%sWinRei.dmg) · Developer ID signed and notarized
-- [Windows setup](%sWinRei-Setup.exe) · **unsigned**. Windows may warn or block it.
-- [Checksums](%sSHA256SUMS) · [Notices and Windows instructions](%sNOTICES.txt)
-
-Check each file against SHA256SUMS before opening it. Stop on a mismatch or
-if the OS blocks installation. A matching hash cannot identify the publisher.
-Leave Windows setup to the user. Ask before replacing any existing app.
-`, version, base, base, base, base) + after
-	text = strings.ReplaceAll(text, "the locally built DMG", "the downloaded DMG")
-	text = strings.ReplaceAll(text, repo+"/blob/main/", repo+"/blob/"+version+"/")
-	return write(dst, name, []byte(text))
+	return write(dst, name, bytes.ReplaceAll(raw, []byte("{{version}}"), []byte(version)))
 }
 
 func write(dst, name string, data []byte) error {

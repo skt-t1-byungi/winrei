@@ -1,27 +1,29 @@
 <h1>安裝與連線</h1>
-<p class="intro">在 Mac 和 Windows PC 上裝好 WinRei，再輸入六位數字。每台 PC 只需要做一次。</p>
+<p class="intro">在 Mac 和 Windows PC 上裝好 WinRei，再輸入六位數字，就可以開始用了。每台 PC 只需要做一次。</p>
 
 <p class="note">也可以交給 Agent 處理：<a href="{{home}}#get-started">把一段話貼到 Claude Code 或 Codex</a>，它會裝好 Mac 這邊，再告訴你 PC 上要做什麼。</p>
 
 <h2 id="need">事前準備</h2>
 <ul>
-  <li><strong>Mac</strong>：搭載 Apple 晶片，macOS 14 或以上版本</li>
-  <li><strong>PC</strong>：Windows 11 x64，並裝好建置專案需要的工具，例如 .NET SDK。Windows 家用版尚未測試。</li>
-  <li><strong>同一個網路</strong>：Mac 和 PC 都要連上，而且你信任這個網路上的其他人</li>
+  <li><strong>Mac</strong>：搭載 Apple 晶片，macOS 14 或以上版本<br><a href="{{file "WinRei.dmg"}}">{{word "mac"}}</a></li>
+  <li><strong>PC</strong>：Windows 11 x64，已在專業版上測試<br><a href="{{file "WinRei-Setup.exe"}}">{{word "windows"}}</a></li>
 </ul>
+<p>兩台電腦要連上同一個網路，例如家裡或辦公室的 Wi-Fi。PC 上還要裝好建置專案需要的工具，例如 .NET SDK。</p>
 
 <h2 id="pc">1. 設定 PC</h2>
-<p class="note"><strong>安裝檔未經簽署。</strong>Windows 可能會顯示警告或封鎖執行。如果公司或學校禁止執行未簽署的程式，請遵守規定。</p>
 <div class="with">
 <ol class="steps">
-  <li>讓 PC 連上 Mac 所在的網路，再登入要用來執行指令的 Windows 帳戶。WinRei Host 只在這個帳戶和這個網路下運作。<a href="{{file "WinRei-Setup.exe"}}">{{word "windows"}}</a></li>
-  <li>在下載資料夾開啟 PowerShell，執行下面的指令。得到的雜湊值必須與<a href="{{file "SHA256SUMS"}}">公布的檢查碼</a>一致。字母大小寫不同沒有關係。
-    <pre><code>Get-FileHash .\WinRei-Setup.exe</code></pre></li>
-  <li>按兩下 <code>WinRei-Setup.exe</code>，Windows 詢問是否允許變更時，選擇「是」。</li>
+  <li>讓 PC 連上 Mac 所在的網路，再用你平常開發用的帳戶登入 Windows。PC 上的 App WinRei Host 會綁定這個帳戶和網路，<a href="{{page "manage"}}#change">之後也可以更換</a>。</li>
+  <li>按兩下 <code>WinRei-Setup.exe</code>，Windows 詢問是否允許變更時，選擇「是」。安裝檔目前還沒有簽署，所以會顯示「未知的發行者」。如果 Windows 封鎖執行，請先依下方的「核對下載的檔案」確認，再決定是否執行。</li>
   <li>安裝完成後，WinRei Host 會自動開啟。PC 這邊就準備好了。</li>
 </ol>
 <figure>{{shot "pc-first" "剛裝好的 WinRei Host。還沒有連接任何 Mac，可以按一下「連接 Mac」。"}}<figcaption>PC 上剛裝好的 WinRei Host</figcaption></figure>
 </div>
+<details>
+<summary>核對下載的檔案</summary>
+<p>如果想在開啟之前核對一下，請在下載資料夾開啟 PowerShell，執行下面的指令。結果和 <a href="{{file "SHA256SUMS"}}">SHA256SUMS</a> 裡的一致就沒問題，字母大小寫不同也沒關係。</p>
+<pre><code>Get-FileHash .\WinRei-Setup.exe</code></pre>
+</details>
 <details>
 <summary>安裝會對 PC 做哪些變更</summary>
 <table>
@@ -37,7 +39,7 @@
 <h2 id="mac">2. 設定 Mac</h2>
 <div class="with">
 <ol class="steps">
-  <li>打開 <code>WinRei.dmg</code>，把 WinRei 拖到「應用程式」檔案夾，再從那裡打開。<a href="{{file "WinRei.dmg"}}">{{word "mac"}}</a></li>
+  <li>打開 <code>WinRei.dmg</code>，把 WinRei 拖到「應用程式」檔案夾，再從那裡打開。</li>
   <li>保持勾選 <code>winrei</code> 指令和你在用的 Agent，然後按一下<b>安裝所選項目</b>。完成後按一下<b>繼續</b>。</li>
   <li>macOS 詢問是否允許 WinRei 尋找區域網路上的裝置時，請選擇允許。WinRei 需要這項權限才能找到 PC。</li>
 </ol>
@@ -50,19 +52,19 @@
 <figure><figcaption><strong>PC</strong>連線碼會顯示在這裡</figcaption>{{shot "pc-code" "WinRei Host 顯示六位數連線碼、剩餘時間，以及輸入連線碼的 Mac 可以做什麼。"}}</figure>
 <figure><figcaption><strong>Mac</strong>在這裡輸入</figcaption>{{shot "mac-code" "在 Mac 上的 WinRei 輸入了六位數字。"}}</figure>
 </div>
-<p class="note"><strong>請像保管密碼一樣保管連線碼。</strong>誰先輸入，誰就能連上，而連上的 Mac 可以用你的 Windows 帳戶<a href="{{page "security"}}#rights">執行任何指令</a>。別把它貼到聊天室，也別讓它出現在分享的螢幕上。</p>
 <ol class="steps">
-  <li>在 PC 上按一下<b>連接 Mac</b>。連線碼兩分鐘內有效。請不要隱藏視窗，否則連線碼會失效。</li>
+  <li>在 PC 上按一下<b>連接 Mac</b>，視窗會顯示連線碼。連線碼只能用一次，兩分鐘內有效。連上之前，請讓視窗一直開著。</li>
   <li>在 Mac 上，從<b>附近的 PC</b>選擇這台 PC，按一下<b>繼續</b>。</li>
   <li>輸入六位數字，按一下<b>連線</b>。</li>
-  <li>PC 上會顯示這台 Mac 的名稱。是你的 Mac 就按一下<b>關閉</b>，不認得就按一下<b>中斷連線</b>。</li>
+  <li>PC 上顯示出你的 Mac 名稱後，按一下<b>關閉</b>。如果是別的 Mac，請按一下<b>中斷連線</b>。</li>
 </ol>
 <figure>{{shot "pc-notice" "WinRei Host 顯示剛連上的 Mac 名稱，並提供「中斷連線」和「關閉」。"}}<figcaption>PC 會告訴你連上的是哪台 Mac</figcaption></figure>
+<p>已連線的 Mac 會用你的 Windows 帳戶在 PC 上執行指令，所以請只連接自己的 Mac。詳情請看<a href="{{page "security"}}#rights">已連線的 Mac 能做什麼</a>。</p>
 
 <h2 id="try">4. 試試看</h2>
-<p>第一次會傳送整個專案，但不包括 Git 忽略的檔案和疑似機密的檔案，之後只傳送修改過的部分。想先看看會傳送哪些檔案，可以在專案資料夾裡執行 <code>winrei preview --json</code>。它只列出檔案，不會傳送任何內容。</p>
 <p>在 Mac 上用 Claude Code 或 Codex 開啟一個專案，直接說：</p>
 <blockquote>在我的 Windows PC 上建置這個 App，把打開後的第一個視窗給我看。</blockquote>
-<p>也可以在專案資料夾裡執行你平常用的指令。</p>
+<p>也可以直接用終端機。在專案資料夾裡，把 <code>winrei run --</code> 加在平常用的指令前面就行。</p>
 <pre><code>winrei run -- dotnet test</code></pre>
+<p>除了 Git 忽略的檔案和可能含有機密資訊的檔案，WinRei 會把整個專案傳送過去，之後只傳送修改過的部分。想知道會傳送哪些檔案，可以執行 <code>winrei preview --json</code>。它只列出檔案，不會傳送。</p>
 <p>如果終端機找不到 <code>winrei</code>，請先<a href="{{page "troubleshooting"}}#tools">把它所在的資料夾加入 PATH</a>。</p>

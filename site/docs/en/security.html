@@ -1,30 +1,29 @@
 <h1>Security</h1>
-<p class="intro">WinRei lets one computer run commands on another. Here is what that means, and how the connection is protected.</p>
-
-<h2 id="rights">What a connected Mac can do</h2>
-<ul>
-  <li><strong>Run any command</strong> as the Windows account that WinRei Host was installed with. It can also reach files outside the project.</li>
-  <li><strong>Possibly control the whole PC</strong> if that is an administrator account. WinRei runs commands with the account’s ordinary rights, but Windows doesn’t guarantee that a hostile program can’t get more. Pausing or disconnecting can’t stop a Mac that has already done so.</li>
-  <li><strong>Capture windows.</strong> WinRei itself captures only windows of apps that the Mac started. Don’t take that as a barrier. A program that the Mac runs may see the whole screen.</li>
-</ul>
-<p>Connect only Macs that you trust. To limit what a Mac can reach, install WinRei Host with a standard Windows account.</p>
+<p class="intro">WinRei lets your Mac run commands on your PC. This page explains how the connection is protected and what a connected Mac can do.</p>
 
 <h2 id="connection">How the connection is protected</h2>
 <ul>
-  <li>The code is valid for two minutes, works once and allows five tries. The code itself is never sent. Someone on your network who sees it in that time could connect first or pose as your PC.</li>
+  <li>Only a Mac that enters the code can connect. The code works once, lasts two minutes and stops working after five wrong tries. The code itself is never sent over the network. Keep it to yourself until your Mac is connected.</li>
   <li>After that, each Mac has a key of its own in its Keychain, separate from your SSH keys. The Mac refuses a PC that answers with a different key.</li>
-  <li>Files and commands travel over SSH, straight from one computer to the other. There is no WinRei server.</li>
+  <li>Files and commands travel over SSH, straight from one computer to the other. There is no WinRei server in between.</li>
   <li>The PC accepts connections only on the network you installed it on, and it names every new Mac that connects.</li>
+  <li>You can <a href="{{page "manage"}}#pause">pause access or disconnect a Mac</a> on the PC at any time.</li>
 </ul>
 
-<h2 id="limits">Known limits</h2>
+<h2 id="rights">What a connected Mac can do</h2>
 <ul>
-  <li><strong>No outside audit.</strong> So far only AI has reviewed the connection and the setup. The library behind the code exchange, <a href="https://github.com/backkem/spake2-go"><code>spake2-go</code></a>, has never been audited either.</li>
-  <li><strong>The Windows setup file isn’t signed.</strong> A matching checksum shows that the file is intact. It doesn’t prove who made it.</li>
-  <li><strong>Secrets are recognized by pattern.</strong> WinRei leaves out files such as <code>.env</code> and hides values that look like secrets, but it will miss some. Before the first run of a project, look through the files that <code>winrei preview --json</code> lists.</li>
-  <li><strong>The PC has a name on the network.</strong> On a private network, other devices can see the computer name while access isn’t paused. On a public one, WinRei uses a neutral name.</li>
-  <li><strong>Programs on the PC are trusted.</strong> One that runs as the same Windows account can read the code from the screen or close the notice about a new Mac.</li>
-  <li><strong>Your agent sees the results.</strong> Output and screenshots it reads go to its AI service.</li>
+  <li>Run commands with the Windows account that WinRei Host was installed with. The programs it runs can do whatever that account can, including reading files outside the project and seeing the screen.</li>
+  <li>Send project files to the PC and bring results back.</li>
+  <li>Capture the windows of apps that it started.</li>
+</ul>
+<p>So connect only your own Macs. If WinRei Host is installed with an administrator account, think of it as access to the whole PC. To narrow that down, install it with a standard Windows account.</p>
+
+<h2 id="limits">Good to know</h2>
+<ul>
+  <li>WinRei doesn’t send files such as <code>.env</code> and hides values in the output that look like secrets. It looks for common patterns, so it can miss some. Before the first run of a project, take a look at the files that <code>winrei preview --json</code> lists.</li>
+  <li>The output and screenshots your agent reads go to its AI service, like the rest of your chat.</li>
+  <li>On a private network, other devices can see the name of your PC. On a public one, they see a neutral name such as Windows PC 7K2M.</li>
+  <li>WinRei is still an early version. So far only AI has reviewed the connection and setup code, and there has been no outside audit. The Windows setup file isn’t signed yet either. You can check that your download is intact with its <a href="{{page "install"}}#pc">checksum</a>.</li>
 </ul>
 
 <h2 id="report">Report a vulnerability</h2>

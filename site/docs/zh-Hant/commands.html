@@ -29,18 +29,18 @@ winrei screenshot --out window.png ID          <i># 擷取 App 視窗</i></code>
 
 <h2 id="files">檔案</h2>
 <table>
-  <tr><th scope="row"><code>winrei preview</code></th><td>查看會傳送多少個檔案、哪些不會傳送。被 Git 忽略的大多只顯示數量，加上 <code>--json</code> 可以列出所有檔案。</td></tr>
+  <tr><th scope="row"><code>winrei preview</code></th><td>查看會傳送多少個檔案、哪些不會傳送。被 Git 忽略的檔案大多只顯示數量，加上 <code>--json</code> 可以列出所有檔案。</td></tr>
   <tr><th scope="row"><code>winrei pull --out FILE PATH</code></th><td>從 PC 取回一個檔案</td></tr>
   <tr><th scope="row"><code>winrei conflict ID</code></th><td>列出在 PC 上被改過的檔案</td></tr>
   <tr><th scope="row"><code>winrei resolve --mac PATH --pc PATH ID</code></th><td>為每個檔案決定保留哪個版本。<code>all</code> 代表所有檔案。</td></tr>
-  <tr><th scope="row"><code>winrei run --allow-once PATH -- PROGRAM …</code></th><td>臨時傳送一個平常不會傳送的檔案，例如 <code>.env</code>，僅限這一次。金鑰、<code>.npmrc</code> 之類的登入憑證、被 Git 忽略的檔案和你自行排除的檔案都無法這樣傳送。</td></tr>
+  <tr><th scope="row"><code>winrei run --allow-once PATH -- PROGRAM …</code></th><td>只在這一次傳送平常不會傳送的檔案，例如 <code>.env</code>。金鑰、<code>.npmrc</code> 之類存有登入資訊的檔案、被 Git 忽略的檔案和你自行排除的檔案都無法這樣傳送。</td></tr>
 </table>
 
 <h2 id="pcs">PC</h2>
 <table>
   <tr><th scope="row"><code>winrei list</code></th><td>列出你的 PC</td></tr>
   <tr><th scope="row"><code>winrei inspect</code></th><td>實際執行指令並傳送一個小檔案，檢查連線</td></tr>
-  <tr><th scope="row"><code>winrei default NAME</code></th><td>設定指令和專案都沒有指定時使用的 PC</td></tr>
+  <tr><th scope="row"><code>winrei default NAME</code></th><td>設為預設 PC。指令和專案都沒有指定 PC 時，就會用這台</td></tr>
   <tr><th scope="row"><code>winrei map NAME</code></th><td>這個專案固定使用這台 PC</td></tr>
   <tr><th scope="row"><code>winrei desktop</code></th><td>以 Windows App 打開 PC 的畫面</td></tr>
   <tr><th scope="row"><code>winrei revoke NAME</code></th><td>中斷一台 PC 的連線</td></tr>

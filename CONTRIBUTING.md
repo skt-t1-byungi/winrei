@@ -11,7 +11,8 @@
 
 ## Build
 
-You need Go 1.27.5 and Git. Build both apps from the same commit.
+To use WinRei, take the [installers](https://github.com/skt-t1-byungi/winrei/releases).
+To change it, you need Go 1.27.5 and Git. Build both apps from the same commit.
 
 ### Mac app, CLI and skill
 
@@ -22,7 +23,7 @@ Choose how to sign before building.
   [Developer ID guide](packaging/macos/README.md). Keep it set for verification.
 - **Try the CLI with an ad hoc build.** Leave that variable unset. The app and
   CLI cannot read each other's pairing keys, even in the same build.
-  [Pair in the terminal](docs/install.md#3-connect-them) and keep that CLI.
+  [Pair in the terminal](packaging/macos/README.md#pair-an-ad-hoc-build) and keep that CLI.
 
 Run from the repository root.
 
@@ -49,7 +50,7 @@ $out = Join-Path $env:TEMP ([guid]::NewGuid().ToString("N"))
 explorer $out
 ```
 
-The [installation guide](docs/install.md) takes it from there.
+The [installation guide](https://winrei.byungi.dev/docs/#pc) takes it from there.
 
 ## Test
 
@@ -114,7 +115,7 @@ The [specification](docs/README.md) says what WinRei does, the
    ID. New behavior gets the next unused ID in its area. A retired ID points to
    its replacement. Never renumber the others.
 3. In the same pull request, update the map, the checks and, if affected, the
-   release plan, both READMEs, the guides and the agent instructions. Keep the
+   release plan, all five READMEs, the [website](site/README.md) and the agent instructions. Keep the
    original Korean questions, and link a replaced entry to the new decision.
 4. Record the accepted change in [changes.md](docs/changes.md) with its date,
    reason and approval. Claim that something works only with evidence. A merge
@@ -136,7 +137,7 @@ exact instance, so this needs a decision before any code.
 
 ## Check documents
 
-- Follow the links and anchors from both READMEs, the map and AGENTS.md.
+- Follow the links and anchors from the READMEs, the map and AGENTS.md.
 - Every active ID leads to a requirement and at least one check.
 - Mark proposed examples and checks that nobody has run.
 - Remove names, network addresses, codes, credentials and private logs.

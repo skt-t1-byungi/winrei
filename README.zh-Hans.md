@@ -2,6 +2,9 @@
 
 [English](README.md) · [한국어](README.ko.md) · [日本語](README.ja.md) · **简体中文** · [繁體中文](README.zh-Hant.md)
 
+[安装与连接](https://winrei.byungi.dev/zh-hans/docs/) · [命令](https://winrei.byungi.dev/zh-hans/docs/commands/) ·
+[疑难解答](https://winrei.byungi.dev/zh-hans/docs/troubleshooting/) · [安全](https://winrei.byungi.dev/zh-hans/docs/security/)
+
 **用 Claude Code 或 Codex 远程开发 Windows 应用。装好 WinRei，输入六位数字就能开始。**
 
 有了 WinRei，Mac 上的 Agent 就能在同一网络里的 Windows PC 上构建并运行你的应用，
@@ -26,7 +29,7 @@
 Agent 会把刚改好的代码拿到 PC 上构建，再截下实际打开的窗口来检查。
 要是按钮显示不全，它会改好代码，重新运行一遍。
 
-[让 AI 来安装](#让-ai-来安装) · [手动安装](https://winrei.byungi.dev/zh-hans/docs/)
+[让 AI 来安装](#让-ai-来安装) · [手动安装](#手动安装)
 
 ## 这些事都不用再做
 
@@ -50,9 +53,20 @@ CLAUDE.md 里什么都不用加。
 https://winrei.byungi.dev/install.md
 ```
 
-两个安装文件都在 [Releases](https://github.com/skt-t1-byungi/winrei/releases) 页面。
-首个 Alpha 版发布之前，请[从源码构建](CONTRIBUTING.md#build)（英文）。
-系统要求和手动安装步骤见[安装与连接](https://winrei.byungi.dev/zh-hans/docs/)。
+Agent 会装好 Mac 这边，再在对话里告诉你 PC 上要做什么。
+
+## 手动安装
+
+准备一台搭载 Apple 芯片的 Mac（macOS 14 或更高版本）和一台 Windows 11 x64 PC，
+接入同一个网络。
+
+1. 从 [Releases](https://github.com/skt-t1-byungi/winrei/releases) 下载同一版本的
+   `WinRei.dmg` 和 `WinRei-Setup.exe`。
+2. 在 PC 上双击 `WinRei-Setup.exe`。在 Mac 上打开 `WinRei.dmg`，把 WinRei 拖到
+   “应用程序”文件夹，打开它，再点击**安装所选内容**。
+3. 在 PC 上点击**连接 Mac**。在 Mac 上选择这台 PC，输入显示的六位数字。
+
+每一步的截图见[安装与连接](https://winrei.byungi.dev/zh-hans/docs/)。
 
 ## 参与开发
 

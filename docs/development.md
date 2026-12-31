@@ -45,8 +45,9 @@ open "$out/package/WinRei.dmg"
 ```
 
 The local image defaults to ad hoc signatures. See the [Mac signing guide](../packaging/macos/README.md)
-for Developer ID builds and the disposable Keychain test. Notarization and
-release validation remain open. Open the app for per-user setup. Review the
+for Developer ID builds and the disposable Keychain test, and
+[Prepare an alpha](../packaging/README.md) for signed and notarized installers.
+Open the app for per-user setup. Review the
 selected tools, then install them. Healthy installations show their status.
 Reinstall is offered for missing or unusable managed components. Check
 unexpected paths in Finder before deciding how to handle existing files.
@@ -61,7 +62,7 @@ shell profiles intact. A GUI launched by Finder may have a different PATH.
 - Run `WINREI_TEST_BONJOUR=1 go test -count=1 -v ./internal/devices` for the
   local discovery check. The proposed Bonjour service is `_winrei._tcp`.
   Discovery alone gives no authority.
-- Follow the [view QA guide](../internal/macui/README.md) for bilingual scenes.
+- Follow the [view QA guide](../internal/macui/README.md) for scenes in all five languages.
   The `e2e` tag uses synthetic data. The normal app reads local device
   and job metadata and asks a ready PC about running jobs. The rest of its
   menu reflects the last saved observations.
@@ -189,7 +190,7 @@ the linked issue so they survive the merge.
    Keep each revision usable. If neither half is safe alone, merge one
    reviewed combined PR and link it from the superseded PRs. Verify the
    resulting `main` tree against the tested source.
-3. For changes that need a [physical check](first-pair.md#next-work), run the
+3. For changes that need a [physical check](first-pair.md#open-checks), run the
    relevant [acceptance cases](acceptance.md) on the merged revision with
    the required device approvals. Record the build, environment, commands
    and results on the issue. Leave blocked or skipped checks open.

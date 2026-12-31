@@ -31,16 +31,17 @@ The order of the languages and pages is in [pages.go](../packaging/release/pages
   line. Change a fact in all five. Use the words of the apps for buttons and
   menus: [Mac](../internal/macui/words.json),
   [Windows](../internal/host/locale/catalog_windows.go) and the terms of macOS
-  and Windows in that language. The [install](../docs/install.md),
-  [command](../docs/cli.md) and [troubleshooting](../docs/troubleshooting.md)
-  guides on GitHub have more detail, in English. Change a fact there too.
+  and Windows in that language. These pages are the only user guide. The READMEs,
+  [install.md](install.md) and the [text in the Windows package](../packaging/windows/guide.txt)
+  repeat the installation steps, so change those there too. The exact behavior of
+  the commands is in [cli.md](../docs/cli.md).
 - **Pictures of the apps:** draw them with the UI code of the apps and made-up
   names, never from a real device. Take all languages again, so that a picture and the
   text next to it show the same words. The English file name and size are the
   same in every language.
-- **Download links:** the [release workflow](../packaging/README.md) sets the
-  version and both links. Until then `install.md` points to the build steps in
-  `CONTRIBUTING.md`, between its distribution markers.
+- **Download links:** the version comes from the [release](../packaging/README.md),
+  also for `{{version}}` in `install.md`. Text on `main` reaches readers with the next
+  release.
 - **AI setup:** [install.md](install.md) is the agent guide. Serve it as
   Markdown at `/install.md` from the site root. Keep links inside it absolute.
   The READMEs and the landing pages use a short request followed on the next line
@@ -58,8 +59,9 @@ The order of the languages and pages is in [pages.go](../packaging/release/pages
   ```
 
 - **Tone:** the landing page introduces the product. The docs tell what to do, in the order
-  in which it is done. Say what the reader gets, in plain
-  sentences.
+  in which it is done. Say what the reader gets, in plain sentences and in the words
+  people really use in that language. Name a risk once, in the place where the reader
+  can act on it, and say what to do. Don't repeat it as a warning elsewhere.
 - **Pictures:** the agent on the Mac is ink and the sample app on the PC is white,
   in every scene, with one cut corner. Red is only for small marks.
 - **The two windows with the code** follow the real apps (`pairing_windows.go` in
@@ -111,13 +113,9 @@ The order of the languages and pages is in [pages.go](../packaging/release/pages
 
 ## Before it goes public
 
-- Wait for the owner's publication decision in [#24](https://github.com/skt-t1-byungi/winrei/issues/24).
-  Check the repository and guide links from a signed-out browser before publishing.
-- When the installers are available, verify the actual `WinRei.dmg` and
-  `WinRei-Setup.exe` links. Update the site, all READMEs and the installation
-  guide together. Include the signing status and any required notices.
-- Verify the canonical and language links on `https://winrei.byungi.dev`.
-  Check that `/install.md` returns the guide without signing in. Add an image
-  for link previews.
-- Compare the setup steps, requirements and access section with the installation
-  guide and `SECURITY.md`.
+- Publishing needs the owner's decision and a public repository. See
+  [Prepare an alpha](../packaging/README.md).
+- Signed out, open the site at `https://winrei.byungi.dev`, both downloads, the
+  language links, `/install.md` and the links to GitHub.
+- Compare the signing status on the installation page with the files of the release.
+- Add an image for link previews.

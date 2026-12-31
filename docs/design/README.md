@@ -39,10 +39,8 @@ numerals for codes and timers, and one hexagon field behind device names.
 The field keeps its pattern and changes color with state: pale blue when
 available, slate when held (paused, unreachable, revoking) and red on a
 safety stop. Use at
-most one accent per surface. `body.plain` removes the layer and
-`body.light` returns titles to regular weight; the playground compares
-both, plus a heavier `body.rei` variant with ink title bars. Avoid copying marks, lettering or layouts from any
-existing work.
+most one accent per surface. Avoid copying marks, lettering or layouts
+from any existing work.
 
 ## From pairing to work
 
@@ -121,19 +119,10 @@ winrei: lab-pc (x64) · failed (exit 1) · 18 s
 The scenes in [qa.go](../../internal/macui/qa.go) and the `--preview` windows of the
 Host draw the pictures above. Replace a picture when its screen changes.
 
-[screens.html](screens.html) shows the first proposal, before the apps existed.
-The boards live in [boards.js](boards.js), shared with the playground, and use
-[shared CSS](screens.css). They no longer match the apps.
-
-[playground.html](playground.html) pairs each board with a user story, its
-requirement IDs and spec-derived variant states. Review criteria, edit copy or
-tokens there, then export the feedback as Markdown to apply to `boards.js`.
-
 ## Artwork and attribution
 
-Both apps embed the one folder [internal/design/assets](../../internal/design/assets),
-and the boards use the same files. [assets](assets/) here holds what no app
-embeds: the macOS icon, icons of planned features, earlier candidates and the
+Both apps embed the one folder [internal/design/assets](../../internal/design/assets).
+[assets](assets/) here holds what no app embeds: the macOS icon, icons of planned features, earlier candidates and the
 SVG sources of rendered PNGs. The apps draw the menu bar and tray glyphs from
 their SVGs for the bar and the display. The wordmark PNGs
 preserve the lettering across systems.

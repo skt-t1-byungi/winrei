@@ -130,11 +130,15 @@ jobs:
         run: |
           digest=$(sha256sum assets/SHA256SUMS | cut -d' ' -f1)
           cat > notes.md <<EOF
-          Mac (Apple Silicon) is Developer ID signed and notarized.
-          Windows 11 x64 setup is unsigned. Windows may warn or block it.
-          Windows 설치 파일은 서명되지 않아 경고가 표시되거나 실행이 차단될 수 있습니다.
+          Install \`WinRei-Setup.exe\` on your Windows 11 x64 PC and \`WinRei.dmg\` on your Apple Silicon Mac, then type the six-digit code from the PC into the Mac.
+          PC에는 \`WinRei-Setup.exe\`, Mac에는 \`WinRei.dmg\`를 설치하고 PC에 나온 여섯 자리 코드를 Mac에 입력하세요.
 
-          [Install and verify](https://github.com/$GITHUB_REPOSITORY/blob/$WINREI_VERSION/docs/install.md) · [Build run](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)
+          [Installation guide](https://winrei.byungi.dev/docs/) · [설치 안내](https://winrei.byungi.dev/ko/docs/) · [インストール](https://winrei.byungi.dev/ja/docs/) · [安装](https://winrei.byungi.dev/zh-hans/docs/) · [安裝](https://winrei.byungi.dev/zh-hant/docs/)
+
+          The Mac app is signed and notarized. The Windows setup file is not signed yet, so Windows shows an unknown publisher and may block it.
+          Mac 앱은 서명과 공증을 마쳤습니다. Windows 설치 파일은 아직 서명이 없어 ‘알 수 없는 게시자’라고 나오며, Windows가 실행을 막을 수도 있습니다.
+
+          [Build run](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)
           Source commit $GITHUB_SHA
           SHA256SUMS digest $digest
           EOF

@@ -18,15 +18,14 @@
 <p>To connect again, you need a new code. Your projects then go to new folders on the PC. Install their dependencies there again. Files that you made on the PC, such as an <code>.env</code>, stay in the old folders.</p>
 
 <h2 id="change">Use another account or network</h2>
-<p>WinRei Host works with the Windows account and the network it was installed with. To change either, do only the last step of <a href="#remove">Remove</a>, install it again and connect your Mac with a new code.</p>
-<p>If the Mac already knows a PC at that address, the page for the code shows its name. If that is the PC you have just set up again, go on. It takes the place of its old entry and keeps your default PC and the PCs of your projects. If it is a different PC, choose <b>Cancel</b>. Turn that PC on and connect it again with a new code first, then this one.</p>
-<p>If the Mac then lists the same PC twice, disconnect the older entry, choose the default again and repeat <code>winrei map</code> in projects with a PC of their own.</p>
-<p>In any case, your projects go to new folders on the PC, as after every new connection.</p>
+<p>WinRei Host is tied to the Windows account and network it was installed with. To change either, do the last step of <a href="#remove">Remove</a>, install it again and connect your Mac with a new code.</p>
+<p>If the Mac already knows a PC at that address, the code screen shows its name. If it’s the PC you just set up again, go on. Your default PC and the PCs of your projects stay as they are. If it’s a different PC, choose <b>Cancel</b>, reconnect that PC with a new code first, then return to this one.</p>
+<p>If the Mac lists the same PC twice afterwards, disconnect the older entry, choose the default again and repeat <code>winrei map</code> in projects that are set to a specific PC. Your projects go to new folders on the PC, as after every new connection.</p>
 
 <h2 id="update">Update</h2>
-<p>Update both computers together.</p>
+<p>Update both computers together. The new files are under <a href="{{page "install"}}#need">What you need</a>.</p>
 <ol class="steps">
-  <li><strong>PC.</strong> Open the new <code>WinRei-Setup.exe</code> and approve the change. Your connected Macs, the pause setting and your project copies are kept. If a command is still running, setup asks first. If you go on, Macs can’t use the PC until the command has ended and you open WinRei Host again.</li>
+  <li><strong>PC.</strong> Double-click the new <code>WinRei-Setup.exe</code> and choose Yes when Windows asks. Your connected Macs, the pause setting and your project copies are kept. If a command is still running, setup asks before it goes on. If you continue, open WinRei Host again once the command has ended. Until then, your Mac can’t use the PC.</li>
   <li><strong>Mac.</strong> Replace WinRei in Applications and open it. Under <b>Install tools</b>, update the command and the skills.</li>
 </ol>
 
@@ -40,4 +39,4 @@
 <pre><code>.\WinRei-Setup.exe --machine-remove</code></pre></li>
 </ol>
 <p>This removes the program, the service, the startup entry and the firewall rules, and ends the access of every Mac. The copies of your projects stay in <code>%LOCALAPPDATA%\WinReiWorker</code>. Check them for results you still need, then delete the folder. The Mac keeps its settings and past jobs in <code>~/Library/Application Support/WinRei</code>. Delete that folder only after every PC is disconnected.</p>
-<p class="note">Don’t delete <code>C:\Program Files\WinRei</code> by hand. Setup needs the records in it to remove the rest.</p>
+<p>Let the setup file remove <code>C:\Program Files\WinRei</code> instead of deleting it by hand. It needs the records in there to clean up the rest.</p>

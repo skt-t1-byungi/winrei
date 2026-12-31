@@ -65,7 +65,7 @@ cloud control plane.
 [MyGo Native UI](https://mygo.run/docs/ui) for the Mac app and the Windows
 Host interface. Build views in Go with `ui.View` and MyGo widgets. Use the
 system menu bar and tray for desktop entry points. MyGo renders the views
-itself. The [HTML boards](design/README.md) are design references only.
+itself. The [design baseline](design/README.md) is a reference only.
 
 Keep MyGo in the presentation layer. On Mac the CLI and app call the same
 core. On Windows the interactive UI presents Host state and requests actions.
