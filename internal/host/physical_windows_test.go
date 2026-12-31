@@ -10,10 +10,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
+	"unsafe"
 
 	"github.com/skt-t1-byungi/winrei/internal/contract"
 	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
@@ -46,7 +49,7 @@ func TestPhysicalDesktop(t *testing.T) {
 	}
 	exe := filepath.Join(t.TempDir(), "Canvas.exe")
 	fx := filepath.Join(os.Getenv("SystemRoot"), "Microsoft.NET", "Framework64", "v4.0.30319")
-	cmd := exec.Command(filepath.Join(fx, "csc.exe"), "/nologo", "/target:winexe", "/codepage:65001", "/out:"+exe, "/lib:"+filepath.Join(fx, "WPF"), "/r:WindowsBase.dll,PresentationCore.dll,PresentationFramework.dll,System.Xaml.dll,UIAutomationClient.dll,UIAutomationTypes.dll", filepath.Join("..", "..", "testdata", "uia", "Canvas.cs"))
+	cmd := exec.Command(filepath.Join(fx, "csc.exe"), "/nologo", "/target:winexe", "/codepage:65001", "/out:"+exe, "/lib:"+filepath.Join(fx, "WPF"), "/r:WindowsBase.dll,PresentationCore.dll,PresentationFramework.dll,System.Xaml.dll", filepath.Join("..", "..", "testdata", "uia", "Canvas.cs"))
 	if b, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%s %v", b, err)
 	}
@@ -55,6 +58,7 @@ func TestPhysicalDesktop(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("fixture SHA256=%x", sha256.Sum256(b))
+	testLauncher(t)
 	for _, name := range strings.Fields("see0 see1 see2 uifake uiwrong denied observe scope stale invoke drag0 element visual typing pointer fake wrong obscure0 pause0 lost0 drag1 drag2 obscure1 obscure2 pause1 pause2 lost1 lost2") {
 		if !t.Run(name, func(t *testing.T) { checkCanvas(t, exe, name) }) {
 			break
@@ -482,4 +486,59 @@ func (a *canvasTest) pointer(r *v1.Shot, pos [4]int32) {
 	if countEvent(log, "wheel") != 2 || !strings.Contains(log, "delta=-120 side=left") || !strings.Contains(log, "delta=120 side=left") || countEvent(log, "double") != 1 || countEvent(log, "menu") != 1 {
 		a.t.Fatal("pointer evidence mismatch")
 	}
+}
+
+// The launcher belongs to this test process, not the product. Windows may
+// account for UI Automation's SetFocus as input, so request foreground on
+// our own launcher once before granting any control. No refocusing in a run.
+func testLauncher(t *testing.T) {
+	t.Helper()
+	u := windows.NewLazySystemDLL("user32.dll")
+	ready := make(chan windows.HWND, 1)
+	stop, closed := make(chan struct{}), make(chan struct{})
+	go func() {
+		runtime.LockOSThread()
+		defer close(closed)
+		class, _ := windows.UTF16PtrFromString("STATIC")
+		name, _ := windows.UTF16PtrFromString("WinRei   |   Drawing QA   |   Input test")
+		h, _, _ := u.NewProc("CreateWindowExW").Call(0, uintptr(unsafe.Pointer(class)), uintptr(unsafe.Pointer(name)), 0x90c00001, 16, 18, 360, 64, 0, 0, 0, 0)
+		if h == 0 {
+			ready <- 0
+			return
+		}
+		defer u.NewProc("DestroyWindow").Call(h)
+		ready <- windows.HWND(h)
+		peek, dispatch := u.NewProc("PeekMessageW"), u.NewProc("DispatchMessageW")
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			var m [8]uintptr
+			if ok, _, _ := peek.Call(uintptr(unsafe.Pointer(&m[0])), 0, 0, 0, 1); ok != 0 {
+				dispatch.Call(uintptr(unsafe.Pointer(&m[0])))
+			} else {
+				time.Sleep(time.Millisecond)
+			}
+		}
+	}()
+	t.Cleanup(func() { close(stop); <-closed })
+	h := <-ready
+	if h == 0 {
+		t.Fatal("cannot create test launcher")
+	}
+	if windows.GetForegroundWindow() != h {
+		cmd := exec.Command(filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe"), "-NoProfile", "-NonInteractive", "-Command", fmt.Sprintf(
+			"Add-Type -AssemblyName UIAutomationClient; $w=[Windows.Automation.AutomationElement]::FromHandle([IntPtr]%d); if($w.Current.ProcessId -ne %d){exit 1}; $w.SetFocus()", h, os.Getpid()))
+		cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW}
+		if err := cmd.Run(); err != nil {
+			t.Fatal("launcher focus request", err)
+		}
+	}
+	time.Sleep(250 * time.Millisecond)
+	if windows.GetForegroundWindow() != h {
+		t.Fatal("test launcher not in foreground")
+	}
+	t.Log("foreground test launcher verified before grant")
 }
