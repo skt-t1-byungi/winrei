@@ -21,6 +21,7 @@ var errGitRules = errors.New("cannot check Git ignore rules; check Git installat
 // particular, .gitignore can itself be ignored or above the selected project.
 // Never copy rule contents or absolute paths into a receipt.
 type liveRules struct {
+	index      *liveIndex
 	top        string
 	common     []string
 	marks      map[string]string
@@ -105,6 +106,7 @@ func gitRules(ctx context.Context, root string, cfg config) (rules *liveRules, e
 		}
 		r.during[name] = mark
 	}
+	r.rememberIndex(ctx, root, parts[4])
 	ignore, err := gitCommand(ctx, root, "config", "--bool", "--default=false", "--get", "core.ignoreCase").Output()
 	if err != nil {
 		return nil, errGitRules
@@ -144,8 +146,8 @@ func gitRules(ctx context.Context, root string, cfg config) (rules *liveRules, e
 // The policy and path must still be valid after snapshotting the bytes.
 // A nested repository can appear between two uploads, even in a project
 // with no Git metadata at launch.
-func (m Manifest) readyToStage(root *os.Root, opts Options, name string) error {
-	if err := m.beforeUpload(root, opts, name); err != nil {
+func (m Manifest) readyToStage(ctx context.Context, root *os.Root, opts Options, name string) error {
+	if err := m.beforeUpload(ctx, root, opts, name); err != nil {
 		return err
 	}
 	source, err := openEdit(root, name, opts.WatchOutput)
@@ -205,7 +207,7 @@ func (m Manifest) checkGit(ctx context.Context, root string, paths []string) (gi
 	return git, nil
 }
 
-func (m Manifest) beforeUpload(root *os.Root, opts Options, path string) error {
+func (m Manifest) beforeUpload(ctx context.Context, root *os.Root, opts Options, path string) error {
 	cfg, err := readConfig(root, opts.Exclude)
 	if err != nil {
 		return err
@@ -220,7 +222,7 @@ func (m Manifest) beforeUpload(root *os.Root, opts Options, path string) error {
 		return nil
 	}
 	for name, previous := range m.rules.during {
-		if mark, err := ruleStamp(name); err != nil || mark != previous {
+		if mark, err := ruleStamp(name); err != nil || mark != previous && !m.rules.indexMatches(ctx, root.Name(), name, mark) {
 			return ErrSourceChanged
 		}
 	}

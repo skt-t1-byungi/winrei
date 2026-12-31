@@ -376,7 +376,7 @@ func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error
 					}
 				}
 				if opts.livePolicy() {
-					return m.readyToStage(root, opts, file.Path)
+					return m.readyToStage(ctx, root, opts, file.Path)
 				}
 				return nil
 			}

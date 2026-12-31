@@ -123,7 +123,7 @@ func SyncChanges(ctx context.Context, opts Options, lease ChangeLease, base Mani
 			if err := opts.checkAccess(); err != nil {
 				return err
 			}
-			return base.readyToStage(root, opts, f.Path)
+			return base.readyToStage(ctx, root, opts, f.Path)
 		}
 		if err := stage(ctx, root, lease, f, opts.WatchOutput, check); err != nil {
 			return Manifest{}, Verified{}, err
@@ -166,7 +166,7 @@ func (m Manifest) checkChanges(ctx context.Context, root *os.Root, opts Options,
 		return err
 	}
 	for _, name := range paths {
-		if err := m.beforeUpload(root, opts, name); err != nil {
+		if err := m.beforeUpload(ctx, root, opts, name); err != nil {
 			return err
 		}
 		if git != nil && !git.contains(root, name) {
@@ -217,7 +217,7 @@ func changedFile(ctx context.Context, root *os.Root, opts Options, name string) 
 // outside known outputs, and sensitive exclusions still need inspection.
 // The periodic scan independently checks the entire selection.
 func (m Manifest) WatchCandidates(ctx context.Context, root string, events []string) []string {
-	if len(m.outputs) == 0 {
+	if len(m.outputs) == 0 && m.rules == nil {
 		return events
 	}
 	var keep, git []string
@@ -225,6 +225,9 @@ func (m Manifest) WatchCandidates(ctx context.Context, root string, events []str
 		name := strings.TrimSuffix(event, "/")
 		if name == "." || !fs.ValidPath(name) {
 			return events
+		}
+		if event == ".git/index" && m.unchangedIndex(ctx, root) {
+			continue
 		}
 		lower := strings.ToLower(name)
 		if lower == "winrei.yaml" || path.Base(lower) == ".gitignore" || strings.Contains("/"+lower+"/", "/.git/") {
