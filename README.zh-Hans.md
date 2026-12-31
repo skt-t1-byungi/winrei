@@ -9,13 +9,14 @@ Mac 上的 Claude Code 或 Codex 会在真实的 Windows PC 上构建并运行�
 > 在 Windows 上构建这个应用，再检查一下界面
 
 $ winrei run -- dotnet build
-winrei: STUDIO-PC (x64) · succeeded · 2.0 s
+winrei: STUDIO-PC (x64) · succeeded · 2.3 s
 
 $ winrei run --gui -- '.\bin\Debug\net8.0-windows\Notes.exe'
 winrei: STUDIO-PC (x64) · app started
+  Capture it: winrei screenshot --out NEW.png 4WDUDQ
 
-$ winrei screenshot --out window.png K5A2EP
-winrei: Saved window.png · Export notes · 420 × 236
+$ winrei screenshot --out window.png 4WDUDQ
+winrei: Saved window.png · Export notes · 404 × 228
 ```
 
 构建成功了，按钮却显示不全。Agent 从截图里发现问题，把窗口调高，再检查一遍。

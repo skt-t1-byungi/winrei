@@ -10,13 +10,14 @@ Mac의 Claude Code나 Codex가 실제 Windows PC에서 앱을 빌드하고 실�
 > 이 앱을 Windows에서 빌드하고 화면을 확인해 줘
 
 $ winrei run -- dotnet build
-winrei: STUDIO-PC (x64) · succeeded · 2.0 s
+winrei: STUDIO-PC (x64) · succeeded · 2.3 s
 
 $ winrei run --gui -- '.\bin\Debug\net8.0-windows\Notes.exe'
 winrei: STUDIO-PC (x64) · app started
+  Capture it: winrei screenshot --out NEW.png 4WDUDQ
 
-$ winrei screenshot --out window.png K5A2EP
-winrei: Saved window.png · Export notes · 420 × 236
+$ winrei screenshot --out window.png 4WDUDQ
+winrei: Saved window.png · Export notes · 404 × 228
 ```
 
 빌드는 성공했지만 버튼이 잘려 있습니다. 에이전트가 캡처를 보고 창 높이를 고친 뒤

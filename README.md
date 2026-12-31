@@ -10,13 +10,14 @@ then looks at the window.
 > Build this on my Windows PC and check the window.
 
 $ winrei run -- dotnet build
-winrei: STUDIO-PC (x64) · succeeded · 2.0 s
+winrei: STUDIO-PC (x64) · succeeded · 2.3 s
 
 $ winrei run --gui -- '.\bin\Debug\net8.0-windows\Notes.exe'
 winrei: STUDIO-PC (x64) · app started
+  Capture it: winrei screenshot --out NEW.png 4WDUDQ
 
-$ winrei screenshot --out window.png K5A2EP
-winrei: Saved window.png · Export notes · 420 × 236
+$ winrei screenshot --out window.png 4WDUDQ
+winrei: Saved window.png · Export notes · 404 × 228
 ```
 
 The build passed, but the buttons are cut off. The agent sees that in the picture,
