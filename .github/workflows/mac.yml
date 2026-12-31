@@ -1,21 +1,5 @@
 name: Mac preview
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - '.github/workflows/mac.yml'
-      - 'cmd/winrei/**'
-      - 'cmd/winrei-app/**'
-      - 'internal/**'
-      - '!internal/host/**'
-      - '!internal/platform/windows/**'
-      - 'go.*'
-      - 'packaging/macos/**'
-      - 'docs/design/assets/logo/app-icon-macos.svg'
-      - 'packaging/licenses/**'
-      - 'skills/winrei/**'
-      - 'tools/mygo/**'
-      - 'testdata/**'
   workflow_dispatch:
 
 permissions:

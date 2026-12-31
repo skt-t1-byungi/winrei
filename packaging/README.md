@@ -60,7 +60,9 @@ rerun the failed job for the current release. If the package changes, make a
 fresh version and repeat QA. Never replace published bytes. A partial draft
 after an upload failure must stay unpublished.
 
-The hosted checks are bounded by timeouts. Pull requests use platform path
-filters. The main branch runs only the small Linux release checks for changes
-to packaging, workflows, Go module files or the site. Native integration,
-notarization and assembly together run only on manual request.
+Pull requests and pushes to `main` run only the Linux checks when the changed
+files match the [Pages filters](../.github/workflows/pages.yml). To check one
+platform, open **Actions**, select **Mac preview** or **Windows**, choose
+**Run workflow** and select the branch. **Release** runs both platform checks
+and requires both to pass before assembling the installers, including during
+rehearsals.
