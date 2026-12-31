@@ -389,7 +389,7 @@ func TestLiveSyncGitSelectionBeforeStage(t *testing.T) {
 			return r
 		}}, func() { put(t, opts.Root, ".gitignore", "a\n") }}
 	}}
-	if err := blocked(t, opts, peer); !errors.Is(err, workspace.ErrSelectionChanged) {
+	if err := blocked(t, opts, peer); !errors.Is(err, workspace.ErrSourceChanged) {
 		t.Fatal(err)
 	}
 }
@@ -455,4 +455,61 @@ func TestLiveSyncRepositoryChangeDuringInspect(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestLiveSyncExternalConfigDuringUpload(t *testing.T) {
+	for _, mode := range []string{"global", "include"} {
+		t.Run(mode, func(t *testing.T) {
+			workspacetest.Home(t)
+			opts, h, _ := pair(t)
+			opts.Live = true
+			home := os.Getenv("HOME")
+			name := filepath.Join(home, ".gitconfig")
+			if mode == "include" {
+				put(t, home, ".gitconfig", "[include]\n path = settings\n")
+				name = filepath.Join(home, "settings")
+			}
+			if err := exec.Command("git", "init", "-q", opts.Root).Run(); err != nil {
+				t.Fatal(err)
+			}
+			put(t, home, "ignore", "b\n")
+			put(t, opts.Root, "a", "first")
+			put(t, opts.Root, "b", "private")
+			peer := inject{h, func(l workspace.Lease) workspace.Lease {
+				return fault{Lease: l, stage: func(f workspace.File, r io.Reader) io.Reader {
+					if f.Path != "a" {
+						t.Fatal("staged after external configuration changed", f.Path)
+					}
+					if err := exec.Command("git", "config", "--file", name, "core.excludesFile", filepath.Join(home, "ignore")).Run(); err != nil {
+						t.Fatal(err)
+					}
+					return r
+				}}
+			}}
+			if err := blocked(t, opts, peer); !errors.Is(err, workspace.ErrSourceChanged) {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestLiveSyncUntrackedRenameDuringInspect(t *testing.T) {
+	opts, h, dir := pair(t)
+	opts.Live = true
+	if err := exec.Command("git", "init", "-q", opts.Root).Run(); err != nil {
+		t.Fatal(err)
+	}
+	put(t, opts.Root, "save.tmp", "edit")
+	peer := inject{h, func(l workspace.Lease) workspace.Lease {
+		return changedConfig{l, func() {
+			if err := os.Rename(filepath.Join(opts.Root, "save.tmp"), filepath.Join(opts.Root, "source")); err != nil {
+				t.Fatal(err)
+			}
+		}}
+	}}
+	if err := blocked(t, opts, peer); !errors.Is(err, workspace.ErrSourceChanged) {
+		t.Fatal(err)
+	}
+	syncOK(t, opts, h, 1, 0)
+	check(t, dir, "source", "edit")
 }

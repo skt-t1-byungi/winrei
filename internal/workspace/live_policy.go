@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/skt-t1-byungi/winrei/internal/localfs"
 )
 
 // Keep ignore rules independent of which files happen to be eligible. In
@@ -42,7 +44,11 @@ func gitRules(ctx context.Context, root string) (*liveRules, error) {
 	if err != nil || len(parts) != 5 || !filepath.IsAbs(parts[0]) || !filepath.IsAbs(parts[1]) {
 		return nil, ErrSelectionChanged
 	}
-	top, info := parts[0], parts[1]
+	top, err := localfs.Resolve(parts[0])
+	if err != nil {
+		return nil, ErrSelectionChanged
+	}
+	info := parts[1]
 	out, err = gitCommand(ctx, root, "config", "--path", "-z", "--get", "core.excludesFile").Output()
 	global := strings.TrimSuffix(string(out), "\x00")
 	if err != nil {
@@ -65,7 +71,11 @@ func gitRules(ctx context.Context, root string) (*liveRules, error) {
 	if global != "" {
 		r.common = append(r.common, global)
 	}
-	for _, name := range parts[2:] {
+	extra, err := gitConfigFiles(ctx, root, top)
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range append(parts[2:], extra...) {
 		if !filepath.IsAbs(name) {
 			return nil, ErrSelectionChanged
 		}
@@ -82,12 +92,13 @@ func gitRules(ctx context.Context, root string) (*liveRules, error) {
 	r.ignoreCase = string(ignore)
 	// A directory with no eligible files is pruned from the normal walk.
 	// Git may still be using an ignored .gitignore inside that directory.
-	hidden, err := gitCommand(ctx, root, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--", ":(glob)**/.gitignore").Output()
+	// --directory collapses ignored subtrees, whose own rules are inert.
+	hidden, err := gitCommand(ctx, root, "ls-files", "-z", "--others", "--ignored", "--directory", "--exclude-standard", "--", ":(glob)**/.gitignore").Output()
 	if err != nil {
 		return nil, ErrSelectionChanged
 	}
 	for name := range bytes.SplitSeq(hidden, []byte{0}) {
-		if len(name) > 0 {
+		if len(name) > 0 && name[len(name)-1] != '/' {
 			if err := r.remember(filepath.Join(root, string(name))); err != nil {
 				return nil, err
 			}
@@ -147,4 +158,45 @@ func (m Manifest) beforeUpload(root *os.Root, opts Options, path string) error {
 			return nil
 		}
 	}
+}
+
+// Git can change its ignore source between two uploads. Observe metadata
+// for the usual config paths and their includes, even missing ones. Read
+// only include paths, never the values of unrelated Git settings.
+func gitConfigFiles(ctx context.Context, root, top string) ([]string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, err
+	}
+	config := os.Getenv("XDG_CONFIG_HOME")
+	if config == "" {
+		config = filepath.Join(home, ".config")
+	}
+	paths := []string{filepath.Join(home, ".gitconfig"), filepath.Join(config, "git", "config"), "/etc/gitconfig"}
+	out, err := gitCommand(ctx, root, "config", "-z", "--includes", "--show-origin", "--path", "--get-regexp", `^include(if\..*)?\.path$`).Output()
+	if err != nil {
+		if e, ok := errors.AsType[*exec.ExitError](err); ok && e.ExitCode() == 1 {
+			return paths, nil
+		}
+		return nil, ErrSelectionChanged
+	}
+	for len(out) > 0 {
+		src, rest, ok := bytes.Cut(out, []byte{0})
+		field, next, end := bytes.Cut(rest, []byte{0})
+		_, value, found := bytes.Cut(field, []byte{'\n'})
+		if !ok || !end || !found || !bytes.HasPrefix(src, []byte("file:")) {
+			return nil, ErrSelectionChanged
+		}
+		base := string(src[len("file:"):])
+		if !filepath.IsAbs(base) {
+			base = filepath.Join(top, base)
+		}
+		name := string(value)
+		if !filepath.IsAbs(name) {
+			name = filepath.Join(filepath.Dir(base), name)
+		}
+		paths = append(paths, base, name)
+		out = next
+	}
+	return paths, nil
 }

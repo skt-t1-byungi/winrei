@@ -286,7 +286,17 @@ func TestLiveSyncEmptyGlobalExclusion(t *testing.T) {
 }
 
 func TestLiveSyncWatchRenameWithAllowance(t *testing.T) {
+	t.Run("ordinary", func(t *testing.T) { watchRename(t, false) })
+	t.Run("git", func(t *testing.T) { watchRename(t, true) })
+}
+
+func watchRename(t *testing.T, repo bool) {
 	r := newRig(t)
+	if repo {
+		if err := exec.Command("git", "init", "-q", r.root).Run(); err != nil {
+			t.Fatal(err)
+		}
+	}
 	r.source(".env", "synthetic")
 	r.call(0, "allow", "--target", "lab", ".env")
 	r.call(0, "run", "--live", "--background", "--", "serve")
@@ -329,4 +339,36 @@ func TestLiveSyncWatchRenameWithAllowance(t *testing.T) {
 	}
 	workspacetest.Check(t, r.copy(), "source.txt", "finished")
 	workspacetest.Check(t, r.copy(), ".env", "synthetic")
+}
+
+func TestLiveSyncIgnoredCache(t *testing.T) {
+	r := newRig(t)
+	if err := exec.Command("git", "init", "-q", r.root).Run(); err != nil {
+		t.Fatal(err)
+	}
+	r.source(".gitignore", ".pytest_cache/\n.cache-test/\n")
+	r.call(0, "run", "--live", "--background", "--", "serve")
+	r.source(".pytest_cache/.gitignore", "*\n")
+	r.source(".cache-test/nested/.gitignore", "*\n")
+	r.source("source.txt", "edited")
+	r.call(0, "sync", "job-1")
+	workspacetest.Check(t, r.copy(), "source.txt", "edited")
+}
+
+func TestLiveSyncGitSubdirectory(t *testing.T) {
+	r := newRig(t)
+	if err := exec.Command("git", "init", "-q", r.root).Run(); err != nil {
+		t.Fatal(err)
+	}
+	r.source("Example/한글/source.txt", "first")
+	r.root = filepath.Join(r.root, "Example", "한글")
+	alias := filepath.Join(r.cli.Root, "example", "한글")
+	if _, err := os.Stat(alias); err == nil {
+		r.root = alias
+	}
+	r.cli.Root = r.root
+	r.call(0, "run", "--live", "--background", "--", "serve")
+	r.source("source.txt", "edited")
+	r.call(0, "sync", "job-1")
+	workspacetest.Check(t, r.copy(), "source.txt", "edited")
 }

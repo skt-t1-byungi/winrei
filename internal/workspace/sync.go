@@ -247,9 +247,21 @@ func withLease(ctx context.Context, opts Options, peer Peer, work func(*os.Root,
 
 // A deletion and a newly excluded file are both absent from the input
 // hash. Check the reason again on every scan before retiring an owned file.
-func checkRetired(m Manifest, deleted []string) error {
+func checkRetired(ctx context.Context, root *os.Root, m Manifest, deleted []string) error {
 	for _, name := range deleted {
-		if excluded(m, name) != "" {
+		if reason := excluded(m, name); reason != "" {
+			// An untracked file absent from ls-files may already have
+			// returned by the time we walk its directory. Distinguish
+			// that race from a stable exclusion before stopping a watch.
+			if reason == "Git ignored" {
+				git, err := gitFiles(ctx, root.Name())
+				if err != nil {
+					return err
+				}
+				if _, err := root.Lstat(name); git == nil || git.contains(root, name) || errors.Is(err, os.ErrNotExist) {
+					return ErrSourceChanged
+				}
+			}
 			return fmt.Errorf("%q is now excluded; review the selection before replacing a live input", name)
 		}
 	}
@@ -296,7 +308,7 @@ func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error
 			if len(m.Files) == 0 && len(inv.Owned) > 0 {
 				return errors.New("refusing to empty a live workspace")
 			}
-			if err := checkRetired(m, changes.Delete); err != nil {
+			if err := checkRetired(ctx, root, m, changes.Delete); err != nil {
 				return err
 			}
 		}
@@ -308,7 +320,7 @@ func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error
 			}
 			for _, file := range changes.Send {
 				if !git.contains(root, file.Path) {
-					return ErrSelectionChanged
+					return ErrSourceChanged
 				}
 			}
 		}
@@ -345,7 +357,7 @@ func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error
 				return ErrSourceChanged
 			}
 			if opts.Live {
-				if err := checkRetired(latest, changes.Delete); err != nil {
+				if err := checkRetired(ctx, root, latest, changes.Delete); err != nil {
 					return err
 				}
 			}
