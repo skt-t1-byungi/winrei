@@ -275,19 +275,7 @@ func checkCanvas(t *testing.T, exe, name string) {
 			}
 			a.wait("events", "up")
 			a.peer = other
-			// Wait for the in-flight receipt to settle. Never infer cancellation
-			// from an unknown status observed before dispatch finishes.
-			for until := time.Now().Add(2 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-				j.control.mu.Lock()
-				busy := j.control.busy
-				j.control.mu.Unlock()
-				if !busy {
-					break
-				}
-				if time.Now().After(until) {
-					t.Fatal("unfinished drag")
-				}
-			}
+			a.waitForDispatch()
 			a.receipt("draw", "unknown")
 			a.act(save, "conflict")
 			if a.text("saved") != "" {
@@ -308,6 +296,7 @@ func checkCanvas(t *testing.T, exe, name string) {
 			}
 			a.peer = l.connect(caps...)
 			t.Log("action draw drag unknown")
+			a.waitForDispatch()
 			a.receipt("draw", "unknown")
 			if a.text("saved") != "" {
 				t.Fatal("saved after pause")
@@ -497,6 +486,21 @@ func (a *canvasTest) act(q v1.Interaction, want string) {
 	}
 	a.t.Log("action", q.ActionID, q.Kind, want)
 }
+
+// An up event can precede finish, and status is unknown even while
+// dispatch is live. Observe the slot release before testing that the run
+// latched. Never retry a shortcut to find out whether it was rejected.
+func (a *canvasTest) waitForDispatch() {
+	a.t.Helper()
+	select {
+	case interactionSlot <- struct{}{}:
+		<-interactionSlot
+		a.t.Log("dispatch finished")
+	case <-time.After(2 * time.Second):
+		a.t.Fatal("unfinished drag")
+	}
+}
+
 func (a *canvasTest) receipt(id, want string) {
 	q := v1.Interaction{Selection: v1.Selection{Target: a.sel.Target}, ActionID: id, Kind: "status"}
 	for end := time.Now().Add(3 * time.Second); ; time.Sleep(30 * time.Millisecond) {
