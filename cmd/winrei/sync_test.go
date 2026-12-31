@@ -5,7 +5,11 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -116,4 +120,32 @@ func TestLiveSyncWatch(t *testing.T) {
 	}
 	r.source("source.txt", "stop")
 	workspacetest.Check(t, r.copy(), "source.txt", "0049")
+}
+
+func TestLiveSyncSelection(t *testing.T) {
+	for _, name := range []string{"winrei.yaml", ".gitignore"} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t)
+			if name == ".gitignore" {
+				cmd := exec.Command("git", "init", "-q", r.root)
+				if out, err := cmd.CombinedOutput(); err != nil {
+					t.Fatal(err, string(out))
+				}
+				r.source(name, "local-only.txt\n")
+			} else {
+				r.source(name, "exclude: [local-only.txt]\n")
+			}
+			r.source("local-only.txt", "private")
+			r.call(0, "run", "--live", "--background", "--", "serve")
+			if err := os.Remove(filepath.Join(r.root, name)); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := r.cli.Sync(t.Context(), "job-1"); !errors.Is(err, workspace.ErrSelectionChanged) {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(filepath.Join(r.copy(), "local-only.txt")); !errors.Is(err, os.ErrNotExist) {
+				t.Fatal("excluded file sent", err)
+			}
+		})
+	}
 }

@@ -62,22 +62,22 @@ func (h *remote) AcquireSync(ctx context.Context, target v1.Target) (workspace.L
 	return h.lease, nil
 }
 
-func (c Client) syncTarget(id string) (v1.Target, error) {
+func (c Client) syncTarget(id string) (activity.Entry, error) {
 	if !v1.SyncEnabled {
-		return v1.Target{}, ErrNoSync
+		return activity.Entry{}, ErrNoSync
 	}
 	_, k, err := c.scope()
 	if err != nil {
-		return v1.Target{}, err
+		return activity.Entry{}, err
 	}
 	entry, err := find(k, id)
 	if err != nil {
-		return v1.Target{}, err
+		return activity.Entry{}, err
 	}
-	if !entry.Live || entry.State != string(contract.Running) || !v1.ValidRun(entry.RunID) {
-		return v1.Target{}, ErrNotLive
+	if entry.LiveSelection == "" || entry.State != string(contract.Running) || !v1.ValidRun(entry.RunID) {
+		return activity.Entry{}, ErrNotLive
 	}
-	return v1.Target{Key: keyFor(entry), RunID: entry.RunID}, nil
+	return entry, nil
 }
 
 // Sync reconciles once. On a conflict the returned error includes the new
@@ -98,9 +98,10 @@ type SyncConflict struct {
 func (e SyncConflict) Error() string { return e.Files.Error() }
 func (e SyncConflict) Unwrap() error { return e.Files }
 
-func (c Client) sync(ctx context.Context, t v1.Target) (SyncResult, error) {
+func (c Client) sync(ctx context.Context, job activity.Entry) (SyncResult, error) {
 	var result SyncResult
-	k := t.Key
+	k := keyFor(job)
+	t := v1.Target{Key: k, RunID: job.RunID}
 	w, current, err := c.scope()
 	if err != nil {
 		return result, err
@@ -124,6 +125,9 @@ func (c Client) sync(ctx context.Context, t v1.Target) (SyncResult, error) {
 	}
 	w.Live = true
 	w.CheckInput = func(m workspace.Manifest) error {
+		if m.SelectionID != job.LiveSelection {
+			return workspace.ErrSelectionChanged
+		}
 		if m.Architecture != "" && m.Architecture != d.Arch {
 			return fmt.Errorf("requested %s requires a matching PC (selected %s)", m.Architecture, d.Arch)
 		}
@@ -161,7 +165,7 @@ func (c Client) Watch(ctx context.Context, id string, emit func(SyncResult) erro
 	if err != nil {
 		return err
 	}
-	c.Target = t.Key.DeviceID
+	c.Target = t.DeviceID
 	root, err := filepath.EvalSymlinks(c.Root)
 	if err != nil {
 		return err

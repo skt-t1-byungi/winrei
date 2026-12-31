@@ -45,6 +45,10 @@ type File struct {
 	Size         int64
 }
 type Manifest struct {
+	// SelectionID stays on this Mac. A running job cannot silently inherit
+	// new exclusions, a different repository mode or broader permissions.
+	SelectionID                        string `json:"-"`
+	exclude                            []string
 	WorkspaceID, InputID, Architecture string
 	Files                              []File
 	Excluded                           []Exclusion
@@ -201,6 +205,17 @@ func scan(ctx context.Context, root *os.Root, opts Options) (Manifest, error) {
 		}
 	}
 	m.InputID = InputID(m.Files)
+	m.exclude = cfg.Exclude
+	selection := sha256.New()
+	fmt.Fprintf(selection, "%t %q %q %q\n", git != nil, cfg.Architecture, cfg.Exclude, opts.Grants)
+	if git != nil {
+		for _, f := range m.Files {
+			if path.Base(f.Path) == ".gitignore" {
+				fmt.Fprintf(selection, "%q %s\n", f.Path, f.SHA256)
+			}
+		}
+	}
+	m.SelectionID = fmt.Sprintf("%x", selection.Sum(nil))
 	return m, nil
 }
 

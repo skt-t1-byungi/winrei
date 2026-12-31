@@ -203,6 +203,8 @@ func stage(ctx context.Context, root *os.Root, lease Lease, want File, check fun
 	return lease.Stage(ctx, want, cancellable{ctx, tmp})
 }
 
+var ErrSelectionChanged = errors.New("live file selection changed; review preview and start a new live run to use it")
+
 // ErrSourceChanged invalidates the scan. A watcher can start over from
 // both inventories, without inferring whether a commit completed.
 var ErrSourceChanged = errors.New("source changed during transfer; verify a fresh input before running")
@@ -281,6 +283,15 @@ func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error
 			return err
 		}
 		if opts.Live {
+			// Inspect can take a long time. Check project exclusions again
+			// before any staged content crosses the connection.
+			cfg, err := readConfig(root, opts.Exclude)
+			if err != nil {
+				return err
+			}
+			if !slices.Equal(cfg.Exclude, m.exclude) || cfg.Architecture != m.Architecture {
+				return ErrSelectionChanged
+			}
 			if len(m.Files) == 0 && len(inv.Owned) > 0 {
 				return errors.New("refusing to empty a live workspace")
 			}
@@ -310,7 +321,7 @@ func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error
 			if err != nil {
 				return err
 			}
-			if latest.WorkspaceID != m.WorkspaceID || latest.InputID != m.InputID || latest.Architecture != m.Architecture {
+			if latest.WorkspaceID != m.WorkspaceID || latest.InputID != m.InputID || latest.Architecture != m.Architecture || opts.Live && latest.SelectionID != m.SelectionID {
 				return ErrSourceChanged
 			}
 			if opts.Live {

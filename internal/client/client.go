@@ -383,7 +383,11 @@ func (c Client) Run(ctx context.Context, opt Options) (out Outcome, _ error) {
 		transaction.launch = &cmd
 		w.Replacing = opt.Replace
 	}
+	var selection string
 	w.CheckInput = func(m workspace.Manifest) error {
+		if opt.Live {
+			selection = m.SelectionID
+		}
 		out.Withheld = m.Withheld()
 		if transaction == nil {
 			return nil
@@ -417,7 +421,7 @@ func (c Client) Run(ctx context.Context, opt Options) (out Outcome, _ error) {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		entry := activity.Entry{Live: opt.Live, DeviceID: k.DeviceID, WorkspaceID: k.WorkspaceID, RequestID: k.RequestID, InputID: v.InputID, State: "submitting", GUI: opt.GUI, Control: opt.Control, Input: opt.Input, Background: opt.Background, ProjectRoot: root, Withheld: out.Withheld}
+		entry := activity.Entry{LiveSelection: selection, DeviceID: k.DeviceID, WorkspaceID: k.WorkspaceID, RequestID: k.RequestID, InputID: v.InputID, State: "submitting", GUI: opt.GUI, Control: opt.Control, Input: opt.Input, Background: opt.Background, ProjectRoot: root, Withheld: out.Withheld}
 		if opt.GUI {
 			entry.ProgramHash = programHash(opt.Dir, opt.Program)
 		}
