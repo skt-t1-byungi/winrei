@@ -29,5 +29,12 @@ With `/define:DUPLICATE`, selecting `save` by automation ID must fail before
 either button runs. With `/define:REPLACE`, checking `notify` replaces the name
 field. Its previous reference must no longer work.
 
+Run `TestUIABoundaries` alongside `TestUIAProfile` in a tagged test run
+with `WINREI_TEST_UIA=1`. `LONG` checks that oversized text and identifiers
+are omitted and the form still works. `MIXED` starts checked and must
+report a mismatch after one toggle to indeterminate. `SLOW` blocks the UI
+thread for 2.6 seconds before starting the timer. A five-second watch
+must see the change with only one save.
+
 In MyGo, use the observed elements for 표시 이름, 알림 받기 and 적용. The
 expected on-screen result is `봄날 · 알림 켬`. The MyGo target writes no files.

@@ -56,19 +56,23 @@ func (o *automationObject) text(slot, limit int, omitted *bool) (string, error) 
 	}
 	defer freeString.Call(uintptr(unsafe.Pointer(s)))
 	n, _, _ := stringLength.Call(uintptr(unsafe.Pointer(s)))
-	// Omit the whole field, never a prefix that might target a different
-	// control. Do not allocate from an unbounded provider length.
-	if n <= uintptr(limit) {
-		units := unsafe.Slice(s, n)
-		if !slices.Contains(units, 0) {
-			v := windows.UTF16ToString(units)
-			if len(v) <= limit && utf8.ValidString(v) {
-				return v, nil
-			}
+	if n > uintptr(limit) {
+		*omitted = true // bound the slice before using a provider length
+		return "", nil
+	}
+	return automationField(unsafe.Slice(s, n), limit, omitted), nil
+}
+
+// Omit the whole field, never a prefix that might target a different control.
+func automationField(units []uint16, limit int, omitted *bool) string {
+	if !slices.Contains(units, 0) {
+		v := windows.UTF16ToString(units)
+		if len(v) <= limit && utf8.ValidString(v) {
+			return v
 		}
 	}
 	*omitted = true
-	return "", nil
+	return ""
 }
 
 func iid(s string) windows.GUID {

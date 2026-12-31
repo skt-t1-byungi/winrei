@@ -25,6 +25,22 @@ func TestAutomationWorker(t *testing.T) {
 	}
 }
 
+func TestAutomationFields(t *testing.T) {
+	for _, units := range [][]uint16{{0xd800}, {0xdc00}, {'a', 0, 'b'}, {'봄', '날'}} {
+		var omitted bool
+		if v := automationField(units, 4, &omitted); v != "" || !omitted {
+			t.Fatal("invalid or oversized field conveyed", units)
+		}
+		if v := automationField([]uint16{'a'}, 1, &omitted); v != "a" || !omitted {
+			t.Fatal("later field hid earlier omission")
+		}
+	}
+	var omitted bool
+	if v := automationField([]uint16{0xd83d, 0xde00}, 4, &omitted); v != "😀" || omitted {
+		t.Fatal("valid pair at boundary")
+	}
+}
+
 func TestAutomationSelectors(t *testing.T) {
 	var s automationSession
 	e := candidate{data: v1.Element{Role: "button", AutomationID: "save"}}

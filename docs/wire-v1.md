@@ -546,7 +546,7 @@ desktop and the approved interactive session. Wire modes are lowercase
    report a blocker independently of the command result. Never fall back to a
    display capture.
 
-## Experimental interaction (UIA-1)
+## Experimental interaction (UIA-2)
 
 The `winrei_uia` build tag gates capability `control`, which requires
 `desktop`. The ordinary v1 records and golden transcript stay unchanged.
@@ -559,7 +559,9 @@ Do not downgrade the mode or attach to an existing app on refusal.
 - `elements` issues new opaque references. Scope by run, grant, window
   lifetime and UIA identity. Bound the walk to 256 nodes, depth 32 and
   128 returned controls. Skip password subtrees and offscreen controls.
-  No coordinate, keyboard or other-process fallback.
+  Omit a malformed field, a name or value over 4096 UTF-8 bytes or an
+  AutomationId over 256 bytes. Set `Omitted` on its element. Never offer
+  a shortened selector. No coordinate, keyboard or other-process fallback.
 - `value`, `checked` and `invoke` require a fresh action ID, one selector
   and optionally a watched reference plus a deadline. Reserve the ID
   before dispatch. Reject duplicates without executing them. Store only
@@ -570,6 +572,9 @@ Do not downgrade the mode or attach to an existing app on refusal.
   pattern returned successfully. `unchanged` means no toggle was needed.
   A refused call can be recorded as `rejected`. Only a watched change
   returns an updated element. Observation failure preserves delivery.
+  After a single toggle, report `mismatch` for a different state and
+  `unavailable` for a failed check, even without a watch. Retry only reads
+  of the original watched element within the deadline. Never replay input.
 - Check the launch pause generation and the session's last input tick
   before dispatch and while waiting. An observed input conflict stops
   control for this run. A pause invalidates the grant even after resume.
