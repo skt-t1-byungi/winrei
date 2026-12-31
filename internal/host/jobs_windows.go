@@ -65,9 +65,10 @@ type Input struct {
 // A job keeps its original pause generation, even when it was the empty
 // string. A new channel must prove its own authority for that generation.
 type syncGrant struct {
-	watch tree.Watch
-	epoch string
-	tree  *tree.Tree
+	watch    tree.Watch
+	auditing sync.Mutex // one audit across all control channels for this job
+	epoch    string
+	tree     *tree.Tree
 }
 
 type Options struct {

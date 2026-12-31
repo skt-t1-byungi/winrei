@@ -120,6 +120,20 @@ func (t *Tree) observe(files []File, recoverPending, live bool) (*View, error) {
 	return view, nil
 }
 
+func (s state) matches(base []ws.File) bool {
+	if len(s.Pending) != 0 || len(s.Owned) != len(base) || len(s.Sizes) != len(base) {
+		return false
+	}
+	for _, f := range base {
+		d, owned := s.Owned[f.Path]
+		size, known := s.Sizes[f.Path]
+		if !owned || !known || f.Size != size || f.SHA256 != hex.EncodeToString(d[:]) {
+			return false
+		}
+	}
+	return true
+}
+
 // ObserveChanges checks the entire ownership record against the accepted
 // input and reads just the replacement preimages. A discrepancy asks the
 // caller for a full scan so an ordinary conflict can be reported.
@@ -130,17 +144,10 @@ func (t *Tree) ObserveChanges(base, updates []ws.File) *View {
 	}
 	defer root.Close()
 	s, err := load(root)
-	if err != nil || len(s.Pending) != 0 || len(updates) == 0 || len(s.Owned) != len(base) || len(s.Sizes) != len(base) {
+	if err != nil || len(updates) == 0 || !s.matches(base) {
 		return nil
 	}
 	v := &View{source: t, live: true, owned: s.Owned, current: make(inventory, len(updates)), changes: make([]string, 0, len(updates))}
-	for _, f := range base {
-		d, owned := s.Owned[f.Path]
-		size, known := s.Sizes[f.Path]
-		if !owned || !known || f.Size != size || f.SHA256 != hex.EncodeToString(d[:]) {
-			return nil
-		}
-	}
 	for _, f := range updates {
 		if !unambiguous(f.Path) || !s.Owned.version(f.Path).Present {
 			return nil

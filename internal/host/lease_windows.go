@@ -111,6 +111,49 @@ func (h *Host) Acquire(who access.Principal, q v1.Acquire) (*Lease, error) {
 // command or replace a job. Serialize writes with every other lease while
 // the original job keeps its workspace lock, receipt and execution fence.
 func (h *Host) acquireSync(who access.Principal, target v1.Target) (*Lease, error) {
+	l, err := h.liveTarget(who, target)
+	if err != nil {
+		return nil, err
+	}
+	if err := l.admit(l.takeWriter); err != nil {
+		return nil, errors.Join(err, l.Close())
+	}
+	return l, nil
+}
+
+// An audit never installs a lease on the control channel or acquires
+// writer.lock. Use the same authorization, direct process and job checks
+// as a writer at each boundary, without holding policy across disk I/O.
+func (h *Host) audit(ctx context.Context, who access.Principal, target v1.Target, b Budget) (*v1.Audited, error) {
+	l, err := h.liveTarget(who, target)
+	if err != nil {
+		return nil, err
+	}
+	if err = l.Check(); err != nil {
+		return nil, err
+	}
+	grant := l.live.syncGrant
+	if !grant.auditing.TryLock() {
+		return nil, ErrBusy
+	}
+	defer grant.auditing.Unlock()
+	check := func() error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		return l.Check()
+	}
+	result, err := grant.watch.Audit(l.tree, b.Files, b.InputBytes, check)
+	if errors.Is(err, tree.ErrLimit) {
+		return nil, ErrCapacity
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &result, check()
+}
+
+func (h *Host) liveTarget(who access.Principal, target v1.Target) (*Lease, error) {
 	base := h.base(who, target.Key)
 	active, ok := h.registry().Load(base)
 	if !ok {
@@ -120,12 +163,8 @@ func (h *Host) acquireSync(who access.Principal, target v1.Target) (*Lease, erro
 	if !v1.SyncEnabled || j.who != who || j.key != target.Key || j.id != target.RunID || j.syncGrant == nil {
 		return nil, ErrInstance
 	}
-	l := &Lease{ID: opaqueID(), h: h, who: who, base: base, workspace: j.key.WorkspaceID,
-		live: j, epoch: j.syncGrant.epoch, tree: j.syncGrant.tree}
-	if err := l.admit(l.takeWriter); err != nil {
-		return nil, errors.Join(err, l.Close())
-	}
-	return l, nil
+	return &Lease{ID: opaqueID(), h: h, who: who, base: base, workspace: j.key.WorkspaceID,
+		live: j, epoch: j.syncGrant.epoch, tree: j.syncGrant.tree}, nil
 }
 
 func (l *Lease) takeWriter() error {
@@ -436,6 +475,9 @@ func (l *Lease) Commit(ctx context.Context, q v1.Commit, uploads map[string]io.R
 	if q.LeaseID != l.ID || l.view == nil || q.SnapshotID != l.snapshot {
 		return empty, ErrStale
 	}
+	if l.live != nil {
+		defer l.live.syncGrant.watch.SuspendAudit()()
+	}
 	defer l.forget()
 	l.verified = ""
 	if err := l.view.ReleaseReads(); err != nil {
@@ -540,7 +582,7 @@ func (l *Lease) Commit(ctx context.Context, q v1.Commit, uploads map[string]io.R
 		// forces the next inspection to reconcile the complete input.
 		watch := &l.live.syncGrant.watch
 		if watch.CheckCommit(l.tree, d.BaseID, writes) {
-			watch.Advance(q.InputID)
+			watch.Advance(q.InputID, l.proposal.Files)
 		}
 		l.changes = nil
 	}

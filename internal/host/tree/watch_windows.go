@@ -6,6 +6,7 @@ import (
 	"path"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -20,6 +21,8 @@ import (
 // One writer serializes inspections and commits. Job exit may close the
 // handle concurrently. Never carry a clean bit over a gap or a restart.
 type Watch struct {
+	moves   sync.RWMutex // exclude a commit from each bounded audit step
+	audit   *audit
 	mu      sync.Mutex
 	closed  bool
 	dir     *directoryWatch
@@ -130,6 +133,7 @@ func (w *Watch) reset() {
 		d.pin.Unpin()
 		w.dir = nil
 	}
+	w.audit = nil
 	w.managed = nil
 	w.input = ""
 }
@@ -171,7 +175,7 @@ func (w *Watch) check(t *Tree, input string, writes map[string]ws.File, starting
 	if w.dir == nil || w.input == "" || w.input != input {
 		return false
 	}
-	if (!starting || time.Since(w.armed) < 35*time.Second) && w.clean(t, writes) {
+	if (!starting || w.fresh()) && w.clean(t, writes) {
 		return true
 	}
 	w.reset()
@@ -266,10 +270,15 @@ func (w *Watch) expected(b []byte, writes map[string]ws.File, checks map[string]
 }
 
 // Advance never extends the full-scan deadline.
-func (w *Watch) Advance(input string) {
+func (w *Watch) Advance(input string, files []ws.File) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.dir != nil {
+		if w.audit != nil {
+			// Replacements keep the path order. PinChanges verified every
+			// updated path, even those the audit has already passed.
+			w.audit.files = slices.Clone(files)
+		}
 		w.input = input
 	}
 }

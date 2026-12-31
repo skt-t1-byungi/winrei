@@ -219,8 +219,8 @@ func (c *control) answer(ctx context.Context, f v1.Frame) v1.Frame {
 		if v1.ControlEnabled {
 			full.Capabilities = append(full.Capabilities, v1.ControlCapability, v1.InputCapability)
 		}
-		if (f.Op == "sync" || f.Op == "inspect-delta" || f.Op == "inspect-changes") && v1.SyncEnabled {
-			full.Capabilities = append(full.Capabilities, v1.SyncCapability, v1.DeltaCapability, v1.ChangesCapability)
+		if (f.Op == "sync" || f.Op == "audit" || f.Op == "inspect-delta" || f.Op == "inspect-changes") && v1.SyncEnabled {
+			full.Capabilities = append(full.Capabilities, v1.SyncCapability, v1.DeltaCapability, v1.ChangesCapability, v1.AuditCapability)
 		}
 		if full.CheckRequest(f, f.Seq) == nil {
 			return fail("unsupported")
@@ -333,6 +333,11 @@ func (c *control) dispatch(ctx context.Context, f v1.Frame) (any, error) {
 		l.allowSync = c.has(v1.SyncCapability)
 		c.lease = l
 		return &v1.Lease{LeaseID: l.ID}, nil
+	case *v1.Audit:
+		if c.lease != nil {
+			return nil, ErrBusy
+		}
+		return c.gate.host.audit(ctx, c.who, q.Target, c.gate.budget)
 	case *v1.Sync:
 		if c.lease != nil {
 			return nil, ErrBusy

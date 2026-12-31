@@ -45,11 +45,15 @@ func inspect(root *os.File, name string, buf *copyBuffer, total *atomic.Int64) o
 // Consume results in manifest order. Join each batch and close all read
 // handles before a caller can return, start moving files or roll back.
 func scanFiles(root *os.File, names []string, live, bounded bool) iter.Seq2[string, observation] {
+	var total *atomic.Int64
+	if bounded {
+		total = new(atomic.Int64)
+	}
+	return scanBatch(root, names, live, total)
+}
+
+func scanBatch(root *os.File, names []string, live bool, total *atomic.Int64) iter.Seq2[string, observation] {
 	return func(yield func(string, observation) bool) {
-		var total *atomic.Int64
-		if bounded {
-			total = new(atomic.Int64)
-		}
 		const batchSize = 256
 		if !live || len(names) < batchSize {
 			buf := scratch.Get().(*copyBuffer)
