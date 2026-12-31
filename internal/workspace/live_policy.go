@@ -253,12 +253,16 @@ func (r *liveRules) checkIgnoreRules(ctx context.Context, root string, cfg confi
 		}
 		return nil
 	}
-	for _, hidden := range []bool{true, false} {
-		if err := listIgnoreRules(ctx, root, cfg, hidden, visit); err != nil {
-			return err
-		}
+	// Both Git views are required at every boundary. Neither updates
+	// the index or the immutable rule snapshot. Join both before
+	// proceeding, including on failure or cancellation.
+	ignored := make(chan error, 1)
+	go func() { ignored <- listIgnoreRules(ctx, root, cfg, true, visit) }()
+	visible := listIgnoreRules(ctx, root, cfg, false, visit)
+	if err := <-ignored; err != nil {
+		return err
 	}
-	return nil
+	return visible
 }
 
 func listIgnoreRules(ctx context.Context, root string, cfg config, hidden bool, visit func(string) error) error {
