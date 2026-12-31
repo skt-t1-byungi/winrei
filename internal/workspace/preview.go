@@ -326,6 +326,10 @@ func fingerprintExcept(ctx context.Context, root *os.Root, name string, copyTo i
 		return File{}, err
 	}
 	defer src.Close()
+	return fingerprintOpen(ctx, src, name, copyTo, buf)
+}
+
+func fingerprintOpen(ctx context.Context, src *os.File, name string, copyTo io.Writer, buf []byte) (File, error) {
 	h := sha256.New()
 	size, err := io.CopyBuffer(io.MultiWriter(h, copyTo), cancellable{ctx, src}, buf)
 	if err != nil {

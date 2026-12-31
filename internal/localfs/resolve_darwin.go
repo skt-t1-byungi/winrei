@@ -3,6 +3,7 @@ package localfs
 import (
 	"bytes"
 	"os"
+	"runtime"
 	"syscall"
 	"unsafe"
 )
@@ -17,8 +18,14 @@ func Resolve(path string) (string, error) {
 		return "", e
 	}
 	defer f.Close()
+	return FilePath(f)
+}
+
+// FilePath returns the exact spelling of an open file or directory.
+func FilePath(f *os.File) (string, error) {
 	var buf [1024]byte // MAXPATHLEN, required by F_GETPATH
 	_, _, errno := syscall.Syscall(syscall.SYS_FCNTL, f.Fd(), syscall.F_GETPATH, uintptr(unsafe.Pointer(&buf[0])))
+	runtime.KeepAlive(f)
 	if errno != 0 {
 		return "", errno
 	}

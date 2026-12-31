@@ -62,11 +62,18 @@ func repository(root string) (bool, error) {
 
 // gitFiles returns nil for a non-repository. Query the index without changing
 // it, invoking fsmonitor hooks or asking Git to read/convert working bytes.
-func gitFiles(ctx context.Context, root string) (gitSet, error) {
+func gitFiles(ctx context.Context, root string, paths ...string) (gitSet, error) {
 	if yes, err := repository(root); err != nil || !yes {
 		return nil, err
 	}
-	cmd := gitCommand(ctx, root, "ls-files", "-t", "-z", "--cached", "--others", "--exclude-standard", "--", ".")
+	args := []string{"ls-files", "-t", "-z", "--cached", "--others", "--exclude-standard", "--"}
+	if len(paths) == 0 {
+		args = append(args, ".")
+	}
+	for _, name := range paths {
+		args = append(args, ":(literal)"+name)
+	}
+	cmd := gitCommand(ctx, root, args...)
 	data, err := cmd.Output()
 	if err != nil {
 		if ctx.Err() != nil {

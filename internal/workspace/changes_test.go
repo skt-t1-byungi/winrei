@@ -1,0 +1,206 @@
+//go:build unix
+
+package workspace
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+)
+
+type changeProbe struct {
+	Lease
+	reject  bool
+	staged  []string
+	commits int
+	hook    func(string)
+}
+
+func (p *changeProbe) step(at string) {
+	if p.hook != nil {
+		p.hook(at)
+	}
+}
+
+func (p *changeProbe) InspectChanges(context.Context, []File, []File) (bool, error) {
+	p.step("inspect")
+	return !p.reject, nil
+}
+
+func (p *changeProbe) Stage(_ context.Context, f File, r io.Reader) error {
+	b, err := io.ReadAll(r)
+	if err != nil {
+		return err
+	}
+	p.staged = append(p.staged, string(b))
+	p.step("stage")
+	return nil
+}
+
+func (p *changeProbe) Commit(_ context.Context, c ChangeSet) error {
+	p.commits++
+	p.step("commit")
+	return nil
+}
+
+func TestLiveSyncChanges(t *testing.T) {
+	for _, git := range []bool{false, true} {
+		t.Run(fmt.Sprint("git=", git), func(t *testing.T) {
+			opts, _ := allowanceSetup(t)
+			opts.Live = true
+			if git {
+				if err := exec.Command("git", "-C", opts.Root, "init", "-q").Run(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			file := "dir/calc[7].cs"
+			write(t, opts.Root, file, "6 * 7")
+			write(t, opts.Root, "other", "base")
+			fixed := time.Unix(104, 0)
+			set := func() {
+				if err := os.Chtimes(filepath.Join(opts.Root, file), fixed, fixed); err != nil {
+					t.Fatal(err)
+				}
+			}
+			set()
+			base := preview(t, opts)
+			opts.LastVerified = base.InputID
+			initial := slices.Clone(base.Files)
+			write(t, opts.Root, file, "6 * 9")
+			set()
+			p := new(changeProbe)
+			next, receipt, err := SyncChanges(t.Context(), opts, p, base, []string{file})
+			if err != nil || p.commits != 1 || !slices.Equal(p.staged, []string{"6 * 9"}) || receipt.Bytes != 5 || receipt.Sent != 1 || next.InputID != preview(t, opts).InputID || receipt.InputID != next.InputID || !slices.Equal(base.Files, initial) {
+				t.Fatalf("receipt %+v, probe %+v, err %v", receipt, p, err)
+			}
+			opts.LastVerified = next.InputID
+			_, empty, err := SyncChanges(t.Context(), opts, p, next, []string{file})
+			if err != nil || p.commits != 1 || empty != (Verified{}) {
+				t.Fatalf("redundant event %+v %v", empty, err)
+			}
+		})
+	}
+}
+
+func TestLiveSyncChangesSafety(t *testing.T) {
+	for _, tc := range []string{"add", "delete", "duplicate", "invalid-base", "config", "ignore", "secret", "output", "parent-link", "root", "peer", "access", "stage", "commit"} {
+		t.Run(tc, func(t *testing.T) {
+			opts, _ := allowanceSetup(t)
+			opts.Live = true
+			file := "dir/a"
+			write(t, opts.Root, file, "before")
+			if tc == "ignore" {
+				if err := exec.Command("git", "-C", opts.Root, "init", "-q").Run(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			base := preview(t, opts)
+			opts.LastVerified = base.InputID
+			write(t, opts.Root, file, "after!")
+			paths := []string{file}
+			p := new(changeProbe)
+			want := ErrFullSync
+			access := errors.New("denied")
+			full := filepath.Join(opts.Root, file)
+			must := func(e error) {
+				if e != nil {
+					t.Fatal(e)
+				}
+			}
+			switch tc {
+			case "add":
+				paths = append(paths, "new")
+			case "delete":
+				must(os.Remove(full))
+			case "duplicate":
+				paths = append(paths, file)
+			case "invalid-base":
+				base.Files[0].SHA256 = ""
+			case "config":
+				write(t, opts.Root, "winrei.yaml", "exclude: [dir]")
+				want = ErrSelectionChanged
+			case "ignore":
+				p.hook = func(step string) {
+					if step == "inspect" {
+						write(t, opts.Root, "dir/.gitignore", "a\n")
+					}
+				}
+				want = ErrSelectionChanged
+			case "secret":
+				write(t, opts.Root, file, "password"+"=example")
+			case "output":
+				receipt := filepath.Join(t.TempDir(), "receipt")
+				must(os.WriteFile(receipt, []byte("after!"), 0600))
+				var e error
+				opts.WatchOutput, e = os.Stat(receipt)
+				must(e)
+				p.hook = func(step string) {
+					if step == "inspect" {
+						must(os.Remove(full))
+						must(os.Link(receipt, full))
+					}
+				}
+				want = ErrWatchOutput
+			case "parent-link":
+				must(os.Rename(filepath.Join(opts.Root, "dir"), filepath.Join(opts.Root, "target")))
+				must(os.Symlink("target", filepath.Join(opts.Root, "dir")))
+			case "root":
+				other := t.TempDir()
+				write(t, other, file, "other!")
+				opts.Root = other
+				want = ErrSelectionChanged
+			case "peer":
+				p.reject = true
+			case "access":
+				opts.CheckAccess = func() error { return access }
+				want = access
+			case "stage", "commit":
+				p.hook = func(step string) {
+					if step == tc {
+						write(t, opts.Root, file, "newest")
+					}
+				}
+				want = ErrSourceChanged
+			}
+			_, result, err := SyncChanges(t.Context(), opts, p, base, paths)
+			if !errors.Is(err, want) || result != (Verified{}) || len(p.staged) != 0 && tc != "stage" && tc != "commit" || p.commits != 0 && tc != "commit" {
+				t.Fatalf("probe %+v result %+v err %v want %v", p, result, err, want)
+			}
+		})
+	}
+}
+
+// Only the Mac side is timed. Remote methods accept the proposal in memory.
+func BenchmarkLiveSyncChanges(b *testing.B) {
+	opts := Options{Live: true, Root: b.TempDir(), DeviceID: "pc", MacID: "mac"}
+	for i := range 10000 {
+		if err := os.WriteFile(filepath.Join(opts.Root, fmt.Sprint(i)), []byte("first"), 0600); err != nil {
+			b.Fatal(err)
+		}
+	}
+	base, err := Preview(b.Context(), opts)
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.ReportAllocs()
+	version := 0
+	for b.Loop() {
+		version++
+		opts.LastVerified = base.InputID
+		if err := os.WriteFile(filepath.Join(opts.Root, "123"), []byte(fmt.Sprintf("%05d", version)), 0600); err != nil {
+			b.Fatal(err)
+		}
+		var v Verified
+		base, v, err = SyncChanges(b.Context(), opts, new(changeProbe), base, []string{"123"})
+		if err != nil || v.Sent != 1 {
+			b.Fatalf("sent %d, %v", v.Sent, err)
+		}
+	}
+}
