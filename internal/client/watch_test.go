@@ -175,10 +175,13 @@ func TestLiveSyncScopedCommitConflict(t *testing.T) {
 			t.Fatal(err)
 		}
 		workspacetest.Write(t, c.Root, "empty", "change")
-		before := pc.inspections
+		before, uploads, commits := pc.inspections, len(pc.uploads), pc.commits
 		pc.conflictCommits = failures
 		r, err := c.sync(ctx, job, &w, []string{"empty"})
-		if pc.changeCalls != 1 || pc.inspections != before+1 || pc.starts != 1 || pc.conflictCommits != 0 {
+		// A second refusal adds exactly one diagnostic read, never
+		// another upload or commit.
+		if pc.changeCalls != 1 || pc.inspections != before+failures || pc.starts != 1 || pc.conflictCommits != 0 ||
+			len(pc.uploads) != uploads+2 || pc.commits != commits+2 {
 			t.Fatal("did not bound fresh inspection", err)
 		}
 		if failures == 1 {

@@ -201,6 +201,10 @@ func stage(ctx context.Context, root *os.Root, lease Lease, want File, output os
 	return lease.Stage(ctx, want, cancellable{ctx, tmp})
 }
 
+// ErrCommitConflict marks an explicit refusal, never a transport error.
+// The reservation may still be used to identify diverging versions.
+var ErrCommitConflict = errors.New("commit refused due to a possible conflict")
+
 var ErrSelectionChanged = errors.New("live file selection changed; check winrei preview and start a new live run to use it")
 
 // ErrSourceChanged invalidates the scan. A watcher can start over from
@@ -410,6 +414,23 @@ func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error
 			}
 		}
 		if err = lease.Commit(ctx, changes); err != nil {
+			if opts.Live && errors.Is(err, ErrCommitConflict) {
+				// A writer can touch an installed path between batches. The
+				// Host has already attempted rollback. Diagnose only, under
+				// this same reservation. Never approve or retry the write.
+				if accessErr := opts.checkAccess(); accessErr != nil {
+					return accessErr
+				}
+				actual, inspectErr := lease.Inspect(ctx, m.Files)
+				if inspectErr == nil {
+					if accessErr := opts.checkAccess(); accessErr != nil {
+						return accessErr
+					}
+					if _, e := plan(m, actual); e != nil {
+						return e
+					}
+				}
+			}
 			return err
 		}
 		// Check retired paths too, even after they leave the ownership ledger.

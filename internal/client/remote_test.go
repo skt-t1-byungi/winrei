@@ -30,7 +30,7 @@ import (
 type scriptedPC struct {
 	inlineStages                   int
 	noInline                       bool
-	conflictCommits                int
+	commits, conflictCommits       int
 	exitOnCancel                   bool
 	outlive                        bool // a foreground run loses its observer and keeps running
 	refuseCancel                   bool
@@ -199,6 +199,7 @@ func (s *scriptedChannel) Call(_ context.Context, op string, req, res any) error
 		}
 		*res.(*v1.Slot) = v1.Slot{Token: token, Size: f.Size, SHA256: f.SHA256}
 	case "commit":
+		s.commits++
 		if req.(*v1.Commit).InputID != workspace.InputID(s.proposal) {
 			s.t.Fatal("commit changed order")
 		}

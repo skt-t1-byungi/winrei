@@ -231,6 +231,7 @@ func (h *remote) Start(ctx context.Context, cmd Launch) (contract.Result, error)
 }
 
 type wireLease struct {
+	live            bool // reservation for an already running live job
 	inspected       time.Time
 	reuse           *watchSession
 	checkEvents     func() error
@@ -345,8 +346,14 @@ func (l *wireLease) Commit(ctx context.Context, changes workspace.ChangeSet) err
 	l.snapshot = ""
 	var v v1.Verified
 	if err := l.conn.Call(ctx, "commit", &q, &v); err != nil {
-		if len(l.paths) > 0 && err == sshwire.Fault("conflict") {
-			return errReinspect
+		if l.live && err == sshwire.Fault("conflict") {
+			if len(l.paths) > 0 {
+				return errReinspect
+			}
+			// Full reconciliation has already been attempted. Permit only
+			// an inventory read for conflict review, never another commit.
+			l.delta = false
+			return errors.Join(err, workspace.ErrCommitConflict)
 		}
 		return err
 	}

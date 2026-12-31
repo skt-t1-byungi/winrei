@@ -107,7 +107,7 @@ func (h *remote) AcquireSync(ctx context.Context, target v1.Target) (workspace.L
 		conn.Close()
 		return nil, err
 	}
-	h.lease = &wireLease{conn: conn, ref: ref, delta: delta, changes: changes, reuse: reuse}
+	h.lease = &wireLease{conn: conn, ref: ref, live: true, delta: delta, changes: changes, reuse: reuse}
 	return h.lease, nil
 }
 
