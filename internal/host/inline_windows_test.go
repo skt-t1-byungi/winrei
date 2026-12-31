@@ -127,3 +127,60 @@ func TestLiveSyncInline(t *testing.T) {
 	q.call("close", lease)
 	check(pc)
 }
+
+// Unlike SFTP, an inline upload has no separate slot request before its
+// bytes. Exercise the last client status check on a real scoped lease.
+func TestLiveSyncInlinePreflight(t *testing.T) {
+	for _, mode := range []string{"paused", "resumed", "exited", "ordinary"} {
+		t.Run(mode, func(t *testing.T) {
+			l := newLoopback(t, "wait")
+			caps := []string{"workspace", "foreground", "live", v1.SyncCapability, v1.ChangesCapability}
+			if mode != "ordinary" {
+				caps = append(caps, v1.InlineCapability)
+			}
+			p := l.connect(caps...)
+			lease := p.syncInput()
+			r := p.call("start", &v1.Start{LeaseID: lease.LeaseID, Request: p.req, Mode: "background"}).(*contract.Result)
+			j := l.admitted()
+			defer killLive(j)
+			p.call("close", lease)
+			lease = p.call("sync", &v1.Sync{Target: v1.Target{Key: r.Key, RunID: r.RunID}}).(*v1.Lease)
+			p.call("inspect", &v1.Inspect{LeaseID: lease.LeaseID, Files: p.in.Files})
+			next := slices.Clone(p.in.Files)
+			next[1] = fileOf(next[1].Path, []byte("pending"))
+			d, _ := v1.NewDelta(lease.LeaseID, p.in.Files, next)
+			changes := v1.Changes(d)
+			if p.call("inspect-changes", &changes).(*v1.ChangesInventory).SnapshotID == "" {
+				t.Fatal("missing scoped inspection")
+			}
+			status := func(want string) {
+				t.Helper()
+				if got := p.call("status", &v1.Empty{}).(*v1.Status); got.Access != want {
+					t.Fatal("access", got.Access, want)
+				}
+			}
+			status("allowed")
+			if mode == "exited" {
+				killLive(j)
+			} else {
+				if err := l.ledger.Pause(true); err != nil {
+					t.Fatal(err)
+				}
+				if mode == "paused" {
+					status("paused")
+					return
+				}
+				if err := l.ledger.Pause(false); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if mode == "ordinary" {
+				status("allowed")
+				return
+			}
+			p.receive(p.send("status", &v1.Empty{}), "stale")
+			p.receive(p.send("close", lease), "stale")
+			status("allowed") // outside the expired lease, device status is unchanged
+		})
+	}
+}

@@ -240,9 +240,16 @@ func (c *control) answer(ctx context.Context, f v1.Frame) v1.Frame {
 		}
 		return rep
 	}
+	// A small inline stage carries bytes in the next request. Once this
+	// channel has reserved a live job, its pre-upload status must still
+	// name a usable grant. A new, allowed device epoch is insufficient.
+	liveStatus := f.Op == "status" && !paused && c.has(v1.InlineCapability) && c.lease != nil && c.lease.live != nil
 	if prev := c.epoch.Load(); prev != nil && (*prev != epoch || paused) {
 		if err := c.release(); err != nil {
 			return fail("unavailable")
+		}
+		if liveStatus {
+			return fail("stale")
 		}
 	}
 	if pending != nil {
@@ -260,6 +267,11 @@ func (c *control) answer(ctx context.Context, f v1.Frame) v1.Frame {
 				s.Desktop = "ready"
 			case "locked-or-secure":
 				s.Desktop = "locked"
+			}
+		}
+		if liveStatus {
+			if err := c.lease.Check(); err != nil {
+				return fail(fault(errors.Join(err, c.release())))
 			}
 		}
 		rep.Body = &s
