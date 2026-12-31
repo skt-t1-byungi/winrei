@@ -367,13 +367,13 @@ func TestLiveSyncTypeChange(t *testing.T) {
 	defer root.Close()
 	scan := scanDir{root: root}
 	defer scan.finish()
-	if _, _, err := scan.selectFile("was-folder/file"); !errors.Is(liveScanError(err), ErrSourceChanged) {
+	if _, _, err := scan.selectFile("was-folder/file"); !errors.Is(sourceReadError(err), ErrSourceChanged) {
 		t.Fatalf("parent changed type: %v", err)
 	}
-	if _, err := openRegular(root, "was-file"); !errors.Is(liveScanError(err), ErrSourceChanged) {
+	if _, err := openRegular(root, "was-file"); !errors.Is(sourceReadError(err), ErrSourceChanged) {
 		t.Fatalf("file changed type: %v", err)
 	}
-	if !errors.Is(liveScanError(os.ErrPermission), os.ErrPermission) {
+	if !errors.Is(sourceReadError(os.ErrPermission), os.ErrPermission) {
 		t.Fatal("permission failure must stay terminal")
 	}
 }

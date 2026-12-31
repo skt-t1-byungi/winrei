@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -525,4 +526,74 @@ func TestLiveSyncUntrackedRenameDuringInspect(t *testing.T) {
 	}
 	syncOK(t, opts, h, 1, 0)
 	check(t, dir, "source", "edit")
+}
+
+func TestLiveSyncTypeChangeDuringUpload(t *testing.T) {
+	for _, name := range []string{"b", "b/nested"} {
+		t.Run(name, func(t *testing.T) {
+			opts, h, dir := pair(t)
+			opts.Live = true
+			put(t, opts.Root, "a", "one")
+			put(t, opts.Root, name, "two")
+			syncOK(t, opts, h, 2, 0)
+			put(t, opts.Root, "a", "new")
+			put(t, opts.Root, name, "new")
+			peer := inject{h, func(l workspace.Lease) workspace.Lease {
+				return fault{Lease: l, stage: func(f workspace.File, r io.Reader) io.Reader {
+					if f.Path != "a" {
+						t.Fatal("staged changed type", f.Path)
+					}
+					src := filepath.Join(opts.Root, "b")
+					if err := os.Rename(src, filepath.Join(opts.Root, "former")); err != nil {
+						t.Fatal(err)
+					}
+					if name == "b" {
+						put(t, opts.Root, "b/nested", "directory")
+					} else {
+						put(t, opts.Root, "b", "file")
+					}
+					return r
+				}}
+			}}
+			if err := blocked(t, opts, peer); !errors.Is(err, workspace.ErrSourceChanged) {
+				t.Fatal(err)
+			}
+			check(t, dir, "a", "one")
+			check(t, dir, name, "two")
+		})
+	}
+}
+
+func TestLiveSyncIgnoredRememberedFile(t *testing.T) {
+	workspacetest.Home(t)
+	opts, h, dir := pair(t)
+	git := func(args ...string) {
+		t.Helper()
+		if out, err := exec.Command("git", append([]string{"-C", opts.Root}, args...)...).CombinedOutput(); err != nil {
+			t.Fatal(err, string(out))
+		}
+	}
+	git("init", "-q")
+	put(t, opts.Root, ".gitignore", ".env\n")
+	put(t, opts.Root, ".env", "one")
+	git("add", "-f", ".env")
+	if err := workspace.Remember(t.Context(), opts, ".env", true); err != nil {
+		t.Fatal(err)
+	}
+	refresh := func(want int) {
+		var err error
+		opts.Grants, err = workspace.Remembered(t.Context(), opts)
+		if err != nil || len(opts.Grants) != want {
+			t.Fatal(err, opts.Grants)
+		}
+	}
+	opts.Live = true
+	refresh(1)
+	syncOK(t, opts, h, 2, 0)
+	git("rm", "-q", "--cached", ".env")
+	refresh(0)
+	if err := blocked(t, opts, h); !strings.Contains(err.Error(), ".env") || !strings.Contains(err.Error(), "is now excluded") {
+		t.Fatal(err)
+	}
+	check(t, dir, ".env", "one")
 }

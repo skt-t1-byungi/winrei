@@ -11,7 +11,7 @@ var errNotRegular = errors.New("not a regular source file")
 
 // WalkDir already observed this entry as a directory or regular file.
 // A type change during a save invalidates the walk. Other failures stay fatal.
-func liveScanError(err error) error {
+func sourceReadError(err error) error {
 	if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) || errors.Is(err, errNotRegular) {
 		return ErrSourceChanged
 	}

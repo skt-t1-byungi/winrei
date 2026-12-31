@@ -55,7 +55,6 @@ type Manifest struct {
 	// new exclusions, a different repository mode or broader permissions.
 	SelectionID                        string `json:"-"`
 	exclude                            []string
-	markers                            []string
 	rules                              *liveRules
 	WorkspaceID, InputID, Architecture string
 	Files                              []File
@@ -133,7 +132,7 @@ func scan(ctx context.Context, root *os.Root, opts Options) (Manifest, error) {
 	err = fs.WalkDir(root.FS(), ".", func(name string, d fs.DirEntry, err error) error {
 		if err != nil {
 			if opts.Live && name != "." {
-				return liveScanError(err)
+				return sourceReadError(err)
 			}
 			return err
 		}
@@ -233,7 +232,7 @@ func scan(ctx context.Context, root *os.Root, opts Options) (Manifest, error) {
 	for _, item := range entries {
 		if item.err != nil {
 			if opts.Live {
-				return Manifest{}, liveScanError(item.err)
+				return Manifest{}, sourceReadError(item.err)
 			}
 			return Manifest{}, item.err
 		}
@@ -249,7 +248,7 @@ func scan(ctx context.Context, root *os.Root, opts Options) (Manifest, error) {
 		if err != nil {
 			return Manifest{}, err
 		}
-		m.exclude, m.markers = cfg.Exclude, markers
+		m.exclude = cfg.Exclude
 		selection := sha256.New()
 		fmt.Fprintf(selection, "%t %q %q %q\n", git != nil, cfg.Architecture, cfg.Exclude, markers)
 		if m.rules != nil {

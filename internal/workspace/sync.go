@@ -183,11 +183,8 @@ func stage(ctx context.Context, root *os.Root, lease Lease, want File, check fun
 		return err
 	}
 	got, err := fingerprint(ctx, root, want.Path, tmp, nil)
-	if errors.Is(err, os.ErrNotExist) {
-		return ErrSourceChanged
-	}
 	if err != nil {
-		return err
+		return sourceReadError(err)
 	}
 	if got != want {
 		return ErrSourceChanged
@@ -247,13 +244,20 @@ func withLease(ctx context.Context, opts Options, peer Peer, work func(*os.Root,
 
 // A deletion and a newly excluded file are both absent from the input
 // hash. Check the reason again on every scan before retiring an owned file.
-func checkRetired(ctx context.Context, root *os.Root, m Manifest, deleted []string) error {
+func checkRetired(ctx context.Context, root *os.Root, opts Options, m Manifest, deleted []string) error {
 	for _, name := range deleted {
 		if reason := excluded(m, name); reason != "" {
-			// A save may have hidden a remembered file during the grant
-			// scan. Never grant it here. Retry from permission selection.
-			if reason == sensitive && slices.Contains(m.markers, marker(m.WorkspaceID, name)) {
-				return ErrSourceChanged
+			// A save can hide a file during permission selection. A marker
+			// alone is insufficient: Git or a private key may now exclude
+			// the path. Only a currently eligible grant merits a fresh scan.
+			if reason == sensitive {
+				active, err := Remembered(ctx, opts)
+				if err != nil {
+					return err
+				}
+				if slices.Contains(active, Grant{m.WorkspaceID, name}) {
+					return ErrSourceChanged
+				}
 			}
 			// An untracked file absent from ls-files may already have
 			// returned by the time we walk its directory. Distinguish
@@ -264,7 +268,7 @@ func checkRetired(ctx context.Context, root *os.Root, m Manifest, deleted []stri
 				if _, err := root.Lstat(name); errors.Is(err, os.ErrNotExist) {
 					continue
 				} else if err != nil {
-					return err
+					return sourceReadError(err)
 				}
 				git, err := gitFiles(ctx, root.Name())
 				if err != nil {
@@ -317,7 +321,7 @@ func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error
 			if m.InputID == opts.LastVerified && len(changes.Send)+len(changes.Delete)+len(changes.UseMac) == 0 {
 				return nil
 			}
-			if err := checkRetired(ctx, root, m, changes.Delete); err != nil {
+			if err := checkRetired(ctx, root, opts, m, changes.Delete); err != nil {
 				return err
 			}
 			if len(m.Files) == 0 && len(inv.Owned) > 0 {
@@ -369,7 +373,7 @@ func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error
 				return ErrSourceChanged
 			}
 			if opts.Live {
-				if err := checkRetired(ctx, root, latest, changes.Delete); err != nil {
+				if err := checkRetired(ctx, root, opts, latest, changes.Delete); err != nil {
 					return err
 				}
 			}
