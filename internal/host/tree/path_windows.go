@@ -81,6 +81,7 @@ const (
 	primaryStream // Legacy local diagnostic Read never moves or transfers metadata.
 	move
 	privateStage
+	outputIdentity // metadata-only query, never transfer or replace this file
 )
 
 // Open relative to a pinned directory with reparsing disabled for every
@@ -108,6 +109,10 @@ func atSize(root *os.File, name string, kind mode, create bool, size *int64) (*o
 		if create {
 			disposition = windows.FILE_OPEN_IF
 		}
+	case outputIdentity:
+		access = windows.FILE_READ_ATTRIBUTES | windows.SYNCHRONIZE
+		share |= windows.FILE_SHARE_WRITE | windows.FILE_SHARE_DELETE
+		options = 0 // file or directory
 	case privateStage:
 		access |= windows.FILE_GENERIC_WRITE | windows.DELETE
 		share = 0
@@ -128,7 +133,8 @@ func atSize(root *os.File, name string, kind mode, create bool, size *int64) (*o
 	var info windows.ByHandleFileInformation
 	if err = windows.GetFileInformationByHandle(h, &info); err != nil ||
 		info.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 ||
-		kind != directory && (info.NumberOfLinks != 1 || kind != primaryStream && !local.SingleStream(h)) ||
+		kind != directory && kind != outputIdentity && (info.NumberOfLinks != 1 || kind != primaryStream && !local.SingleStream(h)) ||
+		kind == outputIdentity && info.FileAttributes&windows.FILE_ATTRIBUTE_DIRECTORY == 0 && info.NumberOfLinks != 1 ||
 		kind == move && info.FileAttributes&windows.FILE_ATTRIBUTE_READONLY != 0 ||
 		!exactName(h, name) {
 		f.Close()

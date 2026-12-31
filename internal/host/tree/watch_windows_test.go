@@ -36,6 +36,17 @@ func TestLiveSyncWatch(t *testing.T) {
 	assert(true)
 	put(t, dir, "app.log", []byte("output"))
 	assert(true)
+	// An apparent new output can alias a managed file. Even if the OS
+	// reports only the new name, the link must invalidate the fast path.
+	link := filepath.Join(dir, "output")
+	if err := os.Link(filepath.Join(dir, path), link); err != nil {
+		t.Fatal(err)
+	}
+	assert(false)
+	if err := os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
+	arm()
 	put(t, dir, path, []byte("new"))
 	assert(false)
 	assert(false)
@@ -63,6 +74,7 @@ func TestLiveSyncWatch(t *testing.T) {
 
 func TestLiveSyncWatchRecords(t *testing.T) {
 	w := Watch{managed: map[string]bool{"SRC": true, "SRC/INPUT": true}}
+	expected := func(b []byte, writes map[string]ws.File) bool { return w.expected(b, writes, map[string]bool{}) }
 	writes := map[string]ws.File{"src/input": {}}
 	record := func(name string) []byte {
 		u := utf16.Encode([]rune(name))
@@ -74,11 +86,11 @@ func TestLiveSyncWatchRecords(t *testing.T) {
 		}
 		return b
 	}
-	if !w.expected(record("src/input"), writes) || !w.expected(record("app.log"), nil) {
+	if !expected(record("src/input"), writes) || !expected(record("app.log"), nil) {
 		t.Fatal("rechecked update or unmanaged output")
 	}
 	for _, name := range []string{"src", "SRC/Input", "src/inpu~1", "..", "src/input:other", "src/../other", "a\x00b", ""} {
-		if w.expected(record(name), writes) {
+		if expected(record(name), writes) {
 			t.Fatalf("ignored %q", name)
 		}
 	}
@@ -87,18 +99,18 @@ func TestLiveSyncWatchRecords(t *testing.T) {
 	// or a later unexpected entry must have the same conservative result.
 	b := record("app.logx")
 	for i := range len(b) {
-		if w.expected(b[:i], writes) {
+		if expected(b[:i], writes) {
 			t.Fatal("truncation", i)
 		}
 	}
 	for _, offset := range []uint32{1, 12, 28, 0xfffffffc} {
 		binary.LittleEndian.PutUint32(b, offset)
-		if w.expected(b, writes) {
+		if expected(b, writes) {
 			t.Fatal("offset", offset)
 		}
 	}
 	binary.LittleEndian.PutUint32(b, uint32(len(b)))
-	if w.expected(append(b, record("src/input")...), nil) {
+	if expected(append(b, record("src/input")...), nil) {
 		t.Fatal("ignored second record")
 	}
 }

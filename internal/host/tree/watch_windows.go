@@ -163,8 +163,8 @@ func (w *Watch) clean(t *Tree, writes map[string]ws.File) bool {
 	if err != nil {
 		return false
 	}
+	defer root.Close()
 	work, err := at(root, "work", directory, false)
-	root.Close()
 	if err != nil {
 		return false
 	}
@@ -173,13 +173,23 @@ func (w *Watch) clean(t *Tree, writes map[string]ws.File) bool {
 	if !d.same(work) {
 		return false
 	}
+	outputs := make(map[string]bool)
 	for range 8 {
 		var n uint32
 		err := windows.GetOverlappedResult(d.handle, &d.io, &n, false)
 		if err == windows.ERROR_IO_INCOMPLETE {
+			// Even a name without "~" can be a custom DOS alias. Ignore
+			// output activity only after checking the long name on a
+			// real, non-reparsed handle. Missing or moved means rescan.
+			for name := range outputs {
+				f, err := at(root, workPath(name), outputIdentity, false)
+				if err != nil || f.Close() != nil {
+					return false
+				}
+			}
 			return true
 		}
-		if err != nil || n > uint32(len(d.buffer)) || !w.expected(d.buffer[:n], writes) || !d.listen() {
+		if err != nil || n > uint32(len(d.buffer)) || !w.expected(d.buffer[:n], writes, outputs) || !d.listen() {
 			return false
 		}
 	}
@@ -188,7 +198,7 @@ func (w *Watch) clean(t *Tree, writes map[string]ws.File) bool {
 
 // Ignore only exact paths being independently rehashed and unrelated output
 // files. Short names, streams, malformed records and aliases require a scan.
-func (w *Watch) expected(b []byte, writes map[string]ws.File) bool {
+func (w *Watch) expected(b []byte, writes map[string]ws.File, outputs map[string]bool) bool {
 	for len(b) >= 12 {
 		next, action, n := binary.LittleEndian.Uint32(b), binary.LittleEndian.Uint32(b[4:]), binary.LittleEndian.Uint32(b[8:])
 		if n == 0 || n%2 != 0 || n > uint32(len(b)-12) || action < 1 || action > 5 {
@@ -202,8 +212,14 @@ func (w *Watch) expected(b []byte, writes map[string]ws.File) bool {
 		if strings.ContainsAny(name, "~:\x00\ufffd") || !valid(name) {
 			return false
 		}
-		if _, ok := writes[name]; !ok && w.managed[strings.ToUpper(norm.NFC.String(name))] {
-			return false
+		if _, ok := writes[name]; !ok {
+			if w.managed[strings.ToUpper(norm.NFC.String(name))] {
+				return false
+			}
+			outputs[name] = true
+			if len(outputs) > 64 {
+				return false
+			}
 		}
 		if next == 0 {
 			return true
