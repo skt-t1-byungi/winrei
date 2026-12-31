@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{word "title"}}</title>
 <meta name="description" content="{{word "description"}}">
+<meta property="og:title" content="{{word "title"}}">
+<meta property="og:description" content="{{word "description"}}">
 <meta name="color-scheme" content="light">
 <meta name="theme-color" content="#ffffff">
 <link rel="icon" href="{{root}}img/mark.svg" type="image/svg+xml">
@@ -226,7 +228,9 @@ https://winrei.byungi.dev/install.md</textarea>
 </body>
 </html>
 
-{{define "tags"}}<link rel="canonical" href="https://winrei.byungi.dev/{{.Path}}">
+{{define "tags"}}<meta property="og:image" content="https://winrei.byungi.dev/img/share-{{lang}}.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://winrei.byungi.dev/{{.Path}}">
 {{range .Languages}}<link rel="alternate" hreflang="{{.Tag}}" href="https://winrei.byungi.dev/{{.Path}}">
 {{end}}<link rel="alternate" hreflang="x-default" href="https://winrei.byungi.dev/{{(index .Languages 0).Path}}">
 {{end}}

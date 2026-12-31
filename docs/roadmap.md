@@ -2,11 +2,10 @@
 
 [Specification map](README.md) · [Acceptance checks](acceptance.md) · [Decision history](decisions.md)
 
-Both apps work together on [real devices](first-pair.md), and the installers of
-`v0.1.0-alpha.1` are saved as an unpublished draft. The release workflow has not
-completed a full run yet. The
-[open checks](first-pair.md#open-checks) and the owner's decision come before
-publication.
+The first public alpha is `v0.1.0-alpha.2`. Both apps work together on
+[real devices](first-pair.md). The owner released it with the
+[open checks](first-pair.md#open-checks) and without a security review by a person
+([D-020](changes.md#subsequent-decisions)). They are the next work.
 
 ## The first public alpha
 
@@ -32,7 +31,7 @@ The initial verification target is a real Windows 11 x64 PC and Apple Silicon Ma
 Mac and Windows agents work concurrently in independent checkouts. Mac first
 publishes the smallest [shared contract](contracts.md) for the next behavior.
 Windows can investigate native constraints while that contract is taking shape.
-The **Mac integrator** merges reviewed changes into private `main` throughout
+The **Mac integrator** merges reviewed changes into `main` throughout
 each phase after the relevant automated checks pass. Track the physical
 checkpoints below in issues and [run them after merge](development.md#5-integrate-on-mac).
 
@@ -57,7 +56,6 @@ Record any manual workaround in the test report.
 
 ## Release policy
 
-Private development precedes public alpha. Passing the checks does not change
-repository visibility or authorize a release. Do not publish a privileged
-installer, screenshots, diagnostics, credentials or private project material
+Passing the checks does not authorize a release. The owner publishes each one.
+Do not publish an installer, screenshots, diagnostics, credentials or private project material
 as a side effect of running tests. See [release trust](spec/distribution.md#pkg-05).

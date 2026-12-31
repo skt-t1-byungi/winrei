@@ -177,7 +177,7 @@ from Windows.
 
 ## 5. Integrate on Mac
 
-**Merge into private `main` after review and automated checks. Verify the
+**Merge into `main` after review and automated checks. Verify the
 merged build on real devices afterwards.** Keep pending device checks on
 the linked issue so they survive the merge.
 
@@ -200,6 +200,6 @@ the linked issue so they survive the merge.
    follow-up PR linked to the issue. After merging the fix, repeat the
    affected check and record the result.
 
-A merge alone closes no acceptance case or phase. Keep the repository
-private. Public release requires the [release gates](acceptance.md#release-gates)
-and separate owner approval.
+A merge alone closes no acceptance case or phase. A release needs the
+[release gates](acceptance.md#release-gates) or a recorded gap, and the approval of
+the owner.

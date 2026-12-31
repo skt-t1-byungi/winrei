@@ -8,8 +8,7 @@ request can test these steps but cannot publish a release or site.
 
 ## Configure once
 
-Keep this repository private until the owner approves publication. Restrict
-the GitHub environment `release-signing` to the **branch** `main`. Review
+Restrict the GitHub environment `release-signing` to the **branch** `main`. Review
 workflows, scripts and dependencies before signing. A signed build can
 access existing pairing keys. Use only the owner's approved Developer ID
 team. Set these **environment secrets** in GitHub settings, never in a
@@ -25,12 +24,11 @@ workflow file, issue or message.
 | `NOTARY_ISSUER` | Issuer ID |
 
 The signing job uses a temporary keychain on a GitHub-hosted Mac.
-A real run submits the signed image to Apple. Before the first public
-release, review the repository history and private reporting route.
-After approval to make the repository public, configure GitHub Pages with
+A real run submits the signed image to Apple. Keep private vulnerability
+reporting on, because [SECURITY.md](../SECURITY.md) points to it. GitHub Pages uses
 **GitHub Actions** as source and `winrei.byungi.dev` as the verified custom
-domain. Configure DNS and HTTPS. Allow the `github-pages` environment to
-deploy from the alpha tags. Public downloads require a public repository.
+domain, with HTTPS enforced and a `CNAME` record that points to
+`skt-t1-byungi.github.io`. The `github-pages` environment deploys from the tags `v*`.
 
 ## Run
 
@@ -38,7 +36,7 @@ deploy from the alpha tags. Public downloads require a public repository.
    new version such as `v0.1.0-alpha.1`. The Mac version is `0.1.0`, build
    `1`. Both downloads and the notices refer to that release, and the Windows file
    properties show it. No number in it may exceed 65535.
-2. With **rehearse** enabled on the private repository, the workflow uses
+2. With **rehearse** enabled on a private repository, the workflow uses
    an ad hoc Mac preview. It exercises both native jobs and assembly without
    Apple credentials, upload to Apple, draft or tag. This still uses hosted
    runner time. For a quick local check use `packaging/release/test.sh`.

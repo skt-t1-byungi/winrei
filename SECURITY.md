@@ -54,9 +54,9 @@ Mac. Neither can stop a program that has already gained more rights on the PC.
 
 ## Known limits
 
-- The pairing, the Windows service and setup have been reviewed by AI only. A review
-  by a person is [required before the first public release](docs/wire-v1.md#review-status).
-  The library behind the key exchange,
+- The pairing, the Windows service and setup have been
+  [reviewed by AI only](docs/wire-v1.md#review-status). A review by a person is still
+  open. The library behind the key exchange,
   [`spake2-go`](https://github.com/backkem/spake2-go), has had no audit.
 - The Windows setup file is not signed yet. A matching checksum shows that it is
   intact, not who made it.

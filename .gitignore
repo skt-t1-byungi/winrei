@@ -6,6 +6,8 @@ docs/design/flow/
 /winrei
 /winrei-app
 /winrei-host
+/release
+/winres
 *.app/
 *.dmg
 *.exe

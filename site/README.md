@@ -111,11 +111,11 @@ The order of the languages and pages is in [pages.go](../packaging/release/pages
 - **`img/review-*.webp`** is the conflict screen of the Mac app, drawn by its UI
   code with made-up files.
 
-## Before it goes public
+## After a release
 
-- Publishing needs the owner's decision and a public repository. See
-  [Prepare an alpha](../packaging/README.md).
+- [Publishing a release](../packaging/README.md#run) puts its site online.
 - Signed out, open the site at `https://winrei.byungi.dev`, both downloads, the
   language links, `/install.md` and the links to GitHub.
 - Compare the signing status on the installation page with the files of the release.
-- Add an image for link previews.
+- `img/share-LANGUAGE.png` is the picture of a link preview: the top of the landing
+  page at 1200 × 630. Take it again when that part changes.

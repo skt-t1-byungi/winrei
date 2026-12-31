@@ -80,7 +80,7 @@ on each system. Report any checks you skipped.
 3. Fill in the [PR template](.github/pull_request_template.md). Include the tested
    commit, the contract revision if applicable, and the results on each system.
 4. After review and the relevant automated checks pass, the
-   [Mac integrator](docs/development.md#5-integrate-on-mac) merges into private
+   [Mac integrator](docs/development.md#5-integrate-on-mac) merges into
    `main`. Keep the linked issue open for any real-device checks on the merged
    build. Record the results there and send fixes as follow-up PRs.
 

@@ -92,7 +92,11 @@ func TestPages(t *testing.T) {
 	for _, lang := range languages {
 		check := func(at string, in func(lang string) string, more ...string) {
 			root := cmp.Or(strings.Repeat("../", strings.Count(at, "/")), "./")
-			want := []string{`<html lang="` + lang + `"`, `rel="canonical" href="https://winrei.byungi.dev/` + at + `"`}
+			want := []string{`<html lang="` + lang + `"`, `rel="canonical" href="https://winrei.byungi.dev/` + at + `"`,
+				`og:image" content="https://winrei.byungi.dev/img/share-` + lang + `.png"`}
+			if _, err := os.Stat("../../site/img/share-" + lang + ".png"); err != nil {
+				t.Error(err)
+			}
 			for _, link := range more {
 				want = append(want, strings.Replace(link, `href="`, `href="`+root, 1))
 			}
