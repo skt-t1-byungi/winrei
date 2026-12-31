@@ -507,9 +507,11 @@ including each move batch. A surviving descendant grants nothing. Keep the
 job's workspace lock. Reuse `inspect`, zero or more `stage` uploads, `commit`,
 `inspect` and `close`. No `start`, `current`, `pull`, `read`, adoption or
 replacement through this lease. UseMac can only record convergence of
-previously owned content already identical on both sides. Never recover a
-pending journal under a live reservation. After commit the accepted input
-may advance while lookup still identifies the original launch input.
+previously owned content already identical on both sides. A live inspection
+may retry verified backup cleanup for an already committed `retired`
+journal. It cannot roll back or recover an unfinished transfer. If an app
+keeps the backup locked, finish that job before retrying. After commit the
+accepted input may advance while lookup still identifies the launch input.
 
 A competing writer returns busy. An absent grant or dead job returns stale.
 Pause or revocation blocks writes and a new access generation cannot revive

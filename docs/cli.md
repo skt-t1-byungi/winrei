@@ -203,7 +203,8 @@ are in scope. A child of a development server may have a different PID.
   Review `preview` first. Use the project's exclusions for a stable selection.
   A change in configured exclusions, requested architecture, Git presence,
   Git ignore rules or remembered grants requires a fresh live run.
-  Even touching an ignore file can invalidate this permission.
+  Even touching an active ignore file can invalidate this permission.
+  Git rules in a directory that Git itself ignores do not apply.
   Standard Git eligibility still applies to new and newly tracked files.
 - `sync` reports `state=verified`, `pc`, `run`, `input`, `sent`, `deleted`
   and `bytes` (source payload of the confirmed transaction). Control frames,
@@ -216,7 +217,9 @@ are in scope. A child of a development server may have a different PID.
   connection or busy writer. It never starts the command again.
 - On a conflict follow the new review ID with `winrei conflict REVIEW_ID`.
   If no review ID is available, check for locked files or concurrent writes
-  and inspect both copies before syncing again.
+  and inspect both copies before syncing again. An open handle can block
+  cleanup even after the new file appeared. Release it and recheck with
+  `sync ID`. If the lock persists, finish the job first.
   Let the running job finish before resolving. Ask the user before choosing
   versions. Pause on the PC invalidates the grant for this job, including
   after resume. Do not switch to another PC or automatically restart.
