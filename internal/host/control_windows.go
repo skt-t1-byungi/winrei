@@ -210,7 +210,7 @@ func (c *control) answer(ctx context.Context, f v1.Frame) v1.Frame {
 	if c.hello.CheckRequest(f, f.Seq) != nil {
 		full := v1.Hello{DeviceID: c.hello.DeviceID, Capabilities: []string{"workspace", "foreground", "live", "desktop", "replace", "pull", "logs", "force", "label", "tail", "adopt", "name", "console", "account"}}
 		if v1.ControlEnabled {
-			full.Capabilities = append(full.Capabilities, v1.ControlCapability)
+			full.Capabilities = append(full.Capabilities, v1.ControlCapability, v1.InputCapability)
 		}
 		if full.CheckRequest(f, f.Seq) == nil {
 			return fail("unsupported")
@@ -318,6 +318,8 @@ func (c *control) dispatch(ctx context.Context, f v1.Frame) (any, error) {
 			err = errors.New("computer name cannot be shown")
 		}
 		return &v1.Label{Name: name}, err
+	case *v1.Snapshot:
+		return c.snapshot(ctx, *q)
 	case *v1.Interaction:
 		return c.interact(ctx, *q)
 	case *v1.Log, *v1.Selection, *v1.Placement, *v1.Target:

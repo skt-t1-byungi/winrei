@@ -268,6 +268,8 @@ func (c *Conn) call(op string, request, response any) error {
 	switch out := reply.Body.(type) {
 	case *v1.Slot:
 		c.pending, c.upload = out, op == "stage"
+	case *v1.Shot:
+		c.pending, c.upload = &out.PNG, false
 	case *v1.Image:
 		c.pending, c.upload = &out.PNG, false
 	case *contract.Result:

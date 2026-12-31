@@ -10,8 +10,10 @@ import (
 
 type controlRun struct{}
 
-func newControlRun(string) (*controlRun, error) { return nil, v1.ErrFrame }
-func (*controlRun) close()                      {}
+func (*control) snapshot(context.Context, v1.Snapshot) (*v1.Shot, error) { return nil, v1.ErrFrame }
+
+func newControlRun(string, bool) (*controlRun, error) { return nil, v1.ErrFrame }
+func (*controlRun) close()                            {}
 func (*control) interact(context.Context, v1.Interaction) (*v1.Observation, error) {
 	return nil, v1.ErrFrame
 }
