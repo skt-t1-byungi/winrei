@@ -364,6 +364,7 @@ func (c Client) Run(ctx context.Context, opt Options) (out Outcome, _ error) {
 	}
 	defer func() { out.NoTail = transaction != nil && transaction.noTail.Load() }()
 	w.Exclude = opt.Exclude
+	w.Live = opt.Live
 	if !opt.Exec {
 		if err := c.prepare(ctx, &w, k); err != nil {
 			return out, err

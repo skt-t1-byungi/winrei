@@ -60,14 +60,7 @@ func gitFiles(ctx context.Context, root string) (gitSet, error) {
 			return nil, nil
 		}
 	}
-	cmd := exec.CommandContext(ctx, "git", "--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "ls-files", "-t", "-z", "--cached", "--others", "--exclude-standard", "--", ".")
-	cmd.Dir = root
-	for _, s := range os.Environ() {
-		if !strings.HasPrefix(s, "GIT_") {
-			cmd.Env = append(cmd.Env, s)
-		}
-	}
-	cmd.Env = append(cmd.Env, "GIT_TERMINAL_PROMPT=0", "GIT_NO_LAZY_FETCH=1")
+	cmd := gitCommand(ctx, root, "ls-files", "-t", "-z", "--cached", "--others", "--exclude-standard", "--", ".")
 	data, err := cmd.Output()
 	if err != nil {
 		if ctx.Err() != nil {
@@ -94,4 +87,17 @@ func gitFiles(ctx context.Context, root string) (gitSet, error) {
 		}
 	}
 	return files, nil
+}
+
+func gitCommand(ctx context.Context, root string, args ...string) *exec.Cmd {
+	flags := []string{"--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false"}
+	cmd := exec.CommandContext(ctx, "git", append(flags, args...)...)
+	cmd.Dir = root
+	for _, s := range os.Environ() {
+		if !strings.HasPrefix(s, "GIT_") {
+			cmd.Env = append(cmd.Env, s)
+		}
+	}
+	cmd.Env = append(cmd.Env, "GIT_TERMINAL_PROMPT=0", "GIT_NO_LAZY_FETCH=1")
+	return cmd
 }

@@ -7,9 +7,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -147,5 +149,71 @@ func TestLiveSyncSelection(t *testing.T) {
 				t.Fatal("excluded file sent", err)
 			}
 		})
+	}
+}
+
+func TestLiveSyncExternalIgnores(t *testing.T) {
+	for _, mode := range []string{"parent", "info", "excluded", "global"} {
+		t.Run(mode, func(t *testing.T) {
+			r := newRig(t)
+			top := r.root
+			if err := exec.Command("git", "init", "-q", top).Run(); err != nil {
+				t.Fatal(err)
+			}
+			name := filepath.Join(top, ".gitignore")
+			switch mode {
+			case "parent":
+				r.root = filepath.Join(top, "sub")
+				r.cli.Root = r.root
+			case "info":
+				name = filepath.Join(top, ".git", "info", "exclude")
+			case "excluded":
+				r.source("winrei.yaml", "exclude: [.gitignore]\n")
+			case "global":
+				name = filepath.Join(t.TempDir(), "global")
+				if err := exec.Command("git", "-C", top, "config", "core.excludesFile", name).Run(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			r.source("local-only.txt", "private")
+			r.source("keep.txt", "keep")
+			if err := os.WriteFile(name, []byte("local-only.txt\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			r.call(0, "run", "--live", "--background", "--", "serve")
+			if err := os.Remove(name); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := r.cli.Sync(t.Context(), "job-1"); !errors.Is(err, workspace.ErrSelectionChanged) {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(filepath.Join(r.copy(), "local-only.txt")); !errors.Is(err, os.ErrNotExist) {
+				t.Fatal("previously ignored file sent", err)
+			}
+		})
+	}
+}
+
+func TestLiveSyncOutput(t *testing.T) {
+	r := newRig(t)
+	r.call(0, "run", "--live", "--background", "--", "serve")
+	for _, args := range [][]string{{"status", "--json", "job-1"}, {"jobs", "--json"}} {
+		out, _ := r.call(0, args...)
+		if !strings.Contains(out, `"live":true`) || strings.Contains(out, "liveSelection") {
+			t.Fatal(out)
+		}
+	}
+	out, err := os.Create(filepath.Join(r.root, "watch.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer out.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	if code := execute(ctx, []string{"sync", "--watch", "--json", "job-1"}, nil, out, io.Discard, r.cli); code != 1 || ctx.Err() != nil {
+		t.Fatal("recursive output loop", code)
+	}
+	if _, err := os.Stat(filepath.Join(r.copy(), "watch.jsonl")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("sent watcher output", err)
 	}
 }

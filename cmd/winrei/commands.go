@@ -319,7 +319,8 @@ func (c *console) tools(st setup.Status, err error) int {
 // A job in --json also names its PC.
 type job struct {
 	activity.Entry
-	PC string `json:"pc,omitempty"`
+	Live bool   `json:"live,omitempty"`
+	PC   string `json:"pc,omitempty"`
 }
 
 func (c *console) jobs() int {
@@ -337,7 +338,9 @@ func (c *console) jobs() int {
 	if c.json {
 		all := make([]job, len(list))
 		for i, e := range list {
-			all[i] = job{e, names[e.DeviceID]}
+			live := e.LiveSelection != ""
+			e.LiveSelection = ""
+			all[i] = job{e, live, names[e.DeviceID]}
 		}
 		return c.encode(all)
 	}

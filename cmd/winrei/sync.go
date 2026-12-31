@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+
 	"github.com/skt-t1-byungi/winrei/internal/client"
 	"github.com/skt-t1-byungi/winrei/internal/transport/sshwire"
 )
@@ -23,6 +26,22 @@ func (c *console) syncFiles(ctx context.Context, cli client.Client, id string, w
 	}
 	var err error
 	if watch {
+		// Redirecting receipts into the input would make every receipt
+		// trigger another transfer. Compare file identity for links, too.
+		if out, ok := c.out.(*os.File); ok {
+			if info, e := out.Stat(); e == nil && info.Mode().IsRegular() {
+				m, e := cli.Preview(ctx, nil)
+				if e != nil {
+					return c.fail("sync-failed", e)
+				}
+				for _, f := range m.Files {
+					src, e := os.Stat(filepath.Join(cli.Root, f.Path))
+					if e == nil && os.SameFile(info, src) {
+						return c.stop("watch-output", notice{text: "Write watch output outside the project or exclude the output file."})
+					}
+				}
+			}
+		}
 		err = cli.Watch(ctx, id, emit)
 	} else {
 		var r client.SyncResult
@@ -41,6 +60,9 @@ func (c *console) syncFiles(ctx context.Context, cli client.Client, id string, w
 		_, files := changes(conflict.Files)
 		n.facts = map[string]any{"state": "conflict", "request": conflict.ID, "files": files}
 		return c.stop("conflict", n)
+	}
+	if errors.Is(err, sshwire.Fault("conflict")) {
+		return c.stop("conflict", notice{text: "The PC files changed during sync. Check both copies before continuing.", hints: []string{fmt.Sprintf("Recheck with winrei sync %s to review any remaining conflicts.", short(id))}})
 	}
 	if errors.Is(err, sshwire.Fault("busy")) {
 		return c.stop("busy", notice{text: "Another transfer is using this project. Check for another watcher."})

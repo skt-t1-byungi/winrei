@@ -203,7 +203,7 @@ func stage(ctx context.Context, root *os.Root, lease Lease, want File, check fun
 	return lease.Stage(ctx, want, cancellable{ctx, tmp})
 }
 
-var ErrSelectionChanged = errors.New("live file selection changed; review preview and start a new live run to use it")
+var ErrSelectionChanged = errors.New("live file selection changed; check winrei preview and start a new live run to use it")
 
 // ErrSourceChanged invalidates the scan. A watcher can start over from
 // both inventories, without inferring whether a commit completed.
@@ -290,15 +290,6 @@ func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error
 			if m.InputID == opts.LastVerified && len(changes.Send)+len(changes.Delete)+len(changes.UseMac) == 0 {
 				return nil
 			}
-			// Inspect can take a long time. Check project exclusions again
-			// before any staged content crosses the connection.
-			cfg, err := readConfig(root, opts.Exclude)
-			if err != nil {
-				return err
-			}
-			if !slices.Equal(cfg.Exclude, m.exclude) || cfg.Architecture != m.Architecture {
-				return ErrSelectionChanged
-			}
 			if len(m.Files) == 0 && len(inv.Owned) > 0 {
 				return errors.New("refusing to empty a live workspace")
 			}
@@ -309,9 +300,16 @@ func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error
 		var sent int64
 		for _, file := range changes.Send {
 			sent += file.Size
-			var check func() error
-			if slices.Contains(opts.Grants, Grant{m.WorkspaceID, file.Path}) {
-				check = opts.CheckAccess
+			check := func() error {
+				if opts.Live {
+					if err := m.beforeUpload(root, opts, file.Path); err != nil {
+						return err
+					}
+				}
+				if slices.Contains(opts.Grants, Grant{m.WorkspaceID, file.Path}) {
+					return opts.checkAccess()
+				}
+				return nil
 			}
 			if err := stage(ctx, root, lease, file, check); err != nil {
 				return err

@@ -425,7 +425,7 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 		return c.interact(ctx, cli, id, ui)
 	case "status":
 		o, err := cli.Report(ctx, id)
-		return c.receipt(ctx, o, err, client.Options{})
+		return c.receipt(ctx, o, err, client.Options{Live: job.LiveSelection != ""})
 	case "cancel":
 		return c.cancel(ctx, cli, id, force)
 	case "logs":

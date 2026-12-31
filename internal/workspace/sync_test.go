@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
@@ -373,4 +374,41 @@ func TestLiveSyncIdleStillChecksWindows(t *testing.T) {
 	put(t, dir, "file", "edit")
 	conflict(t, opts, h)
 	check(t, dir, "file", "edit")
+}
+
+func TestLiveSyncGitSelectionBeforeStage(t *testing.T) {
+	opts, h, _ := pair(t)
+	opts.Live = true
+	if err := exec.Command("git", "init", "-q", opts.Root).Run(); err != nil {
+		t.Fatal(err)
+	}
+	put(t, opts.Root, "a", "content")
+	peer := inject{h, func(l workspace.Lease) workspace.Lease {
+		return changedConfig{fault{Lease: l, stage: func(f workspace.File, r io.Reader) io.Reader {
+			t.Fatal("staged after Git ignored this path")
+			return r
+		}}, func() { put(t, opts.Root, ".gitignore", "a\n") }}
+	}}
+	if err := blocked(t, opts, peer); !errors.Is(err, workspace.ErrSelectionChanged) {
+		t.Fatal(err)
+	}
+}
+
+func TestLiveSyncExclusionBetweenUploads(t *testing.T) {
+	opts, h, _ := pair(t)
+	opts.Live = true
+	put(t, opts.Root, "a", "first")
+	put(t, opts.Root, "b", "second")
+	peer := inject{h, func(l workspace.Lease) workspace.Lease {
+		return fault{Lease: l, stage: func(f workspace.File, r io.Reader) io.Reader {
+			if f.Path != "a" {
+				t.Fatal("staged after exclusion", f.Path)
+			}
+			put(t, opts.Root, "winrei.yaml", "exclude: [b]\n")
+			return r
+		}}
+	}}
+	if err := blocked(t, opts, peer); !errors.Is(err, workspace.ErrSelectionChanged) {
+		t.Fatal(err)
+	}
 }

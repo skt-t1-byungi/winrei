@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strconv"
@@ -50,6 +51,7 @@ type Manifest struct {
 	// new exclusions, a different repository mode or broader permissions.
 	SelectionID                        string `json:"-"`
 	exclude                            []string
+	rules                              *liveRules
 	WorkspaceID, InputID, Architecture string
 	Files                              []File
 	Excluded                           []Exclusion
@@ -107,6 +109,12 @@ func scan(ctx context.Context, root *os.Root, opts Options) (Manifest, error) {
 	if err != nil {
 		return Manifest{}, err
 	}
+	if opts.Live && git != nil {
+		m.rules, err = gitRules(ctx, root.Name())
+		if err != nil {
+			return Manifest{}, err
+		}
+	}
 	// Keep filesystem order independent of worker completion. Validate names
 	// and exclusions before opening any source payload.
 	type entry struct {
@@ -132,6 +140,11 @@ func scan(ctx context.Context, root *os.Root, opts Options) (Manifest, error) {
 		}
 		if path.Base(name) == ".git" && name != ".git" {
 			return fmt.Errorf("exclude the nested repository %q or select it as a separate project", path.Dir(name))
+		}
+		if m.rules != nil && path.Base(name) == ".gitignore" {
+			if err := m.rules.remember(filepath.Join(root.Name(), name)); err != nil {
+				return err
+			}
 		}
 		permitted := m.WorkspaceID != "" && slices.Contains(opts.Grants, Grant{m.WorkspaceID, name})
 		reason := cfg.exclude(name, d.IsDir(), permitted)
@@ -206,17 +219,15 @@ func scan(ctx context.Context, root *os.Root, opts Options) (Manifest, error) {
 		}
 	}
 	m.InputID = InputID(m.Files)
-	m.exclude = cfg.Exclude
-	selection := sha256.New()
-	fmt.Fprintf(selection, "%t %q %q %q\n", git != nil, cfg.Architecture, cfg.Exclude, opts.Grants)
-	if git != nil {
-		for _, f := range m.Files {
-			if path.Base(f.Path) == ".gitignore" {
-				fmt.Fprintf(selection, "%q %s\n", f.Path, f.SHA256)
-			}
+	if opts.Live {
+		m.exclude = cfg.Exclude
+		selection := sha256.New()
+		fmt.Fprintf(selection, "%t %q %q %q\n", git != nil, cfg.Architecture, cfg.Exclude, opts.Grants)
+		if m.rules != nil {
+			fmt.Fprintf(selection, "%q %q", m.rules.common, m.rules.marks)
 		}
+		m.SelectionID = fmt.Sprintf("%x", selection.Sum(nil))
 	}
-	m.SelectionID = fmt.Sprintf("%x", selection.Sum(nil))
 	return m, nil
 }
 

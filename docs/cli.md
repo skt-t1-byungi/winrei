@@ -202,7 +202,8 @@ are in scope. A child of a development server may have a different PID.
   `--background`. It cannot extend a one-time allowance or exclusion.
   Review `preview` first. Use the project's exclusions for a stable selection.
   A change in configured exclusions, requested architecture, Git presence,
-  selected `.gitignore` files or remembered grants requires a fresh live run.
+  Git ignore rules or remembered grants requires a fresh live run.
+  Even touching an ignore file can invalidate this permission.
   Standard Git eligibility still applies to new and newly tracked files.
 - `sync` reports `state=verified`, `pc`, `run`, `input`, `sent`, `deleted`
   and `bytes` (source payload of the confirmed transaction). Control frames,

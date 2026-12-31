@@ -1,0 +1,107 @@
+package workspace
+
+import (
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+)
+
+// Keep ignore rules independent of which files happen to be eligible. In
+// particular, .gitignore can itself be ignored or above the selected project.
+// Never copy rule contents or absolute paths into a receipt.
+type liveRules struct {
+	common []string
+	marks  map[string]string
+}
+
+func (r *liveRules) remember(name string) error {
+	if _, ok := r.marks[name]; ok {
+		return nil
+	}
+	mark, err := ruleStamp(name)
+	if err != nil {
+		return ErrSelectionChanged
+	}
+	if mark != "" {
+		r.marks[name] = mark
+	}
+	return nil
+}
+
+func gitRules(ctx context.Context, root string) (*liveRules, error) {
+	out, err := gitCommand(ctx, root, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-path", "info/exclude").Output()
+	parts := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
+	if err != nil || len(parts) != 2 || !filepath.IsAbs(parts[0]) || !filepath.IsAbs(parts[1]) {
+		return nil, ErrSelectionChanged
+	}
+	top, info := parts[0], parts[1]
+	out, err = gitCommand(ctx, root, "config", "--path", "-z", "--get", "core.excludesFile").Output()
+	global := strings.TrimSuffix(string(out), "\x00")
+	if err != nil {
+		if e, ok := errors.AsType[*exec.ExitError](err); !ok || e.ExitCode() != 1 {
+			return nil, ErrSelectionChanged
+		}
+		config := os.Getenv("XDG_CONFIG_HOME")
+		if config == "" {
+			home, err := os.UserHomeDir()
+			if err != nil {
+				return nil, err
+			}
+			config = filepath.Join(home, ".config")
+		}
+		global = filepath.Join(config, "git", "ignore")
+	} else if !filepath.IsAbs(global) {
+		global = filepath.Join(top, global)
+	}
+	r := &liveRules{common: []string{info, global}, marks: map[string]string{}}
+	for dir := root; dir != top; {
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return nil, ErrSelectionChanged
+		}
+		r.common = append(r.common, filepath.Join(parent, ".gitignore"))
+		dir = parent
+	}
+	for _, name := range r.common {
+		if err := r.remember(name); err != nil {
+			return nil, err
+		}
+	}
+	return r, nil
+}
+
+// Recheck immediately before each upload. Policy edits while transferring
+// another file must not grant permission to stage the next one.
+func (m Manifest) beforeUpload(root *os.Root, opts Options, path string) error {
+	cfg, err := readConfig(root, opts.Exclude)
+	if err != nil {
+		return err
+	}
+	if !slices.Equal(cfg.Exclude, m.exclude) || cfg.Architecture != m.Architecture {
+		return ErrSelectionChanged
+	}
+	if m.rules == nil {
+		return nil
+	}
+	check := func(name string) bool {
+		mark, err := ruleStamp(name)
+		return err == nil && m.rules.marks[name] == mark
+	}
+	for _, name := range m.rules.common {
+		if !check(name) {
+			return ErrSelectionChanged
+		}
+	}
+	for dir := filepath.Dir(path); ; dir = filepath.Dir(dir) {
+		if !check(filepath.Join(root.Name(), dir, ".gitignore")) {
+			return ErrSelectionChanged
+		}
+		if dir == "." {
+			return nil
+		}
+	}
+}
