@@ -46,7 +46,7 @@ func TestPhysicalDesktop(t *testing.T) {
 	}
 	exe := filepath.Join(t.TempDir(), "Canvas.exe")
 	fx := filepath.Join(os.Getenv("SystemRoot"), "Microsoft.NET", "Framework64", "v4.0.30319")
-	cmd := exec.Command(filepath.Join(fx, "csc.exe"), "/nologo", "/target:winexe", "/codepage:65001", "/out:"+exe, "/lib:"+filepath.Join(fx, "WPF"), "/r:WindowsBase.dll,PresentationCore.dll,PresentationFramework.dll,System.Xaml.dll", filepath.Join("..", "..", "testdata", "uia", "Canvas.cs"))
+	cmd := exec.Command(filepath.Join(fx, "csc.exe"), "/nologo", "/target:winexe", "/codepage:65001", "/out:"+exe, "/lib:"+filepath.Join(fx, "WPF"), "/r:WindowsBase.dll,PresentationCore.dll,PresentationFramework.dll,System.Xaml.dll,UIAutomationClient.dll,UIAutomationTypes.dll", filepath.Join("..", "..", "testdata", "uia", "Canvas.cs"))
 	if b, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%s %v", b, err)
 	}

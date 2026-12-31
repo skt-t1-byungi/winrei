@@ -175,7 +175,7 @@ class DrawingBoard : FrameworkElement
         window.Top = work.Top + (work.Height - window.Height) / 2;
     }
 
-    void Ready(object sender, EventArgs args)
+    async void Ready(object sender, EventArgs args)
     {
         window.ContentRendered -= Ready;
         window.PreviewMouseDown += Pointer;
@@ -211,6 +211,17 @@ class DrawingBoard : FrameworkElement
         if (window.ShowActivated)
         {
             if (!IsForeground()) window.Activate();
+            // A test-only request to focus this newly opened fixture.
+            // Never supply a handle or title from outside this process.
+            if (!IsForeground() && Environment.GetEnvironmentVariable("WINREI_TEST_INPUT") == "1")
+            {
+                IntPtr self = new System.Windows.Interop.WindowInteropHelper(window).Handle;
+                await System.Threading.Tasks.Task.Run(delegate {
+                    try { AutomationElement.FromHandle(self).SetFocus(); }
+                    catch (InvalidOperationException) { }
+                    catch (ElementNotAvailableException) { }
+                });
+            }
             if (IsForeground()) Focus();
         }
         Record("ready", " mode=" + mode + " active=" + (IsForeground() ? "1" : "0")
