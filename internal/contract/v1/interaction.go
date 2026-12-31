@@ -14,6 +14,7 @@ type Interaction struct {
 	Selection                                           Selection
 	ActionID, Kind, Element, AutomationID, Value, Watch string
 	WaitMS                                              int
+	Input                                               Input `json:",omitzero"`
 }
 type Element struct {
 	ID, Role, Name, AutomationID, Value, Checked   string
@@ -43,7 +44,10 @@ func (q Interaction) Valid() bool {
 	if q.Kind == "elements" {
 		return q == (Interaction{Kind: "elements", Selection: q.Selection})
 	}
-	if !ValidRun(q.ActionID) || (q.AutomationID == "") == (q.Element == "") || q.Element != "" && !ValidRun(q.Element) || !field(q.AutomationID, 256) {
+	if q.Physical() {
+		return q.validInput()
+	}
+	if q.Input != (Input{}) || !ValidRun(q.ActionID) || (q.AutomationID == "") == (q.Element == "") || q.Element != "" && !ValidRun(q.Element) || !field(q.AutomationID, 256) {
 		return false
 	}
 	if q.Watch == "" && q.WaitMS != 0 || q.Watch != "" && (!ValidRun(q.Watch) || q.WaitMS < 1 || q.WaitMS > 5000) {
