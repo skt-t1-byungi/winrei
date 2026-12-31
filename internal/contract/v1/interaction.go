@@ -57,7 +57,7 @@ func (q Interaction) Valid() bool {
 	return false
 }
 
-func (q Interaction) accepts(r *Observation) bool {
+func (q Interaction) Accepts(r *Observation) bool {
 	if r.Selection != q.Selection || r.ActionID != q.ActionID || len(r.Elements) > 128 {
 		return false
 	}

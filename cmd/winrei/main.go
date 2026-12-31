@@ -18,6 +18,7 @@ import (
 
 	"github.com/skt-t1-byungi/winrei/internal/activity"
 	"github.com/skt-t1-byungi/winrei/internal/client"
+	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
 	"github.com/skt-t1-byungi/winrei/internal/devices"
 	"github.com/skt-t1-byungi/winrei/internal/setup"
 )
@@ -108,7 +109,7 @@ var newClient = client.New // replaced in a test
 func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Writer, injected *client.Client) int {
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
 		if len(args) > 1 {
-			fmt.Fprint(out, helpAll)
+			fmt.Fprint(out, fullHelp())
 		} else {
 			fmt.Fprint(out, help)
 		}
@@ -125,6 +126,7 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 		cli = *injected
 	}
 	var opt client.Options
+	var ui interactionOptions
 	var dest, window string
 	var rect client.Rect
 	var codeIn, force bool
@@ -154,8 +156,17 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 		fs.StringVar(&opt.Dir, "dir", ".", "workspace-relative working directory")
 		fs.BoolVar(&opt.Background, "background", false, "return a managed run")
 		fs.BoolVar(&opt.NoRetain, "no-retain", false, "do not retain logs")
-		if cmd == "run" {
+		if cmd == "run" || v1.ControlEnabled {
 			fs.BoolVar(&opt.GUI, "gui", false, "launch in the interactive session")
+		}
+		if v1.ControlEnabled {
+			fs.BoolVar(&opt.Control, "control", false, "allow UI Automation in this run")
+			for _, key := range []string{"control", "gui", "target", "project"} {
+				f := fs.Lookup(key)
+				f.Value = &onceFlag{Value: f.Value}
+			}
+		}
+		if cmd == "run" {
 			fs.BoolVar(&opt.Replace, "replace", false, "replace an identified managed instance")
 			fs.Func("allow-once", "allow one specific sensitive file", func(s string) error { opt.Allow = append(opt.Allow, s); return nil })
 		}
@@ -190,7 +201,16 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 		for _, side := range []client.Side{client.KeepMac, client.KeepPC} {
 			fs.Func(string(side), "keep this version of a file or of all", func(s string) error { choices[side] = append(choices[side], s); return nil })
 		}
-	case "status", "logs", "windows", "conflict", "default", "map", "revoke", "allow", "forget":
+	case "elements", "set", "invoke", "status":
+		if !v1.ControlEnabled && cmd != "status" {
+			c.json = slices.Contains(args, "--json")
+			return c.usage("This build has no UI Automation.")
+		}
+		least, most = 1, 1
+		if v1.ControlEnabled {
+			ui.flags(fs)
+		}
+	case "logs", "windows", "conflict", "default", "map", "revoke", "allow", "forget":
 		least, most = 1, 1
 	case "preview", "jobs", "setup", "discover", "list", "inspect", "desktop":
 	default:
@@ -201,7 +221,7 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 	c.json = slices.Contains(args, "--json")
 	err := fs.Parse(args)
 	if errors.Is(err, flag.ErrHelp) {
-		fmt.Fprint(out, helpAll)
+		fmt.Fprint(out, fullHelp())
 		return 0
 	}
 	if err != nil {
@@ -220,6 +240,12 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 		return c.usage(fmt.Sprintf("%s is one argument too many. Options come first.", label(fs.Arg(most))))
 	case c.raw && c.json:
 		return c.usage("--raw and --json exclude each other.")
+	case opt.Control && given["target"] && cli.Target == "":
+		return c.usage("Give a nonempty target.")
+	case given["control"] && (!opt.Control || !opt.GUI):
+		return c.usage("--control needs --gui.")
+	case opt.Exec && opt.GUI && !opt.Control:
+		return c.usage("Use exec --gui with --control.")
 	case opt.Replace && !opt.GUI:
 		return c.usage("--replace needs --gui.")
 	case opt.GUI && opt.Background:
@@ -243,6 +269,11 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 			return c.stop("operation", notice{text: label(dest) + " already exists on this Mac. Nothing was changed.", hints: []string{"Choose another name for --out."}})
 		}
 	}
+	if ui.q.Kind != "" || given["action"] {
+		if problem := ui.check(ctx, in, given); problem != "" {
+			return c.usage(problem)
+		}
+	}
 	if len(c.argv) > 0 {
 		opt.Program, opt.Args = c.argv[0], c.argv[1:]
 	}
@@ -264,7 +295,7 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 	}
 	var job activity.Entry
 	switch cmd {
-	case "status", "logs", "cancel", "windows", "screenshot", "place", "conflict", "resolve", "diff", "recover":
+	case "elements", "set", "invoke", "status", "logs", "cancel", "windows", "screenshot", "place", "conflict", "resolve", "diff", "recover":
 		if id, job, err = c.locate(&cli, id, given); err != nil {
 			return c.fail("wrong-scope", err)
 		}
@@ -309,7 +340,7 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 	}
 	c.page = sync.OnceValue(func() uint32 { return cli.CodePage(ctx) })
 	switch cmd {
-	case "status", "logs", "cancel", "windows", "screenshot", "place":
+	case "elements", "set", "invoke", "status", "logs", "cancel", "windows", "screenshot", "place":
 		if job.State == "conflict" || job.State == "resolved" {
 			return c.stop("wrong-scope", notice{text: "This command never ran, because files had changed on the PC.", hints: []string{"See them: winrei conflict " + short(id)}})
 		}
@@ -342,7 +373,10 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 		o, err := cli.Run(ctx, opt)
 		stop()
 		return c.receipt(ctx, o, err, opt)
-	case "status":
+	case "elements", "set", "invoke", "status":
+		if ui.q.Kind != "" {
+			return c.interact(ctx, cli, id, ui)
+		}
 		o, err := cli.Report(ctx, id)
 		return c.receipt(ctx, o, err, client.Options{})
 	case "cancel":
@@ -381,7 +415,7 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 // usage shows how to write the command.
 func (c *console) usage(text string) int {
 	n := notice{text: text}
-	for line := range strings.Lines(helpAll) {
+	for line := range strings.Lines(fullHelp()) {
 		if strings.HasPrefix(line, "  "+c.cmd+" ") {
 			form, _, _ := strings.Cut(strings.TrimSpace(line), "   ")
 			n.hint("Use: winrei %s", form)
@@ -516,13 +550,17 @@ func report(pc devices.Paired, old *devices.Former, err error) notice {
 // A producer can keep stdin open indefinitely. The CLI process must still
 // exit on interrupt without submitting any digits or logging the input.
 func readCode(ctx context.Context, in io.Reader) ([]byte, error) {
+	return readLimited(ctx, in, 9)
+}
+
+func readLimited(ctx context.Context, in io.Reader, limit int64) ([]byte, error) {
 	type input struct {
 		code []byte
 		err  error
 	}
 	done := make(chan input)
 	go func() {
-		code, err := io.ReadAll(io.LimitReader(in, 9))
+		code, err := io.ReadAll(io.LimitReader(in, limit))
 		select {
 		case done <- input{code, err}:
 		case <-ctx.Done():

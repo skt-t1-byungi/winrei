@@ -30,7 +30,8 @@ type scriptedPC struct {
 	outlive                        bool // a foreground run loses its observer and keeps running
 	refuseCancel                   bool
 	stop                           func() (contract.State, error) // one forced stop
-	lastDir                        string
+	lastDir, lastMode              string
+	interaction                    func(v1.Interaction) (v1.Observation, error)
 	t                              *testing.T
 	input                          []workspace.File
 	result                         contract.Result
@@ -136,7 +137,7 @@ func (s *scriptedChannel) Call(_ context.Context, op string, req, res any) error
 	case "start":
 		s.starts++
 		start := req.(*v1.Start)
-		s.lastDir = start.Request.Dir
+		s.lastDir, s.lastMode = start.Request.Dir, start.Mode
 		if !s.held || start.LeaseID != "lease" || start.Request.InputID != workspace.InputID(s.input) {
 			s.t.Fatal("launch without verified lease")
 		}
@@ -212,6 +213,12 @@ func (s *scriptedChannel) Call(_ context.Context, op string, req, res any) error
 			s.result.Exit = &contract.Exit{Code: 1}
 		}
 		*res.(*contract.Result) = s.result
+	case "interact":
+		r, err := s.interaction(*req.(*v1.Interaction))
+		if err != nil {
+			return err
+		}
+		*res.(*v1.Observation) = r
 	case "capture":
 		return s.windows()
 	case "place":
@@ -480,5 +487,46 @@ func TestPlainCancelIgnoresForceErrors(t *testing.T) {
 	pc.refuseCancel = true
 	if r, err := c.Cancel(t.Context(), o.RunID, false); err != nil || r.State != contract.Running {
 		t.Fatal(r, err)
+	}
+}
+
+func TestControlNegotiation(t *testing.T) {
+	c, pc := scripted(t)
+	opt := Options{Program: "app", Dir: ".", GUI: true, Control: true}
+	if !v1.ControlEnabled {
+		if _, err := c.Run(t.Context(), opt); err == nil || pc.opens != 0 {
+			t.Fatal("default build negotiated control")
+		}
+		return
+	}
+	host := c.Host.(*remote)
+	host.open = func(_ context.Context, _ contract.Key, caps []string) (channel, error) {
+		if !slices.Contains(caps, "control") {
+			t.Fatal("downgraded control", caps)
+		}
+		return nil, sshwire.Fault("unsupported")
+	}
+	if _, err := c.Run(t.Context(), opt); !errors.Is(err, ErrNoControl) || pc.starts != 0 || len(pc.uploads) != 0 {
+		t.Fatal("old Host touched", err)
+	}
+	host.open = pc.open
+	o, err := c.Run(t.Context(), opt)
+	if err != nil || pc.lastMode != "control" {
+		t.Fatal(o, err)
+	}
+	pc.interaction = func(q v1.Interaction) (v1.Observation, error) {
+		if !q.Valid() || q.Selection.Target.Key != o.Key || q.Selection.Target.RunID != o.RunID || q.Selection.WindowID != "stable" || q.Element != "E1" {
+			t.Fatal("lost scope")
+		}
+		return v1.Observation{Selection: q.Selection, ActionID: q.ActionID, State: "dispatched"}, nil
+	}
+	q := v1.Interaction{Kind: "invoke", Element: "E1"}
+	r, err := c.Interact(t.Context(), o.RequestID, q)
+	if err != nil || r.State != "dispatched" || r.ActionID == "" {
+		t.Fatal(r, err)
+	}
+	q.ActionID = r.ActionID
+	if _, err := c.Interact(t.Context(), o.RunID, q); !errors.Is(err, ErrScope) {
+		t.Fatal("reused action", err)
 	}
 }

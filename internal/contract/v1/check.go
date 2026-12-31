@@ -333,7 +333,7 @@ func (f Frame) Match(response Frame) bool {
 			seen[w.ID] = true
 		}
 	case *Observation:
-		return f.Body.(*Interaction).accepts(r)
+		return f.Body.(*Interaction).Accepts(r)
 	case *Image:
 		return r.Selection == *f.Body.(*Selection) && r.PNG.valid() && r.PNG.Size > 0
 	case *contract.Result:

@@ -125,6 +125,9 @@ func (h *remote) Acquire(ctx context.Context, device, id string) (workspace.Leas
 	if cmd.GUI {
 		caps = append(caps, "desktop")
 	}
+	if cmd.Control {
+		caps = append(caps, "control")
+	}
 	var replace *v1.Replacement
 	if cmd.ReplaceRun != "" {
 		incumbent, err := find(k, cmd.ReplaceRun)
@@ -135,6 +138,9 @@ func (h *remote) Acquire(ctx context.Context, device, id string) (workspace.Leas
 		caps = append(caps, "replace")
 	}
 	conn, _, err := h.openTail(ctx, k, caps)
+	if cmd.Control && errors.Is(err, sshwire.Fault("unsupported")) {
+		return nil, ErrNoControl
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -164,7 +170,9 @@ func (h *remote) CurrentInput(ctx context.Context, k contract.Key) (string, erro
 
 func (cmd Launch) startRequest(id string) v1.Start {
 	mode := "foreground"
-	if cmd.GUI {
+	if cmd.Control {
+		mode = "control"
+	} else if cmd.GUI {
 		mode = "gui"
 	} else if cmd.Background {
 		mode = "background"
