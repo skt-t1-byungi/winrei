@@ -1,16 +1,30 @@
 # WinRei
 
+MacのClaude CodeやCodexが、実際のWindows PCでアプリをビルドして動かし、開いたウィンドウまで確かめます。
+
+[インストール](#インストール) · [ドキュメント](https://winrei.byungi.dev/ja/docs/) · [リリース](https://github.com/skt-t1-byungi/winrei/releases) ·
 [English](README.md) · [한국어](README.ko.md) · **日本語** · [简体中文](README.zh-Hans.md) · [繁體中文](README.zh-Hant.md)
 
-[インストール](https://winrei.byungi.dev/ja/docs/) · [コマンド](https://winrei.byungi.dev/ja/docs/commands/) ·
-[トラブルシューティング](https://winrei.byungi.dev/ja/docs/troubleshooting/) · [セキュリティ](https://winrei.byungi.dev/ja/docs/security/)
+```console
+> このアプリをWindowsでビルドして、画面を確認して
 
-**Claude CodeやCodexでのWindowsリモート開発が、アプリを入れて6桁の数字を打つだけで始められます。**
+$ winrei run -- dotnet build
+winrei: STUDIO-PC (x64) · succeeded · 2.0 s
 
-WinReiを使うと、Macのエージェントが、同じネットワークにある手元のWindows PCで
-アプリをビルドして動かし、開いたウィンドウまで確かめます。コードはこれまでどおり
-Macで編集します。SSHを自分で用意すると「-」の手順が必要ですが、WinReiなら「+」の
-2つだけです。
+$ winrei run --gui -- '.\bin\Debug\net8.0-windows\Notes.exe'
+winrei: STUDIO-PC (x64) · app started
+
+$ winrei screenshot --out window.png K5A2EP
+winrei: Saved window.png · Export notes · 420 × 236
+```
+
+ビルドは通りましたが、ボタンが見切れています。エージェントはスクリーンショットを見て気づき、ウィンドウの高さを直してもう一度確かめます。
+
+<img src="docs/images/window-check.png" width="836" alt="同じWindowsのウィンドウを2回撮影した画面。1枚目はExportとCancelのボタンが見切れ、2枚目は全体が見えている。">
+
+コードはMacに置いたままです。コミットしていない変更もWinReiがPCへ送り、いつものビルドコマンドをそのまま実行します。
+
+## 7つの準備が2つで済みます
 
 ```diff
 - WindowsにOpenSSHサーバーを入れて、自動で起動するようにする
@@ -24,35 +38,9 @@ Macで編集します。SSHを自分で用意すると「-」の手順が必要�
 + PCに出た6桁の数字をMacに入力する
 ```
 
-つなぐのはPC1台につき一度だけです。あとは、いつものチャットでこう頼みます。
+つなぐのはPC1台につき一度だけです。
 
-> このアプリをWindowsで動かして、画面を見せて。
-
-エージェントは直したばかりのコードをPCでビルドし、開いたウィンドウを撮影して
-確かめます。ボタンが見切れていれば、コードを直してもう一度動かします。
-
-[AIに任せて始める](#aiに任せて始める) · [手動でセットアップ](#手動でセットアップ)
-
-## もうしなくていいこと
-
-**SSHの準備**<br>
-サービスのインストールもファイアウォールの設定もWinReiが済ませます。
-鍵やポートに触ることはありません。
-
-**コードを移すためのコミット**<br>
-コミットしていない変更もそのままPCに届きます。
-Windowsでしかビルドできないプロジェクトも、コードはMacに置いたままで大丈夫です。
-
-**ウィンドウを撮影するための工夫**<br>
-アプリはPCの実際のデスクトップに開き、その
-スクリーンショットがMacに届きます。ウィンドウの中のクリックや文字入力には、まだ
-対応していません。
-
-**エージェントへの説明**<br>
-MacアプリがClaude CodeとCodexに短いスキルを入れます。
-CLAUDE.mdに書き足すものはありません。
-
-## AIに任せて始める
+## インストール
 
 MacのClaude CodeかCodexでプロジェクトを開き、次の文をチャットに貼り付けてください。
 
@@ -61,25 +49,29 @@ WinReiをインストールして。Windows側で私がやることも教えて�
 https://winrei.byungi.dev/install.md
 ```
 
-Macのセットアップはエージェントが進め、PC側でやることはチャットで教えてくれます。
+Appleシリコン搭載のMac（macOS 14以降）とWindows 11 x64のPCを、同じネットワークにつないでおきます。自分でセットアップする場合は、[リリース](https://github.com/skt-t1-byungi/winrei/releases)から同じバージョンのインストーラーを2つダウンロードし、[画面付きの手順](https://winrei.byungi.dev/ja/docs/)に沿って進めてください。
 
-## 手動でセットアップ
+## コマンド
 
-Appleシリコン搭載のMac（macOS 14以降）とWindows 11 x64のPCを、同じネットワークに
-つないでおきます。
+Macアプリが入れる短いスキルのおかげで、エージェントが自分で使いこなします。ターミナルから直接使うこともできます。
 
-1. [リリース](https://github.com/skt-t1-byungi/winrei/releases)から、同じバージョンの
-   `WinRei.dmg`と`WinRei-Setup.exe`をダウンロードします。
-2. PCでは`WinRei-Setup.exe`をダブルクリックします。Macでは`WinRei.dmg`を開き、
-   WinReiを「アプリケーション」フォルダにドラッグして起動し、**選択した項目を
-   インストール**を押します。
-3. PCで**Macを接続**を押します。MacのWinReiでそのPCを選び、表示された6桁の数字を
-   入力します。
+| コマンド | できること |
+|---|---|
+| `winrei run -- dotnet test` | 変更を送ってコマンドを実行します |
+| `winrei run --gui -- App.exe` | PCのデスクトップでアプリを開きます |
+| `winrei screenshot --out window.png ID` | 開いたウィンドウを撮影します |
+| `winrei pull --out App.zip PATH` | PCのファイルを1つMacにコピーします |
 
-画面を見ながら進めたいときは、[インストールと接続](https://winrei.byungi.dev/ja/docs/)をご覧ください。
+[すべてのコマンド](https://winrei.byungi.dev/ja/docs/commands/)
+
+## 知っておきたいこと
+
+- ファイルとコマンドは2台の間を直接行き来します。WinReiのサーバーは経由しません。
+- PC側で変更されたファイルがあると、上書きせずに止まります。どちらを残すかは自分で選べます。
+- ウィンドウの中のクリックや文字入力には、まだ対応していません。
 
 ## 開発に参加する
 
 [ビルド、テスト、プルリクエスト](CONTRIBUTING.md) ·
-[WinReiの仕様](docs/README.md) · [MITライセンス](LICENSE) ·
+[WinReiの仕様](docs/README.md) · [セキュリティ](SECURITY.md) · [MITライセンス](LICENSE) ·
 [フォントの出典](docs/design/README.md#artwork-and-attribution)（いずれも英語）

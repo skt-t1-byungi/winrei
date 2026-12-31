@@ -31,9 +31,10 @@ The order of the languages and pages is in [pages.go](../packaging/release/pages
   line. Change a fact in all five. Use the words of the apps for buttons and
   menus: [Mac](../internal/macui/words.json),
   [Windows](../internal/host/locale/catalog_windows.go) and the terms of macOS
-  and Windows in that language. These pages are the only user guide. The READMEs,
+  and Windows in that language. These pages are the only user guide.
   [install.md](install.md) and the [text in the Windows package](../packaging/windows/guide.txt)
-  repeat the installation steps, so change those there too. The exact behavior of
+  repeat the installation steps, so change those there too. The READMEs repeat only the
+  requirements and link here for the steps. The exact behavior of
   the commands is in [cli.md](../docs/cli.md).
 - **Language of a visitor:** `/` opens the page in the first language of the browser
   that the site has, otherwise in English. A choice in the menu is kept in the
