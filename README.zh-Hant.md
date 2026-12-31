@@ -1,14 +1,31 @@
 # WinRei
 
+Mac 上的 Claude Code 或 Codex 會在真正的 Windows PC 上建置並執行你的 App，再查看實際開啟的視窗。
+
+[安裝](#安裝) · [文件](https://winrei.byungi.dev/zh-hant/docs/) · [Releases](https://github.com/skt-t1-byungi/winrei/releases) ·
 [English](README.md) · [한국어](README.ko.md) · [日本語](README.ja.md) · [简体中文](README.zh-Hans.md) · **繁體中文**
 
-[安裝與連線](https://winrei.byungi.dev/zh-hant/docs/) · [指令](https://winrei.byungi.dev/zh-hant/docs/commands/) ·
-[疑難排解](https://winrei.byungi.dev/zh-hant/docs/troubleshooting/) · [安全性](https://winrei.byungi.dev/zh-hant/docs/security/)
+```console
+> 在 Windows 上建置這個 App，再檢查一下畫面
 
-**用 Claude Code 或 Codex 遠端開發 Windows 應用程式，裝好 WinRei、輸入六位數字就能開始。**
+$ winrei run -- dotnet build
+winrei: STUDIO-PC (x64) · succeeded · 2.3 s
 
-有了 WinRei，Mac 上的 Agent 就能在同一個網路裡的 Windows PC 上建置並執行你的 App，
-程式碼照樣在 Mac 上改。自己設定 SSH 要弄的東西不少，用 WinRei 只剩最後兩步：
+$ winrei run --gui -- '.\bin\Debug\net8.0-windows\Notes.exe'
+winrei: STUDIO-PC (x64) · app started
+  Capture it: winrei screenshot --out NEW.png 4WDUDQ
+
+$ winrei screenshot --out window.png 4WDUDQ
+winrei: Saved window.png · Export notes · 404 × 228
+```
+
+建置成功了，按鈕卻被切掉。Agent 從截圖裡發現問題，把視窗調高，再檢查一次。
+
+<img src="docs/images/window-check.png" width="836" alt="同一個 Windows 視窗的兩張截圖。第一張裡 Export 和 Cancel 按鈕被切掉，第二張裡完整顯示。">
+
+程式碼一直放在 Mac 上。還沒 commit 的修改也會由 WinRei 傳到 PC，建置指令還是你平常用的那一個。
+
+## 七項準備，只剩兩步
 
 ```diff
 - 在 Windows 安裝 OpenSSH 伺服器，並設成開機自動啟動
@@ -22,29 +39,9 @@
 + 把 PC 上顯示的六位數字輸入 Mac
 ```
 
-每台 PC 只要連接一次。之後在平常用的對話裡說一聲就好：
+每台 PC 只要連接一次。
 
-> 在 Windows 上執行這個 App，讓我看看畫面。
-
-Agent 會把剛改好的程式碼拿到 PC 上建置，再擷取實際開啟的視窗來檢查。
-要是按鈕被切掉，它會改好程式碼，重新執行一次。
-
-[讓 AI 來安裝](#讓-ai-來安裝) · [手動安裝](#手動安裝)
-
-## 這些事都不用再做
-
-**設定 SSH。** 安裝服務、設定防火牆都由 WinRei 處理，你不用碰金鑰和連接埠。
-
-**為了搬程式碼而 commit。** 還沒 commit 的修改也會一起傳到 PC。只能在 Windows 上建置的專案，
-程式碼一樣可以放在 Mac 上。
-
-**想辦法擷取視窗。** WinRei 會在 PC 的實際桌面上開啟 App，並把視窗截圖傳回 Mac。
-目前還不能在視窗裡點按或輸入文字。
-
-**教 Agent 怎麼連線。** Mac App 會幫 Claude Code 和 Codex 裝好一個簡短的技能，
-CLAUDE.md 裡什麼都不用加。
-
-## 讓 AI 來安裝
+## 安裝
 
 在 Mac 上用 Claude Code 或 Codex 開啟你的專案，把下面這段話貼到對話裡：
 
@@ -53,23 +50,29 @@ CLAUDE.md 裡什麼都不用加。
 https://winrei.byungi.dev/install.md
 ```
 
-Agent 會裝好 Mac 這邊，再在對話裡告訴你 PC 上要做什麼。
+你需要一台搭載 Apple 晶片的 Mac（macOS 14 或以上版本）和一台 Windows 11 x64 PC，並連上同一個網路。想自己動手安裝，可以從 [Releases](https://github.com/skt-t1-byungi/winrei/releases) 下載同一版本的兩個安裝檔，再照著[圖文安裝說明](https://winrei.byungi.dev/zh-hant/docs/)操作。
 
-## 手動安裝
+## 指令
 
-準備一台搭載 Apple 晶片的 Mac（macOS 14 或以上版本）和一台 Windows 11 x64 PC，
-連上同一個網路。
+Mac App 會裝好一個簡短的技能，Agent 靠它就知道怎麼用這些指令。你也可以直接在終端機裡用。
 
-1. 從 [Releases](https://github.com/skt-t1-byungi/winrei/releases) 下載同一版本的
-   `WinRei.dmg` 和 `WinRei-Setup.exe`。
-2. 在 PC 上按兩下 `WinRei-Setup.exe`。在 Mac 上打開 `WinRei.dmg`，把 WinRei 拖到
-   「應用程式」檔案夾，打開它，再按一下**安裝所選項目**。
-3. 在 PC 上按一下**連接 Mac**。在 Mac 上選擇這台 PC，輸入顯示的六位數字。
+| 指令 | 用途 |
+|---|---|
+| `winrei run -- dotnet test` | 傳送修改並執行指令 |
+| `winrei run --gui -- App.exe` | 在 PC 桌面上開啟 App |
+| `winrei screenshot --out window.png ID` | 擷取開啟的視窗 |
+| `winrei pull --out App.zip PATH` | 從 PC 取回一個檔案 |
 
-每一步的截圖請見[安裝與連線](https://winrei.byungi.dev/zh-hant/docs/)。
+[查看所有指令](https://winrei.byungi.dev/zh-hant/docs/commands/)
+
+## 使用前須知
+
+- 檔案和指令在兩台電腦之間直接傳輸，不會經過 WinRei 的伺服器。
+- 如果檔案在 PC 上被改過，WinRei 會先停下來，不會直接覆寫。要保留哪個版本由你來選。
+- 目前還不能在視窗裡點按或輸入文字。
 
 ## 參與開發
 
 [建置、測試、送出 PR](CONTRIBUTING.md) ·
-[WinRei 的行為規格](docs/README.md) · [MIT 授權條款](LICENSE) ·
+[WinRei 的行為規格](docs/README.md) · [安全性](SECURITY.md) · [MIT 授權條款](LICENSE) ·
 [字型來源](docs/design/README.md#artwork-and-attribution)（皆為英文）

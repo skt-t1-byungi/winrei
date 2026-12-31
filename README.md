@@ -1,15 +1,34 @@
 # WinRei
 
+Claude Code or Codex on your Mac builds and runs your app on a real Windows PC,
+then looks at the window.
+
+[Install](#install) · [Docs](https://winrei.byungi.dev/docs/) · [Releases](https://github.com/skt-t1-byungi/winrei/releases) ·
 **English** · [한국어](README.ko.md) · [日本語](README.ja.md) · [简体中文](README.zh-Hans.md) · [繁體中文](README.zh-Hant.md)
 
-[Install](https://winrei.byungi.dev/docs/) · [Commands](https://winrei.byungi.dev/docs/commands/) ·
-[Troubleshooting](https://winrei.byungi.dev/docs/troubleshooting/) · [Security](https://winrei.byungi.dev/docs/security/)
+```console
+> Build this on my Windows PC and check the window.
 
-**Remote Windows development from Claude Code or Codex, without the usual setup.**
+$ winrei run -- dotnet build
+winrei: STUDIO-PC (x64) · succeeded · 2.3 s
 
-WinRei lets the agent on your Mac build and run your app on a Windows PC on the
-same network, and see the window that opens. You keep editing the code on your
-Mac. Here is the setup that goes away, and what you do instead:
+$ winrei run --gui -- '.\bin\Debug\net8.0-windows\Notes.exe'
+winrei: STUDIO-PC (x64) · app started
+  Capture it: winrei screenshot --out NEW.png 4WDUDQ
+
+$ winrei screenshot --out window.png 4WDUDQ
+winrei: Saved window.png · Export notes · 404 × 228
+```
+
+The build passed, but the buttons are cut off. The agent sees that in the picture,
+makes the window taller and checks again.
+
+<img src="docs/images/window-check.png" width="836" alt="Two captures of the same Windows dialog. In the first one the Export and Cancel buttons are cut off, in the second one they are complete.">
+
+Your code stays on the Mac. WinRei sends the edits you haven't committed and runs
+the build command you already use.
+
+## Seven chores become two steps
 
 ```diff
 - Install OpenSSH Server on Windows and set its service to start automatically.
@@ -23,30 +42,9 @@ Mac. Here is the setup that goes away, and what you do instead:
 + Type the six-digit code from the PC into the Mac.
 ```
 
-You do this once per PC. After that, you ask in the chat you already have open:
+You do this once per PC.
 
-> Build this on my Windows PC and show me the window.
-
-The agent sends your latest edits, builds on the PC and looks at a screenshot of
-the window. If a button is cut off, it fixes the code and checks again.
-
-[Set up with AI](#set-up-with-ai) · [Set up by hand](#set-up-by-hand)
-
-## What you no longer do
-
-**Set up SSH.** WinRei installs the service and sets up the firewall for you.
-There are no keys or ports to configure.
-
-**Commit just to move code.** WinRei sends your edits to the PC, uncommitted ones
-included. Even a project that only builds on Windows can live on your Mac.
-
-**Hunt for the window.** WinRei opens the app on the PC's real desktop and brings
-a screenshot of it back to the Mac. It can't click or type in the window yet.
-
-**Teach the agent.** The Mac app installs a short skill for Claude Code and
-Codex. You add nothing to CLAUDE.md.
-
-## Set up with AI
+## Install
 
 Open your project in Claude Code or Codex on your Mac and paste this into the chat.
 
@@ -55,24 +53,34 @@ Install WinRei and tell me what to do on Windows.
 https://winrei.byungi.dev/install.md
 ```
 
-Your agent sets up the Mac and tells you what to do on the PC.
+You need an Apple Silicon Mac with macOS 14 or later and a Windows 11 x64 PC on the
+same network. To set it up yourself, get both installers from the same
+[release](https://github.com/skt-t1-byungi/winrei/releases) and follow the
+[guide with pictures](https://winrei.byungi.dev/docs/).
 
-## Set up by hand
+## Commands
 
-You need an Apple Silicon Mac with macOS 14 or later and a Windows 11 x64 PC on
-the same network.
+Your agent knows these from a short skill that the Mac app installs. They work the
+same in your terminal.
 
-1. Download `WinRei.dmg` and `WinRei-Setup.exe` from the same
-   [release](https://github.com/skt-t1-byungi/winrei/releases).
-2. Double-click `WinRei-Setup.exe` on the PC. On the Mac, open `WinRei.dmg`, drag
-   WinRei to Applications, open it and choose **Install selected**.
-3. Choose **Connect a Mac** on the PC. On the Mac, pick that PC and type the six
-   digits.
+| Command | What it does |
+|---|---|
+| `winrei run -- dotnet test` | Sends your edits, then runs any command |
+| `winrei run --gui -- App.exe` | Opens an app on the desktop of the PC |
+| `winrei screenshot --out window.png ID` | Captures its window |
+| `winrei pull --out App.zip PATH` | Brings a file back to the Mac |
 
-The [installation guide](https://winrei.byungi.dev/docs/) shows every step with pictures.
+[All commands](https://winrei.byungi.dev/docs/commands/)
+
+## Good to know
+
+- Files and commands go straight between your two machines. There is no WinRei server.
+- If a file was changed on the PC, WinRei stops before it overwrites it. You pick the
+  version to keep.
+- It can't click or type in the window yet.
 
 ## Contribute
 
 [Build, test and send a pull request](CONTRIBUTING.md) ·
-[How WinRei behaves](docs/README.md) · [MIT license](LICENSE) ·
+[How WinRei behaves](docs/README.md) · [Security](SECURITY.md) · [MIT license](LICENSE) ·
 [Font attribution](docs/design/README.md#artwork-and-attribution)
