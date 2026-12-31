@@ -125,6 +125,9 @@ func (h *remote) Acquire(ctx context.Context, device, id string) (workspace.Leas
 	if cmd.GUI {
 		caps = append(caps, "desktop")
 	}
+	if cmd.Live {
+		caps = append(caps, v1.SyncCapability)
+	}
 	if cmd.Control {
 		caps = controlCaps(caps, cmd.Input)
 	}
@@ -138,6 +141,9 @@ func (h *remote) Acquire(ctx context.Context, device, id string) (workspace.Leas
 		caps = append(caps, "replace")
 	}
 	conn, _, err := h.openTail(ctx, k, caps)
+	if cmd.Live && errors.Is(err, sshwire.Fault("unsupported")) {
+		return nil, ErrNoSync
+	}
 	if cmd.Control && errors.Is(err, sshwire.Fault("unsupported")) {
 		if cmd.Input {
 			return nil, ErrNoInput

@@ -49,6 +49,7 @@ type ChangeSet struct {
 type Verified struct {
 	WorkspaceID, InputID, Architecture string
 	Sent, Deleted                      int
+	Bytes                              int64
 }
 
 // Conflict captures the exact versions shown to a user. A decision is stale
@@ -186,7 +187,7 @@ func stage(ctx context.Context, root *os.Root, lease Lease, want File, check fun
 		return err
 	}
 	if got != want {
-		return errChanged
+		return ErrSourceChanged
 	}
 	if _, err = tmp.Seek(0, io.SeekStart); err != nil {
 		return err
@@ -199,7 +200,7 @@ func stage(ctx context.Context, root *os.Root, lease Lease, want File, check fun
 	return lease.Stage(ctx, want, cancellable{ctx, tmp})
 }
 
-var errChanged = errors.New("source changed during transfer; verify a fresh input before running")
+var ErrSourceChanged = errors.New("source changed during transfer; verify a fresh input before running")
 
 func withLease(ctx context.Context, opts Options, peer Peer, work func(*os.Root, Lease, Manifest) error) (err error) {
 	name, err := project(opts.Root)
@@ -263,7 +264,19 @@ func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error
 		if err != nil {
 			return err
 		}
+		if opts.Live {
+			if len(m.Files) == 0 && len(inv.Owned) > 0 {
+				return errors.New("refusing to empty a live workspace")
+			}
+			for _, name := range changes.Delete {
+				if excluded(m, name) != "" {
+					return fmt.Errorf("%q is now excluded; review the selection before replacing a live input", name)
+				}
+			}
+		}
+		var sent int64
 		for _, file := range changes.Send {
+			sent += file.Size
 			var check func() error
 			if slices.Contains(opts.Grants, Grant{m.WorkspaceID, file.Path}) {
 				check = opts.CheckAccess
@@ -284,11 +297,11 @@ func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error
 				return err
 			}
 			if latest.WorkspaceID != m.WorkspaceID || latest.InputID != m.InputID || latest.Architecture != m.Architecture {
-				return errChanged
+				return ErrSourceChanged
 			}
 			return ctx.Err()
 		}
-		if opts.Replacing {
+		if opts.Replacing || opts.Live {
 			if err := verifySource(); err != nil {
 				return err
 			}
@@ -321,7 +334,7 @@ func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error
 		if run == nil {
 			return nil
 		}
-		return run(Verified{WorkspaceID: m.WorkspaceID, InputID: m.InputID, Architecture: m.Architecture, Sent: len(changes.Send), Deleted: len(changes.Delete)})
+		return run(Verified{WorkspaceID: m.WorkspaceID, InputID: m.InputID, Architecture: m.Architecture, Sent: len(changes.Send), Deleted: len(changes.Delete), Bytes: sent})
 	})
 }
 
@@ -401,7 +414,7 @@ func Diff(ctx context.Context, opts Options, peer Peer, c Conflict, out io.Write
 	got, err := fingerprint(ctx, root, c.Path, f, nil)
 	closeErr := f.Close()
 	if err != nil || got != *c.Mac {
-		return errChanged
+		return ErrSourceChanged
 	}
 	if closeErr != nil {
 		return closeErr

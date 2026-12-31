@@ -133,7 +133,7 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 	var dest, window string
 	var rect client.Rect
 	var region v1.Rect
-	var plain bool
+	var plain, watch bool
 	var codeIn, force bool
 	var toolCLI, toolCodex, toolClaude bool
 	choices := map[client.Side][]string{}
@@ -173,9 +173,22 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 			}
 		}
 		if cmd == "run" {
+			if v1.SyncEnabled {
+				fs.BoolVar(&opt.Live, "live", false, "allow updates to this running copy")
+				f := fs.Lookup("live")
+				f.Value = &onceFlag{Value: f.Value}
+			}
 			fs.BoolVar(&opt.Replace, "replace", false, "replace an identified managed instance")
 			fs.Func("allow-once", "allow one specific sensitive file", func(s string) error { opt.Allow = append(opt.Allow, s); return nil })
 		}
+	case "sync":
+		if !v1.SyncEnabled {
+			c.json = slices.Contains(args, "--json")
+			return c.usage("This build has no live sync.")
+		}
+		least, most = 1, 1
+		fs.BoolVar(&watch, "watch", false, "keep sending edits until stopped")
+		oncePerFlag(fs)
 	case "link", "unlink":
 		fs.BoolVar(&toolCLI, "cli", false, "select the CLI")
 		fs.BoolVar(&toolCodex, "codex", false, "select the Codex skill")
@@ -259,7 +272,11 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 		return c.usage("--raw and --json exclude each other.")
 	case ui.q.Physical() && !v1.ValidRun(id):
 		return c.usage("Give a run ID after the options and any key.")
-	case (opt.Control || ui.q.Physical() || v1.ControlEnabled && cmd == "screenshot") && given["target"] && cli.Target == "":
+	case given["live"] && (!opt.Live || !(opt.GUI || opt.Background) || len(opt.Allow)+len(opt.Exclude) > 0):
+		return c.usage("Use --live with --background or --gui and without --allow-once or --exclude.")
+	case cmd == "sync" && (!v1.ValidRun(id) || given["watch"] && !watch):
+		return c.usage("Use sync [--watch] ID.")
+	case (cmd == "sync" || opt.Live || opt.Control || ui.q.Physical() || v1.ControlEnabled && cmd == "screenshot") && given["target"] && cli.Target == "":
 		return c.usage("Give a nonempty target.")
 	case given["input"] && (!opt.Input || !opt.Control || !opt.GUI):
 		return c.usage("--input needs --gui --control.")
@@ -323,7 +340,7 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 	}
 	var job activity.Entry
 	switch cmd {
-	case "interact", "status", "logs", "cancel", "windows", "screenshot", "place", "conflict", "resolve", "diff", "recover":
+	case "sync", "interact", "status", "logs", "cancel", "windows", "screenshot", "place", "conflict", "resolve", "diff", "recover":
 		if id, job, err = c.locate(&cli, id, given); err != nil {
 			return c.fail("wrong-scope", err)
 		}
@@ -368,7 +385,7 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 	}
 	c.page = sync.OnceValue(func() uint32 { return cli.CodePage(ctx) })
 	switch cmd {
-	case "interact", "status", "logs", "cancel", "windows", "screenshot", "place":
+	case "sync", "interact", "status", "logs", "cancel", "windows", "screenshot", "place":
 		if job.State == "conflict" || job.State == "resolved" {
 			return c.stop("wrong-scope", notice{text: "This command never ran, because files had changed on the PC.", hints: []string{"See them: winrei conflict " + short(id)}})
 		}
@@ -381,6 +398,8 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 		}
 	}
 	switch cmd {
+	case "sync":
+		return c.syncFiles(ctx, cli, id, watch)
 	case "preview":
 		return c.preview(ctx, cli, opt.Exclude, errors.Is(err, devices.ErrNoDefault) || errors.Is(err, devices.ErrAmbiguous))
 	case "allow", "forget":

@@ -28,6 +28,7 @@ type Options struct {
 	CheckAccess           func() error
 	CheckInput            func(Manifest) error
 	Replacing             bool
+	Live                  bool // protect the running copy during automatic updates
 }
 
 func (opts Options) checkAccess() error {
@@ -225,7 +226,7 @@ func openRegular(root *os.Root, name string) (*os.File, error) {
 	after, err := f.Stat()
 	if err != nil || !os.SameFile(before, after) {
 		f.Close()
-		return nil, errors.New("source changed while opening file")
+		return nil, ErrSourceChanged
 	}
 	return f, nil
 }

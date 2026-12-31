@@ -19,6 +19,7 @@ import (
 type Entry struct {
 	Background                                                    bool `json:",omitempty"`
 	GUI                                                           bool
+	Live                                                          bool   `json:"live,omitempty"`
 	Control                                                       bool   `json:"control,omitempty"`
 	Input                                                         bool   `json:"physicalInput,omitempty"`
 	PendingAction                                                 string `json:"pendingAction,omitempty"`
@@ -207,7 +208,7 @@ func save(entry Entry, updating, keepTime bool, action *string) error {
 		// Clearing a matching delivery must preserve a newer terminal
 		// process outcome even if the reply predates that observation.
 		clearing := action != nil && *action == ""
-		if entries[i].Control != entry.Control || entries[i].Input != entry.Input || !entries[i].accepts(entry, clearing) {
+		if entries[i].Live != entry.Live || entries[i].Control != entry.Control || entries[i].Input != entry.Input || !entries[i].accepts(entry, clearing) {
 			return ErrChanged
 		}
 		if action != nil {

@@ -20,8 +20,15 @@ import (
 )
 
 func fullHelp() string {
+	all := helpAll
+	if v1.SyncEnabled {
+		all = strings.Replace(all, "  status ID ", `    --live               run only: let sync update a --background or --gui job
+  sync [--watch] ID                               Send edits once or keep watching
+    Ctrl-C stops watching. The program continues. --json writes one line per update.
+  status ID `, 1)
+	}
 	if !v1.ControlEnabled {
-		return helpAll
+		return all
 	}
 	return strings.NewReplacer(
 		"  status ID               ", "  status [--action A] ID  ",
@@ -57,7 +64,7 @@ Physical input (development builds)
     Stop with Host Pause. A dispatch receipt does not verify the result.
 
 Files
-`).Replace(helpAll)
+`).Replace(all)
 }
 
 // The flag package otherwise accepts a second target and silently drops
