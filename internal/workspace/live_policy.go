@@ -6,12 +6,15 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/skt-t1-byungi/winrei/internal/localfs"
 )
+
+var errGitRules = errors.New("cannot check Git ignore rules; check Git installation and repository access before syncing again")
 
 // Keep ignore rules independent of which files happen to be eligible. In
 // particular, .gitignore can itself be ignored or above the selected project.
@@ -30,7 +33,7 @@ func (r *liveRules) remember(name string) error {
 	}
 	mark, err := ruleStamp(name)
 	if err != nil {
-		return ErrSelectionChanged
+		return errGitRules
 	}
 	if mark != "" {
 		r.marks[name] = mark
@@ -38,22 +41,27 @@ func (r *liveRules) remember(name string) error {
 	return nil
 }
 
-func gitRules(ctx context.Context, root string) (*liveRules, error) {
+func gitRules(ctx context.Context, root string, cfg config) (rules *liveRules, err error) {
+	defer func() {
+		if ctx.Err() != nil {
+			rules, err = nil, ctx.Err()
+		}
+	}()
 	out, err := gitCommand(ctx, root, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-path", "info/exclude", "--git-path", "config", "--git-path", "config.worktree", "--git-path", "index").Output()
 	parts := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
 	if err != nil || len(parts) != 5 || !filepath.IsAbs(parts[0]) || !filepath.IsAbs(parts[1]) {
-		return nil, ErrSelectionChanged
+		return nil, errGitRules
 	}
 	top, err := localfs.Resolve(parts[0])
 	if err != nil {
-		return nil, ErrSelectionChanged
+		return nil, errGitRules
 	}
 	info := parts[1]
 	out, err = gitCommand(ctx, root, "config", "--path", "-z", "--get", "core.excludesFile").Output()
 	global := strings.TrimSuffix(string(out), "\x00")
 	if err != nil {
 		if e, ok := errors.AsType[*exec.ExitError](err); !ok || e.ExitCode() != 1 {
-			return nil, ErrSelectionChanged
+			return nil, errGitRules
 		}
 		config := os.Getenv("XDG_CONFIG_HOME")
 		if config == "" {
@@ -77,17 +85,17 @@ func gitRules(ctx context.Context, root string) (*liveRules, error) {
 	}
 	for _, name := range append(parts[2:], extra...) {
 		if !filepath.IsAbs(name) {
-			return nil, ErrSelectionChanged
+			return nil, errGitRules
 		}
 		mark, err := ruleStamp(name)
 		if err != nil {
-			return nil, ErrSelectionChanged
+			return nil, errGitRules
 		}
 		r.during[name] = mark
 	}
 	ignore, err := gitCommand(ctx, root, "config", "--bool", "--default=false", "--get", "core.ignoreCase").Output()
 	if err != nil {
-		return nil, ErrSelectionChanged
+		return nil, errGitRules
 	}
 	r.ignoreCase = string(ignore)
 	// A directory with no eligible files is pruned from the normal walk.
@@ -95,19 +103,28 @@ func gitRules(ctx context.Context, root string) (*liveRules, error) {
 	// --directory collapses ignored subtrees, whose own rules are inert.
 	hidden, err := gitCommand(ctx, root, "ls-files", "-z", "--others", "--ignored", "--directory", "--exclude-standard", "--", ":(glob)**/.gitignore").Output()
 	if err != nil {
-		return nil, ErrSelectionChanged
+		return nil, errGitRules
 	}
+hiddenRules:
 	for name := range bytes.SplitSeq(hidden, []byte{0}) {
-		if len(name) > 0 && name[len(name)-1] != '/' {
-			if err := r.remember(filepath.Join(root, string(name))); err != nil {
-				return nil, err
+		if len(name) == 0 || name[len(name)-1] == '/' {
+			continue
+		}
+		// Some tools create a cache whose own .gitignore hides its
+		// contents. Rules under a pruned directory cannot select input.
+		for parent := path.Dir(string(name)); parent != "."; parent = path.Dir(parent) {
+			if cfg.exclude(parent, true, false) != "" {
+				continue hiddenRules
 			}
+		}
+		if err := r.remember(filepath.Join(root, string(name))); err != nil {
+			return nil, err
 		}
 	}
 	for dir := root; dir != top; {
 		parent := filepath.Dir(dir)
 		if parent == dir {
-			return nil, ErrSelectionChanged
+			return nil, errGitRules
 		}
 		r.common = append(r.common, filepath.Join(parent, ".gitignore"))
 		dir = parent
@@ -178,14 +195,14 @@ func gitConfigFiles(ctx context.Context, root, top string) ([]string, error) {
 		if e, ok := errors.AsType[*exec.ExitError](err); ok && e.ExitCode() == 1 {
 			return paths, nil
 		}
-		return nil, ErrSelectionChanged
+		return nil, errGitRules
 	}
 	for len(out) > 0 {
 		src, rest, ok := bytes.Cut(out, []byte{0})
 		field, next, end := bytes.Cut(rest, []byte{0})
 		_, value, found := bytes.Cut(field, []byte{'\n'})
 		if !ok || !end || !found || !bytes.HasPrefix(src, []byte("file:")) {
-			return nil, ErrSelectionChanged
+			return nil, errGitRules
 		}
 		base := string(src[len("file:"):])
 		if !filepath.IsAbs(base) {

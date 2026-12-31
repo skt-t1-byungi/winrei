@@ -297,3 +297,15 @@ func TestOrderedInputCompatibility(t *testing.T) {
 		t.Fatal("input format changed")
 	}
 }
+
+func TestLiveSyncGitCancellation(t *testing.T) {
+	root := t.TempDir()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := gitRules(ctx, root, config{}); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	if _, err := gitRules(t.Context(), root, config{}); err == nil || errors.Is(err, ErrSelectionChanged) {
+		t.Fatal("unavailable Git was reported as changed rules", err)
+	}
+}

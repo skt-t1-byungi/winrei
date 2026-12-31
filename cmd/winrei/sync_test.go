@@ -346,7 +346,7 @@ func TestLiveSyncIgnoredCache(t *testing.T) {
 	if err := exec.Command("git", "init", "-q", r.root).Run(); err != nil {
 		t.Fatal(err)
 	}
-	r.source(".gitignore", ".pytest_cache/\n.cache-test/\n")
+	r.source(".gitignore", ".cache-test/\n")
 	r.call(0, "run", "--live", "--background", "--", "serve")
 	r.source(".pytest_cache/.gitignore", "*\n")
 	r.source(".cache-test/nested/.gitignore", "*\n")
@@ -398,5 +398,28 @@ func TestLiveSyncLastUntrackedFileInDirectory(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(r.copy(), name)); !errors.Is(err, os.ErrNotExist) {
 			t.Fatal(name, err)
 		}
+	}
+}
+
+type changingSource struct {
+	*fake
+	attempts int
+}
+
+func (h *changingSource) AcquireSync(context.Context, v1.Target) (workspace.Lease, error) {
+	h.attempts++
+	return nil, workspace.ErrSourceChanged
+}
+
+func TestLiveSyncUnstableSource(t *testing.T) {
+	r := newRig(t)
+	r.call(0, "run", "--live", "--background", "--", "serve")
+	host := &changingSource{fake: r.f}
+	r.cli.Host = host
+	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
+	defer cancel()
+	err := r.cli.Watch(ctx, "job-1", func(client.SyncResult) error { t.Fatal("false verification"); return nil })
+	if !errors.Is(err, client.ErrUnstableSource) || ctx.Err() != nil || host.attempts != 9 || len(r.f.starts) != 1 || r.f.cancelled {
+		t.Fatal(err, host.attempts)
 	}
 }

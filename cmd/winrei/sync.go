@@ -53,6 +53,12 @@ func (c *console) syncFiles(ctx context.Context, cli client.Client, id string, w
 	if err == nil {
 		return 0
 	}
+	if ctx.Err() != nil {
+		return c.fail("sync-failed", ctx.Err())
+	}
+	if errors.Is(err, client.ErrUnstableSource) {
+		return c.stop("source-busy", notice{text: "Source files kept changing. Pause writes or move generated output outside the project.", hints: []string{fmt.Sprintf("Recheck with winrei sync %s.", short(id))}})
+	}
 	if conflict, ok := errors.AsType[client.SyncConflict](err); ok {
 		n := c.differ(conflict.Files)
 		n.text = "Sync stopped. Files changed on " + pcName(c.pc) + "."

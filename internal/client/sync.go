@@ -16,6 +16,7 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
 )
 
+var ErrUnstableSource = errors.New("source files kept changing; pause writes or move generated output outside the project before resuming sync")
 var ErrNoSync = errors.New("live sync requires matching WinRei builds with live sync enabled")
 var ErrNotLive = errors.New("choose a running job started with run --live and --background or --gui")
 
@@ -182,7 +183,7 @@ func (c Client) Watch(ctx context.Context, id string, emit func(SyncResult) erro
 		interval = 2 * time.Second
 	}
 	var previous string
-	retries := 0
+	retries, sourceRetries := 0, 0
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -193,7 +194,13 @@ func (c Client) Watch(ctx context.Context, id string, emit func(SyncResult) erro
 			// Every retry starts with a new reservation and full inventory. Never
 			// replay a commit, resolve a conflict, or submit another command.
 			delay := 150 * time.Millisecond
-			if !errors.Is(err, workspace.ErrSourceChanged) {
+			if errors.Is(err, workspace.ErrSourceChanged) {
+				if sourceRetries >= 8 {
+					return ErrUnstableSource
+				}
+				delay <<= min(sourceRetries, 3)
+				sourceRetries++
+			} else {
 				if retries >= 3 || !(errors.Is(err, devices.ErrOffline) || errors.Is(err, sshwire.ErrConnection) || errors.Is(err, sshwire.Fault("busy"))) {
 					return err
 				}
@@ -207,7 +214,7 @@ func (c Client) Watch(ctx context.Context, id string, emit func(SyncResult) erro
 			}
 			continue
 		}
-		retries = 0
+		retries, sourceRetries = 0, 0
 		if r.InputID != "" {
 			if err := emit(r); err != nil {
 				return err

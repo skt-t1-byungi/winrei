@@ -212,9 +212,12 @@ are in scope. A child of a development server may have a different PID.
   unchanged polls. The launch receipt shown by `status` keeps its input.
 - Ctrl-C between batches exits 0 and leaves the app running. A transfer
   interrupted before confirmation exits 1. Use `status ID` to check the job,
-  then `sync ID` to recheck the files. The watcher tries a fresh transaction
-  after a source race and backs off for 1, 2 and 4 seconds on a lost
-  connection or busy writer. It never starts the command again.
+  then `sync ID` to recheck the files. The watcher backs off for 1, 2 and
+  4 seconds on a lost connection or busy writer. It never starts the command again.
+- A changing source triggers a fresh scan after 150 ms. The delay doubles
+  up to 1.2 seconds. After eight unsuccessful retries, the watcher exits 1
+  with `source-busy`. Pause writes or move generated output outside the
+  project before resuming. A new exclusion policy needs a new launch.
 - On a conflict follow the new review ID with `winrei conflict REVIEW_ID`.
   If no review ID is available, check for locked files or concurrent writes
   and inspect both copies before syncing again. An open handle can block

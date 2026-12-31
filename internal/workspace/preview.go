@@ -113,7 +113,7 @@ func scan(ctx context.Context, root *os.Root, opts Options) (Manifest, error) {
 		return Manifest{}, err
 	}
 	if opts.livePolicy() && git != nil {
-		m.rules, err = gitRules(ctx, root.Name())
+		m.rules, err = gitRules(ctx, root.Name(), cfg)
 		if err != nil {
 			return Manifest{}, err
 		}
