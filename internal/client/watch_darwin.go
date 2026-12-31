@@ -14,7 +14,7 @@ package client
 typedef struct {
     bool full;
     size_t used;
-    char paths[65536];
+    char paths[256 << 10];
 } batch;
 typedef struct {
     FSEventStreamRef stream;

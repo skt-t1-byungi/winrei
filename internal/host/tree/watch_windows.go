@@ -257,7 +257,9 @@ func (w *Watch) expected(b []byte, writes map[string]ws.File, checks map[string]
 				kind = directory
 			}
 			checks[name] = kind
-			if len(checks) > 64 {
+			// The budget is for distinct metadata opens, not managed
+			// updates. Keep enough room for a burst of compiler outputs.
+			if len(checks) > 1024 {
 				return false
 			}
 		}

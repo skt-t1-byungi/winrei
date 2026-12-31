@@ -2,6 +2,7 @@ package tree
 
 import (
 	"encoding/binary"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -193,5 +194,29 @@ func TestLiveSyncWatchImmediateError(t *testing.T) {
 	d := directoryWatch{handle: windows.InvalidHandle, issued: true}
 	if d.listen() || d.issued {
 		t.Fatal("an immediate registration failure left a pending read")
+	}
+}
+
+// Real notifications must still resolve each output by its long name.
+// A late managed edit cannot be hidden by the earlier burst.
+func TestLiveSyncWindowsOutputBurst(t *testing.T) {
+	tr, dir := workspace(t)
+	put(t, dir, "input", []byte("old"))
+	var w Watch
+	defer w.Close()
+	w.Begin(tr)
+	w.Confirm("base", []ws.File{{Path: "input"}})
+	for i := range 100 {
+		put(t, dir, fmt.Sprintf("log%03d", i), []byte("out"))
+	}
+	if !w.Check(tr, "base") {
+		t.Fatal("unrelated outputs forced full scan")
+	}
+	for i := range 100 {
+		put(t, dir, fmt.Sprintf("log%03d", i), []byte("change"))
+	}
+	put(t, dir, "input", []byte("new"))
+	if w.Check(tr, "base") {
+		t.Fatal("missed managed edit after output burst")
 	}
 }

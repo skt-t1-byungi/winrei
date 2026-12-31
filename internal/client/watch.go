@@ -22,6 +22,10 @@ type watchEvents struct {
 	paths []string
 }
 
+// Native queues include build products. Bound raw names independently of
+// the wire limit, which counts only candidates left after filtering.
+const maxWatchEvents = 4096
+
 func watchPaths(root, events string) watchEvents {
 	var batch watchEvents
 	seen := make(map[string]bool)
@@ -35,8 +39,14 @@ func watchPaths(root, events string) watchEvents {
 		if !ok || name == "." || !utf8.ValidString(name) || !fs.ValidPath(strings.TrimSuffix(name, "/")) || strings.Contains(name, "\\") {
 			return watchEvents{full: true}
 		}
+		// Git status can take the index lock without ever updating the
+		// index. Only this exact scratch file is inert. A published index,
+		// nested repository, or directory still forces re-evaluation.
+		if name == ".git/index.lock" {
+			continue
+		}
 		if !seen[name] {
-			if len(seen) == v1.MaxUpdates {
+			if len(seen) == maxWatchEvents {
 				return watchEvents{full: true}
 			}
 			seen[name] = true
@@ -52,6 +62,9 @@ func (w *watchBase) candidates(ctx context.Context, root string, flush bool) wat
 	b := w.poll(flush)
 	if !b.full && len(b.paths) != 0 {
 		b.paths = w.manifest.WatchCandidates(ctx, root, b.paths)
+		if len(b.paths) > v1.MaxUpdates {
+			return watchEvents{full: true}
+		}
 		for _, event := range b.paths {
 			if strings.HasSuffix(event, "/") {
 				return watchEvents{full: true}

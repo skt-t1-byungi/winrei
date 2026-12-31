@@ -25,6 +25,13 @@ func TestLiveSyncPaths(t *testing.T) {
 	for i := range 257 {
 		fmt.Fprintf(&flood, "/root/file%d\x00", i)
 	}
+	w := watchBase{poll: func(bool) watchEvents { return watchPaths("/root", raw+flood.String()) }}
+	if b := w.candidates(t.Context(), "/root", false); !b.full || len(b.paths) > 0 {
+		t.Fatal("more than 256 candidates", b)
+	}
+	for i := 257; i <= maxWatchEvents; i++ {
+		fmt.Fprintf(&flood, "/root/file%d\x00", i)
+	}
 	for _, bad := range []string{flood.String(), "/root/a", "/root2/a\x00", "/root/.\x00", "/root/a/../b\x00", "/root/\xff\x00", "/root/a\\b\x00"} {
 		if b := watchPaths("/root", raw+bad); !b.full || len(b.paths) > 0 {
 			t.Fatal("ignored questionable event", b)
