@@ -55,9 +55,12 @@ Verify the EXE again before distribution and review the notices in
 [#84](https://github.com/skt-t1-byungi/winrei/issues/84).
 **Unsigned**. Windows may warn or block execution. Follow device policy.
 
-After a change of `cmd/winrei-host/app.manifest`, run `go run manifest_gen.go`
-in that folder and commit `rsrc_windows_amd64.syso` too. It needs only Go and
-always gives the same bytes. `TestManifest` fails until the two match.
+After changing `cmd/winrei-host/app.manifest` or the shared
+`internal/design/assets/mark-color.svg`, run `go -C tools/mygo run ./winres`
+from the repository root. Commit the regenerated `rsrc_windows_amd64.syso`.
+This keeps plain Go builds branded. The release workflow sets `WINREI_VERSION`
+to stamp the alpha version on the unsigned installer before verification.
+The installed Host uses the same file.
 
 ## Per-user setup
 

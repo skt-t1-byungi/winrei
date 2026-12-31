@@ -369,6 +369,19 @@ func TestManifest(t *testing.T) {
 	}
 	want, err := os.ReadFile("app.manifest")
 	if err != nil || !bytes.Equal(got, bytes.ReplaceAll(want, []byte("\r\n"), []byte("\n"))) {
-		t.Fatal("rebuild rsrc_windows_amd64.syso with go run manifest_gen.go", err)
+		t.Fatal("rebuild rsrc_windows_amd64.syso with go -C tools/mygo run ./winres", err)
+	}
+}
+
+func TestHostFileResources(t *testing.T) {
+	for _, kind := range []windows.ResourceID{14, 16} { // RT_GROUP_ICON and RT_VERSION
+		res, err := windows.FindResource(0, windows.ResourceID(1), kind)
+		if err != nil {
+			t.Fatal(kind, err)
+		}
+		data, err := windows.LoadResourceData(0, res)
+		if err != nil || len(data) == 0 {
+			t.Fatal(kind, "empty resource", err)
+		}
 	}
 }
