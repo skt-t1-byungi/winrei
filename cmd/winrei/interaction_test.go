@@ -32,6 +32,8 @@ func (h *uiHost) Interact(_ context.Context, q v1.Interaction) (v1.Observation, 
 			{ID: "E3", Role: "button", AutomationID: "save", Name: "저장", Enabled: true, CanInvoke: true},
 			{ID: "E4", Role: "text", Name: "token=synthetic\nwinrei: fake"},
 			{ID: "E5", Role: "edit", Name: "password", Value: "synthetic"},
+			{ID: "E6", Role: "edit", AutomationID: "password", Name: "mirror-value", Value: "mirror-value"},
+			{ID: "E7", Role: "button", AutomationID: "save ", Name: "Save", Enabled: true, CanInvoke: true},
 		}
 	case "checked":
 		r.State = "unchanged"
@@ -197,5 +199,20 @@ func TestRecoverAction(t *testing.T) {
 	jobs, _ := r.call(0, "jobs", "--json")
 	if !strings.Contains(jobs, h.requests[len(h.requests)-1].ActionID) {
 		t.Fatal("lost action identity")
+	}
+}
+
+func TestElementOutputPreservesTarget(t *testing.T) {
+	r, _ := controlled(t)
+	r.call(0, "run", "--gui", "--control", "--", "app")
+	out, _ := r.call(0, "elements", "--name", "Save", "job-1")
+	if !strings.Contains(out, `automation-id="save "`) {
+		t.Errorf("misleading selector %q", out)
+	}
+	for _, args := range [][]string{{"elements", "job-1"}, {"elements", "--json", "job-1"}} {
+		out, _ = r.call(0, args...)
+		if strings.Contains(out, "mirror-value") {
+			t.Error("sensitive edit was printed as its accessible name")
+		}
 	}
 }

@@ -100,6 +100,10 @@ func TestInteractiveAutomationScope(t *testing.T) {
 	if !found {
 		t.Fatal("missing native text")
 	}
+	stop := errors.New("input changed during traversal")
+	if r, err := a.Inspect(child.h, w, q, func() error { return stop }); !errors.Is(err, stop) || len(r.Elements) != 0 {
+		t.Fatal("showed an observation after user input", err)
+	}
 	child.send("protect")
 	if r, err := read(); !errors.Is(err, errProtected) || len(r.Elements) != 0 {
 		t.Fatal("protected window", err)

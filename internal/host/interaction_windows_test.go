@@ -98,6 +98,7 @@ func checkForm(t *testing.T, mode string) {
 	read := v1.Interaction{Selection: s, Kind: "elements"}
 	if mode == "ordinary" {
 		p.receive(p.send("interact", &read), "denied")
+		t.Log("oracle ordinary gui control=denied")
 		return
 	}
 	capture := func(name string) {
@@ -147,12 +148,14 @@ func checkForm(t *testing.T, mode string) {
 		if err != nil || !f.Match(reply) || reply.Fault == "" || reply.Fault == "unknown" {
 			t.Fatal("should refuse before dispatch", q.ActionID, reply.Fault, err)
 		}
+		t.Log("oracle rejected", q.ActionID, reply.Fault)
 	}
 	if mode == "duplicate" {
 		reject(v1.Interaction{Kind: "invoke", ActionID: "ambiguous", AutomationID: "save"})
 		if _, err := os.Stat(filepath.Join(dir, "calls.txt")); !os.IsNotExist(err) {
 			t.Fatal("ambiguous button invoked")
 		}
+		t.Log("oracle duplicate save-count=0")
 		return
 	}
 	if mode == "fixed" {
@@ -220,6 +223,7 @@ func checkForm(t *testing.T, mode string) {
 		if data, err := os.ReadFile(filepath.Join(dir, "calls.txt")); err != nil || string(data) != "save\n" {
 			t.Fatal("unexpected extra save")
 		}
+		t.Log("oracle", mode, "receipt=dispatched save-count=1")
 		return
 	}
 	obs := call(saveOnce)

@@ -186,9 +186,6 @@ func (c *console) interact(ctx context.Context, cli client.Client, id string, u 
 	if r.State == "observed" || len(r.Elements) > 0 {
 		elements := []map[string]any{}
 		for _, e := range r.Elements {
-			if r.State == "observed" && (u.role != "" && u.role != e.Role || u.name != "" && u.name != e.Name || u.automationID != "" && u.automationID != e.AutomationID) {
-				continue
-			}
 			e.Role, _ = hide(printable([]byte(e.Role)))
 			e.Name, _ = hide(printable([]byte(e.Name)))
 			// Never offer a transformed automation ID as an actionable selector.
@@ -197,7 +194,12 @@ func (c *console) interact(ctx context.Context, cli client.Client, id string, u 
 			}
 			e.Value, _ = hide(printable([]byte(e.Value)))
 			if _, secrets := hide(e.Name + "=" + e.Value + "\n" + e.AutomationID + "=" + e.Value); secrets > 0 && e.Value != "" {
+				// Some providers mirror edit contents in the accessible name.
+				e.Name = strings.ReplaceAll(e.Name, e.Value, hidden)
 				e.Value = hidden
+			}
+			if r.State == "observed" && (u.role != "" && u.role != e.Role || u.name != "" && u.name != e.Name || u.automationID != "" && u.automationID != e.AutomationID) {
+				continue
 			}
 			elements = append(elements, map[string]any{
 				"id": e.ID, "role": e.Role, "name": e.Name, "automationId": e.AutomationID, "value": e.Value,
@@ -236,7 +238,7 @@ func elementRow(e v1.Element) []string {
 		props = append(props, "invoke")
 	}
 	if e.AutomationID != "" {
-		props = append(props, "automation-id="+label(e.AutomationID))
+		props = append(props, "automation-id="+strconv.Quote(e.AutomationID))
 	}
 	if utf8.RuneCountInString(e.Name) > 80 {
 		e.Name = fmt.Sprintf("%.80s…", e.Name)

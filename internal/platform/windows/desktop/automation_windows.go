@@ -332,6 +332,11 @@ func (s *automationSession) inspect(h windows.Handle, w Window, q v1.Interaction
 			s.forget()
 			return v1.Observation{}, err
 		}
+		// Last-input and authorization can change during provider reads.
+		if err := admit(); err != nil {
+			s.forget()
+			return v1.Observation{}, err
+		}
 		out.State = "observed"
 		return out, nil
 	}
