@@ -25,6 +25,7 @@ type View struct {
 	source         *Tree
 	guard          *os.File
 	live           bool
+	changes        []string // only these managed paths were observed; never use as a full inventory
 }
 
 func describe(name string, d digest, size int64) ws.File {
@@ -117,6 +118,43 @@ func (t *Tree) observe(files []File, recoverPending, live bool) (*View, error) {
 		}
 	}
 	return view, nil
+}
+
+// ObserveChanges checks the entire ownership record against the accepted
+// input and reads just the replacement preimages. A discrepancy asks the
+// caller for a full scan so an ordinary conflict can be reported.
+func (t *Tree) ObserveChanges(base, updates []ws.File) *View {
+	root, err := t.root()
+	if err != nil {
+		return nil
+	}
+	defer root.Close()
+	s, err := load(root)
+	if err != nil || len(s.Pending) != 0 || len(updates) == 0 || len(s.Owned) != len(base) || len(s.Sizes) != len(base) {
+		return nil
+	}
+	v := &View{source: t, live: true, owned: s.Owned, current: make(inventory, len(updates)), changes: make([]string, 0, len(updates))}
+	for _, f := range base {
+		d, owned := s.Owned[f.Path]
+		size, known := s.Sizes[f.Path]
+		if !owned || !known || f.Size != size || f.SHA256 != hex.EncodeToString(d[:]) {
+			return nil
+		}
+	}
+	for _, f := range updates {
+		if !valid(f.Path) || !s.Owned.version(f.Path).Present {
+			return nil
+		}
+		v.changes = append(v.changes, f.Path)
+	}
+	for name, got := range scanFiles(root, v.changes, true, true) {
+		if got.err != nil || got.version != s.Owned.version(name) || got.size != s.Sizes[name] {
+			return nil
+		}
+		v.current[name] = got.Digest
+		v.Current = append(v.Current, describe(name, got.Digest, got.size))
+	}
+	return v
 }
 
 func fingerprint(f *os.File, remaining int64) (digest, int64, error) {
@@ -230,6 +268,22 @@ func (tr *Transfer) Match(view *View, useMac []string, adopt bool) ([]Conflict, 
 	desired, _, paths, err := manifest(tr.files, view.owned)
 	if err != nil {
 		return nil, err
+	}
+	if view.changes != nil {
+		// A partial observation cannot authorize adoption, removal, extra
+		// paths or any conflict resolution. Only reviewed names may differ.
+		if len(useMac) != 0 || len(desired) != len(view.owned) || len(desired) != len(paths) || len(tr.staged) != len(view.changes) {
+			return nil, errStale
+		}
+		for name, d := range desired {
+			_, observed := view.current[name]
+			_, staged := tr.staged[name]
+			if observed != staged || observed != (d != view.owned[name]) {
+				return nil, errStale
+			}
+		}
+		tr.before = view
+		return nil, nil
 	}
 	choices := map[string]bool{}
 	for _, name := range useMac {

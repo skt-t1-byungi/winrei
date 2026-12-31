@@ -48,6 +48,8 @@ type Lease struct {
 	allowSync    bool // grant an update channel to the job at launch
 	adopt, tail  bool // negotiated by the control channel
 
+	watchChanges       bool
+	changes            *v1.Changes
 	proposal           v1.Inspect
 	view               *tree.View
 	snapshot, verified string
@@ -188,6 +190,12 @@ func (l *Lease) Close() error {
 }
 
 func (l *Lease) forget() error {
+	if l.changes != nil {
+		// A failed or abandoned replacement may have consumed directory
+		// notifications. No later lease may reuse that observation.
+		l.live.syncGrant.watch.Invalidate()
+		l.changes = nil
+	}
 	err := l.view.ReleaseReads()
 	l.view = nil
 	l.proposal = v1.Inspect{}
@@ -240,14 +248,8 @@ func (l *Lease) inspect(q v1.Inspect, delta *v1.Delta, b Budget) (v1.Inventory, 
 			return empty, err
 		}
 	}
-	if len(q.Files) > b.Files {
+	if !fitsInspection(q.Files, b) {
 		return empty, ErrCapacity
-	}
-	for _, file := range q.Files {
-		if file.Size > b.InputBytes {
-			return empty, ErrCapacity
-		}
-		b.InputBytes -= file.Size
 	}
 	files, _, err := (Input{Files: q.Files}).plan(id)
 	if err != nil {
@@ -255,6 +257,11 @@ func (l *Lease) inspect(q v1.Inspect, delta *v1.Delta, b Budget) (v1.Inventory, 
 	}
 	var v *tree.View
 	if l.live != nil {
+		if l.watchChanges {
+			l.live.syncGrant.watch.Begin(l.tree)
+		} else {
+			l.live.syncGrant.watch.Invalidate()
+		}
 		v, err = l.tree.ObserveLive(files)
 	} else {
 		v, err = l.tree.Observe(files, l.lock != nil)
@@ -291,8 +298,66 @@ func (l *Lease) inspect(q v1.Inspect, delta *v1.Delta, b Budget) (v1.Inventory, 
 		q.Files = slices.Clone(q.Files)
 		reply.Owned, reply.Current = slices.Clone(v.Owned), slices.Clone(v.Current)
 	}
+	if l.watchChanges && len(q.Files) == len(v.Owned) && slices.Equal(v.Owned, v.Current) && !slices.ContainsFunc(q.Files, func(f workspace.File) bool { return !v.Has(f) }) {
+		l.live.syncGrant.watch.Confirm(id, q.Files)
+	}
 	l.proposal, l.snapshot, l.view = q, reply.SnapshotID, v
 	return reply, nil
+}
+
+func fitsInspection(files []workspace.File, b Budget) bool {
+	if len(files) > b.Files {
+		return false
+	}
+	for _, f := range files {
+		if f.Size > b.InputBytes {
+			return false
+		}
+		b.InputBytes -= f.Size
+	}
+	return true
+}
+
+// A miss consumes the old snapshot. The caller must submit a complete
+// inspection; it cannot stage against a partial or unobserved base.
+func (l *Lease) inspectChanges(d v1.Changes, b Budget) (v1.ChangesInventory, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	var miss v1.ChangesInventory
+	if err := l.forget(); err != nil {
+		return miss, err
+	}
+	if !l.watchChanges || l.live == nil || d.LeaseID != l.ID {
+		return miss, ErrStale
+	}
+	if err := l.Check(); err != nil {
+		return miss, err
+	}
+	w := &l.live.syncGrant.watch
+	if !w.Check(l.tree, d.BaseID, nil) {
+		return miss, nil
+	}
+	var base []workspace.File
+	if err := local.Read(filepath.Join(l.base, "accepted.dat"), &base); err != nil {
+		return miss, nil
+	}
+	q, ok := d.Expand(base)
+	if !ok {
+		return miss, nil
+	}
+	if !fitsInspection(q.Files, b) {
+		return miss, ErrCapacity
+	}
+	v := l.tree.ObserveChanges(base, d.Updates)
+	if v == nil || !w.Check(l.tree, d.BaseID, nil) {
+		return miss, nil
+	}
+	if err := l.Check(); err != nil {
+		return miss, err
+	}
+	v.Owned = base
+	l.proposal, l.snapshot, l.view, l.changes = q, opaqueID(), v, &d
+	return v1.ChangesInventory{SnapshotID: l.snapshot, BaseID: d.BaseID, InputID: d.InputID}, nil
 }
 
 func (l *Lease) Read(q v1.Transfer) (io.ReadCloser, error) {
@@ -391,7 +456,16 @@ func (l *Lease) Commit(ctx context.Context, q v1.Commit, uploads map[string]io.R
 	if err != nil {
 		return empty, ErrConflict
 	}
-	if !requiredUploads(l.proposal.Files, l.view.Current, uploads) {
+	desired := l.proposal.Files
+	var writes map[string]workspace.File
+	if d := l.changes; d != nil {
+		if len(q.UseMac) != 0 || d.InputID != q.InputID || !l.live.syncGrant.watch.Check(l.tree, d.BaseID, nil) {
+			return empty, ErrConflict
+		}
+		desired = d.Updates
+		writes = workspace.Index(desired)
+	}
+	if !requiredUploads(desired, l.view.Current, uploads) {
 		return empty, ErrTransfer
 	}
 	tr, err := l.tree.StageLease(files, sizes, uploads)
@@ -412,6 +486,9 @@ func (l *Lease) Commit(ctx context.Context, q v1.Commit, uploads map[string]io.R
 		}
 	}
 	admit := func(op func() error) error {
+		if d := l.changes; d != nil && !l.live.syncGrant.watch.Check(l.tree, d.BaseID, writes) {
+			return ErrConflict
+		}
 		return l.admit(func() error {
 			if err := ctx.Err(); err != nil {
 				return err
@@ -426,7 +503,12 @@ func (l *Lease) Commit(ctx context.Context, q v1.Commit, uploads map[string]io.R
 		}
 		return empty, errors.Join(ErrConflict, err)
 	}
-	release, err := l.tree.Pin(files, sizes)
+	var release func()
+	if l.changes != nil {
+		release, err = l.tree.PinChanges(l.view, files, sizes)
+	} else {
+		release, err = l.tree.Pin(files, sizes)
+	}
 	if err != nil {
 		return empty, errors.Join(ErrConflict, err)
 	}
@@ -435,6 +517,10 @@ func (l *Lease) Commit(ctx context.Context, q v1.Commit, uploads map[string]io.R
 		return l.h.write(filepath.Join(l.base, "accepted.dat"), l.proposal.Files)
 	}); err != nil {
 		return empty, err
+	}
+	if l.changes != nil {
+		l.live.syncGrant.watch.Advance(q.InputID)
+		l.changes = nil
 	}
 	l.verified = q.InputID
 	return v1.Verified{InputID: q.InputID}, nil

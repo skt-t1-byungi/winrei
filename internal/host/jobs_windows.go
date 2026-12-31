@@ -65,6 +65,7 @@ type Input struct {
 // A job keeps its original pause generation, even when it was the empty
 // string. A new channel must prove its own authority for that generation.
 type syncGrant struct {
+	watch tree.Watch
 	epoch string
 	tree  *tree.Tree
 }
@@ -430,6 +431,9 @@ func (h *Host) finish(j *Job, base string, lease *os.File, r contract.Result, op
 	defer lease.Close()
 	defer h.registry().Delete(base)
 	p, err := j.child.Wait()
+	if j.syncGrant != nil {
+		j.syncGrant.watch.Close()
+	}
 	if j.targets != nil {
 		j.targets.close()
 		if j.control != nil {

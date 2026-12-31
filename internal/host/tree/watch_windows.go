@@ -1,0 +1,226 @@
+package tree
+
+import (
+	"encoding/binary"
+	"os"
+	"path"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf16"
+
+	ws "github.com/skt-t1-byungi/winrei/internal/workspace"
+	"golang.org/x/sys/windows"
+	"golang.org/x/text/unicode/norm"
+)
+
+// Watch is a job-local invalidation hint, never proof of file contents.
+// One writer serializes inspections and commits. Job exit may close the
+// handle concurrently. Never carry a clean bit over a gap or a restart.
+type Watch struct {
+	mu      sync.Mutex
+	closed  bool
+	dir     *directoryWatch
+	input   string
+	armed   time.Time
+	managed map[string]bool
+}
+
+type directoryWatch struct {
+	handle windows.Handle
+	info   windows.ByHandleFileInformation
+	io     windows.Overlapped
+	buffer [64 << 10]byte
+	pin    runtime.Pinner
+}
+
+// Begin before a full observation. A failed registration only disables the
+// optimization. The next full observation replaces any prior registration.
+func (w *Watch) Begin(t *Tree) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.reset()
+	if w.closed {
+		return
+	}
+	root, err := t.root()
+	if err != nil {
+		return
+	}
+	defer root.Close()
+	work, err := at(root, "work", directory, false)
+	if err != nil {
+		return
+	}
+	defer work.Close()
+	name, err := windows.UTF16PtrFromString(filepath.Join(t.base, "work"))
+	if err != nil {
+		return
+	}
+	// Deny deletion of work itself. ReadDirectoryChangesW only reports
+	// changes below the watched directory, not replacement of the root.
+	h, err := windows.CreateFile(name, windows.FILE_LIST_DIRECTORY|windows.FILE_READ_ATTRIBUTES,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, nil, windows.OPEN_EXISTING,
+		windows.FILE_FLAG_BACKUP_SEMANTICS|windows.FILE_FLAG_OVERLAPPED|windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
+	if err != nil {
+		return
+	}
+	d := &directoryWatch{handle: h}
+	if windows.GetFileInformationByHandle(h, &d.info) != nil || !d.same(work) {
+		windows.CloseHandle(h)
+		return
+	}
+	// The OS owns both addresses until completion, including cancellation.
+	d.pin.Pin(&d.io)
+	d.pin.Pin(&d.buffer)
+	w.dir = d
+	w.armed = time.Now()
+	if !d.listen() {
+		w.reset()
+	}
+}
+
+// Confirm associates the registration only with a full match of current,
+// owned and proposed files. Keep parent paths too, for subtree renames.
+func (w *Watch) Confirm(input string, files []ws.File) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.dir == nil {
+		return
+	}
+	w.input = input
+	w.managed = make(map[string]bool, len(files))
+	for _, f := range files {
+		for p := strings.ToUpper(norm.NFC.String(f.Path)); p != "." && !w.managed[p]; p = path.Dir(p) {
+			w.managed[p] = true
+		}
+	}
+}
+
+func (w *Watch) Invalidate() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.reset()
+}
+
+func (w *Watch) Close() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.closed = true
+	w.reset()
+}
+
+func (w *Watch) reset() {
+	if d := w.dir; d != nil {
+		windows.CancelIoEx(d.handle, &d.io)
+		var n uint32
+		windows.GetOverlappedResult(d.handle, &d.io, &n, true)
+		windows.CloseHandle(d.handle)
+		d.pin.Unpin()
+		w.dir = nil
+	}
+	w.managed = nil
+	w.input = ""
+}
+
+func (d *directoryWatch) same(f *os.File) bool {
+	var got windows.ByHandleFileInformation
+	err := windows.GetFileInformationByHandle(windows.Handle(f.Fd()), &got)
+	runtime.KeepAlive(f)
+	return err == nil && got.VolumeSerialNumber == d.info.VolumeSerialNumber && got.FileIndexHigh == d.info.FileIndexHigh &&
+		got.FileIndexLow == d.info.FileIndexLow && (got.FileIndexHigh|got.FileIndexLow) != 0
+}
+
+func (d *directoryWatch) listen() bool {
+	const mask = windows.FILE_NOTIFY_CHANGE_FILE_NAME | windows.FILE_NOTIFY_CHANGE_DIR_NAME | windows.FILE_NOTIFY_CHANGE_SIZE |
+		windows.FILE_NOTIFY_CHANGE_ATTRIBUTES | windows.FILE_NOTIFY_CHANGE_LAST_WRITE | windows.FILE_NOTIFY_CHANGE_CREATION |
+		windows.FILE_NOTIFY_CHANGE_SECURITY
+	d.io = windows.Overlapped{}
+	err := windows.ReadDirectoryChanges(d.handle, &d.buffer[0], uint32(len(d.buffer)), true, mask, nil, &d.io, 0)
+	return err == nil || err == windows.ERROR_IO_PENDING
+}
+
+// Check drains a bounded number of completed buffers without waiting for a
+// change. Windows retains intervening notifications on the same handle.
+// Even a successful zero-byte completion can indicate overflow.
+func (w *Watch) Check(t *Tree, input string, writes map[string]ws.File) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.dir == nil || w.input == "" || w.input != input {
+		return false
+	}
+	if time.Since(w.armed) < 35*time.Second && w.clean(t, writes) {
+		return true
+	}
+	w.reset()
+	return false
+}
+
+func (w *Watch) clean(t *Tree, writes map[string]ws.File) bool {
+	root, err := t.root()
+	if err != nil {
+		return false
+	}
+	work, err := at(root, "work", directory, false)
+	root.Close()
+	if err != nil {
+		return false
+	}
+	defer work.Close()
+	d := w.dir
+	if !d.same(work) {
+		return false
+	}
+	for range 8 {
+		var n uint32
+		err := windows.GetOverlappedResult(d.handle, &d.io, &n, false)
+		if err == windows.ERROR_IO_INCOMPLETE {
+			return true
+		}
+		if err != nil || n > uint32(len(d.buffer)) || !w.expected(d.buffer[:n], writes) || !d.listen() {
+			return false
+		}
+	}
+	return false
+}
+
+// Ignore only exact paths being independently rehashed and unrelated output
+// files. Short names, streams, malformed records and aliases require a scan.
+func (w *Watch) expected(b []byte, writes map[string]ws.File) bool {
+	for len(b) >= 12 {
+		next, action, n := binary.LittleEndian.Uint32(b), binary.LittleEndian.Uint32(b[4:]), binary.LittleEndian.Uint32(b[8:])
+		if n == 0 || n%2 != 0 || n > uint32(len(b)-12) || action < 1 || action > 5 {
+			return false
+		}
+		u := make([]uint16, n/2)
+		for i := range u {
+			u[i] = binary.LittleEndian.Uint16(b[12+2*i:])
+		}
+		name := filepath.ToSlash(string(utf16.Decode(u)))
+		if strings.ContainsAny(name, "~:\x00\ufffd") || !valid(name) {
+			return false
+		}
+		if _, ok := writes[name]; !ok && w.managed[strings.ToUpper(norm.NFC.String(name))] {
+			return false
+		}
+		if next == 0 {
+			return true
+		}
+		if next%4 != 0 || next < 12+n || next >= uint32(len(b)) {
+			return false
+		}
+		b = b[next:]
+	}
+	return false
+}
+
+// Advance never extends the full-scan deadline.
+func (w *Watch) Advance(input string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.dir != nil {
+		w.input = input
+	}
+}

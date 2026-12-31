@@ -227,6 +227,10 @@ func (tr *Transfer) resolve(check bool, admit func(func() error) error, approved
 	if tr.before != nil && !maps.Equal(tr.before.owned, s.Owned) {
 		return errStale
 	}
+	if tr.before != nil && tr.before.changes != nil {
+		// Match proved that every other desired version equals ownership.
+		paths = tr.before.changes
+	}
 	approvals := map[Conflict]bool{}
 	for _, c := range approved {
 		approvals[c] = true

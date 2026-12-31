@@ -159,6 +159,8 @@ func fault(err error) string {
 // from malformed input without granting any unnegotiated capability.
 func requestFault(f v1.Frame) string {
 	switch q := f.Body.(type) {
+	case *v1.Changes:
+		return requestFault(v1.Frame{Body: (*v1.Delta)(q)})
 	case *v1.Delta:
 		if len(q.Updates) > v1.MaxUpdates {
 			return "limit"
@@ -217,8 +219,8 @@ func (c *control) answer(ctx context.Context, f v1.Frame) v1.Frame {
 		if v1.ControlEnabled {
 			full.Capabilities = append(full.Capabilities, v1.ControlCapability, v1.InputCapability)
 		}
-		if (f.Op == "sync" || f.Op == "inspect-delta") && v1.SyncEnabled {
-			full.Capabilities = append(full.Capabilities, v1.SyncCapability, v1.DeltaCapability)
+		if (f.Op == "sync" || f.Op == "inspect-delta" || f.Op == "inspect-changes") && v1.SyncEnabled {
+			full.Capabilities = append(full.Capabilities, v1.SyncCapability, v1.DeltaCapability, v1.ChangesCapability)
 		}
 		if full.CheckRequest(f, f.Seq) == nil {
 			return fail("unsupported")
@@ -339,6 +341,7 @@ func (c *control) dispatch(ctx context.Context, f v1.Frame) (any, error) {
 		if err != nil {
 			return nil, err
 		}
+		l.watchChanges = c.has(v1.ChangesCapability)
 		c.lease = l
 		return &v1.Lease{LeaseID: l.ID}, nil
 	case *v1.Lookup:
@@ -382,6 +385,8 @@ func (c *control) dispatch(ctx context.Context, f v1.Frame) (any, error) {
 	}
 	var id string
 	switch q := f.Body.(type) {
+	case *v1.Changes:
+		id = q.LeaseID
 	case *v1.Delta:
 		id = q.LeaseID
 	case *v1.Inspect:
@@ -405,6 +410,16 @@ func (c *control) dispatch(ctx context.Context, f v1.Frame) (any, error) {
 		return c.inspect(*q, nil)
 	case *v1.Delta:
 		return c.inspect(v1.Inspect{}, q)
+	case *v1.Changes:
+		if err := c.reset(); err != nil {
+			return nil, err
+		}
+		r, err := l.inspectChanges(*q, c.gate.budget)
+		if err == nil && r.SnapshotID != "" {
+			c.snapshot = r.SnapshotID
+			c.changed = workspace.Index(q.Updates)
+		}
+		return &r, err
 	case *v1.Transfer:
 		if q.SnapshotID != c.snapshot {
 			return nil, ErrStale

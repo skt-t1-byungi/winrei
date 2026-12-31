@@ -9,6 +9,19 @@ import (
 // recovering an interrupted sync. Keep all read handles until CreateProcess
 // returns to exclude changes between verification and launch.
 func (t *Tree) Pin(files []File, sizes map[string]int64) (release func(), err error) {
+	return t.pin(files, sizes, nil)
+}
+
+// PinChanges checks the complete committed ledger, then holds and hashes
+// just the updated paths. It cannot be used to authorize a launch.
+func (t *Tree) PinChanges(v *View, files []File, sizes map[string]int64) (func(), error) {
+	if v == nil || v.source != t || len(v.changes) == 0 {
+		return nil, errStale
+	}
+	return t.pin(files, sizes, v.changes)
+}
+
+func (t *Tree) pin(files []File, sizes map[string]int64, changed []string) (release func(), err error) {
 	root, err := t.root()
 	if err != nil {
 		return nil, err
@@ -37,6 +50,12 @@ func (t *Tree) Pin(files []File, sizes map[string]int64) (release func(), err er
 	}
 	if !maps.Equal(desired, s.Owned) {
 		return nil, errStale
+	}
+	if changed != nil {
+		if !maps.Equal(s.Sizes, sizes) {
+			return nil, errStale
+		}
+		names = changed
 	}
 	for _, name := range names {
 		f, err := at(root, workPath(name), read, false)
