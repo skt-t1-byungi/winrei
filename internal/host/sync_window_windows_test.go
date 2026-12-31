@@ -91,7 +91,20 @@ func TestLiveSyncWindow(t *testing.T) {
 	capture := func(label, total string) {
 		t.Helper()
 		for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(75 * time.Millisecond) {
-			list := p.call("windows", &target).(*v1.List)
+			// The WPF startup window can disappear during enumeration.
+			// Only retry this read until the first stable window is known.
+			request := p.send("windows", &target)
+			reply, err := v1.Read(p.ch)
+			if err != nil || !request.Match(reply) {
+				t.Fatal("window reply", err)
+			}
+			if selection.WindowID == "" && reply.Fault == "unavailable" {
+				continue
+			}
+			if reply.Fault != "" {
+				t.Fatal("window list", reply.Fault)
+			}
+			list := reply.Body.(*v1.List)
 			if len(list.Windows) != 1 || list.Windows[0].Title != "Live calculation - "+total {
 				continue
 			}
@@ -114,7 +127,12 @@ func TestLiveSyncWindow(t *testing.T) {
 			t.Log("observed", total, "in the managed calculator window")
 			return
 		}
-		t.Fatal("missing calculator result", total)
+		session, err := l.h.Bind(l.who)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wins, err := session.List(target.Key, target.RunID)
+		t.Fatal("missing calculator result", total, "running", job.running(), "window count", len(wins), err)
 	}
 	capture("live-before", "42")
 	q := l.connect("workspace", v1.SyncCapability)
