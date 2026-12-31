@@ -87,6 +87,11 @@ const (
 // component. A movable file denies concurrent writers and renames, so the
 // handle we hash is exactly the one we later move. Never follow hard links.
 func at(root *os.File, name string, kind mode, create bool) (*os.File, error) {
+	return atSize(root, name, kind, create, nil)
+}
+
+// Report the size already obtained from the validated handle, never by path.
+func atSize(root *os.File, name string, kind mode, create bool, size *int64) (*os.File, error) {
 	name = filepath.FromSlash(name)
 	object, err := windows.NewNTUnicodeString(name)
 	if err != nil {
@@ -128,6 +133,9 @@ func at(root *os.File, name string, kind mode, create bool) (*os.File, error) {
 		!exactName(h, name) {
 		f.Close()
 		return nil, errPath
+	}
+	if size != nil {
+		*size = int64(info.FileSizeHigh)<<32 | int64(info.FileSizeLow)
 	}
 	return f, nil
 }

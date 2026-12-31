@@ -24,6 +24,7 @@ type View struct {
 	owned, current inventory
 	source         *Tree
 	guard          *os.File
+	live           bool
 }
 
 func describe(name string, d digest, size int64) ws.File {
@@ -83,34 +84,36 @@ func (t *Tree) observe(files []File, recoverPending, live bool) (*View, error) {
 			}
 		}
 	}
-	view := &View{source: t, owned: s.Owned, current: inventory{}}
-	var total int64
-	for _, name := range names {
-		f, err := at(root, workPath(name), read, false)
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			return nil, err
+	view := &View{source: t, owned: s.Owned, current: make(inventory, len(s.Owned)), live: live}
+	if len(s.Owned) != 0 {
+		view.Owned = make([]ws.File, 0, len(s.Owned))
+	}
+	for name, got := range scanFiles(root, names, live, true) {
+		if got.err != nil {
+			return nil, got.err
 		}
-		var size int64
-		if f != nil {
-			d, n, err := fingerprint(f, v1.MaxInputSize-total)
-			f.Close()
-			if err != nil {
-				return nil, err
+		var current ws.File
+		if got.Present {
+			if view.Current == nil {
+				view.Current = make([]ws.File, 0, len(names))
 			}
-			view.Current = append(view.Current, describe(name, d, n))
-			size = n
-			total += n
-			view.current[name] = d
+			current = describe(name, got.Digest, got.size)
+			view.Current = append(view.Current, current)
+			view.current[name] = got.Digest
 		}
 		if d, ok := s.Owned[name]; ok {
 			n, known := s.Sizes[name]
 			if !known {
-				if s.Owned.version(name) != view.current.version(name) {
+				if s.Owned.version(name) != got.version {
 					return nil, errStale
 				}
-				n = size
+				n = got.size
 			}
-			view.Owned = append(view.Owned, describe(name, d, n))
+			if got.Present && d == got.Digest && n == got.size {
+				view.Owned = append(view.Owned, current)
+			} else {
+				view.Owned = append(view.Owned, describe(name, d, n))
+			}
 		}
 	}
 	return view, nil

@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"errors"
 	"io"
-	"io/fs"
 	"maps"
 	"os"
 	"path"
@@ -71,12 +70,14 @@ type copyBuffer [64 << 10]byte
 
 var scratch = sync.Pool{New: func() any { return new(copyBuffer) }}
 
+func (buf *copyBuffer) release() {
+	clear(buf[:])
+	scratch.Put(buf)
+}
+
 func copyBytes(dst io.Writer, src io.Reader) (int64, error) {
 	buf := scratch.Get().(*copyBuffer)
-	defer func() {
-		clear(buf[:])
-		scratch.Put(buf)
-	}()
+	defer buf.release()
 	return io.CopyBuffer(dst, src, buf[:])
 }
 
@@ -87,35 +88,28 @@ func hash(f *os.File) (digest, int64, error) {
 	return digest(h.Sum(nil)), n, err
 }
 
-func inspect(root *os.File, name string) (version, int64, error) {
-	f, err := at(root, workPath(name), read, false)
-	if errors.Is(err, fs.ErrNotExist) {
-		return version{}, 0, nil
-	}
-	if err != nil {
-		return version{}, 0, err
-	}
-	defer f.Close()
-	d, n, err := hash(f)
-	return version{d, true}, n, err
-}
-
 // Include previously owned names to catch case-only renames and transitions
 // between files and directories. Check all prefixes before moving anything.
 func manifest(files []File, owned inventory) (inventory, map[string][]byte, []string, error) {
-	desired, payload := inventory{}, map[string][]byte{}
+	desired, payload := make(inventory, len(files)), map[string][]byte{}
 	for _, f := range files {
 		if _, ok := desired[f.Name]; ok {
 			return nil, nil, nil, errPath
 		}
-		if f.Data != nil && sha256.Sum256(f.Data) != f.Digest {
-			return nil, nil, nil, errIncomplete
+		if f.Data != nil {
+			if sha256.Sum256(f.Data) != f.Digest {
+				return nil, nil, nil, errIncomplete
+			}
+			payload[f.Name] = f.Data
 		}
-		desired[f.Name], payload[f.Name] = f.Digest, f.Data
+		desired[f.Name] = f.Digest
 	}
-	names := maps.Clone(owned)
-	maps.Copy(names, desired)
-	seen := map[string]string{}
+	names := desired
+	if len(owned) != 0 {
+		names = maps.Clone(owned)
+		maps.Copy(names, desired)
+	}
+	seen := make(map[string]string, len(names))
 	for name := range names {
 		if !valid(name) {
 			return nil, nil, nil, errPath
@@ -239,11 +233,12 @@ func (tr *Transfer) resolve(check bool, admit func(func() error) error, approved
 	}
 	changes := []change{}
 	consumed := 0
-	for _, name := range paths {
-		current, size, err := inspect(root, name)
-		if err != nil {
-			return err
+	live := tr.before != nil && tr.before.live
+	for name, got := range scanFiles(root, paths, live, live) {
+		if got.err != nil {
+			return got.err
 		}
+		current, size := got.version, got.size
 		if tr.before != nil && tr.before.current.version(name) != current {
 			return errStale
 		}
@@ -313,12 +308,11 @@ func (tr *Transfer) resolve(check bool, admit func(func() error) error, approved
 			return errors.Join(err, t.rollback(root, s))
 		}
 	}
-	for _, name := range paths {
-		v, _, err := inspect(root, name)
-		if err != nil {
-			return errors.Join(err, t.rollback(root, s))
+	for name, got := range scanFiles(root, paths, live, live) {
+		if got.err != nil {
+			return errors.Join(got.err, t.rollback(root, s))
 		}
-		if v != desired.version(name) {
+		if got.version != desired.version(name) {
 			return errors.Join(errStale, t.rollback(root, s))
 		}
 	}
