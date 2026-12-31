@@ -35,6 +35,10 @@ The order of the languages and pages is in [pages.go](../packaging/release/pages
   [install.md](install.md) and the [text in the Windows package](../packaging/windows/guide.txt)
   repeat the installation steps, so change those there too. The exact behavior of
   the commands is in [cli.md](../docs/cli.md).
+- **Language of a visitor:** `/` opens the page in the first language of the browser
+  that the site has, otherwise in English. A choice in the menu is kept in the
+  browser and wins. Every other address keeps its language, so link to `/ko/` or
+  `/docs/` when the language matters.
 - **Pictures of the apps:** draw them with the UI code of the apps and made-up
   names, never from a real device. Take all languages again, so that a picture and the
   text next to it show the same words. The English file name and size are the
