@@ -8,10 +8,13 @@ import (
 	"fmt"
 	"github.com/skt-t1-byungi/winrei/internal/contract"
 	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
+	"github.com/skt-t1-byungi/winrei/internal/platform/windows/desktop"
+	"golang.org/x/sys/windows"
 	"image"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -51,7 +54,7 @@ func TestPhysicalDesktop(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("fixture SHA256=%x", sha256.Sum256(b))
-	for _, name := range strings.Fields("see0 see1 see2") {
+	for _, name := range strings.Fields("see0 see1 see2 denied observe scope stale invoke element visual drag0 typing pointer fake wrong obscure0 pause0 lost0 drag1 drag2 obscure1 obscure2 pause1 pause2 lost1 lost2") {
 		if !t.Run(name, func(t *testing.T) { checkCanvas(t, exe, name) }) {
 			break
 		}
@@ -147,5 +150,320 @@ func checkCanvas(t *testing.T, exe, name string) {
 	}
 	a.sel.WindowID = list.Windows[0].ID
 	t.Log(fmt.Sprint("geometry ", list.Windows[0].Bounds))
-	a.shot("before", v1.Rect{})
+	if name == "denied" {
+		a.act(v1.Interaction{ActionID: "denied", Kind: "press", Value: "Ctrl+S"}, "denied")
+		a.noEffect()
+		return
+	}
+	if !strings.Contains(ready, " active=1") {
+		t.Fatal("test editor did not receive foreground")
+	}
+	index, _ := strconv.Atoi(layout)
+	family := strings.TrimRight(name, "012")
+	if family == "drag" || family == "obscure" || family == "pause" || family == "lost" {
+		d := a.startOther(exe, "decoy", "other-"+name, layout)
+		defer func() {
+			a.flag("close")
+			a.wait("decoy", "closed")
+			if err := d.Wait(); err != nil {
+				t.Error(err)
+			}
+			for _, event := range []string{"down", "up", "wheel", "save", "ctrl-down", "s-down"} {
+				if countEvent(a.text("decoy"), event) != 0 {
+					t.Error("input escaped to decoy", event)
+				}
+			}
+		}()
+	}
+	before, img := a.shot("before", v1.Rect{})
+	if family == "see" {
+		return
+	}
+	if name == "observe" {
+		a.shot("crop", v1.Rect{X: 20, Y: 100, Width: 440, Height: 280})
+		a.act(v1.Interaction{ActionID: "observe", Kind: "press", Value: "Ctrl+S"}, "denied")
+		a.noEffect()
+		return
+	}
+	// Measured visually on three native, unscaled fixture PNGs. Never send
+	// these regression points to a different geometry or a non-fixture app.
+	if img.Bounds().Size() != image.Pt(684, 466) {
+		t.Fatal("requires the calibrated 100% desktop")
+	}
+	pos := [][4]int32{{144, 198, 339, 260}, {341, 175, 182, 285}, {282, 274, 117, 204}}[index]
+	defer a.released()
+	save := v1.Interaction{Selection: a.sel, Kind: "press", Value: "Ctrl+S", ActionID: "save"}
+	point := func(id string, r *v1.Shot, x, y int32) v1.Interaction {
+		return v1.Interaction{ActionID: id, Kind: "click", Value: "left", Input: v1.Input{CaptureID: r.CaptureID, X: x, Y: y}}
+	}
+	click := func(id, ref string) v1.Interaction {
+		return v1.Interaction{ActionID: id, Kind: "click", Value: "left", Element: ref}
+	}
+	switch family {
+	case "scope":
+		a.act(point("password", before, 573, 296), "unavailable")
+		a.act(click("disabled", a.elements()["disabled"].ID), "unavailable")
+		a.noEffect()
+		return
+	case "stale":
+		a.flag("mutate")
+		a.wait("events", "mutated")
+		a.act(point("outdated", before, pos[0], pos[1]), "stale")
+		fresh, _ := a.shot("after", v1.Rect{})
+		a.act(point("edge", fresh, fresh.Bounds.Width, 0), "stale")
+		a.act(point("spent", fresh, 610, 73), "stale")
+		a.noEffect()
+		return
+	case "obscure":
+		a.flag("cover")
+		if !strings.Contains(a.wait("decoy", "covered"), "active=0") {
+			t.Fatal("decoy stole focus")
+		}
+		time.Sleep(150 * time.Millisecond)
+		a.act(point("covered", before, 610, 73), "unavailable")
+		a.noEffect()
+		return
+	case "drag", "pause":
+		r := before
+		if name == "drag1" {
+			area := v1.Rect{X: 20, Y: 100, Width: 440, Height: 280}
+			r, _ = a.shot("crop", area)
+			if r.Bounds.X != before.Bounds.X+area.X || r.Bounds.Y != before.Bounds.Y+area.Y {
+				t.Fatal("crop incorrectly located")
+			}
+			pos[0] -= area.X
+			pos[1] -= area.Y
+			pos[2] -= area.X
+			pos[3] -= area.Y
+		}
+		draw := v1.Interaction{Selection: a.sel, ActionID: "draw", Kind: "drag", Input: v1.Input{CaptureID: r.CaptureID, X: pos[0], Y: pos[1], ToX: pos[2], ToY: pos[3]}}
+		if family == "pause" {
+			p.send("interact", &draw)
+			a.wait("events", "grab")
+			if err := l.ledger.Pause(true); err != nil {
+				t.Fatal(err)
+			}
+			a.wait("events", "up")
+			p.conn.Close()
+			if err := l.ledger.Pause(false); err != nil {
+				t.Fatal(err)
+			}
+			a.peer = l.connect(caps...)
+			t.Log("action draw drag unknown")
+			a.receipt("draw", "unknown")
+			if a.text("saved") != "" {
+				t.Fatal("saved after pause")
+			}
+			// An uncertain delivery latches the run. A fresh admission with
+			// this old grant must stop before the shortcut.
+			a.act(save, "conflict")
+			t.Log("resume denied")
+			return
+		}
+		a.act(draw, "dispatched")
+		a.wait("events", "drop")
+		a.shot("drop", v1.Rect{})
+	case "invoke":
+		save = v1.Interaction{ActionID: "save", Kind: "invoke", Element: a.elements()["save"].ID}
+	case "element":
+		save = click("save", a.elements()["save"].ID)
+	case "visual":
+		save = point("save", before, 610, 73)
+	case "typing":
+		elements := a.elements()
+		label := elements["label"].ID
+		a.act(click("focus", label), "dispatched")
+		text := v1.Interaction{Kind: "type", Element: label, Value: "봄날 A7", ActionID: "type"}
+		a.act(text, "dispatched")
+		a.wait("events", "typed")
+		a.shot("after", v1.Rect{})
+		if a.elements()["label"].Value != text.Value {
+			t.Fatal("typed value mismatch")
+		}
+		elements = a.elements()
+		a.act(click("reset", elements["reset"].ID), "dispatched")
+		a.wait("events", "reset")
+		text.ActionID, text.Element = "blur", elements["label"].ID
+		a.act(text, "unavailable")
+		if a.elements()["label"].Value != text.Value {
+			t.Fatal("typed after blur")
+		}
+		return
+	case "pointer":
+		a.pointer(before, pos)
+		return
+	}
+	if family == "lost" {
+		p.send("interact", &save)
+		a.wait("events", "save")
+		p.conn.Close()
+		a.peer = l.connect(caps...)
+		t.Log("action save press unread")
+		a.receipt("save", "dispatched")
+		a.receive(a.send("interact", &save), "unknown")
+		t.Log("duplicate unknown")
+	} else {
+		a.act(save, "dispatched")
+	}
+	a.wait("events", "save")
+	a.shot("after", v1.Rect{})
+	if countEvent(a.text("events"), "save") != 1 {
+		t.Fatal("save count")
+	}
+	if family == "invoke" && countEvent(a.text("events"), "down") != 0 {
+		t.Fatal("UIA sent physical click")
+	}
+	if (family == "element" || family == "visual") && countEvent(a.text("events"), "down") != 1 {
+		t.Fatal("physical click missing")
+	}
+	if family == "fake" || family == "wrong" {
+		if a.elements()["result"].Name != "저장 완료" {
+			t.Fatal("missing false positive display")
+		}
+		if family == "fake" && a.text("saved") != "" || family == "wrong" && !strings.HasPrefix(a.text("saved"), "doc=wrong-") {
+			t.Fatal("negative control ineffective")
+		}
+		return
+	}
+	saved := strings.TrimSpace(a.text("saved"))
+	if !strings.Contains(saved, "doc=qa-"+name+" ") || !strings.HasSuffix(saved, " saves=1") {
+		t.Fatal("wrong document")
+	}
+	if family == "drag" {
+		goal := fmt.Sprintf("x=%s y=%s", fieldValue(ready, "gx"), fieldValue(ready, "gy"))
+		if saved != "doc=qa-"+name+" "+goal+" saves=1" {
+			t.Fatal("wrong drop")
+		}
+		killLive(j)
+		cmd := a.startOther(exe, "reopen", "qa-"+name, layout)
+		if !strings.Contains(a.wait("reopen", "reload"), saved) {
+			t.Fatal("wrong reload")
+		}
+		h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION|windows.SYNCHRONIZE, false, uint32(cmd.Process.Pid))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer windows.CloseHandle(h)
+		time.Sleep(250 * time.Millisecond)
+		windowsList, err := desktop.List(h)
+		if err != nil || len(windowsList) != 1 {
+			t.Fatal("reload window", err)
+		}
+		data, err := desktop.Capture(h, windowsList[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkPNG(t, data, name+"-reopen")
+	}
+}
+
+func fieldValue(line, key string) string {
+	for _, word := range strings.Fields(line) {
+		if s, ok := strings.CutPrefix(word, key+"="); ok {
+			return s
+		}
+	}
+	return ""
+}
+
+func countEvent(log, event string) int { return strings.Count("\n"+log, "\n"+event+" ") }
+func (a *canvasTest) flag(name string) {
+	if err := os.WriteFile(filepath.Join(a.dir, name+".flag"), nil, 0600); err != nil {
+		a.t.Fatal(err)
+	}
+}
+func (a *canvasTest) startOther(exe, mode, id, layout string) *exec.Cmd {
+	cmd := exec.Command(exe, id, mode, layout)
+	cmd.Dir = a.dir
+	if err := cmd.Start(); err != nil {
+		a.t.Fatal(err)
+	}
+	a.t.Cleanup(func() {
+		if cmd.ProcessState == nil {
+			cmd.Process.Kill()
+			cmd.Wait()
+		}
+	})
+	a.wait(mode, "ready")
+	return cmd
+}
+func (a *canvasTest) act(q v1.Interaction, want string) {
+	a.t.Helper()
+	q.Selection = a.sel
+	a.t.Log("request", q.ActionID, q.Kind, q.Input.X, q.Input.Y, q.Input.ToX, q.Input.ToY)
+	f := a.send("interact", &q)
+	if want == "dispatched" {
+		if r := a.receive(f, "").(*v1.Observation); r.State != want || !q.Accepts(r) {
+			a.t.Fatal("wrong receipt", r.State)
+		}
+	} else {
+		a.receive(f, want)
+	}
+	a.t.Log("action", q.ActionID, q.Kind, want)
+}
+func (a *canvasTest) receipt(id, want string) {
+	q := v1.Interaction{Selection: v1.Selection{Target: a.sel.Target}, ActionID: id, Kind: "status"}
+	for end := time.Now().Add(3 * time.Second); ; time.Sleep(30 * time.Millisecond) {
+		state := a.call("interact", &q).(*v1.Observation).State
+		if state == want {
+			a.t.Log("receipt", id, state)
+			return
+		}
+		if state != "unknown" || time.Now().After(end) {
+			a.t.Fatal("wrong status", state)
+		}
+	}
+}
+func (a *canvasTest) noEffect() {
+	time.Sleep(120 * time.Millisecond)
+	if a.text("saved") != "" || countEvent(a.text("events"), "down") != 0 || countEvent(a.text("events"), "ctrl-down") != 0 {
+		a.t.Fatal("unexpected input")
+	}
+}
+func (a *canvasTest) released() {
+	time.Sleep(60 * time.Millisecond)
+	get := windows.NewLazySystemDLL("user32.dll").NewProc("GetAsyncKeyState")
+	for _, vk := range []uintptr{1, 2, 0x11, 'S'} {
+		if state, _, _ := get.Call(vk); state&0x8000 != 0 {
+			a.t.Error("held input")
+			return
+		}
+	}
+	a.t.Log("held clear")
+}
+func (a *canvasTest) elements() map[string]v1.Element {
+	out := map[string]v1.Element{}
+	for _, e := range a.call("interact", &v1.Interaction{Selection: a.sel, Kind: "elements"}).(*v1.Observation).Elements {
+		if e.AutomationID == "password" {
+			a.t.Fatal("password exposed")
+		}
+		if e.AutomationID != "" {
+			out[e.AutomationID] = e
+		}
+	}
+	return out
+}
+
+func (a *canvasTest) pointer(r *v1.Shot, pos [4]int32) {
+	for _, step := range []struct{ id, kind, value, event string }{
+		{"hover", "hover", "", "hover"}, {"down", "scroll", "-1", "wheel"}, {"up", "scroll", "1", "wheel"},
+		{"menu", "click", "right", "menu"}, {"dismiss", "click", "left", ""}, {"double", "click", "double", "double"},
+	} {
+		x, y := pos[0], pos[1]
+		if step.id == "dismiss" {
+			x, y = 380, 324
+		}
+		if step.id == "double" {
+			x, y = 236, 289
+		}
+		a.act(v1.Interaction{ActionID: step.id, Kind: step.kind, Value: step.value, Input: v1.Input{CaptureID: r.CaptureID, X: x, Y: y}}, "dispatched")
+		if step.event != "" {
+			a.wait("events", step.event)
+		}
+		r, _ = a.shot(step.id, v1.Rect{})
+	}
+	log := a.text("events")
+	if countEvent(log, "wheel") != 2 || !strings.Contains(log, "delta=-120 side=left") || !strings.Contains(log, "delta=120 side=left") || countEvent(log, "double") != 1 || countEvent(log, "menu") != 1 {
+		a.t.Fatal("pointer evidence mismatch")
+	}
 }
