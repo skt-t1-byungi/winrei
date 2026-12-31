@@ -114,6 +114,9 @@ func scan(ctx context.Context, root *os.Root, opts Options) (Manifest, error) {
 	seen := names{}
 	err = fs.WalkDir(root.FS(), ".", func(name string, d fs.DirEntry, err error) error {
 		if err != nil {
+			if opts.Live && name != "." && errors.Is(err, fs.ErrNotExist) {
+				return ErrSourceChanged
+			}
 			return err
 		}
 		if ctx.Err() != nil {
@@ -186,6 +189,9 @@ func scan(ctx context.Context, root *os.Root, opts Options) (Manifest, error) {
 	}
 	for _, item := range entries {
 		if item.err != nil {
+			if opts.Live && errors.Is(item.err, fs.ErrNotExist) {
+				return Manifest{}, ErrSourceChanged
+			}
 			return Manifest{}, item.err
 		}
 		if item.reason != "" {

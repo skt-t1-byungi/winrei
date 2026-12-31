@@ -5,7 +5,9 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"testing"
+	"time"
 
 	"github.com/skt-t1-byungi/winrei/internal/client"
 	"github.com/skt-t1-byungi/winrei/internal/contract"
@@ -78,4 +80,38 @@ func TestLiveSyncConflict(t *testing.T) {
 	if len(r.f.starts) != 1 || r.f.cancelled {
 		t.Fatal("running job interrupted")
 	}
+}
+
+func TestLiveSyncWatch(t *testing.T) {
+	r := newRig(t)
+	r.call(0, "run", "--gui", "--live", "--", "serve")
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+	count := 0
+	err := r.cli.Watch(ctx, "job-1", func(result client.SyncResult) error {
+		count++
+		switch count {
+		case 1:
+			if result.Sent != 0 {
+				t.Fatal(result)
+			}
+			for i := range 50 {
+				r.source("source.txt", fmt.Sprintf("%04d", i))
+			}
+		case 2:
+			if result.Sent != 1 || result.Bytes != 4 {
+				t.Fatal(result)
+			}
+			workspacetest.Check(t, r.copy(), "source.txt", "0049")
+			cancel()
+		default:
+			t.Fatal("extra event")
+		}
+		return nil
+	})
+	if err != nil || count != 2 || len(r.f.starts) != 1 || r.f.cancelled {
+		t.Fatal(err, count)
+	}
+	r.source("source.txt", "stop")
+	workspacetest.Check(t, r.copy(), "source.txt", "0049")
 }

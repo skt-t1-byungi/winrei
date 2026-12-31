@@ -293,3 +293,42 @@ func TestLiveSyncPrecommit(t *testing.T) {
 	blocked(t, opts, h)
 	check(t, dir, "source", "end")
 }
+
+func TestLiveSyncEditorRename(t *testing.T) {
+	opts, h, dir := pair(t)
+	opts.Live = true
+	put(t, opts.Root, "a", "old")
+	put(t, opts.Root, "z.tmp", "draft")
+	peer := inject{h, func(l workspace.Lease) workspace.Lease {
+		return fault{Lease: l, stage: func(f workspace.File, r io.Reader) io.Reader {
+			if err := os.Rename(filepath.Join(opts.Root, "z.tmp"), filepath.Join(opts.Root, "a")); err != nil {
+				t.Fatal(err)
+			}
+			return r
+		}}
+	}}
+	if err := blocked(t, opts, peer); !errors.Is(err, workspace.ErrSourceChanged) {
+		t.Fatal(err)
+	}
+	syncOK(t, opts, h, 1, 0)
+	check(t, dir, "a", "draft")
+}
+
+func TestLiveSyncNewExclusionDuringDelete(t *testing.T) {
+	opts, h, dir := pair(t)
+	opts.Live = true
+	put(t, opts.Root, "file", "one")
+	syncOK(t, opts, h, 1, 0)
+	if err := os.Remove(filepath.Join(opts.Root, "file")); err != nil {
+		t.Fatal(err)
+	}
+	put(t, opts.Root, "other", "second")
+	peer := inject{h, func(l workspace.Lease) workspace.Lease {
+		return fault{Lease: l, stage: func(f workspace.File, r io.Reader) io.Reader {
+			put(t, opts.Root, "file", "password"+"=value")
+			return r
+		}}
+	}}
+	blocked(t, opts, peer)
+	check(t, dir, "file", "one")
+}

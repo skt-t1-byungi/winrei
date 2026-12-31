@@ -183,6 +183,9 @@ func stage(ctx context.Context, root *os.Root, lease Lease, want File, check fun
 		return err
 	}
 	got, err := fingerprint(ctx, root, want.Path, tmp, nil)
+	if errors.Is(err, os.ErrNotExist) {
+		return ErrSourceChanged
+	}
 	if err != nil {
 		return err
 	}
@@ -200,6 +203,8 @@ func stage(ctx context.Context, root *os.Root, lease Lease, want File, check fun
 	return lease.Stage(ctx, want, cancellable{ctx, tmp})
 }
 
+// ErrSourceChanged invalidates the scan. A watcher can start over from
+// both inventories, without inferring whether a commit completed.
 var ErrSourceChanged = errors.New("source changed during transfer; verify a fresh input before running")
 
 func withLease(ctx context.Context, opts Options, peer Peer, work func(*os.Root, Lease, Manifest) error) (err error) {
@@ -238,6 +243,17 @@ func withLease(ctx context.Context, opts Options, peer Peer, work func(*os.Root,
 	return work(root, lease, m)
 }
 
+// A deletion and a newly excluded file are both absent from the input
+// hash. Check the reason again on every scan before retiring an owned file.
+func checkRetired(m Manifest, deleted []string) error {
+	for _, name := range deleted {
+		if excluded(m, name) != "" {
+			return fmt.Errorf("%q is now excluded; review the selection before replacing a live input", name)
+		}
+	}
+	return nil
+}
+
 // Sync calls run exactly once after full verification, while the workspace
 // is exclusively leased. A nil callback requests transfer only. A non-nil
 // return can include a callback or lease release error; never retry blindly.
@@ -268,10 +284,8 @@ func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error
 			if len(m.Files) == 0 && len(inv.Owned) > 0 {
 				return errors.New("refusing to empty a live workspace")
 			}
-			for _, name := range changes.Delete {
-				if excluded(m, name) != "" {
-					return fmt.Errorf("%q is now excluded; review the selection before replacing a live input", name)
-				}
+			if err := checkRetired(m, changes.Delete); err != nil {
+				return err
 			}
 		}
 		var sent int64
@@ -298,6 +312,11 @@ func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error
 			}
 			if latest.WorkspaceID != m.WorkspaceID || latest.InputID != m.InputID || latest.Architecture != m.Architecture {
 				return ErrSourceChanged
+			}
+			if opts.Live {
+				if err := checkRetired(latest, changes.Delete); err != nil {
+					return err
+				}
 			}
 			return ctx.Err()
 		}
