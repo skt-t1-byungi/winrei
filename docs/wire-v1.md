@@ -519,6 +519,32 @@ an old grant. A lost commit response can mean files already moved. Start
 a new transaction on the same target, inspect both sides and reconcile.
 Do not replay a commit or infer that an application observed the update.
 
+### Compact live inspections
+
+On a sync channel a client may also request `sync-delta-v1` with
+`workspace` and `sync-v1`. If the hello returns unsupported, retry **only
+the hello** without the extra capability before acquiring any lease.
+This extension grants no access. Only a live update lease accepts
+[`inspect-delta`](../internal/contract/v1/delta.go).
+
+- The Mac retains the ordered manifest of the last verified checkpoint
+  in memory. With exactly the same ordered paths and at most 256 changed
+  files, send the lease ID, base and proposed input IDs, and those updated
+  file records. On attachment or after a commit, probe the expected inventory
+  with equal IDs and no updates. Structural changes and larger edits use
+  ordinary inspection.
+- Invalidate any old snapshot and uploads. Expand from the last accepted
+  manifest, validate both IDs, paths, file and byte limits, and observe the
+  complete managed set. Return a new snapshot ID and both IDs only if the
+  ownership record and fresh Windows observations **each** equal the base.
+  Apply the usual checks again at commit. File selection and transfer of
+  changed bytes are unchanged.
+- An unavailable or mismatching base or divergent inventory returns an
+  all-empty record. Use ordinary `inspect` under the same lease, including
+  the usual conflict handling. Read failures other than absence, malformed
+  replies and transport faults fail the inspection. Never infer a successful
+  commit from a missing reply.
+
 ## Jobs and evidence
 
 RUN-01–05, UI-01–03, AT-13–17, AT-20. The sole command entry is start.

@@ -186,6 +186,13 @@ Use `winrei sync --json ID` instead for a single verified checkpoint.
 An agent can keep a watcher open and consume its output after each save.
 Keep stdout and logs outside the watched tree.
 
+On large trees leave the watcher attached. With
+[compact inspections](wire-v1.md#compact-live-inspections) it can send just
+the changed file records between verified checkpoints. Adding, deleting or
+renaming a path, a differing PC inventory or an older live peer can require
+full lists. Both sides still verify file contents, so local disk work grows
+with the project even when very few bytes cross the network.
+
 ```sh
 winrei run --live --gui --control -- '.\out\Editor.exe'
 winrei sync --json ID
