@@ -337,8 +337,18 @@ func (l *Lease) inspect(q v1.Inspect, delta *v1.Delta, b Budget) (v1.Inventory, 
 		q.Files = slices.Clone(q.Files)
 		reply.Owned, reply.Current = slices.Clone(v.Owned), slices.Clone(v.Current)
 	}
-	if l.watchChanges && len(q.Files) == len(v.Owned) && slices.Equal(v.Owned, v.Current) && !slices.ContainsFunc(q.Files, func(f workspace.File) bool { return !v.Has(f) }) {
-		l.live.syncGrant.watch.Confirm(id, q.Files)
+	if l.watchChanges && slices.Equal(v.Owned, v.Current) {
+		// A post-commit check appends retired paths to the accepted files.
+		// Keep them in the inspection, but arm only the exact ordered prefix
+		// that this lease published. Equal inventories and a complete prefix
+		// match prove every distinct suffix path was absent.
+		confirmed := q.Files
+		if n := len(v.Owned); n < len(confirmed) && l.verified != "" && workspace.InputID(confirmed[:n]) == l.verified {
+			confirmed, id = confirmed[:n], l.verified
+		}
+		if len(confirmed) == len(v.Owned) && !slices.ContainsFunc(confirmed, func(f workspace.File) bool { return !v.Has(f) }) {
+			l.live.syncGrant.watch.Confirm(id, confirmed)
+		}
 	}
 	l.proposal, l.snapshot, l.view = q, reply.SnapshotID, v
 	return reply, nil

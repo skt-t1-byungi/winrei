@@ -215,3 +215,97 @@ func TestLiveSyncAuditReplacementPin(t *testing.T) {
 		t.Fatal("lost incumbent or audit", got, n, err)
 	}
 }
+
+// A full post-commit inspection appends retired paths to the proposed
+// manifest. They must be absent, but must never enter the watch's input ID.
+func TestLiveSyncAuditAfterRetirement(t *testing.T) {
+	for _, kind := range []string{"delete", "rename", "reappeared", "reordered"} {
+		t.Run(kind, func(t *testing.T) {
+			h, who, r, in := fixture(t, "wait")
+			// Keep two files in an order different from Windows inventory.
+			first := fileOf(r.Dir+"/z.txt", []byte("kept"))
+			in.Files = append([]workspace.File{first}, in.Files...)
+			in.Payload[first.Path] = []byte("kept")
+			r.InputID = workspace.InputID(in.Files)
+			l := acquireLease(t, h, who, r)
+			l.allowSync = true
+			commitLease(t, l, in)
+			j, _, err := l.Start(t.Context(), v1.Start{LeaseID: l.ID, Request: r, Mode: "background"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer killLive(j)
+			target := v1.Target{Key: r.Key, RunID: j.ID()}
+			acquire := func() *Lease {
+				t.Helper()
+				writer, err := h.acquireSync(who, target)
+				if err != nil {
+					t.Fatal(err)
+				}
+				writer.watchChanges = true
+				t.Cleanup(func() { writer.Close() })
+				return writer
+			}
+			writer := acquire()
+			retired := in.Files[len(in.Files)-1]
+			kept := Input{Files: slices.Clone(in.Files[:len(in.Files)-1])}
+			if kind == "rename" {
+				data := in.Payload[retired.Path]
+				kept.Files = append(kept.Files, fileOf("renamed.txt", data))
+				kept.Payload = map[string][]byte{"renamed.txt": data}
+			}
+			commitLease(t, writer, kept)
+			verify := append(slices.Clone(kept.Files), retired)
+			old := filepath.Join(writer.base, "work", retired.Path)
+			if kind == "reappeared" {
+				if err := os.WriteFile(old, []byte("PC"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if kind == "reordered" {
+				verify[0], verify[1] = verify[1], verify[0]
+			}
+			view, _ := proposed(t, writer, verify)
+			if err := writer.Close(); err != nil {
+				t.Fatal(err)
+			}
+			budget := Budget{Files: v1.MaxFiles, InputBytes: v1.MaxInputSize}
+			got, err := h.audit(t.Context(), who, target, budget)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if kind == "reappeared" || kind == "reordered" {
+				if *got != (v1.Audited{}) {
+					t.Fatal("confirmed an unverified checkpoint", got)
+				}
+				if kind == "reappeared" && !slices.Contains(view.Current, fileOf(retired.Path, []byte("PC"))) {
+					t.Fatal("lost reappeared file")
+				}
+				return
+			}
+			id := workspace.InputID(kept.Files)
+			if got.StartID != id || got.EndID != id {
+				t.Fatal("post-retirement audit required another writer pass", got)
+			}
+			edit := []byte("next")
+			next := slices.Clone(kept.Files)
+			next[0] = fileOf(first.Path, edit)
+			writer = acquire()
+			d, _ := v1.NewDelta(writer.ID, kept.Files, next)
+			inv, err := writer.inspectChanges(v1.Changes(d), budget)
+			if err != nil || inv.SnapshotID == "" {
+				t.Fatal("lost scoped edit", err)
+			}
+			q := v1.Commit{LeaseID: writer.ID, SnapshotID: inv.SnapshotID, InputID: d.InputID}
+			if _, err := writer.Commit(t.Context(), q, map[string]io.Reader{first.Path: bytes.NewReader(edit)}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(old); !errors.Is(err, os.ErrNotExist) {
+				t.Fatal("retired file restored", err)
+			}
+			if data, err := os.ReadFile(filepath.Join(writer.base, "work", first.Path)); err != nil || !bytes.Equal(data, edit) {
+				t.Fatal("edit missing", err)
+			}
+		})
+	}
+}
