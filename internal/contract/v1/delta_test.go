@@ -1,0 +1,80 @@
+package v1_test
+
+import (
+	"bytes"
+	"slices"
+	"strings"
+	"testing"
+
+	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
+	"github.com/skt-t1-byungi/winrei/internal/workspace"
+)
+
+func TestLiveSyncDelta(t *testing.T) {
+	base := []workspace.File{{Path: "a/b", SHA256: strings.Repeat("1", 64), Size: 2}, {Path: "a.txt", SHA256: strings.Repeat("2", 64), Size: 3}}
+	next := slices.Clone(base)
+	next[1].SHA256 = strings.Repeat("3", 64)
+	d, ok := v1.NewDelta("lease", base, next)
+	if !ok || !slices.Equal(d.Updates, next[1:]) {
+		t.Fatal(d)
+	}
+	q := v1.Frame{Version: 1, Seq: 2, Op: "inspect-delta", Body: &d}
+	for _, caps := range [][]string{{"workspace"}, {"workspace", v1.SyncCapability}, {"workspace", v1.DeltaCapability}, {"workspace", v1.SyncCapability, v1.DeltaCapability}} {
+		h := v1.Hello{DeviceID: "pc", Capabilities: caps}
+		if (h.CheckRequest(q, 2) == nil) != (v1.SyncEnabled && len(caps) == 3) {
+			t.Fatal(caps)
+		}
+	}
+	b, e := v1.Encode(q)
+	if e != nil {
+		t.Fatal(e)
+	}
+	f, e := v1.Read(bytes.NewReader(b))
+	if e != nil {
+		t.Fatal(e)
+	}
+	full, ok := f.Body.(*v1.Delta).Expand(base)
+	if !ok || !slices.Equal(full.Files, next) || full.LeaseID != "lease" || base[1] == next[1] {
+		t.Fatal(full)
+	}
+	reply := v1.DeltaInventory{SnapshotID: strings.Repeat("A", 22), BaseID: d.BaseID, InputID: d.InputID}
+	r := v1.Frame{Version: 1, Seq: 2, Op: q.Op, Reply: true, Body: &reply}
+	if !q.Match(r) {
+		t.Fatal("matching snapshot")
+	}
+	reply.InputID = d.BaseID
+	if q.Match(r) {
+		t.Fatal("wrong result")
+	}
+	reply = v1.DeltaInventory{}
+	if !q.Match(r) {
+		t.Fatal("miss")
+	}
+	reply.BaseID = d.BaseID
+	if q.Match(r) {
+		t.Fatal("partial match")
+	}
+	for _, bad := range []func(*v1.Delta){
+		func(d *v1.Delta) { d.BaseID = d.InputID },
+		func(d *v1.Delta) { d.InputID = d.BaseID },
+		func(d *v1.Delta) { d.Updates = append(d.Updates, d.Updates[0]) },
+		func(d *v1.Delta) { d.Updates[0].Path = "b" },
+		func(d *v1.Delta) { d.Updates[0].Size = -1 },
+		func(d *v1.Delta) { d.Updates = make([]workspace.File, v1.MaxUpdates+1) },
+	} {
+		c := d
+		c.Updates = slices.Clone(d.Updates)
+		bad(&c)
+		if _, ok := c.Expand(base); ok {
+			t.Fatal("bad patch accepted")
+		}
+	}
+	if _, ok := d.Expand(next); ok {
+		t.Fatal("stale base")
+	}
+	for _, other := range [][]workspace.File{nil, next[:1], {next[1], next[0]}} {
+		if _, ok := v1.NewDelta("lease", base, other); ok {
+			t.Fatal("structure change")
+		}
+	}
+}

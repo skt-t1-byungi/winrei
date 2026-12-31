@@ -102,6 +102,10 @@ func (h Hello) Accept(peer Hello) error {
 			if !h.has("live") {
 				return ErrFrame
 			}
+		case DeltaCapability:
+			if !h.has(SyncCapability) {
+				return ErrFrame
+			}
 		case SyncCapability:
 			if !SyncEnabled || !h.has("workspace") {
 				return ErrFrame
@@ -194,6 +198,8 @@ func (h Hello) CheckRequest(f Frame, next uint32) error {
 		}
 	case *Lease:
 		ok = b.LeaseID != ""
+	case *Delta:
+		ok = b.valid()
 	case *Inspect:
 		ok = b.LeaseID != "" && checkFiles(b.Files) == nil
 	case *Transfer:
@@ -323,6 +329,9 @@ func (f Frame) Match(response Frame) bool {
 		return r.CodePage > 0 && r.CodePage <= math.MaxUint16
 	case *Account:
 		return ValidName(r.Name)
+	case *DeltaInventory:
+		q := f.Body.(*Delta)
+		return *r == (DeltaInventory{}) || validToken(r.SnapshotID) && r.BaseID == q.BaseID && r.InputID == q.InputID
 	case *Inventory:
 		return f.Body.(*Inspect).accepts(r)
 	case *Slot:
