@@ -59,3 +59,24 @@ acknowledgment. `mutate.flag` advances the editor layout once (`mutated`).
 (`covered active=0`, with other state fields preceding `active`). Confirm
 actual coverage and foreground independently. `close.flag` closes only
 the decoy (`closed`).
+
+## Opt-in Windows regression
+
+From a dedicated, unlocked non-elevated Windows session at 100% scaling
+with the display on, run the following in a new PowerShell process. Use an
+idle desktop without other apps. This moves the real pointer and types.
+The test expects a 684 × 466 PNG and the standard fixture layout. It stops
+on failure. The output directory must be new and private.
+
+```powershell
+$env:WINREI_TEST_EVIDENCE = (New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString()))).FullName
+$env:WINREI_TEST_INPUT = '1'
+go test -tags winrei_uia -count=1 -timeout=180s -v -run '^TestPhysicalDesktop$' ./internal/host
+```
+
+Keep the test log with the PNGs and app records. Check the shape coordinates
+and document ID after reopening. Look for one save even when the reply was
+lost. Check that the decoy was alive and received no action. Review any
+missing release or change of focus before starting another test. A failed
+precondition is a gap in coverage. Repeat actual human interruption, pause
+and session transitions separately with an observer.
