@@ -61,6 +61,13 @@ type Account struct {
 	Name      string
 	Microsoft bool
 }
+
+// SyncCapability on a launch channel opts the new live job into updates.
+// A separate sync request reserves only the named running job for writing.
+const SyncCapability = "sync-v1"
+
+type Sync struct{ Target Target }
+
 type Acquire struct {
 	DeviceID, WorkspaceID string
 	// Empty for a normal acquisition. A replacement reserves the specific
@@ -155,6 +162,7 @@ var operations = map[string]operation{
 	"console":  op[Empty, Console]("console"),
 	"account":  op[Empty, Account]("account"),
 	"signin":   op[Empty, Empty]("account"),
+	"sync":     op[Sync, Lease](SyncCapability),
 	"acquire":  op[Acquire, Lease]("workspace"),
 	"inspect":  op[Inspect, Inventory]("workspace"),
 	"stage":    op[Transfer, Slot]("workspace"),

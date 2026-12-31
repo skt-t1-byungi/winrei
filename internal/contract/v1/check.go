@@ -102,6 +102,10 @@ func (h Hello) Accept(peer Hello) error {
 			if !h.has("live") {
 				return ErrFrame
 			}
+		case SyncCapability:
+			if !SyncEnabled || !h.has("workspace") {
+				return ErrFrame
+			}
 		case InputCapability:
 			if !ControlEnabled || !h.has(ControlCapability) {
 				return ErrFrame
@@ -180,6 +184,8 @@ func (h Hello) CheckRequest(f Frame, next uint32) error {
 		ok = true
 	case *Label:
 		ok = ValidName(b.Name)
+	case *Sync:
+		ok = h.validTarget(b.Target)
 	case *Acquire:
 		ok = b.DeviceID == h.DeviceID && b.WorkspaceID != ""
 		if r := b.Replace; r != nil {
@@ -212,7 +218,7 @@ func (h Hello) CheckRequest(f Frame, next uint32) error {
 		ok = h.validTarget(b.Selection.Target) && b.Valid() && (!b.Physical() || h.has(InputCapability))
 	case *Start:
 		mode := b.Mode == "foreground" || b.Mode == "background" && h.has("live") || b.Mode == "gui" && h.has("desktop") || b.Mode == "control" && h.has(ControlCapability) || b.Mode == "input" && h.has(InputCapability)
-		ok = mode && h.has("workspace") && b.LeaseID != "" && h.validKey(b.Request.Key) && validLaunch(b.Request, b.Architecture)
+		ok = mode && (!h.has(SyncCapability) || b.Mode != "foreground") && h.has("workspace") && b.LeaseID != "" && h.validKey(b.Request.Key) && validLaunch(b.Request, b.Architecture)
 	case *Lookup:
 		ok = h.validKey(b.Key) && digest(b.InputID) && (b.RunID == "" || ValidRun(b.RunID))
 	case *Target:
