@@ -81,6 +81,11 @@ targets and Windows originals. Use matching development builds with
   targets, direct exit with a surviving child, pause and changed approval.
   Interrupt upload and lose a commit reply. Prove convergence or an explicit
   stop, with zero additional launches. Preserve both versions on conflict.
+- On a 10,000-file input record ten single-file saves after attachment.
+  Report time to the scoped receipt, p50, p95, maximum and count within
+  one second. Separate cold setup, full checkpoints and UI latency.
+  Verify that an edit to another managed Windows path survives and a
+  fresh inspection detects it. Check notification loss and older peers.
 - Stop the watcher and check that the program survives and later edits stay
   local. Collect separate proof of a verified input, an application reading
   the new value in the same process and the before and after window state.

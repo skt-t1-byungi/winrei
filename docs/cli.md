@@ -186,12 +186,24 @@ Use `winrei sync --json ID` instead for a single verified checkpoint.
 An agent can keep a watcher open and consume its output after each save.
 Keep stdout and logs outside the watched tree.
 
-On large trees leave the watcher attached. With
-[compact inspections](wire-v1.md#compact-live-inspections) it can send just
-the changed file records between verified checkpoints. Adding, deleting or
-renaming a path, a differing PC inventory or an older live peer can require
-full lists. Both sides still verify file contents, so local disk work grows
-with the project even when very few bytes cross the network.
+Keep the watcher running for repeated edits. On compatible development
+builds it can verify just the changed files after a full checkpoint.
+For example, after editing a selected source file, wait for a new JSON
+receipt with `state=verified`, `scope=changes` and that file in `paths`.
+Check the program separately. For edits to several files, account for all
+of them or take a full checkpoint before testing the combined result.
+
+| Receipt | What was checked | When to use it |
+|---|---|---|
+| `scope=changes` | The listed replacements and the ownership record | Observe a small edit in an attached watcher |
+| No `scope` | The selected source and managed Windows inventory | Initial attach, ordinary reconciliation or `winrei sync --json ID` |
+
+The input ID always identifies the resulting ordered manifest. On a scoped
+receipt, unlisted paths retain their last confirmed versions. A missed event
+or an unrelated PC edit may only surface at the next full inspection.
+Changing names, adding or deleting files, a dropped event, a remembered
+exception or an older peer can require a full inspection. Large projects
+still pay for manifest validation and journal writes on each update.
 
 ```sh
 winrei run --live --gui --control -- '.\out\Editor.exe'
@@ -254,13 +266,21 @@ when the Mac still has the file. Mutagen's one-way-safe mode can restore it.
 
 [Syncthing](https://docs.syncthing.net/users/syncing.html) combines [event
 aggregation](https://github.com/syncthing/syncthing/blob/main/lib/watchaggregator/aggregator.go)
-and full scans. [FSEvents](https://developer.apple.com/library/archive/documentation/Darwin/Conceptual/FSEvents_ProgGuide/UsingtheFSEventsFramework/UsingtheFSEventsFramework.html)
-can drop or combine notifications. Use a single recursive stream and coalesce
-events in one bit, checked every 100 ms. Recheck after 30 seconds of quiet,
-or poll every two seconds without the stream. Scan work is proportional to
-the selected tree even for one edit. Reuse verified payloads and skip
-unchanged watch commits. These intervals are scheduling choices, not latency
-guarantees. Locked binaries and applications that cannot tolerate transient
+and full scans. [Mutagen's scanner](https://github.com/mutagen-io/mutagen/blob/master/pkg/synchronization/core/scan.go)
+reuses parts of a baseline when it knows which paths need attention.
+A size and modification time cache alone can miss an equal-length rewrite.
+WinRei hashes the bytes of each candidate even when timestamps match.
+
+[FSEvents](https://developer.apple.com/library/archive/documentation/Darwin/Conceptual/FSEvents_ProgGuide/UsingtheFSEventsFramework/UsingtheFSEventsFramework.html)
+can combine changes or lose paths. A single stream collects a bounded batch
+on the Mac, checked every 25 ms. On Windows, a zero-byte completion of
+[ReadDirectoryChangesW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-readdirectorychangesw)
+can signal overflow. In either case, uncertainty requires a full inspection.
+Schedule a full check every 30 seconds even during steady edits, or poll
+every two seconds without a Mac event stream. An in-flight operation can
+delay the next check. See [scoped live inspections](wire-v1.md#scoped-live-inspections).
+
+Locked binaries and applications that cannot tolerate transient
 missing files or multiple rename events should use a stopped copy and `run`.
 
 ## Example evidence

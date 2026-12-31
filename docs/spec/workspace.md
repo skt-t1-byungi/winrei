@@ -118,6 +118,14 @@ an excluded managed path, an attempt to retire the whole input or a changed
 project selection policy. Preserve both copies for review. A missing reply
 requires fresh inspection. Never launch, replace or restart as part of sync.
 
+After a full checkpoint an attached watcher may verify replacements
+at known paths. Check each preimage and installed version by content,
+preserve the complete ownership ledger and label the verified paths.
+This scoped result cannot authorize a launch or certify other paths.
+Treat notifications as hints. Inspect the whole managed set periodically,
+on explicit one-time sync and after loss of coverage. An unrelated edit
+missed by the watcher can be detected at that next full check.
+
 The application may see intermediate states during moves or rollback.
 Use a program that tolerates this and checks for stable input. Transfer
 completion alone does not establish readiness or successful hot reload.

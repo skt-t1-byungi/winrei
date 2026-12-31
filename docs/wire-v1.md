@@ -550,6 +550,38 @@ live inspection and pre/post-move checks. Each pass shares a single byte
 budget. Join the readers before processing results in order. Keep move
 batches, journal transitions, final handle pinning and authorization serial.
 
+### Scoped live inspections
+
+A watch may request `sync-changes-v1` in addition to `workspace` and
+`sync-v1`. It normally also asks for `sync-delta-v1` for full checks.
+An unsupported hello allows a fresh hello without the optional capability.
+Keep `inspect-delta` and ordinary inspection semantics unchanged.
+
+1. Arm a recursive Windows directory notification before observing the
+   complete live input. Bind the result to the job, directory identity
+   and accepted input. Keep only a short-lived in-memory observation.
+2. For a nonempty set of up to 256 existing paths, send `inspect-changes`
+   with the same fields as `inspect-delta`. The client must recheck selection
+   and read each candidate. No addition, removal, adoption, unchanged entry
+   or conflict approval is allowed. Expand the proposal using the previously
+   accepted ordered files. Validate both input IDs, quotas and ownership.
+3. Check the Windows preimages against ownership. An invalid watch, stale
+   input or unexpected managed event can return an all-empty response.
+   Close the lease and reconcile in full before staging in that case.
+   A success binds a fresh snapshot to the base and proposed IDs. Only the
+   declared replacements can be staged.
+4. Reuse `stage` and `commit` once. Recheck target bytes, use the existing
+   journal and move protections, and verify the installed replacements
+   under pinned handles before publishing the accepted manifest. The
+   commit reply attests only to the replacements and the ownership record.
+   Check the edited Mac files again and close the lease. A fault never
+   permits replay. After a lost response, start with full reconciliation.
+
+Notifications can arrive late. Never use them as proof of content or as
+authority to remove a file. Reconcile the whole tree periodically even if
+every edit succeeds. Use a full inspection on attachment, on explicit
+one-time sync and when path identity or coverage becomes uncertain.
+
 ## Jobs and evidence
 
 RUN-01–05, UI-01–03, AT-13–17, AT-20. The sole command entry is start.
