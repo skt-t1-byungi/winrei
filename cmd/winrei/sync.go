@@ -71,7 +71,7 @@ func (c *console) syncFiles(ctx context.Context, cli client.Client, id string, w
 		return c.stop("conflict", n)
 	}
 	if errors.Is(err, sshwire.Fault("conflict")) {
-		return c.stop("conflict", notice{text: "The PC could not apply the update. Check both copies and any locked files.", hints: []string{fmt.Sprintf("Recheck with winrei sync %s. If blocked again, finish the job and release file locks before retrying with a new run.", short(id))}})
+		return c.stop("conflict", notice{text: "The PC could not apply the update. Check both copies for file locks, read-only files, extra links or streams.", hints: []string{fmt.Sprintf("Recheck with winrei sync %s. If blocked again, finish the job and release file locks before retrying with a new run.", short(id))}})
 	}
 	if errors.Is(err, sshwire.Fault("busy")) {
 		return c.stop("busy", notice{text: "Another transfer is using this project. Check for another watcher."})

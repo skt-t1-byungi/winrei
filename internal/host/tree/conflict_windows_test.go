@@ -18,7 +18,7 @@ import (
 // The first 32 move handles are closed before the second batch is
 // admitted. Exercise the actual competing write at that boundary.
 func TestLiveSyncConflictBetweenBatches(t *testing.T) {
-	for _, mode := range []string{"scoped", "full", "read-only", "renamed", "deleted", "created", "retired", "late-retire", "publication", "busy-reader", "busy-writer", "refused", "ordinary"} {
+	for _, mode := range []string{"scoped", "full", "read-only", "attribute", "link", "stream", "renamed", "deleted", "created", "retired", "late-retire", "publication", "busy-reader", "busy-writer", "refused", "ordinary"} {
 		t.Run(mode, func(t *testing.T) {
 			tr, dir := workspace(t)
 			var old, next []File
@@ -103,6 +103,22 @@ func TestLiveSyncConflictBetweenBatches(t *testing.T) {
 						}
 						// Refusal must release the pins before rolling back.
 						return io.ErrClosedPipe
+					case "attribute":
+						if e := os.Chmod(path, 0400); e != nil {
+							t.Fatal(e)
+						}
+						t.Cleanup(func() { os.Chmod(path, 0600) })
+						return io.ErrClosedPipe
+					case "link":
+						if e := os.Link(path, filepath.Join(dir, "twin")); e != nil {
+							t.Fatal(e)
+						}
+						return io.ErrClosedPipe
+					case "stream":
+						if e := os.WriteFile(path+":extra", []byte("keep"), 0600); e != nil {
+							t.Fatal(e)
+						}
+						return io.ErrClosedPipe
 					case "deleted":
 						if e := os.Remove(path); e != nil {
 							t.Fatal(e)
@@ -143,6 +159,35 @@ func TestLiveSyncConflictBetweenBatches(t *testing.T) {
 					continue
 				}
 				check(t, tr, f.Name, "old")
+			}
+			if mode == "attribute" || mode == "link" || mode == "stream" {
+				copies, e := filepath.Glob(filepath.Join(tr.base, "recovered", "*", target))
+				if e != nil || len(copies) != 1 {
+					t.Fatal("missing recovery copy", copies, e)
+				}
+				if b, e := os.ReadFile(copies[0]); e != nil || string(b) != "old" {
+					t.Fatal("lost original", e)
+				}
+				if b, e := os.ReadFile(path); e != nil || string(b) != "new" {
+					t.Fatal("lost installed path", e)
+				}
+				if mode == "attribute" {
+					if st, e := os.Stat(path); e != nil || st.Mode().Perm()&0200 != 0 {
+						t.Fatal("lost read-only bit", e)
+					}
+				} else {
+					if _, e := tr.ObserveLive(proposed); e == nil {
+						t.Fatal("accepted unsafe path")
+					}
+					other, want := path+":extra", "keep"
+					if mode == "link" {
+						other, want = filepath.Join(dir, "twin"), "new"
+					}
+					if b, e := os.ReadFile(other); e != nil || string(b) != want {
+						t.Fatal("lost PC metadata", e)
+					}
+				}
+				return
 			}
 			// The live diagnostic pass must retain the original ownership and
 			// make the conflict discoverable, including a missing PC version.
@@ -219,7 +264,7 @@ func TestLiveSyncInterruptedRollback(t *testing.T) {
 						}
 					}
 					const a = "dir/a"
-					old := []File{file(a, "old"), file("other", "old")}
+					old := []File{file(a, "old"), file("other", "old"), file("third", "old")}
 					must(settle(tr, old, nil, false, nil))
 					root, err := tr.root()
 					must(err)
@@ -233,7 +278,7 @@ func TestLiveSyncInterruptedRollback(t *testing.T) {
 					if retire {
 						s.Pending[0].After = version{}
 					}
-					must(tr.prepare(s.Pending, map[string][]byte{a: []byte("new"), "other": []byte("new")}, nil))
+					must(tr.prepare(s.Pending, map[string][]byte{a: []byte("new"), "other": []byte("new"), "third": []byte("new")}, nil))
 					must(tr.save(s))
 					must(apply(root, s.Pending))
 					put(t, dir, a, []byte("win"))
@@ -257,6 +302,7 @@ func TestLiveSyncInterruptedRollback(t *testing.T) {
 					}
 					check(t, tr, a, "win")
 					check(t, tr, "other", "new")
+					check(t, tr, "third", "old")
 					if mode == "collision" || mode == "replaced-backup" {
 						if got, e := os.ReadFile(original); e != nil || string(got) != "old" {
 							t.Fatal("moved unexpected backup", e)

@@ -397,9 +397,14 @@ func (c change) recovered() string { return "recovered/" + c.Token + "/" + c.Nam
 func (c change) edited(root *os.File) bool {
 	f, err := at(root, workPath(c.Name), read, false)
 	if err != nil {
-		return errors.Is(err, fs.ErrNotExist)
+		// A link, stream or other unsafe substitution must never be
+		// moved or read. Keep it in place and retain the old version.
+		return errors.Is(err, fs.ErrNotExist) || errors.Is(err, errPath)
 	}
 	defer f.Close()
+	if info, e := f.Stat(); e == nil && info.Mode().Perm()&0200 == 0 {
+		return true
+	}
 	id, err := fileID(f)
 	if err != nil || id == 0 {
 		return false
@@ -469,6 +474,8 @@ func (t *Tree) undo(root *os.File, s state, i int) error {
 				return err
 			}
 			preserve = true
+		} else if errors.Is(err, errPath) {
+			preserve = true
 		} else if !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
@@ -507,31 +514,35 @@ func (t *Tree) rollback(root *os.File, s state) error {
 	// paths immediately, then retry only sharing violations within one
 	// bounded window for the transaction. Never retry the commit.
 	var blocked []int
-	undo := func(i int) error {
+	var failure error
+	undo := func(i int) {
 		err := t.undo(root, s, i)
 		if s.Phase == "apply" && (errors.Is(err, windows.STATUS_SHARING_VIOLATION) || errors.Is(err, windows.ERROR_SHARING_VIOLATION)) {
 			blocked = append(blocked, i)
-			return nil
+			return
 		}
-		return err
+		// The journal fences the workspace until every path succeeds.
+		// Keep restoring independent paths, even if one backup is damaged.
+		if err != nil && failure == nil {
+			failure = err
+		}
 	}
 	for i := range s.Pending {
-		if err := undo(i); err != nil {
-			return err
-		}
+		undo(i)
 	}
 	for attempt := 0; len(blocked) > 0; attempt++ {
 		if attempt == 5 {
-			return errPending
+			return errors.Join(failure, errPending)
 		}
 		time.Sleep((20 * time.Millisecond) << attempt)
 		retry := blocked
 		blocked = nil
 		for _, i := range retry {
-			if err := undo(i); err != nil {
-				return err
-			}
+			undo(i)
 		}
+	}
+	if failure != nil {
+		return failure
 	}
 	if s.Phase == "" {
 		// Legacy transfers may have explicitly released their private file
