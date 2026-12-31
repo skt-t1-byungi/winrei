@@ -115,10 +115,19 @@ the program with `--`. Request `--no-retain` to disable Host log retention.
   A console program cannot be asked to close. `cancel --force ID` ends that
   run and its children, and also clears children that keep the workspace busy
   after the command returned. Unsaved work in that run is lost.
+  If the last command has ended and the project is still in use, `run` prints
+  the `cancel --force` for it.
+- Each command runs with `MSBUILDDISABLENODEREUSE=1` and
+  `UseSharedCompilation=false`, so that no build server of .NET keeps the project
+  busy. A value that is already set on the PC wins. Several compilations in one
+  command each start their own compiler.
 - After Ctrl-C, WinRei says whether the command may still be running on the PC,
   and how to check or end it.
 - A window can be captured while its app runs and the PC is unlocked. WinRei
-  tells a closed app, with its exit code, from a locked PC.
+  tells a closed app, with its exit code, from a locked PC. If the display of the
+  PC has gone to sleep, `screenshot` turns it on.
+- The picture leaves out the invisible border of a window. It can be a few pixels
+  smaller than the size that `windows` shows and `place` sets.
 - The selected PC must match a requested architecture. A mismatch stops before
   transfer or replacement.
 - The Mac activity view compares text up to 256 KiB per version and offers the

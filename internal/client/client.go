@@ -112,6 +112,31 @@ var (
 	ErrReplace    = errors.New("replacement requires a unique live managed GUI instance in this workspace")
 )
 
+// Leftover is a project that stays busy although its last command has ended.
+// Something that the command started probably still runs.
+type Leftover struct {
+	RunID string
+	Cause error
+}
+
+func (e Leftover) Error() string { return e.Cause.Error() }
+func (e Leftover) Unwrap() error { return e.Cause }
+
+// leftover explains a busy project by the last command that this Mac sent.
+func leftover(k contract.Key, err error) error {
+	if !errors.Is(err, sshwire.Fault("busy")) {
+		return err
+	}
+	list, _ := activity.Recent()
+	i := slices.IndexFunc(list, func(e activity.Entry) bool {
+		return e.DeviceID == k.DeviceID && e.WorkspaceID == k.WorkspaceID && e.State != "conflict" && e.State != "resolved"
+	})
+	if i < 0 || list[i].State != string(contract.Exited) || list[i].RunID == "" {
+		return err
+	}
+	return Leftover{list[i].RunID, err}
+}
+
 func (c Client) scope() (workspace.Options, contract.Key, error) {
 	d, e := c.Registry.Resolve(c.Target, c.Root)
 	if e != nil {
@@ -454,6 +479,7 @@ func (c Client) Run(ctx context.Context, opt Options) (out Outcome, _ error) {
 			}
 		}
 		out.State = contract.TransferFailed
+		e = leftover(k, e)
 	}
 	return out, e
 }

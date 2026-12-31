@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image/png"
 	"io"
 	"maps"
 	"os"
@@ -649,7 +650,7 @@ const noWindow = "The app has no window now."
 
 func windowRows(list []client.Window) (rows [][]string) {
 	for _, w := range list {
-		rows = append(rows, []string{w.ID, caption(w), size(w)})
+		rows = append(rows, []string{w.ID, caption(w), size(w.Bounds.Width, w.Bounds.Height)})
 	}
 	return rows
 }
@@ -688,7 +689,15 @@ func (c *console) screenshot(ctx context.Context, cli client.Client, id, window,
 	if err != nil {
 		return c.window(ctx, cli, id, dest, err)
 	}
-	return c.answer(dest, notice{text: fmt.Sprintf("Saved %s · %s · %s", label(dest), caption(shown), size(shown))})
+	n := notice{text: fmt.Sprintf("Saved %s · %s", label(dest), caption(shown))}
+	// The picture lacks the invisible border that belongs to the bounds.
+	if f, err := os.Open(dest); err == nil {
+		defer f.Close()
+		if img, err := png.DecodeConfig(f); err == nil {
+			n.text += " · " + size(img.Width, img.Height)
+		}
+	}
+	return c.answer(dest, n)
 }
 
 func (c *console) pull(ctx context.Context, cli client.Client, name, dest string) int {

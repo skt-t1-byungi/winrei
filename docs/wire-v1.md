@@ -540,5 +540,8 @@ desktop and the approved interactive session. Wire modes are lowercase
    place and capture. Never substitute a window by PID, handle, title or
    geometry. Rectangles use physical desktop pixels, signed origin and
    positive dimensions. A capture returns the exact selection and a verified
-   PNG read slot. On locked, minimized or unavailable targets report a blocker
-   independently of the command result. Never fall back to a display capture.
+   PNG read slot. The rectangle includes the invisible border for resizing, the
+   PNG doesn't, so it can be smaller. A sleeping display and a new window can
+   delay the reply by a few seconds. On locked, minimized or unavailable targets
+   report a blocker independently of the command result. Never fall back to a
+   display capture.

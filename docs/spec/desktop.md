@@ -30,6 +30,12 @@ and target. If a window is unavailable, minimized, protected or stale, report
 the condition and a recovery action. Never substitute an old image or silently
 capture a whole display. Get explicit permission before expanding scope.
 
+Windows turns off the display of an unused PC without locking it. Many apps then
+stop drawing, and their window is empty or shows an old image. A capture turns
+the display on first and waits for a fresh image. It never does so on a locked
+PC. If the display stays off or the window stays empty, there is no image. Leave
+the invisible border that Windows adds for resizing out of the image.
+
 ## UI-03
 
 **Human inspection** · Alpha

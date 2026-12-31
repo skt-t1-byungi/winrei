@@ -26,7 +26,9 @@ var (
 
 	errProtected = errors.New("capture permissions unavailable or window protected; inspect the app manually")
 	errFrame     = errors.New("no usable window image; check that the app is visible and responsive")
-	renderSlot   = make(chan struct{}, 1)
+	// ErrBlank is a window without content. It may only not have drawn yet.
+	ErrBlank   = errors.New("window still empty; wait for the app to draw it")
+	renderSlot = make(chan struct{}, 1)
 )
 
 // Capture returns a newly rendered PNG of this window only. PrintWindow is
@@ -67,6 +69,14 @@ func Capture(h windows.Handle, w Window) ([]byte, error) {
 	case <-time.After(time.Until(deadline)):
 		return nil, errFrame
 	}
+}
+
+// Check reports whether Capture would accept the window now.
+func Check(h windows.Handle, w Window) error {
+	return withPixels(func() error {
+		_, err := w.capturable(h)
+		return err
+	})
 }
 
 func (w Window) capturable(h windows.Handle) (Window, error) {
@@ -137,7 +147,7 @@ func render(h windows.Handle, w Window, deadline time.Time) ([]byte, error) {
 		return nil, err
 	}
 	if !current.hasContent(pixels) {
-		return nil, errFrame
+		return nil, ErrBlank
 	}
 	for i := 0; i < len(pixels); i += 4 {
 		pixels[i], pixels[i+2], pixels[i+3] = pixels[i+2], pixels[i], 255
@@ -145,13 +155,33 @@ func render(h windows.Handle, w Window, deadline time.Time) ([]byte, error) {
 	img := &image.RGBA{Pix: pixels, Stride: 4 * width, Rect: image.Rect(0, 0, width, height)}
 	var buf bytes.Buffer
 	enc := png.Encoder{CompressionLevel: png.BestSpeed}
-	if enc.Encode(&buf, img) != nil {
+	if enc.Encode(&buf, img.SubImage(current.visible())) != nil {
 		return nil, errFrame
 	}
 	if err = current.recheck(h); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil
+}
+
+// visible is the window without what PrintWindow leaves black on the left, the
+// right and the bottom: the invisible border for resizing, and the thin line
+// inside it that Windows 11 draws itself.
+func (w Window) visible() image.Rectangle {
+	whole := image.Rect(0, 0, w.Width, w.Height)
+	var r windows.Rect
+	if windows.DwmGetWindowAttribute(w.Handle, windows.DWMWA_EXTENDED_FRAME_BOUNDS, unsafe.Pointer(&r), uint32(unsafe.Sizeof(r))) != nil {
+		return whole
+	}
+	seen := image.Rect(int(r.Left), int(r.Top), int(r.Right), int(r.Bottom)).Sub(image.Pt(w.X, w.Y)).Intersect(whole)
+	var line uint32
+	if seen.Min.X > 0 && windows.DwmGetWindowAttribute(w.Handle, windows.DWMWA_VISIBLE_FRAME_BORDER_THICKNESS, unsafe.Pointer(&line), uint32(unsafe.Sizeof(line))) == nil {
+		seen.Min.X, seen.Max.X, seen.Max.Y = seen.Min.X+int(line), seen.Max.X-int(line), seen.Max.Y-int(line)
+	}
+	if seen.Dx() <= 0 || seen.Dy() <= 0 {
+		return whole
+	}
+	return seen
 }
 
 func (w Window) recheck(h windows.Handle) error {

@@ -37,7 +37,7 @@ func TestNativeSamples(t *testing.T) {
 		if os.Getenv("WINREI_TEST_WPF") != "1" {
 			t.Skip("requires .NET 10 desktop SDK")
 		}
-		// Keep package restore offline and compiler servers out of the job.
+		// Keep package restore offline.
 		home := t.TempDir()
 		t.Setenv("DOTNET_CLI_HOME", home)
 		t.Setenv("DOTNET_CLI_TELEMETRY_OPTOUT", "1")
@@ -47,8 +47,6 @@ func TestNativeSamples(t *testing.T) {
 		t.Setenv("NUGET_PACKAGES", filepath.Join(home, "packages"))
 		t.Setenv("RestoreSources", t.TempDir())
 		t.Setenv("NuGetAudit", "false")
-		t.Setenv("MSBUILDDISABLENODEREUSE", "1")
-		t.Setenv("UseSharedCompilation", "false")
 		testSample(t, dir, "wpf", "Program.cs", "WPF sample",
 			[]string{"dotnet", "build", "WindowSample.csproj", "-o", "out"}, `.\out\WindowSample.exe`)
 	})
@@ -190,37 +188,37 @@ func denySampleCapture(t *testing.T, s *Session, w Target) {
 	t.Logf("%s stale capture denied", s.key.RequestID)
 }
 
-func inspectSample(t *testing.T, s *Session, j *Job, title, marker string, resize bool) Target {
-	window := func() Target {
-		t.Helper()
-		var last error
-		for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); {
-			var list []Target
-			// A window can still change while it opens.
-			if list, last = s.List(j.key, j.ID()); last == nil && len(list) == 1 && list[0].Title == title {
-				return list[0]
-			}
-			time.Sleep(50 * time.Millisecond)
+// appWindow waits for the only window of an app. It can change while it opens.
+func appWindow(t *testing.T, s *Session, j *Job, title string) Target {
+	t.Helper()
+	var last error
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		var list []Target
+		if list, last = s.List(j.key, j.ID()); last == nil && len(list) == 1 && list[0].Title == title {
+			return list[0]
 		}
-		t.Fatal("missing window", title, last)
-		return Target{}
 	}
+	t.Fatal("missing window", title, last)
+	return Target{}
+}
+
+func inspectSample(t *testing.T, s *Session, j *Job, title, marker string, resize bool) Target {
 	capture := func(w Target, label string) {
 		t.Helper()
 		// Allow the initial paint and any asynchronous layout to settle.
 		time.Sleep(400 * time.Millisecond)
 		shot := captureWindow(t, s, w.Ref, label)
-		if size := shot.Bounds().Size(); size.X != w.Width || size.Y != w.Height {
+		if size := shot.Bounds().Size(); !fits(size, w) {
 			t.Fatal("capture dimensions", size)
 		}
 	}
-	w := window()
+	w := appWindow(t, s, j, title)
 	capture(w, marker)
 	if resize {
 		if err := s.Move(w.Ref, 80, 80, 640, 360); err != nil {
 			t.Fatal(err)
 		}
-		moved := window()
+		moved := appWindow(t, s, j, title)
 		if moved.Ref != w.Ref || moved.X != 80 || moved.Y != 80 || moved.Width != 640 || moved.Height != 360 {
 			t.Fatal("incorrect placement")
 		}
