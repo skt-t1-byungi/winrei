@@ -280,8 +280,9 @@ on the Mac, checked every 25 ms. On Windows, a zero-byte completion of
 [ReadDirectoryChangesW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-readdirectorychangesw)
 can signal overflow. In either case, uncertainty requires a full inspection.
 Schedule a full check every 30 seconds even during steady edits, or poll
-every two seconds without a Mac event stream. An in-flight operation can
-delay the next check. See [scoped live inspections](wire-v1.md#scoped-live-inspections).
+every two seconds without a Mac event stream. The 30 seconds start at
+the final inventory request of a full sync or the start of the last
+successful background pass. An in-flight operation can delay the next check. See [scoped live inspections](wire-v1.md#scoped-live-inspections).
 
 With matching builds, [background verification](wire-v1.md#background-verification)
 uses another authenticated connection for the periodic check. A waiting

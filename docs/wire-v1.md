@@ -635,7 +635,9 @@ file transfer, journal recovery, commit, receipt or process side effects.
 3. An intact registration normally allows new scoped inspections for
    35 seconds. An audit admitted during that window has up to five extra
    seconds of overlap. Only a complete successful pass refreshes the
-   deadline, measured from the start of that pass.
+   deadline, measured from the start of that pass. After a full writer
+   reconciliation the Mac schedules from its final full inspection
+   request, before the Host registers the observation.
 4. The Mac scans the source in parallel. Check that both returned IDs
    occurred in order in this watch's verified history since the scan began.
    Compare the source against the latest verified manifest. Re-read differing

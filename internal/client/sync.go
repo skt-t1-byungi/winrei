@@ -226,6 +226,10 @@ func (c Client) sync(ctx context.Context, job activity.Entry, previous *watchBas
 		if e != workspace.ErrFullSync && e != errReinspect {
 			return result, e
 		}
+		// The scoped attempt returned its transport to the cache. Reopen
+		// for the new lease so the original selector and pairing are
+		// resolved again, even if they changed during inspection.
+		session.close()
 		if e == errReinspect {
 			w.LastVerified = ""
 			peer.base = nil
@@ -253,7 +257,14 @@ func (c Client) sync(ctx context.Context, job activity.Entry, previous *watchBas
 		return SyncResult{}, err
 	}
 	if previous != nil {
-		*previous = watchBase{session: session, poll: previous.poll, manifest: proposed, fullAfter: time.Now().Add(auditInterval)}
+		// Align with the Host's registration before the final inventory.
+		// Starting the clock after verification can exhaust its admission
+		// window on every cycle when the disks are slow.
+		start := time.Now()
+		if r, ok := h.(*remote); ok && r.lease != nil && !r.lease.inspected.IsZero() {
+			start = r.lease.inspected
+		}
+		*previous = watchBase{session: session, poll: previous.poll, manifest: proposed, fullAfter: start.Add(auditInterval)}
 	}
 	return result, nil
 }
@@ -356,6 +367,7 @@ func (l *wireLease) inspectDelta(ctx context.Context, files []workspace.File) (v
 		return v1.Inventory{}, err
 	}
 	var r v1.DeltaInventory
+	l.inspected = time.Now()
 	if err := l.conn.Call(ctx, "inspect-delta", &q, &r); err != nil {
 		return v1.Inventory{}, err
 	}

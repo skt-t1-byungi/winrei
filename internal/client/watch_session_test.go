@@ -19,7 +19,7 @@ import (
 )
 
 func TestLiveSyncWatchSession(t *testing.T) {
-	for _, mode := range []string{"current", "legacy", "expired", "lost", "paused"} {
+	for _, mode := range []string{"current", "legacy", "expired", "lost", "paused", "declined"} {
 		t.Run(mode, func(t *testing.T) {
 			c, pc := scripted(t)
 			pc.noInline = mode == "legacy"
@@ -51,6 +51,7 @@ func TestLiveSyncWatchSession(t *testing.T) {
 			if mode == "paused" {
 				pc.paused = true
 			}
+			pc.declineChanges = mode == "declined"
 			opens := pc.opens
 			before := len(pc.uploads)
 			for i, n := range []int{1, 0, v1.MaxInline, v1.MaxInline + 1} {
@@ -58,6 +59,12 @@ func TestLiveSyncWatchSession(t *testing.T) {
 				workspacetest.Write(t, c.Root, "empty", string(data))
 				r, err := c.sync(ctx, job, &w, []string{"empty"})
 				switch mode {
+				case "declined":
+					if err != nil || r.InputID == "" || r.Scope != "" || pc.changeCalls != 1 ||
+						pc.opens != opens+1 || s.idle == first || len(pc.uploads) != before+1 {
+						t.Fatal("full fallback did not reconnect", pc.opens-opens, r, err)
+					}
+					return
 				case "lost":
 					if !errors.Is(err, sshwire.ErrConnection) || r.InputID != "" || len(pc.uploads) != before+1 {
 						t.Fatal("replayed uncertain request", err, r)
@@ -115,19 +122,18 @@ func TestLiveSyncCachedBinding(t *testing.T) {
 	}
 	cfg := sshwire.Config{DeviceID: "pc", Address: "test", User: "user", HostKey: []byte("host"), Signer: signer()}
 	ch := watchConnection{device: "pc", enrollment: "enrolled", user: "user", address: "test", host: []byte("host"), mac: cfg.Signer.PublicKey().Marshal()}
-	if !ch.matches(cfg, "enrolled") || ch.matches(cfg, "replaced") {
+	if !ch.sameIdentity(cfg, "enrolled") || ch.sameIdentity(cfg, "replaced") {
 		t.Fatal("enrollment")
 	}
 	for _, change := range []func(*sshwire.Config){
 		func(c *sshwire.Config) { c.User = "other" },
 		func(c *sshwire.Config) { c.DeviceID = "another" },
 		func(c *sshwire.Config) { c.HostKey = []byte("different") },
-		func(c *sshwire.Config) { c.Address = "other" },
 		func(c *sshwire.Config) { c.Signer = signer() },
 	} {
 		bad := cfg
 		change(&bad)
-		if ch.matches(bad, "enrolled") {
+		if ch.sameIdentity(bad, "enrolled") {
 			t.Fatal("stale binding")
 		}
 	}
@@ -193,6 +199,56 @@ func TestLiveSyncSessionResolve(t *testing.T) {
 		reg.reassigned = true
 		if _, err = c.watchReady(t.Context(), k, s); !errors.Is(err, devices.ErrIdentity) {
 			t.Fatal("fresh connection and reused socket resolve differently", err)
+		}
+		reg.reassigned = false
+		reg.cfg.Address = "moved"
+		reg.cfg.HostKey = []byte("untrusted")
+		if _, err = c.watchReady(t.Context(), k, s); !errors.Is(err, devices.ErrIdentity) {
+			t.Fatal("accepted a different Host after a move", err)
+		}
+		reg.cfg.HostKey = []byte("host")
+		if _, err = c.watchReady(t.Context(), k, s); err != nil || s.idle != nil {
+			t.Fatal("same PC moved without dropping the old connection", err)
+		}
+	}
+}
+
+func TestLiveSyncDeadlineStartsAtLastInspection(t *testing.T) {
+	for _, full := range []bool{false, true} {
+		ctx := t.Context()
+		c, pc := scripted(t)
+		pc.noDelta = full
+		o, err := c.Run(ctx, Options{Program: "serve", Dir: ".", Live: true, Background: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		job, err := c.syncTarget(o.RunID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var w watchBase
+		// The Host arms its watch before reading the files. Count that time
+		// only once, even after a commit requiring a second inspection.
+		for _, edit := range []bool{false, true} {
+			if edit {
+				workspacetest.Write(t, c.Root, "empty", "new content")
+			}
+			var observed, prior time.Time
+			pc.onInspect = func() {
+				prior, observed = observed, time.Now()
+				time.Sleep(20 * time.Millisecond)
+			}
+			start := time.Now()
+			if _, err = c.sync(ctx, job, &w, nil); err != nil {
+				t.Fatal(err)
+			}
+			sent := w.fullAfter.Add(-auditInterval)
+			if edit && (prior.IsZero() || !sent.After(prior)) {
+				t.Fatal("did not use the final inspection after commit")
+			}
+			if sent.Before(start) || sent.After(observed) {
+				t.Fatalf("inspection %v outside [%v, %v]", sent, start, observed)
+			}
 		}
 	}
 }

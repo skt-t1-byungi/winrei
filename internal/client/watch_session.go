@@ -42,8 +42,8 @@ type watchConnection struct {
 	host, mac                                   []byte
 }
 
-func (c *watchConnection) matches(cfg sshwire.Config, enrollment string) bool {
-	return c.device == cfg.DeviceID && c.enrollment == enrollment && c.address == cfg.Address &&
+func (c *watchConnection) sameIdentity(cfg sshwire.Config, enrollment string) bool {
+	return c.device == cfg.DeviceID && c.enrollment == enrollment &&
 		c.user == cfg.User && bytes.Equal(c.host, cfg.HostKey) && bytes.Equal(c.mac, cfg.Signer.PublicKey().Marshal())
 }
 
@@ -86,8 +86,13 @@ func (c Client) watchReady(ctx context.Context, k contract.Key, s *watchSession)
 	if err != nil {
 		return d, err
 	}
-	if !ch.matches(cfg, d.Enrollment) {
+	if !ch.sameIdentity(cfg, d.Enrollment) {
 		return d, devices.ErrIdentity
+	}
+	if ch.address != cfg.Address {
+		// Rediscovery can move the same pinned PC to another address.
+		s.close()
+		return c.ready(ctx, k, false)
 	}
 	// Bound the read-only probe of a potentially half-open connection.
 	// A failure requires a fresh reconciliation before the next write.

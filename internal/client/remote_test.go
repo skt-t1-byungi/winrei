@@ -41,7 +41,7 @@ type scriptedPC struct {
 	noChanges, declineChanges      bool
 	changeCalls                    int
 	changeErr                      error
-	onSync                         func()
+	onSync, onInspect              func()
 	deltas, inspections            int
 	deltaErr                       error
 	dropCommit                     bool
@@ -123,6 +123,9 @@ func (s *scriptedChannel) Call(_ context.Context, op string, req, res any) error
 	q := v1.Frame{Version: 1, Seq: s.seq, Op: op, Body: req}
 	if s.closed || s.hello.CheckRequest(q, s.seq) != nil {
 		s.t.Fatalf("bad request %s, caps %v", op, s.hello.Capabilities)
+	}
+	if (op == "inspect-delta" || op == "inspect") && s.onInspect != nil {
+		s.onInspect()
 	}
 	switch op {
 	case "sync":

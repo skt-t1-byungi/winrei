@@ -231,6 +231,7 @@ func (h *remote) Start(ctx context.Context, cmd Launch) (contract.Result, error)
 }
 
 type wireLease struct {
+	inspected       time.Time
 	reuse           *watchSession
 	checkEvents     func() error
 	changes         bool
@@ -290,6 +291,7 @@ func (l *wireLease) Inspect(ctx context.Context, files []workspace.File) (worksp
 		}
 	}
 	if inv.SnapshotID == "" {
+		l.inspected = time.Now()
 		if err := l.conn.Call(ctx, "inspect", &v1.Inspect{LeaseID: l.ref.LeaseID, Files: files}, &inv); err != nil {
 			return workspace.Inventory{}, err
 		}
