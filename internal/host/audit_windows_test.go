@@ -160,3 +160,58 @@ func TestLiveSyncAuditInterleavedCommit(t *testing.T) {
 		t.Fatal("reused grant", err)
 	}
 }
+
+// Probe replacement access against an incumbent paused in the middle of
+// hashing a large file. Intentionally mismatch the program so the request
+// must get past the DELETE preflight but stop before any desktop action.
+func TestLiveSyncAuditReplacementPin(t *testing.T) {
+	h, who, r, in := fixture(t, "wait")
+	name := in.Files[0].Path
+	in.Payload[name] = make([]byte, (8<<20)+1)
+	in.Files[0] = fileOf(name, in.Payload[name])
+	r.InputID = workspace.InputID(in.Files)
+	l := acquireLease(t, h, who, r)
+	l.allowSync = true
+	commitLease(t, l, in)
+	job, _, err := l.Start(t.Context(), v1.Start{LeaseID: l.ID, Request: r, Mode: "background"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer killLive(job)
+	target := v1.Target{Key: r.Key, RunID: job.ID()}
+	writer, err := h.acquireSync(who, target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Close()
+	writer.watchChanges = true
+	proposed(t, writer, in.Files)
+	next := slices.Clone(in.Files)
+	payload := []byte("replacement")
+	next[0] = fileOf(name, payload)
+	files, sizes, err := (Input{Files: next}).plan(workspace.InputID(next))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr, err := job.syncGrant.tree.StageLease(files, sizes, map[string]io.Reader{name: bytes.NewReader(payload)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tr.Close()
+	req := r
+	req.Program = "not-the-incumbent.exe"
+	n := 0
+	probe := auditBoundary{t.Context(), func() {
+		n++
+		if n == 3 {
+			err := h.replace(t.Context(), who, req, Options{Replace: job, GUI: true}, tr, nil, nil)
+			if !errors.Is(err, ErrInstance) {
+				t.Fatal("audit read prevented replacement preflight", err)
+			}
+		}
+	}}
+	got, err := h.audit(probe, who, target, Budget{Files: v1.MaxFiles, InputBytes: v1.MaxInputSize})
+	if err != nil || n < 3 || got.EndID != r.InputID || !job.running() {
+		t.Fatal("lost incumbent or audit", got, n, err)
+	}
+}
