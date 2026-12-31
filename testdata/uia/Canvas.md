@@ -65,7 +65,9 @@ the decoy (`closed`).
 From a dedicated, unlocked non-elevated Windows session at 100% scaling
 with the display on, run the following in a new PowerShell process. Use an
 idle desktop without other apps. This moves the real pointer and types.
-The test expects a 684 × 466 PNG and the standard fixture layout. It stops
+A test-only setup dialog requests focus on its own window and returns it
+to the test launcher before any grants exist. The production dispatcher
+does not activate a window. The test expects a 684 × 466 PNG and the standard fixture layout. It stops
 on failure. The output directory must be new and private.
 
 ```powershell

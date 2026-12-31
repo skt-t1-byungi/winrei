@@ -12,6 +12,7 @@ import (
 )
 
 var (
+	flashTaskbar = user.NewProc("FlashWindowEx")
 	inputMetrics = user.NewProc("GetSystemMetrics")
 	inputMonitor = user.NewProc("MonitorFromPoint")
 	inputWindow  = user.NewProc("WindowFromPoint")
@@ -49,6 +50,15 @@ func Dispatch(h windows.Handle, w Window, q v1.Interaction, from, to image.Point
 		if err := d.target(false); err != nil {
 			return err
 		}
+		// A taskbar cue is best effort. It neither grants focus nor
+		// changes the image of the window that authorized the gesture.
+		cue := struct {
+			size                   uint32
+			target                 windows.HWND
+			flags, count, interval uint32
+		}{target: w.Handle, flags: 2, count: 2, interval: 250} // FLASHW_TRAY
+		cue.size = uint32(unsafe.Sizeof(cue))
+		flashTaskbar.Call(uintptr(unsafe.Pointer(&cue)))
 		d.watch = watchInput()
 		if d.watch == nil {
 			return ErrInputConflict

@@ -252,7 +252,8 @@ winrei screenshot --out result.png R
 
 For an authorized test on a dedicated, unlocked Windows desktop, add
 `--input` to the controlled launch. This exposes the real session cursor and
-keyboard. Keep the app in front. Stop with Host Pause. Windows can switch
+keyboard. Keep the app in front. Windows may flash its taskbar button
+during an input request. Stop with Host Pause. Windows can switch
 targets between the final check and input delivery. Keep people, unrelated
 apps and sensitive data off this desktop.
 
