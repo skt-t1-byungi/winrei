@@ -150,13 +150,23 @@ func (d *directoryWatch) listen() bool {
 // Check drains a bounded number of completed buffers without waiting for a
 // change. Windows retains intervening notifications on the same handle.
 // Even a successful zero-byte completion can indicate overflow.
-func (w *Watch) Check(t *Tree, input string, writes map[string]ws.File) bool {
+func (w *Watch) Check(t *Tree, input string) bool {
+	return w.check(t, input, nil, true)
+}
+
+// Age bounds admission of new scoped inspections. A slow upload can finish
+// under the same registration, subject to all notification and disk checks.
+func (w *Watch) CheckCommit(t *Tree, input string, writes map[string]ws.File) bool {
+	return w.check(t, input, writes, false)
+}
+
+func (w *Watch) check(t *Tree, input string, writes map[string]ws.File, starting bool) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.dir == nil || w.input == "" || w.input != input {
 		return false
 	}
-	if time.Since(w.armed) < 35*time.Second && w.clean(t, writes) {
+	if (!starting || time.Since(w.armed) < 35*time.Second) && w.clean(t, writes) {
 		return true
 	}
 	w.reset()

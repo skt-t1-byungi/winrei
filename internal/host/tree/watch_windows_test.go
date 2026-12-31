@@ -23,7 +23,7 @@ func TestLiveSyncWatch(t *testing.T) {
 	defer watch.Close()
 	assert := func(want bool) {
 		t.Helper()
-		if got := watch.Check(tr, "base", nil); got != want {
+		if got := watch.Check(tr, "base"); got != want {
 			t.Fatalf("watch clean = %v, want %v", got, want)
 		}
 	}
@@ -59,12 +59,15 @@ func TestLiveSyncWatch(t *testing.T) {
 	arm()
 	// A second root must not inherit a clean notification stream.
 	other, _ := workspace(t)
-	if watch.Check(other, "base", nil) {
+	if watch.Check(other, "base") {
 		t.Fatal("root replacement")
 	}
 	assert(false)
 	arm()
 	watch.armed = time.Now().Add(-time.Minute)
+	if !watch.CheckCommit(tr, "base", nil) {
+		t.Fatal("age alone invalidated an in-flight update")
+	}
 	assert(false)
 	arm()
 	watch.Close()
@@ -141,7 +144,7 @@ func TestLiveSyncWatchNestedMoves(t *testing.T) {
 	defer w.Close()
 	w.Begin(tr)
 	w.Confirm("base", []ws.File{{Path: name}})
-	if !w.Check(tr, "base", nil) {
+	if !w.Check(tr, "base") {
 		t.Fatal("arm")
 	}
 	target := filepath.Join(dir, name)

@@ -76,6 +76,11 @@ func TestLiveSyncChanges(t *testing.T) {
 	q.receive(q.send("stage", slot(next[0])), "transfer-failed")
 	token := q.call("stage", slot(next[1])).(*v1.Slot)
 	q.objects().Upload(token.Token, edit)
+	// A running compiler can create an output beside the source during upload.
+	output := filepath.Join(dir, filepath.Dir(next[1].Path), "build.log")
+	if err := os.WriteFile(output, []byte("working"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	commit := &v1.Commit{LeaseID: d.LeaseID, SnapshotID: snap, InputID: d.InputID}
 	q.call("commit", commit)
 	q.receive(q.send("commit", commit), "stale")

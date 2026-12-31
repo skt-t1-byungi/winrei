@@ -576,6 +576,10 @@ Keep `inspect-delta` and ordinary inspection semantics unchanged.
    commit reply attests only to the replacements and the ownership record.
    Check the edited Mac files again and close the lease. A fault never
    permits replay. After a lost response, start with full reconciliation.
+   A scoped commit can also return conflict if observation fails during
+   upload. Reconcile once on a fresh lease to distinguish this from actual
+   divergence. The Host checks watch age on admission, never as a timeout
+   for a transfer already in progress.
 
 Notifications can arrive late. Never use them as proof of content or as
 authority to remove a file. Reconcile the whole tree periodically even if

@@ -150,3 +150,36 @@ func TestLiveSyncEventDuringUpload(t *testing.T) {
 		}
 	}
 }
+
+func TestLiveSyncScopedCommitConflict(t *testing.T) {
+	for _, failures := range []int{1, 2} {
+		c, pc := scripted(t)
+		ctx := t.Context()
+		o, err := c.Run(ctx, Options{Program: "serve", Dir: ".", Live: true, Background: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		job, err := c.syncTarget(o.RunID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var w watchBase
+		if _, err := c.sync(ctx, job, &w, nil); err != nil {
+			t.Fatal(err)
+		}
+		workspacetest.Write(t, c.Root, "empty", "change")
+		before := pc.inspections
+		pc.conflictCommits = failures
+		r, err := c.sync(ctx, job, &w, []string{"empty"})
+		if pc.changeCalls != 1 || pc.inspections != before+1 || pc.starts != 1 || pc.conflictCommits != 0 {
+			t.Fatal("did not bound fresh inspection", err)
+		}
+		if failures == 1 {
+			if err != nil || r.InputID == "" || r.Scope != "" || r.Sent != 1 {
+				t.Fatal("no fresh receipt", r, err)
+			}
+		} else if !errors.Is(err, sshwire.Fault("conflict")) || r.InputID != "" {
+			t.Fatal("second failure masked", r, err)
+		}
+	}
+}

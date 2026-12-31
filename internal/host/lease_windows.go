@@ -334,7 +334,7 @@ func (l *Lease) inspectChanges(d v1.Changes, b Budget) (v1.ChangesInventory, err
 		return miss, err
 	}
 	w := &l.live.syncGrant.watch
-	if !w.Check(l.tree, d.BaseID, nil) {
+	if !w.Check(l.tree, d.BaseID) {
 		return miss, nil
 	}
 	var base []workspace.File
@@ -357,7 +357,7 @@ func (l *Lease) inspectChanges(d v1.Changes, b Budget) (v1.ChangesInventory, err
 		w.Invalidate()
 		return miss, nil
 	}
-	if !w.Check(l.tree, d.BaseID, nil) {
+	if !w.Check(l.tree, d.BaseID) {
 		return miss, nil
 	}
 	if err := l.Check(); err != nil {
@@ -467,7 +467,7 @@ func (l *Lease) Commit(ctx context.Context, q v1.Commit, uploads map[string]io.R
 	desired := l.proposal.Files
 	var writes map[string]workspace.File
 	if d := l.changes; d != nil {
-		if len(q.UseMac) != 0 || d.InputID != q.InputID || !l.live.syncGrant.watch.Check(l.tree, d.BaseID, nil) {
+		if len(q.UseMac) != 0 || d.InputID != q.InputID || !l.live.syncGrant.watch.CheckCommit(l.tree, d.BaseID, nil) {
 			return empty, ErrConflict
 		}
 		desired = d.Updates
@@ -494,7 +494,7 @@ func (l *Lease) Commit(ctx context.Context, q v1.Commit, uploads map[string]io.R
 		}
 	}
 	admit := func(op func() error) error {
-		if d := l.changes; d != nil && !l.live.syncGrant.watch.Check(l.tree, d.BaseID, writes) {
+		if d := l.changes; d != nil && !l.live.syncGrant.watch.CheckCommit(l.tree, d.BaseID, writes) {
 			return ErrConflict
 		}
 		return l.admit(func() error {

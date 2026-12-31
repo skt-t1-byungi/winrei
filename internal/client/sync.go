@@ -17,6 +17,8 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
 )
 
+var errReinspect = errors.New("scoped commit needs fresh reconciliation")
+
 var ErrUnstableSource = errors.New("source files kept changing; pause writes or move generated output outside the project before resuming sync")
 var ErrNoSync = errors.New("live sync requires matching WinRei builds with live sync enabled")
 var ErrNotLive = errors.New("choose a running job started with run --live and --background or --gui")
@@ -197,9 +199,15 @@ func (c Client) sync(ctx context.Context, job activity.Entry, previous *watchBas
 			}
 			return result, nil
 		}
-		// Only a pre-stage decline permits a new, normal reconciliation.
-		if e != workspace.ErrFullSync {
+		// Loss of coverage can look like a conflict even after staging.
+		// Reconcile once from disk under a fresh lease. A real divergence
+		// produces a review ID. Never replay the scoped commit.
+		if e != workspace.ErrFullSync && e != errReinspect {
 			return result, e
+		}
+		if e == errReinspect {
+			w.LastVerified = ""
+			peer.base = nil
 		}
 	}
 	err = workspace.Sync(ctx, w, peer, func(v workspace.Verified) error {

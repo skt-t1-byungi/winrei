@@ -315,6 +315,9 @@ func (l *wireLease) Commit(ctx context.Context, changes workspace.ChangeSet) err
 	l.snapshot = ""
 	var v v1.Verified
 	if err := l.conn.Call(ctx, "commit", &q, &v); err != nil {
+		if len(l.paths) > 0 && err == sshwire.Fault("conflict") {
+			return errReinspect
+		}
 		return err
 	}
 	l.input = v.InputID

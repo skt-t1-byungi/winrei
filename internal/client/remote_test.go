@@ -28,6 +28,7 @@ import (
 // Exercise the production orchestration above the independently tested SSH
 // codec. Each connection gets a new sequence, lease and set of capabilities.
 type scriptedPC struct {
+	conflictCommits                int
 	exitOnCancel                   bool
 	outlive                        bool // a foreground run loses its observer and keeps running
 	refuseCancel                   bool
@@ -185,6 +186,10 @@ func (s *scriptedChannel) Call(_ context.Context, op string, req, res any) error
 	case "commit":
 		if req.(*v1.Commit).InputID != workspace.InputID(s.proposal) {
 			s.t.Fatal("commit changed order")
+		}
+		if s.conflictCommits > 0 {
+			s.conflictCommits--
+			return sshwire.Fault("conflict")
 		}
 		s.input = s.proposal
 		if s.dropCommit {
