@@ -86,6 +86,13 @@ targets and Windows originals. Use matching development builds with
   one second. Separate cold setup, full checkpoints and UI latency.
   Verify that an edit to another managed Windows path survives and a
   fresh inspection detects it. Check notification loss and older peers.
+- Separately save while the scheduled 30-second verification is running.
+  Record start and finish on one monotonic clock and prove that the Host
+  began before the save. Report only overlapping saves in that group.
+  Check a second save just after completion, interruption of a large
+  file read, canceled checks, concurrent Windows edits and a stale scan
+  returning after a newer commit. Confirm that the scan still completes,
+  the latest input survives and no old result can authorize a write.
 - Stop the watcher and check that the program survives and later edits stay
   local. Collect separate proof of a verified input, an application reading
   the new value in the same process and the before and after window state.

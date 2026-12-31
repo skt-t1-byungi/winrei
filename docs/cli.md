@@ -283,6 +283,22 @@ Schedule a full check every 30 seconds even during steady edits, or poll
 every two seconds without a Mac event stream. An in-flight operation can
 delay the next check. See [scoped live inspections](wire-v1.md#scoped-live-inspections).
 
+With matching builds, [background verification](wire-v1.md#background-verification)
+uses another authenticated connection for the periodic check. A waiting
+save can proceed between read batches. No extra CLI call is needed.
+The audit produces no change receipt of its own. A `scope=changes` reply
+still covers only its listed paths. Use `winrei sync --json ID` for an
+explicit whole-input checkpoint.
+
+The scheduling principle is similar to a [passive SQLite checkpoint](https://www.sqlite.org/c3ref/wal_checkpoint_v2.html).
+WinRei checks real file bytes while a running program can change them.
+It keeps the regular scan even during a long edit session. Waiting for
+idle could postpone detection indefinitely. Reusing the full writer for
+each periodic check would delay a save behind the entire scan. On loss
+of coverage or with an older peer, the full writer still takes precedence.
+Cold starts, conflicts, heavy disk load and structural changes can take
+several seconds.
+
 Locked binaries and applications that cannot tolerate transient
 missing files or multiple rename events should use a stopped copy and `run`.
 

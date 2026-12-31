@@ -126,6 +126,15 @@ Treat notifications as hints. Inspect the whole managed set periodically,
 on explicit one-time sync and after loss of coverage. An unrelated edit
 missed by the watcher can be detected at that next full check.
 
+During periodic verification, let ordinary replacements proceed between
+read batches. Give a waiting commit priority and retain a single writer.
+Keep the check bound to one job, grant and uninterrupted observation.
+A concurrent commit can advance the expected version only after its own
+content and ownership checks. Recheck differences against the latest
+input. An older scan never supplies upload bytes, restores a checkpoint
+or grants permission to delete. On uncertainty, reconcile under the writer
+reservation before relying on the observation again.
+
 The application may see intermediate states during moves or rollback.
 Use a program that tolerates this and checks for stable input. Transfer
 completion alone does not establish readiness or successful hot reload.

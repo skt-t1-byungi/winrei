@@ -588,6 +588,41 @@ authority to remove a file. Reconcile the whole tree periodically even if
 every edit succeeds. Use a full inspection on attachment, on explicit
 one-time sync and when path identity or coverage becomes uncertain.
 
+### Background verification
+
+A watcher may open an independent channel with `workspace`, `sync-v1`,
+`sync-changes-v1` and `sync-audit-v1`. Send `audit` with an
+[Audit](../internal/contract/v1/frame.go) containing only the exact
+target. No lease may be open on that channel. Allow one pass per job.
+A successful reply carries `StartID` and `EndID`, the accepted input IDs
+at the two boundaries. Both empty means the client must reconcile.
+Reject partial replies. An unsupported peer, fault or timeout falls back
+to the ordinary full operation. Audit has no writer reservation, snapshot,
+file transfer, journal recovery, commit, receipt or process side effects.
+
+1. Check the original access generation and running job through the pass.
+   Require the same directory observation throughout. Compare the accepted
+   manifest and ownership records at both boundaries. Read every managed
+   file under the existing size and path limits. An unexpected change,
+   missing observation or mismatch invalidates coverage.
+2. Yield to live commits between batches of up to 256 files or 8 MiB.
+   Stream larger files through one pinned handle. Drop the handle and
+   restart its hash after an interruption by a writer. Count discarded
+   reads toward the pass budget. Keep the writer exclusive through
+   verification, publication and any rollback. A verified replacement
+   advances the expected version even if that file was already scanned.
+3. An intact registration normally allows new scoped inspections for
+   35 seconds. An audit admitted during that window has up to five extra
+   seconds of overlap. Only a complete successful pass refreshes the
+   deadline, measured from the start of that pass.
+4. The Mac scans the source in parallel. Check that both returned IDs
+   occurred in order in this watch's verified history since the scan began.
+   Compare the source against the latest verified manifest. Re-read any
+   differing paths under the normal selection and preimage checks. Require
+   ordinary reconciliation for changed structure, policy, ambiguous
+   history or lost coverage. Cancel and join the reader before discarding
+   its checkpoint. Never restore an older input from its result.
+
 ## Jobs and evidence
 
 RUN-01–05, UI-01–03, AT-13–17, AT-20. The sole command entry is start.
