@@ -1,11 +1,6 @@
 name: Windows
 on:
   workflow_dispatch:
-    inputs:
-      desktop_qa:
-        description: Run only the interactive Windows input checks on a disposable runner
-        type: boolean
-        default: false
   workflow_call:
     inputs:
       version:
@@ -24,7 +19,6 @@ concurrency:
 
 jobs:
   windows-contract:
-    if: ${{ !inputs.desktop_qa }}
     runs-on: windows-2025
     timeout-minutes: 12
     steps:
@@ -62,55 +56,4 @@ jobs:
           name: windows
           path: ${{ runner.temp }}/windows/
           if-no-files-found: error
-          retention-days: 1
-
-
-  desktop-qa:
-    if: inputs.desktop_qa
-    runs-on: windows-2025
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
-        with:
-          go-version-file: go.mod
-          cache: false
-      - name: Test the drawing fixture under a standard token
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $PSNativeCommandUseErrorActionPreference = $true
-          $root = New-Item -Type Directory "$env:RUNNER_TEMP/DesktopQA"
-          $proof = New-Item -Type Directory "$root/proof"
-          go test -mod=readonly -tags winrei_uia -c -o "$root/host.test.exe" ./internal/host
-          Set-Location ./internal/host
-          @"
-          @echo off
-          cd /d "$pwd"
-          set "TEMP=$root"
-          set "TMP=$root"
-          set "WINREI_TEST_INPUT=1"
-          set "WINREI_TEST_EVIDENCE=$proof"
-          "$root/host.test.exe" -test.v -test.timeout=180s -test.run "^TestPhysicalDesktop$" > "$proof/check.txt" 2>&1
-          echo %ERRORLEVEL% > "$root/status"
-          "@ | Set-Content "$root/test.cmd" -Encoding ascii
-          # Hosted runners start elevated. Exercise the same non-elevated
-          # target and desktop checks as a local run. Never retry as admin.
-          runas.exe /trustlevel:0x20000 "cmd.exe /d /c $root/test.cmd"
-          $end = (Get-Date).AddSeconds(220)
-          while (!(Test-Path "$root/status")) {
-            if ((Get-Date) -gt $end) { throw 'No standard interactive session' }
-            Start-Sleep -Milliseconds 500
-          }
-          Get-Content "$proof/check.txt"
-          if ([int](Get-Content "$root/status") -ne 0) { throw 'Desktop test failed' }
-      - name: Preserve synthetic window evidence
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: drawing-checks
-          path: ${{ runner.temp }}/DesktopQA/proof
-          if-no-files-found: warn
           retention-days: 1
