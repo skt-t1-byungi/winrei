@@ -87,7 +87,7 @@ func (c Client) Sync(ctx context.Context, id string) (SyncResult, error) {
 	if err != nil {
 		return SyncResult{}, err
 	}
-	return c.sync(ctx, t)
+	return c.sync(ctx, t, "")
 }
 
 type SyncConflict struct {
@@ -98,7 +98,7 @@ type SyncConflict struct {
 func (e SyncConflict) Error() string { return e.Files.Error() }
 func (e SyncConflict) Unwrap() error { return e.Files }
 
-func (c Client) sync(ctx context.Context, job activity.Entry) (SyncResult, error) {
+func (c Client) sync(ctx context.Context, job activity.Entry, lastVerified string) (SyncResult, error) {
 	var result SyncResult
 	k := keyFor(job)
 	t := v1.Target{Key: k, RunID: job.RunID}
@@ -124,6 +124,7 @@ func (c Client) sync(ctx context.Context, job activity.Entry) (SyncResult, error
 		return result, err
 	}
 	w.Live = true
+	w.LastVerified = lastVerified
 	w.CheckInput = func(m workspace.Manifest) error {
 		if m.SelectionID != job.LiveSelection {
 			return workspace.ErrSelectionChanged
@@ -186,8 +187,9 @@ func (c Client) Watch(ctx context.Context, id string, emit func(SyncResult) erro
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		r, err := c.sync(ctx, t)
+		r, err := c.sync(ctx, t, previous)
 		if err != nil {
+			previous = "" // require a new confirmation even if the last reply was lost
 			// Every retry starts with a new reservation and full inventory. Never
 			// replay a commit, resolve a conflict, or submit another command.
 			delay := 150 * time.Millisecond
@@ -206,7 +208,7 @@ func (c Client) Watch(ctx context.Context, id string, emit func(SyncResult) erro
 			continue
 		}
 		retries = 0
-		if previous != r.InputID || r.Sent+r.Deleted != 0 {
+		if r.InputID != "" {
 			if err := emit(r); err != nil {
 				return err
 			}

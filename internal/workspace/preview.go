@@ -28,7 +28,8 @@ type Options struct {
 	CheckAccess           func() error
 	CheckInput            func(Manifest) error
 	Replacing             bool
-	Live                  bool // protect the running copy during automatic updates
+	Live                  bool   // protect the running copy during automatic updates
+	LastVerified          string // only the watch that verified this exact live input can skip a no-op
 }
 
 func (opts Options) checkAccess() error {

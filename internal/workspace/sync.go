@@ -259,6 +259,7 @@ func checkRetired(m Manifest, deleted []string) error {
 // Sync calls run exactly once after full verification, while the workspace
 // is exclusively leased. A nil callback requests transfer only. A non-nil
 // return can include a callback or lease release error; never retry blindly.
+// A live watch with LastVerified skips the callback on an unchanged poll.
 func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error) error {
 	return withLease(ctx, opts, peer, func(root *os.Root, lease Lease, m Manifest) error {
 		if opts.CheckInput != nil {
@@ -283,6 +284,12 @@ func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error
 			return err
 		}
 		if opts.Live {
+			// Idle polls still check both inventories for conflicts. Only
+			// skip a redundant commit when the watch has already reported
+			// this exact input and all of it is still present and owned.
+			if m.InputID == opts.LastVerified && len(changes.Send)+len(changes.Delete)+len(changes.UseMac) == 0 {
+				return nil
+			}
 			// Inspect can take a long time. Check project exclusions again
 			// before any staged content crosses the connection.
 			cfg, err := readConfig(root, opts.Exclude)
