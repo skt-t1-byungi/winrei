@@ -108,6 +108,9 @@ class DrawingBoard : FrameworkElement
 #if INPUT_TEST
     // Give focus back to the test launcher before any input grants exist.
     // This helper can only focus its own test window.
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool SetForegroundWindow(IntPtr hwnd);
+
     static int Prepare(IntPtr owner)
     {
         var app = new Application();
@@ -120,7 +123,8 @@ class DrawingBoard : FrameworkElement
             try {
                 await System.Threading.Tasks.Task.Run(delegate { AutomationElement.FromHandle(self).SetFocus(); });
             } catch (InvalidOperationException) { }
-            app.Shutdown(GetForegroundWindow() == self ? 0 : 1);
+            if (GetForegroundWindow() != self) { app.Shutdown(1); return; }
+            app.Shutdown(SetForegroundWindow(interop.Owner) ? 0 : 2);
         };
         return app.Run(setup);
     }
