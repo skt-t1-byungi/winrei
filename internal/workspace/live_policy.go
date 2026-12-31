@@ -219,6 +219,15 @@ func (m Manifest) checkGit(ctx context.Context, root string, paths []string) (gi
 	return git, nil
 }
 
+func (r *liveRules) checkMetadata(ctx context.Context, root string) error {
+	for name, previous := range r.during {
+		if mark, err := ruleStamp(name); err != nil || mark != previous && !r.indexMatches(ctx, root, name, mark) {
+			return ErrSourceChanged
+		}
+	}
+	return nil
+}
+
 func (m Manifest) beforeUpload(ctx context.Context, root *os.Root, opts Options, path string) error {
 	cfg, err := readConfig(root, opts.Exclude)
 	if err != nil {
@@ -233,10 +242,8 @@ func (m Manifest) beforeUpload(ctx context.Context, root *os.Root, opts Options,
 	if m.rules == nil {
 		return nil
 	}
-	for name, previous := range m.rules.during {
-		if mark, err := ruleStamp(name); err != nil || mark != previous && !m.rules.indexMatches(ctx, root.Name(), name, mark) {
-			return ErrSourceChanged
-		}
+	if err := m.rules.checkMetadata(ctx, root.Name()); err != nil {
+		return err
 	}
 	check := func(name string) bool {
 		mark, err := ruleStamp(name)

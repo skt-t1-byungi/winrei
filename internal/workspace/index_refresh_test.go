@@ -73,3 +73,47 @@ func TestLiveSyncGitStatusRefresh(t *testing.T) {
 		t.Fatal("index mutation did not stop upload", err)
 	}
 }
+
+// Change membership between the listing and its return. A no-op sync
+// cannot publish a checkpoint that would discard the new index event.
+func TestLiveSyncIndexChangesWhileListing(t *testing.T) {
+	opts, _ := allowanceSetup(t)
+	opts.Live = true
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, opts.Root, ".gitignore", "target\n")
+	write(t, opts.Root, "target", "new")
+	for _, args := range [][]string{{"init", "-q"}, {"add", ".gitignore"}} {
+		c := exec.Command(real, args...)
+		c.Dir = opts.Root
+		if b, err := c.CombinedOutput(); err != nil {
+			t.Fatal(err, string(b))
+		}
+	}
+	bin := t.TempDir()
+	t.Setenv("REAL_GIT", real)
+	t.Setenv("LISTED", filepath.Join(bin, "listed"))
+	wrapper := `#!/bin/sh
+set -eu
+"$REAL_GIT" "$@"
+case "$*" in
+  *"ls-files -t -z --cached --others --exclude-standard -- .")
+    "$REAL_GIT" add -f target
+    touch "$LISTED"
+    ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(wrapper), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	_, err = Preview(t.Context(), opts)
+	if _, e := os.Stat(os.Getenv("LISTED")); e != nil {
+		t.Fatal(e)
+	}
+	if !errors.Is(err, ErrSourceChanged) {
+		t.Fatal("accepted membership from the previous index", err)
+	}
+}

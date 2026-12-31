@@ -112,14 +112,29 @@ func scan(ctx context.Context, root *os.Root, opts Options) (Manifest, error) {
 		return Manifest{}, err
 	}
 	m.Architecture = cfg.Architecture
-	git, err := gitFiles(ctx, root.Name())
+	top, err := repository(root.Name())
 	if err != nil {
 		return Manifest{}, err
 	}
-	if opts.livePolicy() && git != nil {
-		m.rules, err = gitRules(ctx, root.Name(), cfg)
+	var git gitSet
+	if top != "" {
+		// Bracket the membership listing with the same index checkpoint
+		// used to filter later status refreshes. A no-op scan may have
+		// no upload or second scan to catch a concurrent git add.
+		if opts.livePolicy() {
+			m.rules, err = gitRules(ctx, root.Name(), cfg)
+			if err != nil {
+				return Manifest{}, err
+			}
+		}
+		git, err = listGitFiles(ctx, root.Name())
 		if err != nil {
 			return Manifest{}, err
+		}
+		if m.rules != nil {
+			if err = m.rules.checkMetadata(ctx, root.Name()); err != nil {
+				return Manifest{}, err
+			}
 		}
 	}
 	// Keep filesystem order independent of worker completion. Validate names

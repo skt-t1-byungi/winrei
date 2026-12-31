@@ -227,6 +227,11 @@ func stage(ctx context.Context, root *os.Root, lease Lease, want File, output os
 	err = lease.Stage(ctx, want, r)
 	// The transport may map a failed read to a framing error.
 	if r.err != nil {
+		// A refused first read breaks SFTP framing and invalidates
+		// the connection. Release it here so a secondary close fault
+		// cannot disguise the refusal or trigger a connection retry.
+		// Lease.Close is idempotent.
+		_ = lease.Close()
 		return r.err
 	}
 	return err

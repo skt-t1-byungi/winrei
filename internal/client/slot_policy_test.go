@@ -4,23 +4,29 @@ package client
 
 import (
 	"context"
+	"errors"
 	"os/exec"
 	"slices"
 	"testing"
 
 	"github.com/skt-t1-byungi/winrei/internal/contract"
 	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
+	"github.com/skt-t1-byungi/winrei/internal/transport/sshwire"
 	"github.com/skt-t1-byungi/winrei/internal/workspace/workspacetest"
 )
 
 type waitingForSlot struct {
 	channel
-	onSlot func()
+	onSlot  func()
+	changed *bool
 }
 
 func (c waitingForSlot) Call(ctx context.Context, op string, q, r any) error {
 	if err := c.channel.Call(ctx, op, q, r); err != nil {
 		return err
+	}
+	if op == "close" && *c.changed {
+		return sshwire.ErrConnection
 	}
 	if op == "stage" && q.(*v1.Transfer).File.Path == "target" {
 		c.onSlot()
@@ -78,7 +84,7 @@ func TestLiveSyncPolicyDuringSlotWait(t *testing.T) {
 						} else {
 							workspacetest.Write(t, c.Root, "winrei.yaml", "exclude: [target]\n")
 						}
-					}}, e
+					}, &changed}, e
 				}}
 				var err error
 				if kind == "sync" {
@@ -87,7 +93,7 @@ func TestLiveSyncPolicyDuringSlotWait(t *testing.T) {
 					_, err = c.Run(ctx, run)
 				}
 				sent := slices.ContainsFunc(pc.uploads, func(b []byte) bool { return string(b) == contents })
-				if err == nil || !changed || sent || pc.commits != commits || pc.starts != starts {
+				if err == nil || errors.Is(err, sshwire.ErrConnection) || !changed || sent || pc.commits != commits || pc.starts != starts {
 					t.Fatalf("changed=%v sent=%v commits=%d starts=%d err=%v", changed, sent, pc.commits-commits, pc.starts-starts, err)
 				}
 			})
