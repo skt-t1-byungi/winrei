@@ -9,13 +9,15 @@ import (
 	"path/filepath"
 	"testing"
 
+	"golang.org/x/sys/windows"
+
 	ws "github.com/skt-t1-byungi/winrei/internal/workspace"
 )
 
 // The first 32 move handles are closed before the second batch is
 // admitted. Exercise the actual competing write at that boundary.
 func TestLiveSyncConflictBetweenBatches(t *testing.T) {
-	for _, mode := range []string{"scoped", "full", "read-only", "renamed", "deleted", "created", "retired", "refused", "ordinary"} {
+	for _, mode := range []string{"scoped", "full", "read-only", "renamed", "deleted", "created", "retired", "late-retire", "publication", "refused", "ordinary"} {
 		t.Run(mode, func(t *testing.T) {
 			tr, dir := workspace(t)
 			var old, next []File
@@ -28,7 +30,7 @@ func TestLiveSyncConflictBetweenBatches(t *testing.T) {
 				if i > 0 || mode != "created" {
 					old = append(old, file(name, "old"))
 				}
-				if i > 0 || mode != "retired" {
+				if i > 0 || mode != "retired" && mode != "late-retire" {
 					next = append(next, file(name, "new"))
 				}
 			}
@@ -69,11 +71,20 @@ func TestLiveSyncConflictBetweenBatches(t *testing.T) {
 				t.Fatal(err)
 			}
 			path := filepath.Join(dir, target)
-			admits := 0
+			admits, raceAt := 0, 2
+			if mode == "late-retire" || mode == "publication" {
+				raceAt = 3
+			}
 			err = batch.ResolveAdmitted(func(op func() error) error {
 				admits++
-				if admits == 2 {
+				if admits == raceAt {
 					switch mode {
+					case "publication":
+						if e := os.WriteFile(path, []byte("win"), 0600); !errors.Is(e, windows.ERROR_SHARING_VIOLATION) {
+							t.Fatalf("publication allowed a writer: %v", e)
+						}
+						// Refusal must release the pins before rolling back.
+						return io.ErrClosedPipe
 					case "deleted":
 						if e := os.Remove(path); e != nil {
 							t.Fatal(e)
@@ -102,7 +113,7 @@ func TestLiveSyncConflictBetweenBatches(t *testing.T) {
 					t.Fatal(e)
 				}
 			}
-			if err == nil || admits != 2 {
+			if err == nil || admits != raceAt {
 				t.Fatal("accepted raced commit", err, admits)
 			}
 			if err := batch.Close(); err != nil {
@@ -123,6 +134,10 @@ func TestLiveSyncConflictBetweenBatches(t *testing.T) {
 			}
 			if current.owned.version(target) != view.owned.version(target) {
 				t.Fatal("changed ownership")
+			}
+			if mode == "publication" {
+				check(t, tr, target, "old")
+				return
 			}
 			if mode == "deleted" {
 				if current.current.version(target).Present {
@@ -148,7 +163,7 @@ func TestLiveSyncConflictBetweenBatches(t *testing.T) {
 				t.Fatal("could not settle", err)
 			}
 			settled(t, tr)
-			if mode != "retired" {
+			if mode != "retired" && mode != "late-retire" {
 				check(t, tr, target, "new")
 			}
 			copies, err := filepath.Glob(filepath.Join(tr.base, "recovered", "*", target))
@@ -174,95 +189,102 @@ func TestLiveSyncConflictBetweenBatches(t *testing.T) {
 // Resume an apply journal written before this fix. Stop the first rollback
 // on a later path and restart the Host before the second attempt.
 func TestLiveSyncInterruptedRollback(t *testing.T) {
-	for _, mode := range []string{"resume", "collision", "edited-archive", "replaced-archive", "missing-archive", "replaced-backup"} {
-		t.Run(mode, func(t *testing.T) {
-			tr, dir := workspace(t)
-			must := func(err error) {
-				t.Helper()
-				if err != nil {
-					t.Fatal(err)
-				}
-			}
-			const a = "dir/a"
-			old := []File{file(a, "old"), file("other", "old")}
-			must(settle(tr, old, nil, false, nil))
-			root, err := tr.root()
-			must(err)
-			defer root.Close()
-			s, err := load(root)
-			must(err)
-			s.Phase = "apply"
-			for _, f := range old {
-				s.Pending = append(s.Pending, change{Name: f.Name, Before: s.Owned.version(f.Name), After: version{file(f.Name, "new").Digest, true}})
-			}
-			must(tr.prepare(s.Pending, map[string][]byte{a: []byte("new"), "other": []byte("new")}, nil))
-			must(tr.save(s))
-			must(apply(root, s.Pending))
-			put(t, dir, a, []byte("win"))
-			saved := filepath.Join(tr.base, s.Pending[0].recovered())
-			original := filepath.Join(tr.base, s.Pending[0].backup())
-			other := filepath.Join(tr.base, s.Pending[1].backup())
-			if mode == "collision" {
-				must(os.MkdirAll(filepath.Dir(saved), 0700))
-				put(t, "", saved, []byte("foreign"))
-			}
-			if mode == "replaced-backup" {
-				must(os.Rename(original, original+".keep"))
-				put(t, "", original, []byte("old"))
-			}
-			must(os.Rename(other, other+".keep"))
-			if _, err = tr.ObserveLive(old); !errors.Is(err, errPending) {
-				t.Fatal("live reader bypassed apply fence", err)
-			}
-			if _, err = tr.Observe(old, true); err == nil {
-				t.Fatal("ignored missing backup")
-			}
-			check(t, tr, a, "win")
-			check(t, tr, "other", "new")
-			if mode == "collision" || mode == "replaced-backup" {
-				if got, e := os.ReadFile(original); e != nil || string(got) != "old" {
-					t.Fatal("moved unexpected backup", e)
-				}
-				if mode == "collision" {
-					if got, e := os.ReadFile(saved); e != nil || string(got) != "foreign" {
-						t.Fatal("overwrote unrelated data", e)
+	for _, retire := range []bool{false, true} {
+		t.Run(fmt.Sprintf("retire=%v", retire), func(t *testing.T) {
+			for _, mode := range []string{"resume", "collision", "edited-archive", "replaced-archive", "missing-archive", "replaced-backup"} {
+				t.Run(mode, func(t *testing.T) {
+					tr, dir := workspace(t)
+					must := func(err error) {
+						t.Helper()
+						if err != nil {
+							t.Fatal(err)
+						}
 					}
-				}
-				return
+					const a = "dir/a"
+					old := []File{file(a, "old"), file("other", "old")}
+					must(settle(tr, old, nil, false, nil))
+					root, err := tr.root()
+					must(err)
+					defer root.Close()
+					s, err := load(root)
+					must(err)
+					s.Phase = "apply"
+					for _, f := range old {
+						s.Pending = append(s.Pending, change{Name: f.Name, Before: s.Owned.version(f.Name), After: version{file(f.Name, "new").Digest, true}})
+					}
+					if retire {
+						s.Pending[0].After = version{}
+					}
+					must(tr.prepare(s.Pending, map[string][]byte{a: []byte("new"), "other": []byte("new")}, nil))
+					must(tr.save(s))
+					must(apply(root, s.Pending))
+					put(t, dir, a, []byte("win"))
+					saved := filepath.Join(tr.base, s.Pending[0].recovered())
+					original := filepath.Join(tr.base, s.Pending[0].backup())
+					other := filepath.Join(tr.base, s.Pending[1].backup())
+					if mode == "collision" {
+						must(os.MkdirAll(filepath.Dir(saved), 0700))
+						put(t, "", saved, []byte("foreign"))
+					}
+					if mode == "replaced-backup" {
+						must(os.Rename(original, original+".keep"))
+						put(t, "", original, []byte("old"))
+					}
+					must(os.Rename(other, other+".keep"))
+					if _, err = tr.ObserveLive(old); !errors.Is(err, errPending) {
+						t.Fatal("live reader bypassed apply fence", err)
+					}
+					if _, err = tr.Observe(old, true); err == nil {
+						t.Fatal("ignored missing backup")
+					}
+					check(t, tr, a, "win")
+					check(t, tr, "other", "new")
+					if mode == "collision" || mode == "replaced-backup" {
+						if got, e := os.ReadFile(original); e != nil || string(got) != "old" {
+							t.Fatal("moved unexpected backup", e)
+						}
+						if mode == "collision" {
+							if got, e := os.ReadFile(saved); e != nil || string(got) != "foreign" {
+								t.Fatal("overwrote unrelated data", e)
+							}
+						}
+						return
+					}
+					if got, e := os.ReadFile(saved); e != nil || string(got) != "old" {
+						t.Fatal("missing original", e)
+					}
+					must(os.Rename(other+".keep", other))
+					put(t, dir, a, []byte("later"))
+					switch mode {
+					case "edited-archive":
+						put(t, "", saved, []byte("bad"))
+					case "replaced-archive":
+						must(os.Rename(saved, saved+".keep"))
+						put(t, "", saved, []byte("old"))
+					case "missing-archive":
+						must(os.Rename(saved, saved+".keep"))
+					}
+					reopened, err := Open(tr.base)
+					must(err)
+					v, err := reopened.Observe(old, true)
+					check(t, reopened, a, "later")
+					if mode != "resume" {
+						if err == nil {
+							t.Fatal("lost protection after archive substitution")
+						}
+						if _, err = reopened.Dir("."); !errors.Is(err, errPending) {
+							t.Fatal("dropped recovery fence", err)
+						}
+						return
+					}
+					must(err)
+					if v.current.version(a).Digest != file(a, "later").Digest || v.owned.version(a) != s.Owned.version(a) {
+						t.Fatal("conflict lost")
+					}
+					settled(t, reopened)
+					check(t, reopened, "other", "old")
+				})
 			}
-			if got, e := os.ReadFile(saved); e != nil || string(got) != "old" {
-				t.Fatal("missing original", e)
-			}
-			must(os.Rename(other+".keep", other))
-			put(t, dir, a, []byte("later"))
-			switch mode {
-			case "edited-archive":
-				put(t, "", saved, []byte("bad"))
-			case "replaced-archive":
-				must(os.Rename(saved, saved+".keep"))
-				put(t, "", saved, []byte("old"))
-			case "missing-archive":
-				must(os.Rename(saved, saved+".keep"))
-			}
-			reopened, err := Open(tr.base)
-			must(err)
-			v, err := reopened.Observe(old, true)
-			check(t, reopened, a, "later")
-			if mode != "resume" {
-				if err == nil {
-					t.Fatal("lost protection after archive substitution")
-				}
-				if _, err = reopened.Dir("."); !errors.Is(err, errPending) {
-					t.Fatal("dropped recovery fence", err)
-				}
-				return
-			}
-			must(err)
-			if v.current.version(a).Digest != file(a, "later").Digest || v.owned.version(a) != s.Owned.version(a) {
-				t.Fatal("conflict lost")
-			}
-			settled(t, reopened)
-			check(t, reopened, "other", "old")
 		})
 	}
 }

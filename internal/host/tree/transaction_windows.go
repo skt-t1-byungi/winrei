@@ -34,6 +34,7 @@ type change struct {
 	Name, Token        string
 	Before, After      version
 	StagedID, BeforeID uint64
+	Recover            bool     `json:",omitempty"` // durable intent to retain the displaced original
 	pin                *os.File // exclusive and delete-pending until the preparation record is durable
 }
 
@@ -64,7 +65,7 @@ func loadJournal(f *os.File) (state, error) {
 		return state{}, errPending
 	}
 	for _, c := range s.Pending {
-		if !valid(c.Name) || len(c.Token) < 26 || strings.Trim(c.Token, "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567") != "" {
+		if c.Recover && (!c.Before.Present || s.Phase != "apply" && s.Phase != "incoming") || !valid(c.Name) || len(c.Token) < 26 || strings.Trim(c.Token, "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567") != "" {
 			return state{}, errPending
 		}
 	}
@@ -402,7 +403,9 @@ func (c change) edited(root *os.File) bool {
 // so a subsequent inspection reports a PC edit, deletion or unowned arrival
 // through the ordinary conflict workflow. A legacy journal cannot establish
 // the apply phase and must keep failing closed on any divergence.
-func (t *Tree) undo(root *os.File, c change, applying bool) error {
+func (t *Tree) undo(root *os.File, s state, i int) error {
+	c := s.Pending[i]
+	applying := s.Phase == "apply"
 	name := workPath(c.Name)
 	backup := false
 	if c.Before.Present {
@@ -412,6 +415,14 @@ func (t *Tree) undo(root *os.File, c change, applying bool) error {
 		}
 		backup = err == nil
 	}
+	// A delete has no staged file to prove an earlier move. A persisted
+	// recovery decision must survive a crash on either side of the rename.
+	if c.Recover {
+		if backup {
+			return relocate(root, c.backup(), c.recovered(), c.Before.Digest, c.BeforeID)
+		}
+		return c.verifyRecovery(root)
+	}
 	preserve := false
 	if c.After.Present {
 		_, err := os.Lstat(filepath.Join(t.base, c.incoming()))
@@ -419,12 +430,7 @@ func (t *Tree) undo(root *os.File, c change, applying bool) error {
 			if applying && c.Before.Present && !backup {
 				// A previous rollback already archived this preimage, then stopped
 				// on another path. Never move the user's file on a second attempt.
-				f, err := at(root, c.recovered(), read, false)
-				if err != nil {
-					return err
-				}
-				defer f.Close()
-				return verifySource(f, c.Before.Digest, c.BeforeID)
+				return c.verifyRecovery(root)
 			}
 			if err := relocate(root, name, c.incoming(), c.After.Digest, c.StagedID); err != nil {
 				if !applying || !c.edited(root) {
@@ -456,9 +462,22 @@ func (t *Tree) undo(root *os.File, c change, applying bool) error {
 		}
 	}
 	if preserve {
+		s.Pending[i].Recover = true
+		if err := t.save(s); err != nil {
+			return err
+		}
 		name = c.recovered()
 	}
 	return relocate(root, c.backup(), name, c.Before.Digest, c.BeforeID)
+}
+
+func (c change) verifyRecovery(root *os.File) error {
+	f, err := at(root, c.recovered(), read, false)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return verifySource(f, c.Before.Digest, c.BeforeID)
 }
 
 func (t *Tree) rollback(root *os.File, s state) error {
@@ -470,10 +489,10 @@ func (t *Tree) rollback(root *os.File, s state) error {
 		}
 	}
 	if s.Phase == "incoming" || s.Phase == "retired" {
-		return t.finishCleanup(s)
+		return t.finishCleanup(root, s)
 	}
-	for _, c := range s.Pending {
-		if err := t.undo(root, c, s.Phase == "apply"); err != nil {
+	for i := range s.Pending {
+		if err := t.undo(root, s, i); err != nil {
 			return err
 		}
 	}
@@ -489,17 +508,22 @@ func (t *Tree) rollback(root *os.File, s state) error {
 	if err := t.save(s); err != nil {
 		return err
 	}
-	return t.finishCleanup(s)
+	return t.finishCleanup(root, s)
 }
 
 // A cleanup record is already past the live move boundary. Resume only
 // the specified private deletions, never replay or reverse the live edit.
 // Missing files may have been removed by the kernel or a previous pass.
-func (t *Tree) finishCleanup(s state) error {
+func (t *Tree) finishCleanup(root *os.File, s state) error {
 	for _, c := range s.Pending {
 		name, expected, id := c.incoming(), c.After, c.StagedID
 		switch s.Phase {
 		case "incoming":
+			if c.Recover {
+				if err := c.verifyRecovery(root); err != nil {
+					return err
+				}
+			}
 		case "retired":
 			name, expected, id = c.backup(), c.Before, c.BeforeID
 		default:

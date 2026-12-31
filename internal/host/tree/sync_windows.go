@@ -312,14 +312,6 @@ func (tr *Transfer) resolve(check bool, admit func(func() error) error, approved
 			return errors.Join(err, t.rollback(root, s))
 		}
 	}
-	for name, got := range scanFiles(root, paths, live, live) {
-		if got.err != nil {
-			return errors.Join(got.err, t.rollback(root, s))
-		}
-		if got.version != desired.version(name) {
-			return errors.Join(errStale, t.rollback(root, s))
-		}
-	}
 	committed := state{Owned: desired, Sizes: tr.sizes}
 	if tr.before != nil && slices.ContainsFunc(changes, func(c change) bool { return c.Before.Present }) {
 		committed.Pending, committed.Phase = changes, "retired"
@@ -327,16 +319,67 @@ func (tr *Transfer) resolve(check bool, admit func(func() error) error, approved
 	// Leave can fail after the save succeeded. Never roll back a durable
 	// commit just because the service acknowledgement was lost.
 	saved := false
-	err = admit(func() error {
-		saveErr := t.save(committed)
-		saved = saveErr == nil
-		return saveErr
+	err = verifyPublication(root, paths, changes, desired, live, func() error {
+		return admit(func() error {
+			// Absence cannot be pinned. Recheck deleted paths after
+			// waiting for authorization and before retiring ownership.
+			for _, c := range changes {
+				if c.After.Present {
+					continue
+				}
+				f, e := at(root, workPath(c.Name), read, false)
+				if e == nil {
+					f.Close()
+					return errStale
+				}
+				if !errors.Is(e, os.ErrNotExist) {
+					return e
+				}
+			}
+			saveErr := t.save(committed)
+			saved = saveErr == nil
+			return saveErr
+		})
 	})
 	if !saved {
 		return errors.Join(err, t.rollback(root, s))
 	}
 	if committed.Phase != "" {
-		return errors.Join(err, t.finishCleanup(committed))
+		return errors.Join(err, t.finishCleanup(root, committed))
 	}
 	return errors.Join(err, t.cleanupRetired(changes))
+}
+
+// Hold the installed files without write or delete sharing through
+// ownership publication. Keep the readback outside service admission
+// and release all pins before any rollback attempts to move the files.
+func verifyPublication(root *os.File, paths []string, changes []change, desired inventory, live bool, publish func() error) error {
+	var held []*os.File
+	defer func() {
+		for _, f := range held {
+			f.Close()
+		}
+	}()
+	for _, c := range changes {
+		if !c.After.Present {
+			continue
+		}
+		f, err := at(root, workPath(c.Name), read, false)
+		if err != nil {
+			return err
+		}
+		held = append(held, f)
+		if id, err := fileID(f); err != nil || id != c.StagedID {
+			return errStale
+		}
+	}
+	for name, got := range scanFiles(root, paths, live, live) {
+		if got.err != nil {
+			return got.err
+		}
+		if got.version != desired.version(name) {
+			return errStale
+		}
+	}
+	return publish()
 }
