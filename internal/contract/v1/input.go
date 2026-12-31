@@ -3,10 +3,12 @@ package v1
 import (
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 )
 
 const InputCapability = "input-v1"
+const CaptureLifetime = time.Minute
 
 // Snapshot uses physical pixels, relative to the visible window PNG.
 // Only the Host translates a point to the desktop. Bounds reports the
@@ -16,10 +18,11 @@ type Snapshot struct {
 	Region    Rect
 }
 type Shot struct {
-	Selection Selection
-	PNG       Slot
-	CaptureID string
-	Bounds    Rect
+	Selection    Selection
+	PNG          Slot
+	CaptureID    string
+	Bounds       Rect
+	ScalePercent uint32
 }
 
 func (s Snapshot) Valid() bool {
@@ -34,7 +37,7 @@ func (s Snapshot) ValidRegion() bool {
 
 func (s Snapshot) Accepts(r *Shot) bool {
 	b := r.Bounds
-	return r.Selection == s.Selection && r.PNG.valid() && r.PNG.Size > 0 && ValidRun(r.CaptureID) &&
+	return r.Selection == s.Selection && r.ScalePercent >= 100 && r.ScalePercent <= 500 && r.PNG.valid() && r.PNG.Size > 0 && ValidRun(r.CaptureID) &&
 		b.Width > 0 && b.Height > 0 && b.Width <= 32768 && b.Height <= 32768 &&
 		(s.Region == (Rect{}) || s.Region.Width == b.Width && s.Region.Height == b.Height)
 }

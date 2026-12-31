@@ -121,6 +121,9 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fs.BoolVar(&c.json, "json", false, "structured output")
+	if v1.ControlEnabled && cmd == "mark" {
+		return c.mark(fs, args)
+	}
 	cli := client.Client{Root: "."}
 	if injected != nil {
 		cli = *injected

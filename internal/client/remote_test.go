@@ -610,7 +610,7 @@ func TestInputNegotiation(t *testing.T) {
 		if oversized {
 			slot.Size = 160<<20 + 1
 		}
-		return v1.Shot{Selection: q.Selection, CaptureID: "reference", Bounds: v1.Rect{X: -123, Y: 10, Width: 3, Height: 2}, PNG: slot}
+		return v1.Shot{Selection: q.Selection, ScalePercent: 125, CaptureID: "reference", Bounds: v1.Rect{X: -123, Y: 10, Width: 3, Height: 2}, PNG: slot}
 	}
 	dest := filepath.Join(t.TempDir(), "window.png")
 	shot, err := c.Snapshot(ctx, o.RequestID, "", dest, region)

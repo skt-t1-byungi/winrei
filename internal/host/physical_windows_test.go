@@ -6,10 +6,6 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"fmt"
-	"github.com/skt-t1-byungi/winrei/internal/contract"
-	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
-	"github.com/skt-t1-byungi/winrei/internal/platform/windows/desktop"
-	"golang.org/x/sys/windows"
 	"image"
 	"os"
 	"os/exec"
@@ -18,6 +14,11 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/skt-t1-byungi/winrei/internal/contract"
+	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
+	"github.com/skt-t1-byungi/winrei/internal/platform/windows/desktop"
+	"golang.org/x/sys/windows"
 )
 
 func TestPhysicalFrame(t *testing.T) {
@@ -97,6 +98,7 @@ func (a *canvasTest) shot(label string, area v1.Rect) (*v1.Shot, image.Image) {
 		a.t.Fatal("size mismatch")
 	}
 	a.t.Log("frame", label, r.Bounds)
+	a.t.Log("scale", r.ScalePercent)
 	return r, img
 }
 
@@ -155,7 +157,7 @@ func checkCanvas(t *testing.T, exe, name string) {
 		a.noEffect()
 		return
 	}
-	if !strings.Contains(ready, " active=1") {
+	if !strings.Contains(ready, " active=1") || !strings.Contains(a.text("events"), "id=board") {
 		t.Fatal("test editor did not receive foreground")
 	}
 	index, _ := strconv.Atoi(layout)

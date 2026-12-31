@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"image"
 	"io"
 	"os"
 	"strconv"
@@ -37,6 +38,7 @@ UI Automation (development builds)
 
 Physical input (development builds)
   --gui --control --input                         Also allow mouse and keyboard input
+  mark --at X,Y --out COPY FILE                  Preview a point on a local PNG
   click [--window W] POINT [--button left|right|double] ID
   hover [--window W] POINT ID
   scroll [--window W] POINT (--down N | --up N) ID
@@ -48,7 +50,10 @@ Physical input (development builds)
     N        1 to 10 wheel steps
     type     1 to 256 UTF-8 bytes without control characters, focused edit only
     screenshot --json gives a capture ID on input runs or with --region on
-    controlled runs. Use --plain for inspection without a capture ID.
+    controlled runs. A capture lasts at most 60 seconds. A new snapshot
+    or action replaces it. Use --plain for inspection without a capture ID.
+    The target must already be in front. Leave the test desktop idle.
+    Stop with Host Pause. A dispatch receipt does not verify the result.
 
 Files
 `).Replace(helpAll)
@@ -420,6 +425,25 @@ func (c *console) snapshot(ctx context.Context, cli client.Client, id, window, d
 	return c.answer(map[string]any{
 		"pc": c.name(), "run": shot.Selection.Target.RunID, "window": shot.Selection.WindowID,
 		"path": dest, "captureId": shot.CaptureID,
+		"scalePercent": shot.ScalePercent, "lifetimeMs": v1.CaptureLifetime.Milliseconds(), "sha256": shot.PNG.SHA256,
 		"bounds": map[string]int32{"x": b.X, "y": b.Y, "width": b.Width, "height": b.Height},
 	}, n)
+}
+
+// mark stays local even when no PC has ever been paired.
+func (c *console) mark(fs *flag.FlagSet, args []string) int {
+	var x, y int32
+	var dest string
+	fs.Func("at", "original PNG pixel", pixels(&x, &y))
+	fs.StringVar(&dest, "out", "", "new PNG")
+	at := &onceFlag{Value: fs.Lookup("at").Value}
+	fs.Lookup("at").Value = at
+	fs.Lookup("out").Value = &onceFlag{Value: fs.Lookup("out").Value}
+	if fs.Parse(args) != nil || !at.set || dest == "" || fs.NArg() != 1 {
+		return c.usage("Choose a pixel, an original PNG and a new file.")
+	}
+	if err := client.Mark(fs.Arg(0), dest, image.Pt(int(x), int(y))); err != nil {
+		return c.fail("preview", err)
+	}
+	return c.answer(map[string]any{"path": dest, "x": x, "y": y}, notice{text: fmt.Sprintf("Marked %d,%d in %s", x, y, label(dest))})
 }

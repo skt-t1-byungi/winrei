@@ -196,3 +196,23 @@ func (a *Automation) VerifyEdit(w Window, ref string) error {
 	}
 	return nil
 }
+
+var (
+	monitorForWindow = user.NewProc("MonitorFromWindow")
+	monitorScale     = windows.NewLazySystemDLL("shcore.dll").NewProc("GetScaleFactorForMonitor")
+)
+
+// MonitorScale reports the scale of the monitor with the largest window
+// intersection. Input is always in image pixels. Never multiply by scale.
+func MonitorScale(w Window) uint32 {
+	m, _, _ := monitorForWindow.Call(uintptr(w.Handle), 0)
+	var percent uint32
+	if m == 0 {
+		return 0
+	}
+	hr, _, _ := monitorScale.Call(m, uintptr(unsafe.Pointer(&percent)))
+	if hr != 0 {
+		return 0
+	}
+	return percent
+}

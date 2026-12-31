@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	"image/png"
 	"io"
 	"os"
 	"path/filepath"
@@ -166,7 +168,7 @@ func (h *shotHost) Snapshot(ctx context.Context, q v1.Snapshot) (v1.Shot, []byte
 		return v1.Shot{}, nil, sshwire.Fault("conflict")
 	}
 	img, _ := h.fake.Capture(ctx, q.Selection.Target.Key, q.Selection.Target.RunID, q.Selection.WindowID)
-	r := v1.Shot{Selection: q.Selection, CaptureID: "shot", Bounds: v1.Rect{X: -45, Y: 12, Width: 2, Height: 2}, PNG: v1.Slot{Token: "AAAAAAAAAAAAAAAAAAAAAA", Size: int64(len(img.PNG)), SHA256: fmt.Sprintf("%x", sha256.Sum256(img.PNG))}}
+	r := v1.Shot{Selection: q.Selection, ScalePercent: 125, CaptureID: "shot", Bounds: v1.Rect{X: -45, Y: 12, Width: 2, Height: 2}, PNG: v1.Slot{Token: "AAAAAAAAAAAAAAAAAAAAAA", Size: int64(len(img.PNG)), SHA256: fmt.Sprintf("%x", sha256.Sum256(img.PNG))}}
 	switch h.change {
 	case "stale":
 		r.Selection.Target.RunID = "another"
@@ -236,5 +238,35 @@ func TestScreenshotScope(t *testing.T) {
 	r.call(0, "screenshot", "--plain", "--out", dest, "job-3")
 	if len(h.requestsShot) != 6 {
 		t.Fatal("plain inspection requested input capability")
+	}
+}
+
+func TestInputMark(t *testing.T) {
+	r, h := controlled(t)
+	dir := t.TempDir()
+	src, dst := filepath.Join(dir, "current.png"), filepath.Join(dir, "preview.png")
+	var b bytes.Buffer
+	if err := png.Encode(&b, image.NewRGBA(image.Rect(0, 0, 42, 42))); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(src, b.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	r.call(2, "mark", "--at", "4,3", "--at", "5,6", "--out", dst, src)
+	r.call(1, "mark", "--at", "42,1", "--out", dst, src)
+	r.call(0, "mark", "--at", "20,20", "--out", dst, src)
+	r.call(1, "mark", "--at", "20,20", "--out", src, src)
+	marked, err := os.ReadFile(dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := png.Decode(bytes.NewReader(marked))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, _, alpha := img.At(20, 29).RGBA()
+	original, _ := os.ReadFile(src)
+	if alpha == 0 || !bytes.Equal(original, b.Bytes()) || h.lookups != 0 {
+		t.Fatal("wrong local preview")
 	}
 }

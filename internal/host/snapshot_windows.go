@@ -23,6 +23,7 @@ type visualFrame struct {
 	expires time.Time
 	bounds  v1.Rect
 	digest  [32]byte
+	scale   uint32
 }
 
 func (c *control) visualSnapshot(ctx context.Context, q v1.Snapshot) (*v1.Shot, error) {
@@ -74,9 +75,13 @@ func (c *control) visualSnapshot(ctx context.Context, q v1.Snapshot) (*v1.Shot, 
 	var captureErr error
 	f := &visualFrame{request: q, id: rand.Text()}
 	if err := job.child.Process().WithHandle(func(raw uintptr) {
+		f.scale = desktop.MonitorScale(w)
 		data, f.bounds, f.digest, captureErr = desktop.CaptureRegion(windows.Handle(raw), w, q.Region)
 	}); err != nil {
 		return nil, ErrInstance
+	}
+	if f.scale == 0 {
+		return nil, ErrStale
 	}
 	if captureErr != nil {
 		return nil, captureErr
@@ -88,9 +93,9 @@ func (c *control) visualSnapshot(ctx context.Context, q v1.Snapshot) (*v1.Shot, 
 	if err != nil {
 		return nil, err
 	}
-	f.expires = time.Now().Add(time.Minute)
+	f.expires = time.Now().Add(v1.CaptureLifetime)
 	r.frame = f
-	return &v1.Shot{Selection: q.Selection, PNG: slot, Bounds: f.bounds, CaptureID: f.id}, nil
+	return &v1.Shot{Selection: q.Selection, PNG: slot, Bounds: f.bounds, ScalePercent: f.scale, CaptureID: f.id}, nil
 }
 
 func (f *visualFrame) points(q v1.Interaction) (image.Point, image.Point, error) {
@@ -118,7 +123,7 @@ func (r *controlRun) dispatch(h windows.Handle, w desktop.Window, q v1.Interacti
 	}
 	if q.Input.CaptureID != "" {
 		_, b, digest, err := desktop.CaptureRegion(h, w, f.request.Region)
-		if err != nil || b != f.bounds || digest != f.digest {
+		if err != nil || b != f.bounds || desktop.MonitorScale(w) != f.scale || digest != f.digest {
 			return ErrStale
 		}
 		before := admit
