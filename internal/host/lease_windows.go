@@ -196,11 +196,23 @@ func (l *Lease) forget() error {
 }
 
 func (l *Lease) Inspect(q v1.Inspect) (v1.Inventory, error) {
+	return l.inspect(q, nil, Budget{Files: v1.MaxFiles, InputBytes: v1.MaxInputSize})
+}
+
+// Both representations consume the previous snapshot, including on a delta
+// miss. Only a fully observed, matching base may open a compact snapshot.
+func (l *Lease) inspect(q v1.Inspect, delta *v1.Delta, b Budget) (v1.Inventory, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	var empty v1.Inventory
 	if err := l.forget(); err != nil {
 		return empty, err
+	}
+	if delta != nil {
+		if l.live == nil {
+			return empty, ErrStale
+		}
+		q.LeaseID = delta.LeaseID
 	}
 	if q.LeaseID != l.ID {
 		return empty, ErrStale
@@ -208,9 +220,34 @@ func (l *Lease) Inspect(q v1.Inspect) (v1.Inventory, error) {
 	if err := l.Check(); err != nil {
 		return empty, err
 	}
-	id := workspace.InputID(q.Files)
-	if err := v1.CheckManifest(q.Files, id); err != nil {
-		return empty, err
+	var base []workspace.File
+	var id string
+	if delta != nil {
+		if err := local.Read(filepath.Join(l.base, "accepted.dat"), &base); err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				return empty, l.Check()
+			}
+			return empty, err
+		}
+		var ok bool
+		if q, ok = delta.Expand(base); !ok {
+			return empty, l.Check()
+		}
+		id = delta.InputID
+	} else {
+		id = workspace.InputID(q.Files)
+		if err := v1.CheckManifest(q.Files, id); err != nil {
+			return empty, err
+		}
+	}
+	if len(q.Files) > b.Files {
+		return empty, ErrCapacity
+	}
+	for _, file := range q.Files {
+		if file.Size > b.InputBytes {
+			return empty, ErrCapacity
+		}
+		b.InputBytes -= file.Size
 	}
 	files, _, err := (Input{Files: q.Files}).plan(id)
 	if err != nil {
@@ -228,7 +265,7 @@ func (l *Lease) Inspect(q v1.Inspect) (v1.Inventory, error) {
 	if err != nil {
 		return empty, errors.Join(ErrConflict, err)
 	}
-	reply := v1.Inventory{SnapshotID: opaqueID(), Owned: slices.Clone(v.Owned), Current: slices.Clone(v.Current)}
+	reply := v1.Inventory{SnapshotID: opaqueID(), Owned: v.Owned, Current: v.Current}
 	request := v1.Frame{Version: v1.Version, Seq: ^uint32(0), Op: "inspect", Body: &q}
 	response := v1.Frame{Version: v1.Version, Seq: request.Seq, Op: request.Op, Reply: true, Body: &reply}
 	if !request.Match(response) {
@@ -240,7 +277,20 @@ func (l *Lease) Inspect(q v1.Inspect) (v1.Inventory, error) {
 	if err := l.Check(); err != nil {
 		return empty, err
 	}
-	q.Files = slices.Clone(q.Files)
+	if delta != nil {
+		// Both reports are path sorted. Mac input order can differ.
+		if len(base) != len(v.Owned) || !slices.Equal(v.Owned, v.Current) {
+			return empty, nil
+		}
+		for i, f := range base {
+			if v.Current[i] != f && !v.Has(f) {
+				return empty, nil
+			}
+		}
+	} else {
+		q.Files = slices.Clone(q.Files)
+		reply.Owned, reply.Current = slices.Clone(v.Owned), slices.Clone(v.Current)
+	}
 	l.proposal, l.snapshot, l.view = q, reply.SnapshotID, v
 	return reply, nil
 }

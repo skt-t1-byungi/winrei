@@ -159,6 +159,11 @@ func fault(err error) string {
 // from malformed input without granting any unnegotiated capability.
 func requestFault(f v1.Frame) string {
 	switch q := f.Body.(type) {
+	case *v1.Delta:
+		if len(q.Updates) > v1.MaxUpdates {
+			return "limit"
+		}
+		return requestFault(v1.Frame{Body: &v1.Inspect{Files: q.Updates}})
 	case *v1.Inspect:
 		if len(q.Files) > v1.MaxFiles {
 			return "limit"
@@ -212,8 +217,8 @@ func (c *control) answer(ctx context.Context, f v1.Frame) v1.Frame {
 		if v1.ControlEnabled {
 			full.Capabilities = append(full.Capabilities, v1.ControlCapability, v1.InputCapability)
 		}
-		if f.Op == "sync" && v1.SyncEnabled {
-			full.Capabilities = append(full.Capabilities, v1.SyncCapability)
+		if (f.Op == "sync" || f.Op == "inspect-delta") && v1.SyncEnabled {
+			full.Capabilities = append(full.Capabilities, v1.SyncCapability, v1.DeltaCapability)
 		}
 		if full.CheckRequest(f, f.Seq) == nil {
 			return fail("unsupported")
@@ -278,6 +283,38 @@ func (c *control) answer(ctx context.Context, f v1.Frame) v1.Frame {
 		return fail(fault(err))
 	}
 	return rep
+}
+
+func (c *control) inspect(q v1.Inspect, delta *v1.Delta) (any, error) {
+	if err := c.reset(); err != nil {
+		return nil, err
+	}
+	r, err := c.lease.inspect(q, delta, c.gate.budget)
+	if err != nil {
+		return nil, err
+	}
+	files := q.Files
+	if delta != nil {
+		if r.SnapshotID == "" {
+			return &v1.DeltaInventory{}, nil
+		}
+		// All other files were just observed at their accepted versions.
+		files = delta.Updates
+	}
+	c.snapshot = r.SnapshotID
+	c.changed = workspace.Index(files)
+	for _, file := range r.Current {
+		if len(c.changed) == 0 {
+			break
+		}
+		if c.changed[file.Path] == file {
+			delete(c.changed, file.Path)
+		}
+	}
+	if delta != nil {
+		return &v1.DeltaInventory{SnapshotID: r.SnapshotID, BaseID: delta.BaseID, InputID: delta.InputID}, nil
+	}
+	return &r, nil
 }
 
 func (c *control) dispatch(ctx context.Context, f v1.Frame) (any, error) {
@@ -345,6 +382,8 @@ func (c *control) dispatch(ctx context.Context, f v1.Frame) (any, error) {
 	}
 	var id string
 	switch q := f.Body.(type) {
+	case *v1.Delta:
+		id = q.LeaseID
 	case *v1.Inspect:
 		id = q.LeaseID
 	case *v1.Transfer:
@@ -363,34 +402,9 @@ func (c *control) dispatch(ctx context.Context, f v1.Frame) (any, error) {
 	}
 	switch q := f.Body.(type) {
 	case *v1.Inspect:
-		if err := c.reset(); err != nil {
-			return nil, err
-		}
-		if len(q.Files) > c.gate.budget.Files {
-			return nil, ErrCapacity
-		}
-		left := c.gate.budget.InputBytes
-		for _, file := range q.Files {
-			if file.Size > left {
-				return nil, ErrCapacity
-			}
-			left -= file.Size
-		}
-		r, err := l.Inspect(*q)
-		if err != nil {
-			return nil, err
-		}
-		c.snapshot = r.SnapshotID
-		c.changed = make(map[string]workspace.File, len(q.Files))
-		for _, file := range q.Files {
-			c.changed[file.Path] = file
-		}
-		for _, file := range r.Current {
-			if c.changed[file.Path] == file {
-				delete(c.changed, file.Path)
-			}
-		}
-		return &r, nil
+		return c.inspect(*q, nil)
+	case *v1.Delta:
+		return c.inspect(v1.Inspect{}, q)
 	case *v1.Transfer:
 		if q.SnapshotID != c.snapshot {
 			return nil, ErrStale
