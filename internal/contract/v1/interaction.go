@@ -45,7 +45,7 @@ func (q Interaction) Valid() bool {
 		return q == (Interaction{Kind: "elements", Selection: q.Selection})
 	}
 	if q.Physical() {
-		return q.validInput()
+		return ValidRun(q.ActionID) && q.ValidInput()
 	}
 	if q.Input != (Input{}) || !ValidRun(q.ActionID) || (q.AutomationID == "") == (q.Element == "") || q.Element != "" && !ValidRun(q.Element) || !field(q.AutomationID, 256) {
 		return false

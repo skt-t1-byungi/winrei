@@ -23,10 +23,13 @@ type Shot struct {
 }
 
 func (s Snapshot) Valid() bool {
+	return (Interaction{Selection: s.Selection, Kind: "elements"}).Valid() && s.ValidRegion()
+}
+
+func (s Snapshot) ValidRegion() bool {
 	b := s.Region
-	return (Interaction{Selection: s.Selection, Kind: "elements"}).Valid() &&
-		(b == (Rect{}) || b.X >= 0 && b.Y >= 0 && b.Width > 0 && b.Height > 0 &&
-			int64(b.X)+int64(b.Width) <= 32768 && int64(b.Y)+int64(b.Height) <= 32768)
+	return (b == (Rect{}) || b.X >= 0 && b.Y >= 0 && b.Width > 0 && b.Height > 0 &&
+		int64(b.X)+int64(b.Width) <= 32768 && int64(b.Y)+int64(b.Height) <= 32768)
 }
 
 func (s Snapshot) Accepts(r *Shot) bool {
@@ -51,9 +54,10 @@ func (q Interaction) Physical() bool {
 	return false
 }
 
-func (q Interaction) validInput() bool {
+// ValidInput checks only the gesture, before selection and action allocation.
+func (q Interaction) ValidInput() bool {
 	i := q.Input
-	if !ValidRun(q.ActionID) || q.AutomationID != "" || q.WaitMS != 0 || q.Watch != "" {
+	if q.AutomationID != "" || q.WaitMS != 0 || q.Watch != "" {
 		return false
 	}
 	element := ValidRun(q.Element) && i == (Input{})
