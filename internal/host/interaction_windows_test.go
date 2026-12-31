@@ -47,7 +47,7 @@ func buildForm(t *testing.T, mode string) string {
 		}
 	} else {
 		fx := filepath.Join(os.Getenv("SystemRoot"), "Microsoft.NET", "Framework64", "v4.0.30319")
-		cmd := exec.Command(filepath.Join(fx, "csc.exe"), "/nologo", "/target:winexe", "/codepage:65001", "/out:"+path, "/lib:"+filepath.Join(fx, "WPF"), "/r:WindowsBase.dll,PresentationCore.dll,PresentationFramework.dll,System.Xaml.dll", "/define:"+strings.ToUpper(mode), "../../testdata/uia/Profile.cs")
+		cmd := exec.Command(filepath.Join(fx, "csc.exe"), "/nologo", "/target:winexe", "/codepage:65001", "/out:"+path, "/lib:"+filepath.Join(fx, "WPF"), "/r:WindowsBase.dll,PresentationCore.dll,PresentationFramework.dll,System.Xaml.dll", "/define:"+strings.ToUpper(mode), filepath.Join("..", "..", "testdata", "uia", "Profile.cs"))
 		if b, e := cmd.CombinedOutput(); e != nil {
 			t.Fatalf("%s %v", b, e)
 		}
