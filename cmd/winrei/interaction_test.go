@@ -48,6 +48,10 @@ func (h *uiHost) Interact(_ context.Context, q v1.Interaction) (v1.Observation, 
 			break
 		}
 		r.State = "unchanged"
+	case "status":
+		if h.change == "stale" || h.change == "not-found" {
+			return v1.Observation{}, sshwire.Fault(h.change)
+		}
 	case "invoke":
 		switch {
 		case h.lost:
@@ -196,6 +200,25 @@ func TestControlFeedback(t *testing.T) {
 		if !strings.Contains(out, "Control stopped") || !strings.Contains(out, "Leave the app open") {
 			t.Fatal(out)
 		}
+	}
+}
+
+func TestLostActionAfterExit(t *testing.T) {
+	r, h := controlled(t)
+	r.call(0, "run", "--gui", "--control", "--", "app")
+	h.lost = true
+	r.call(1, "invoke", "--element", "E3", "job-1")
+	id := h.requests[0].ActionID
+	for _, fault := range []string{"stale", "not-found"} {
+		h.change = fault
+		out, _ := r.call(1, "status", "--action", id, "--json", "job-1")
+		if !strings.Contains(out, "Do not repeat") || !strings.Contains(out, `"state":"unknown"`) || !strings.Contains(out, id) {
+			t.Fatal(out)
+		}
+	}
+	r.call(1, "invoke", "--element", "E3", "job-1")
+	if len(h.requests) != 3 || h.requests[1].Kind != "status" || h.requests[2].Kind != "status" {
+		t.Fatal("lost receipt must never authorize a new dispatch")
 	}
 }
 

@@ -164,18 +164,18 @@ func checkForm(t *testing.T, mode string) {
 		t.Fatal("incomplete accessibility tree")
 	}
 	dir := filepath.Join(l.h.base(l.who, l.req.Key), "work", l.req.Dir)
-	reject := func(q v1.Interaction) {
+	reject := func(want string, q v1.Interaction) {
 		t.Helper()
 		q.Selection = s
 		f := p.send("interact", &q)
 		reply, err := v1.Read(p.ch)
-		if err != nil || !f.Match(reply) || reply.Fault == "" || reply.Fault == "unknown" {
+		if err != nil || !f.Match(reply) || reply.Fault != want {
 			t.Fatal("should refuse before dispatch", q.ActionID, reply.Fault, err)
 		}
 		t.Log("oracle rejected", q.ActionID, reply.Fault)
 	}
 	if mode == "duplicate" {
-		reject(v1.Interaction{Kind: "invoke", ActionID: "ambiguous", AutomationID: "save"})
+		reject("unavailable", v1.Interaction{Kind: "invoke", ActionID: "ambiguous", AutomationID: "save"})
 		if _, err := os.Stat(filepath.Join(dir, "calls.txt")); !os.IsNotExist(err) {
 			t.Fatal("ambiguous button invoked")
 		}
@@ -183,8 +183,8 @@ func checkForm(t *testing.T, mode string) {
 		return
 	}
 	if mode == "fixed" {
-		reject(v1.Interaction{Kind: "value", ActionID: "secret", AutomationID: "password", Value: "blocked"})
-		reject(v1.Interaction{Kind: "invoke", ActionID: "disabled", AutomationID: "disabled"})
+		reject("unavailable", v1.Interaction{Kind: "value", ActionID: "secret", AutomationID: "password", Value: "blocked"})
+		reject("unavailable", v1.Interaction{Kind: "invoke", ActionID: "disabled", AutomationID: "disabled"})
 	}
 	p.conn.Close()
 	p = l.connect(caps...)
@@ -212,7 +212,7 @@ func checkForm(t *testing.T, mode string) {
 	}
 	if mode == "replace" {
 		edit.ActionID = "stale"
-		reject(edit)
+		reject("unavailable", edit)
 		return
 	}
 	toggle.ActionID = "already"
@@ -244,30 +244,37 @@ func checkForm(t *testing.T, mode string) {
 		for until := time.Now().Add(4 * time.Second); time.Now().Before(until); time.Sleep(50 * time.Millisecond) {
 			list := p.call("windows", &target).(*v1.List)
 			if len(list.Windows) == 2 && list.Windows[0].Title == list.Windows[1].Title {
-				for _, w := range list.Windows {
-					if w.ID != s.WindowID {
-						sibling = w.ID
-					}
+				a, b := list.Windows[0].ID, list.Windows[1].ID
+				switch s.WindowID {
+				case a:
+					sibling = b
+				case b:
+					sibling = a
 				}
 				break
 			}
 		}
-		if sibling == "" {
+		if sibling == "" || sibling == s.WindowID {
 			t.Fatal("missing same-title dialog")
 		}
 		// Both windows have Save. The parent's opaque ID must not work
 		// in the dialog, even though name, role and AutomationId match.
 		parent := s.WindowID
 		s.WindowID = sibling
-		reject(v1.Interaction{Kind: "invoke", ActionID: "wrong-window", Element: save})
+		reject("unavailable", v1.Interaction{Kind: "invoke", ActionID: "wrong-window", Element: save})
 		s.WindowID = parent
 		// Returning to the parent requires fresh references.
-		reject(v1.Interaction{Kind: "invoke", ActionID: "old-parent", Element: save})
+		reject("unavailable", v1.Interaction{Kind: "invoke", ActionID: "old-parent", Element: save})
 		if _, err := os.Stat(filepath.Join(dir, "calls.txt")); !os.IsNotExist(err) {
 			t.Fatal("save escaped its window")
 		}
-		t.Log("oracle twin identical titles, distinct windows, save-count=0")
-		return
+		for _, e := range call(read).Elements {
+			if e.AutomationID == "save" && e.CanInvoke && e.ID != save {
+				t.Log("oracle twin identical titles, distinct windows, save-count=0 fresh-parent=ok")
+				return
+			}
+		}
+		t.Fatal("could not reacquire Save in original window")
 	}
 	if mode == "pause" || mode == "disconnect" {
 		// Watch an unchanged element so that the app receives Save before the
@@ -305,7 +312,7 @@ func checkForm(t *testing.T, mode string) {
 		}
 		if mode == "pause" {
 			edit.ActionID = "after-race"
-			reject(edit)
+			reject("denied", edit)
 		}
 		if data, err := os.ReadFile(filepath.Join(dir, "calls.txt")); err != nil || string(data) != "save\n" {
 			t.Fatal("unexpected extra save")
@@ -349,7 +356,7 @@ func checkForm(t *testing.T, mode string) {
 			t.Fatal("pause")
 		}
 		edit.ActionID = "after-pause"
-		reject(edit)
+		reject("denied", edit)
 	}
 }
 

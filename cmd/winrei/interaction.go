@@ -160,6 +160,13 @@ func controlHint(err error) string {
 func (c *console) interact(ctx context.Context, cli client.Client, id string, u interactionOptions) int {
 	r, err := cli.Interact(ctx, id, u.q)
 	if err != nil && r.ActionID == "" {
+		if u.q.Kind == "status" && (errors.Is(err, sshwire.Fault("stale")) || errors.Is(err, sshwire.Fault("not-found"))) {
+			return c.stop("action-unknown", notice{
+				text:  "No live record confirms delivery.",
+				facts: map[string]any{"actionId": u.q.ActionID, "state": "unknown"},
+				hints: []string{"Do not repeat the action. Check independent evidence such as the saved file."},
+			})
+		}
 		if errors.Is(err, client.ErrReceipt) {
 			return c.stop("receipt", notice{text: "Could not reserve this action. Nothing was sent.", hints: []string{"Check pendingAction in winrei jobs --json."}})
 		}
