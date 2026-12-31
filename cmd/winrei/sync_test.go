@@ -18,6 +18,8 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/client"
 	"github.com/skt-t1-byungi/winrei/internal/contract"
 	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
+	"github.com/skt-t1-byungi/winrei/internal/devices"
+	"github.com/skt-t1-byungi/winrei/internal/transport/sshwire"
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
 	"github.com/skt-t1-byungi/winrei/internal/workspace/workspacetest"
 )
@@ -435,5 +437,35 @@ func TestLiveSyncUnstableSource(t *testing.T) {
 	err := r.cli.Watch(ctx, "job-1", func(client.SyncResult) error { t.Fatal("false verification"); return nil })
 	if !errors.Is(err, client.ErrUnstableSource) || ctx.Err() != nil || host.attempts != 9 || len(r.f.starts) != 1 || r.f.cancelled {
 		t.Fatal(err, host.attempts)
+	}
+}
+
+type refusedSync struct {
+	*fake
+	err error
+}
+
+func (h refusedSync) AcquireSync(context.Context, v1.Target) (workspace.Lease, error) {
+	return nil, h.err
+}
+
+func TestLiveSyncAccess(t *testing.T) {
+	for _, tt := range []struct {
+		fault error
+		code  string
+	}{
+		{sshwire.Fault("paused"), "paused"},
+		{sshwire.Fault("denied"), "denied"},
+		{devices.ErrPaused, "paused"},
+		{devices.ErrDenied, "denied"},
+	} {
+		r := newRig(t)
+		r.call(0, "run", "--live", "--background", "--", "serve")
+		r.cli.Host = refusedSync{r.f, tt.fault}
+		out, _ := r.call(1, "sync", "--watch", "--json", "job-1")
+		var msg struct{ Error, Message string }
+		if json.Unmarshal([]byte(out), &msg) != nil || msg.Error != tt.code || !strings.Contains(msg.Message, "winrei status job-1") || !strings.Contains(msg.Message, "run --live") || len(r.f.starts) != 1 {
+			t.Fatal(tt.fault, out)
+		}
 	}
 }

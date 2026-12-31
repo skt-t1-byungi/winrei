@@ -217,8 +217,9 @@ are in scope. A child of a development server may have a different PID.
   and `bytes` (source payload of the confirmed transaction). Control frames,
   earlier attempts and application work are separate. A watcher suppresses
   unchanged polls. The launch receipt shown by `status` keeps its input.
-- Ctrl-C between batches exits 0 and leaves the app running. A transfer
-  interrupted before confirmation exits 1. Use `status ID` to check the job,
+- Ctrl-C between batches exits 0 and leaves the app running. An interrupted
+  check or transfer exits 1. A new check may already be in progress even
+  just after a verified receipt. Use `status ID` to check the job,
   then `sync ID` to recheck the files. The watcher backs off for 1, 2 and
   4 seconds on a lost connection or busy writer. It never starts the command again.
 - A changing source triggers a fresh scan after 150 ms. The delay doubles
@@ -232,7 +233,9 @@ are in scope. A child of a development server may have a different PID.
   `sync ID`. If the lock persists, finish the job first.
   Let the running job finish before resolving. Ask the user before choosing
   versions. Pause on the PC invalidates the grant for this job, including
-  after resume. Do not switch to another PC or automatically restart.
+  after resume. On `paused` or `denied` check access and the job status.
+  Finish the old job before requesting a new grant with `run --live`.
+  Do not switch to another PC or automatically restart.
 
 ### Why separate the grant and the watcher
 

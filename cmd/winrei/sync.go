@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 
 	"github.com/skt-t1-byungi/winrei/internal/client"
+	"github.com/skt-t1-byungi/winrei/internal/devices"
 	"github.com/skt-t1-byungi/winrei/internal/transport/sshwire"
 )
 
@@ -72,6 +73,16 @@ func (c *console) syncFiles(ctx context.Context, cli client.Client, id string, w
 	}
 	if errors.Is(err, sshwire.Fault("busy")) {
 		return c.stop("busy", notice{text: "Another transfer is using this project. Check for another watcher."})
+	}
+	// A paused Host invalidates existing live grants. Reconnecting
+	// or resuming access cannot revive the old writer.
+	switch {
+	case errors.Is(err, sshwire.Fault("paused")), errors.Is(err, devices.ErrPaused):
+		return c.stop("paused", notice{text: "Access is paused on " + pcName(c.pc) + ". Resuming access will not restore this run's live writes.",
+			hints: []string{fmt.Sprintf("After access resumes, check winrei status %s. Finish the old job before using winrei run --live again.", short(id))}})
+	case errors.Is(err, sshwire.Fault("denied")), errors.Is(err, devices.ErrDenied):
+		return c.stop("denied", notice{text: pcName(c.pc) + " denied the update. A revoked live grant cannot be restored.",
+			hints: []string{fmt.Sprintf("Check PC access and winrei status %s. Finish the old job before using winrei run --live again.", short(id))}})
 	}
 	code, n := c.explain("sync-failed", err)
 	n.hint("Check the run with winrei status %s before resuming sync.", short(id))
