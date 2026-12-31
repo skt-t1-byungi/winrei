@@ -194,6 +194,11 @@ func TestActionReceipts(t *testing.T) {
 		t.Fatal(err)
 	}
 	a, b := rand.Text(), rand.Text()
+	escalated := r
+	escalated.Input = true
+	if !errors.Is(Update(escalated), ErrChanged) || !errors.Is(Action(escalated, a), ErrChanged) {
+		t.Fatal("a receipt update must never grant physical input")
+	}
 	if err := Action(r, a); err != nil {
 		t.Fatal(err)
 	}

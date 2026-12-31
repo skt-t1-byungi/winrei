@@ -8,6 +8,8 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"image"
+	"image/png"
 	"io"
 	"os"
 	"path/filepath"
@@ -32,6 +34,8 @@ type scriptedPC struct {
 	stop                           func() (contract.State, error) // one forced stop
 	lastDir, lastMode              string
 	interaction                    func(v1.Interaction) (v1.Observation, error)
+	snapshot                       func(v1.Snapshot) v1.Shot
+	picture                        []byte
 	t                              *testing.T
 	input                          []workspace.File
 	result                         contract.Result
@@ -79,10 +83,14 @@ func (s *scriptedChannel) Upload(_ context.Context, slot v1.Slot, r io.Reader) e
 	return slot.Verify(bytes.NewReader(b))
 }
 func (s *scriptedChannel) Download(_ context.Context, slot v1.Slot, w io.Writer) error {
-	if err := slot.Verify(bytes.NewReader([]byte("data"))); err != nil {
+	data := []byte("data")
+	if s.picture != nil {
+		data = s.picture
+	}
+	if err := slot.Verify(bytes.NewReader(data)); err != nil {
 		return err
 	}
-	_, err := io.WriteString(w, "data")
+	_, err := w.Write(data)
 	return err
 }
 
@@ -219,6 +227,8 @@ func (s *scriptedChannel) Call(_ context.Context, op string, req, res any) error
 			return err
 		}
 		*res.(*v1.Observation) = r
+	case "snapshot":
+		*res.(*v1.Shot) = s.snapshot(*req.(*v1.Snapshot))
 	case "capture":
 		return s.windows()
 	case "place":
@@ -501,8 +511,8 @@ func TestControlNegotiation(t *testing.T) {
 	}
 	host := c.Host.(*remote)
 	host.open = func(_ context.Context, _ contract.Key, caps []string) (channel, error) {
-		if !slices.Contains(caps, v1.ControlCapability) {
-			t.Fatal("downgraded control", caps)
+		if !slices.Contains(caps, v1.ControlCapability) || slices.Contains(caps, v1.InputCapability) {
+			t.Fatal("changed control capabilities", caps)
 		}
 		return nil, sshwire.Fault("unsupported")
 	}
@@ -528,5 +538,111 @@ func TestControlNegotiation(t *testing.T) {
 	q.ActionID = r.ActionID
 	if _, err := c.Interact(t.Context(), o.RunID, q); !errors.Is(err, ErrScope) {
 		t.Fatal("reused action", err)
+	}
+}
+
+func TestInputNegotiation(t *testing.T) {
+	c, pc := scripted(t)
+	ctx := t.Context()
+	opt := Options{Program: "app", Dir: ".", GUI: true, Input: true}
+	if _, err := c.Run(ctx, opt); err == nil || pc.opens != 0 {
+		t.Fatal("input without control")
+	}
+	opt.Control = true
+	if !v1.ControlEnabled {
+		if _, err := c.Run(ctx, opt); err == nil || pc.opens != 0 {
+			t.Fatal("input negotiated by a default build")
+		}
+		return
+	}
+
+	support := false
+	negotiated := 0
+	host := c.Host.(*remote)
+	host.open = func(ctx context.Context, k contract.Key, caps []string) (channel, error) {
+		input := slices.Contains(caps, v1.InputCapability)
+		if slices.Contains(caps, "workspace") && !input {
+			t.Fatal("launch downgraded", caps)
+		}
+		if input {
+			negotiated++
+			if !slices.Contains(caps, v1.ControlCapability) {
+				t.Fatal("missing UI Automation", caps)
+			}
+			if !support {
+				return nil, sshwire.Fault("unsupported")
+			}
+		}
+		return pc.open(ctx, k, caps)
+	}
+	for _, opt.Exec = range []bool{false, true} {
+		if _, err := c.Run(ctx, opt); !errors.Is(err, ErrNoInput) || pc.starts != 0 || len(pc.uploads) != 0 || pc.opens != 0 {
+			t.Fatal("incompatible peer received work", err)
+		}
+	}
+	support = true
+	opt.Exec = false
+	o, err := c.Run(ctx, opt)
+	if err != nil || pc.lastMode != "input" || pc.starts != 1 {
+		t.Fatal("input launch", err)
+	}
+	q := v1.Interaction{Kind: "press", Value: "Ctrl+S"}
+	support = false
+	before := negotiated
+	r, err := c.Interact(ctx, o.RunID, q)
+	if err == nil || r.State != "rejected" || negotiated != before+1 {
+		t.Fatal("missing capability reached a dispatch or caused a retry", err, r.State)
+	}
+
+	support = true
+	var picture bytes.Buffer
+	if err := png.Encode(&picture, image.NewRGBA(image.Rect(0, 0, 3, 2))); err != nil {
+		t.Fatal(err)
+	}
+	pc.picture = picture.Bytes()
+	region := v1.Rect{X: 5, Y: 6, Width: 3, Height: 2}
+	oversized := false
+	pc.snapshot = func(q v1.Snapshot) v1.Shot {
+		if q.Selection.WindowID != "stable" || q.Selection.Target.Key != o.Key || q.Selection.Target.RunID != o.RunID || q.Region != region {
+			t.Fatal("wrong snapshot selection")
+		}
+		slot := v1.Slot{Token: token, Size: int64(len(pc.picture)), SHA256: fmt.Sprintf("%x", sha256.Sum256(pc.picture))}
+		if oversized {
+			slot.Size = 160<<20 + 1
+		}
+		return v1.Shot{Selection: q.Selection, CaptureID: "reference", Bounds: v1.Rect{X: -123, Y: 10, Width: 3, Height: 2}, PNG: slot}
+	}
+	dest := filepath.Join(t.TempDir(), "window.png")
+	shot, err := c.Snapshot(ctx, o.RequestID, "", dest, region)
+	if err != nil || shot.CaptureID != "reference" || shot.Bounds.X != -123 || negotiated != before+2 {
+		t.Fatal("snapshot", err)
+	}
+	if data, err := os.ReadFile(dest); err != nil || !bytes.Equal(data, pc.picture) {
+		t.Fatal("wrong PNG", err)
+	}
+	oversized = true
+	if shot, err := c.Snapshot(ctx, o.RequestID, "stable", dest+".large", region); err == nil || shot.CaptureID != "" || !strings.Contains(err.Error(), "too large") {
+		t.Fatal("oversized snapshot", err)
+	}
+
+	actions := 0
+	pc.interaction = func(q v1.Interaction) (v1.Observation, error) {
+		actions++
+		if q.Kind == "press" {
+			return v1.Observation{}, io.EOF
+		}
+		if q.Kind != "status" {
+			t.Fatal("unexpected action", q.Kind)
+		}
+		return v1.Observation{Selection: q.Selection, ActionID: q.ActionID, State: "dispatched"}, nil
+	}
+	before = negotiated
+	r, err = c.Interact(ctx, o.RunID, q)
+	if !errors.Is(err, ErrUnknown) || actions != 1 || negotiated != before+1 {
+		t.Fatal("lost physical action", err)
+	}
+	support = false
+	if _, err := c.Interact(ctx, o.RunID, v1.Interaction{Kind: "status", ActionID: r.ActionID}); err != nil || actions != 2 || negotiated != before+1 {
+		t.Fatal("delivery lookup needs only UI Automation", err)
 	}
 }

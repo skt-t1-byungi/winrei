@@ -126,7 +126,7 @@ func (h *remote) Acquire(ctx context.Context, device, id string) (workspace.Leas
 		caps = append(caps, "desktop")
 	}
 	if cmd.Control {
-		caps = append(caps, v1.ControlCapability)
+		caps = controlCaps(caps, cmd.Input)
 	}
 	var replace *v1.Replacement
 	if cmd.ReplaceRun != "" {
@@ -139,6 +139,9 @@ func (h *remote) Acquire(ctx context.Context, device, id string) (workspace.Leas
 	}
 	conn, _, err := h.openTail(ctx, k, caps)
 	if cmd.Control && errors.Is(err, sshwire.Fault("unsupported")) {
+		if cmd.Input {
+			return nil, ErrNoInput
+		}
 		return nil, ErrNoControl
 	}
 	if err != nil {
@@ -170,7 +173,9 @@ func (h *remote) CurrentInput(ctx context.Context, k contract.Key) (string, erro
 
 func (cmd Launch) startRequest(id string) v1.Start {
 	mode := "foreground"
-	if cmd.Control {
+	if cmd.Input {
+		mode = "input"
+	} else if cmd.Control {
 		mode = "control"
 	} else if cmd.GUI {
 		mode = "gui"
@@ -412,12 +417,37 @@ func (h *remote) Capture(ctx context.Context, k contract.Key, id, window string)
 	if err := conn.Call(ctx, "capture", &q, &img); err != nil {
 		return Image{}, err
 	}
-	if img.PNG.Size > 160<<20 {
-		return Image{}, errors.New("the window image is too large")
-	}
-	var data bytes.Buffer
-	if err := conn.Download(ctx, img.PNG, &data); err != nil {
+	data, err := downloadImage(ctx, conn, img.PNG)
+	if err != nil {
 		return Image{}, err
 	}
-	return Image{Key: k, RunID: id, WindowID: window, PNG: data.Bytes()}, nil
+	return Image{Key: k, RunID: id, WindowID: window, PNG: data}, nil
+}
+
+func (h *remote) Snapshot(ctx context.Context, q v1.Snapshot) (v1.Shot, []byte, error) {
+	conn, err := h.open(ctx, q.Selection.Target.Key, controlCaps(desktopCaps(), true))
+	if err != nil {
+		return v1.Shot{}, nil, err
+	}
+	defer conn.Close()
+	var shot v1.Shot
+	if err := conn.Call(ctx, "snapshot", &q, &shot); err != nil {
+		return v1.Shot{}, nil, err
+	}
+	if !q.Accepts(&shot) {
+		return v1.Shot{}, nil, v1.ErrFrame
+	}
+	data, err := downloadImage(ctx, conn, shot.PNG)
+	return shot, data, err
+}
+
+func downloadImage(ctx context.Context, conn channel, slot v1.Slot) ([]byte, error) {
+	if slot.Size > 160<<20 {
+		return nil, errors.New("the window image is too large")
+	}
+	var data bytes.Buffer
+	if err := conn.Download(ctx, slot, &data); err != nil {
+		return nil, err
+	}
+	return data.Bytes(), nil
 }

@@ -470,6 +470,9 @@ func (c *console) receipt(ctx context.Context, o client.Outcome, e error, opt cl
 	n := c.outcome(ctx, r, opt)
 	if r.State == contract.Running {
 		code = 0
+		if opt.Input {
+			status["mode"] = "input"
+		}
 	}
 	evidence := false // whether --raw has something to say
 	if x := r.Exit; x != nil {
@@ -592,7 +595,10 @@ func (c *console) outcome(ctx context.Context, r contract.Result, opt client.Opt
 			if opt.Replace {
 				n.text += ", the earlier one was closed"
 			}
-			if opt.Control {
+			if opt.Input {
+				n.text += " · physical input enabled"
+				n.hint("Inspect it: winrei screenshot --out NEW.png --json %s", short(r.RunID))
+			} else if opt.Control {
 				n.hint("Inspect it: winrei elements %s", short(r.RunID))
 			} else {
 				n.hint("Capture it: winrei screenshot --out NEW.png %s", short(r.RunID))

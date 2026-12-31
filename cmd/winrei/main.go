@@ -129,6 +129,8 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 	var ui interactionOptions
 	var dest, window string
 	var rect client.Rect
+	var region v1.Rect
+	var plain bool
 	var codeIn, force bool
 	var toolCLI, toolCodex, toolClaude bool
 	choices := map[client.Side][]string{}
@@ -161,7 +163,8 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 		}
 		if v1.ControlEnabled {
 			fs.BoolVar(&opt.Control, "control", false, "allow UI Automation in this run")
-			for _, key := range []string{"control", "gui", "target", "project"} {
+			fs.BoolVar(&opt.Input, "input", false, "permit physical input for this controlled run")
+			for _, key := range []string{"control", "input", "gui", "target", "project"} {
 				f := fs.Lookup(key)
 				f.Value = &onceFlag{Value: f.Value}
 			}
@@ -193,6 +196,11 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 		switch cmd {
 		case "screenshot":
 			fs.StringVar(&window, "window", "", "window ID")
+			if v1.ControlEnabled {
+				fs.BoolVar(&plain, "plain", false, "capture without a coordinate reference")
+				fs.Func("region", "crop the visible PNG to X,Y,W,H", pixels(&region.X, &region.Y, &region.Width, &region.Height))
+				oncePerFlag(fs)
+			}
 		case "recover", "diff":
 			most = 2
 		}
@@ -201,12 +209,15 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 		for _, side := range []client.Side{client.KeepMac, client.KeepPC} {
 			fs.Func(string(side), "keep this version of a file or of all", func(s string) error { choices[side] = append(choices[side], s); return nil })
 		}
-	case "elements", "set", "invoke", "status":
+	case "elements", "set", "invoke", "click", "hover", "drag", "scroll", "press", "type", "status":
 		if !v1.ControlEnabled && cmd != "status" {
 			c.json = slices.Contains(args, "--json")
 			return c.usage("This build has no UI Automation.")
 		}
 		least, most = 1, 1
+		if cmd == "press" {
+			least, most = 2, 2
+		}
 		if v1.ControlEnabled {
 			ui.flags(fs)
 		}
@@ -231,6 +242,9 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
 	c.target = cli.Target
 	id := fs.Arg(0)
+	if cmd == "press" {
+		ui.q.Value, id = fs.Arg(0), fs.Arg(1)
+	}
 	switch {
 	case (cmd == "run" || cmd == "exec") && (len(c.argv) == 0 || c.argv[0] == "" || fs.NArg() > 0):
 		return c.usage("Put -- and the program after the options.")
@@ -240,8 +254,12 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 		return c.usage(fmt.Sprintf("%s is one argument too many. Options come first.", label(fs.Arg(most))))
 	case c.raw && c.json:
 		return c.usage("--raw and --json exclude each other.")
-	case opt.Control && given["target"] && cli.Target == "":
+	case ui.q.Physical() && !v1.ValidRun(id):
+		return c.usage("Give a run ID after the options and any key.")
+	case (opt.Control || ui.q.Physical() || v1.ControlEnabled && cmd == "screenshot") && given["target"] && cli.Target == "":
 		return c.usage("Give a nonempty target.")
+	case given["input"] && (!opt.Input || !opt.Control || !opt.GUI):
+		return c.usage("--input needs --gui --control.")
 	case given["control"] && (!opt.Control || !opt.GUI):
 		return c.usage("--control needs --gui.")
 	case opt.Exec && opt.GUI && !opt.Control:
@@ -260,6 +278,12 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 		return c.usage("Choose at least one of --cli, --codex or --claude.")
 	case (cmd == "allow" || cmd == "forget") && c.target == "":
 		return c.stop("operation", notice{text: "Name the PC with --target. The choice is saved for that PC alone."})
+	case given["plain"] && (!plain || given["region"]):
+		return c.usage("Use --plain alone or choose --region X,Y,W,H.")
+	case given["region"] && (region == (v1.Rect{}) || !(v1.Snapshot{Region: region}).ValidRegion()):
+		return c.usage("Give --region X,Y,W,H with a positive size within 32768 × 32768 pixels.")
+	case cmd == "screenshot" && v1.ControlEnabled && given["window"] && !v1.ValidRun(window):
+		return c.usage("Give a current window ID.")
 	case fs.Lookup("out") != nil:
 		if dest == "" {
 			return c.usage("Give the new file a name with --out.")
@@ -273,6 +297,7 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 		if problem := ui.check(ctx, in, given); problem != "" {
 			return c.usage(problem)
 		}
+		cmd = "interact" // c.cmd keeps the verb as typed for messages.
 	}
 	if len(c.argv) > 0 {
 		opt.Program, opt.Args = c.argv[0], c.argv[1:]
@@ -295,7 +320,7 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 	}
 	var job activity.Entry
 	switch cmd {
-	case "elements", "set", "invoke", "status", "logs", "cancel", "windows", "screenshot", "place", "conflict", "resolve", "diff", "recover":
+	case "interact", "status", "logs", "cancel", "windows", "screenshot", "place", "conflict", "resolve", "diff", "recover":
 		if id, job, err = c.locate(&cli, id, given); err != nil {
 			return c.fail("wrong-scope", err)
 		}
@@ -340,7 +365,7 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 	}
 	c.page = sync.OnceValue(func() uint32 { return cli.CodePage(ctx) })
 	switch cmd {
-	case "elements", "set", "invoke", "status", "logs", "cancel", "windows", "screenshot", "place":
+	case "interact", "status", "logs", "cancel", "windows", "screenshot", "place":
 		if job.State == "conflict" || job.State == "resolved" {
 			return c.stop("wrong-scope", notice{text: "This command never ran, because files had changed on the PC.", hints: []string{"See them: winrei conflict " + short(id)}})
 		}
@@ -373,10 +398,9 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 		o, err := cli.Run(ctx, opt)
 		stop()
 		return c.receipt(ctx, o, err, opt)
-	case "elements", "set", "invoke", "status":
-		if ui.q.Kind != "" {
-			return c.interact(ctx, cli, id, ui)
-		}
+	case "interact":
+		return c.interact(ctx, cli, id, ui)
+	case "status":
 		o, err := cli.Report(ctx, id)
 		return c.receipt(ctx, o, err, client.Options{})
 	case "cancel":
@@ -407,6 +431,9 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 		}
 		return c.answer("placement requested", notice{text: "Asked the window to move."})
 	case "screenshot":
+		if v1.ControlEnabled && !plain && (job.Input || given["region"]) {
+			return c.snapshot(ctx, cli, id, window, dest, region)
+		}
 		return c.screenshot(ctx, cli, id, window, dest)
 	}
 	return 1

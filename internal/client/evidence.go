@@ -155,18 +155,24 @@ func (c Client) WindowAction(ctx context.Context, id, window, dest string, rect 
 			if img.Key != job.Key || img.RunID != job.RunID || img.WindowID != window {
 				return ErrScope
 			}
-			cfg, e := png.DecodeConfig(bytes.NewReader(img.PNG))
-			if e != nil || int64(cfg.Width)*int64(cfg.Height) > 36000000 {
-				return errors.New("invalid window image")
-			}
-			if _, e = png.Decode(bytes.NewReader(img.PNG)); e != nil {
-				return errors.New("incomplete window image")
-			}
-			_, e = dst.Write(img.PNG)
-			return e
+			return writePNG(dst, img.PNG, 0, 0)
 		})
 	}
 	return Choose{windows}
+}
+
+// A coordinate reference is safe to expose only for its exact image size.
+func writePNG(dst io.Writer, data []byte, width, height int) error {
+	cfg, err := png.DecodeConfig(bytes.NewReader(data))
+	if err != nil || int64(cfg.Width)*int64(cfg.Height) > 36000000 ||
+		width != 0 && (cfg.Width != width || cfg.Height != height) {
+		return errors.New("invalid window image")
+	}
+	if _, err = png.Decode(bytes.NewReader(data)); err != nil {
+		return errors.New("incomplete window image")
+	}
+	_, err = dst.Write(data)
+	return err
 }
 
 func (c Client) Pull(ctx context.Context, path, dest string) error {
