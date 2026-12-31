@@ -133,7 +133,10 @@ func (w *Watch) reset() {
 		d.pin.Unpin()
 		w.dir = nil
 	}
-	w.audit = nil
+	if w.audit != nil {
+		w.audit.discard()
+		w.audit = nil
+	}
 	w.managed = nil
 	w.input = ""
 }

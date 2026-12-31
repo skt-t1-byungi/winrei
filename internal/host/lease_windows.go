@@ -143,7 +143,7 @@ func (h *Host) audit(ctx context.Context, who access.Principal, target v1.Target
 		}
 		return l.Check()
 	}
-	result, err := grant.watch.Audit(l.tree, b.Files, b.InputBytes, check)
+	result, err := grant.watch.Audit(ctx, l.tree, b.Files, b.InputBytes, l.Check)
 	if errors.Is(err, tree.ErrLimit) {
 		return nil, ErrCapacity
 	}
