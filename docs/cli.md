@@ -286,7 +286,9 @@ delay the next check. See [scoped live inspections](wire-v1.md#scoped-live-inspe
 With matching builds, [background verification](wire-v1.md#background-verification)
 uses another authenticated connection for the periodic check. A waiting
 save can proceed between read batches. No extra CLI call is needed.
-The audit produces no change receipt of its own. A `scope=changes` reply
+The watcher can keep an idle connection to the same PC for 90 seconds.
+Each update takes and releases the writer. A [single small edit](wire-v1.md#small-live-replacements)
+can skip SFTP setup. The audit produces no change receipt of its own. A `scope=changes` reply
 still covers only its listed paths. Use `winrei sync --json ID` for an
 explicit whole-input checkpoint.
 

@@ -467,7 +467,8 @@ before indexing workspace or request. Never accept a caller-supplied principal.
   Sequential offsets from zero, no gaps, read to EOF, require successful
   CLOSE even for an empty object. No listing, link, path traversal or metadata operations.
   Consume downloads before the next control request. No stage means reuse
-  only after verification. A zero-byte change requires an explicit empty slot.
+  only after verification. An empty change needs an explicit empty
+  slot or a negotiated [inline stage](#small-live-replacements).
   Issue a fresh slot on a new transaction. Expire idle pre-admission leases
   and slots after 120 seconds without control or object progress. Disconnect
   discards uncommitted stages. Reconcile a partial journal under lock before
@@ -493,7 +494,7 @@ capability requires `workspace`. It has two uses.
    plus a successful transaction and `start` grants live writes to that job.
    No foreground launch or `current`. Capabilities for desktop inspection and
    input stay independent. A peer lacking support refuses before transfer.
-2. **Update.** On a new channel request `workspace` and `sync-v1`. Send
+2. **Update.** On a dedicated update channel request `workspace` and `sync-v1`. Send
    `sync` with the [Sync record](../internal/contract/v1/frame.go) and
    receive a Lease. Example request body with synthetic identities
 
@@ -570,7 +571,7 @@ Keep `inspect-delta` and ordinary inspection semantics unchanged.
    Close the lease and reconcile in full before staging in that case.
    A success binds a fresh snapshot to the base and proposed IDs. Only the
    declared replacements can be staged.
-4. Reuse `stage` and `commit` once. Recheck target bytes, use the existing
+4. Stage each changed file, then issue a single `commit`. Recheck target bytes, use the existing
    journal and move protections, and verify the installed replacements
    under pinned handles before publishing the accepted manifest. The
    commit reply attests only to the replacements and the ownership record.
@@ -587,6 +588,26 @@ Notifications can arrive late. Never use them as proof of content or as
 authority to remove a file. Reconcile the whole tree periodically even if
 every edit succeeds. Use a full inspection on attachment, on explicit
 one-time sync and when path identity or coverage becomes uncertain.
+
+### Small live replacements
+
+An attached watcher can request `sync-inline-v1` with the prerequisites
+for `sync-changes-v1` and that capability itself. When the scoped
+inspection names exactly one changed file of 0 to 8,192 bytes, the Mac can
+send `stage-inline` with the normal `Transfer` record and `Data` (base64).
+Use an empty string for an empty file. Require an exact lease, snapshot,
+path, length and digest match. Verify the same private upload as for SFTP.
+An empty success body only acknowledges staging. Never mix slot and inline
+uploads in a snapshot. Check the live lease and grant at the pre-upload
+status request and again before staging. Recheck before the separate commit.
+Retain SFTP for multiple files, larger inputs, full transfers and older peers.
+
+After a successful `close` acknowledgement a watcher may retain the
+authenticated channel for the same job for up to 90 idle seconds.
+There is no writer between updates. Re-resolve the original selector,
+approval and pinned credentials and probe live access. Request a fresh
+lease and snapshot each time. A lost connection or uncertain commit
+requires a fresh full check. Never replay a stage on another transport.
 
 ### Background verification
 
@@ -617,8 +638,9 @@ file transfer, journal recovery, commit, receipt or process side effects.
    deadline, measured from the start of that pass.
 4. The Mac scans the source in parallel. Check that both returned IDs
    occurred in order in this watch's verified history since the scan began.
-   Compare the source against the latest verified manifest. Re-read any
-   differing paths under the normal selection and preimage checks. Require
+   Compare the source against the latest verified manifest. Re-read differing
+   paths under the normal selection and preimage checks unless a newer
+   verified replacement already did so after the Mac scan ended. Require
    ordinary reconciliation for changed structure, policy, ambiguous
    history or lost coverage. Cancel and join the reader before discarding
    its checkpoint. Never restore an older input from its result.
