@@ -102,6 +102,10 @@ func (h Hello) Accept(peer Hello) error {
 			if !h.has("live") {
 				return ErrFrame
 			}
+		case AuditCapability:
+			if !h.has(ChangesCapability) {
+				return ErrFrame
+			}
 		case DeltaCapability, ChangesCapability:
 			if !h.has(SyncCapability) {
 				return ErrFrame
@@ -188,6 +192,8 @@ func (h Hello) CheckRequest(f Frame, next uint32) error {
 		ok = true
 	case *Label:
 		ok = ValidName(b.Name)
+	case *Audit:
+		ok = h.validTarget(b.Target)
 	case *Sync:
 		ok = h.validTarget(b.Target)
 	case *Acquire:
@@ -331,6 +337,8 @@ func (f Frame) Match(response Frame) bool {
 		return r.CodePage > 0 && r.CodePage <= math.MaxUint16
 	case *Account:
 		return ValidName(r.Name)
+	case *Audited:
+		return *r == (Audited{}) || digest(r.StartID) && digest(r.EndID)
 	case *ChangesInventory:
 		q := f.Body.(*Changes)
 		return *r == (ChangesInventory{}) || validToken(r.SnapshotID) && r.BaseID == q.BaseID && r.InputID == q.InputID

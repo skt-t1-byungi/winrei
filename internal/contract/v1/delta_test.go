@@ -118,3 +118,44 @@ func TestLiveSyncChanges(t *testing.T) {
 		t.Fatal("empty changes")
 	}
 }
+
+func TestLiveSyncAudit(t *testing.T) {
+	var a v1.Audit
+	a.Target.Key.DeviceID, a.Target.Key.WorkspaceID, a.Target.Key.RequestID, a.Target.RunID = "pc", "work", "req", "run"
+	q := v1.Frame{Version: 1, Seq: 2, Op: "audit", Body: &a}
+	h := v1.Hello{DeviceID: "pc", Capabilities: []string{"workspace", v1.SyncCapability, v1.ChangesCapability, v1.AuditCapability}}
+	if (h.CheckRequest(q, 2) == nil) != v1.SyncEnabled {
+		t.Fatal("audit gate")
+	}
+	for i := range h.Capabilities {
+		other := v1.Hello{DeviceID: "pc", Capabilities: slices.Delete(slices.Clone(h.Capabilities), i, i+1)}
+		if other.CheckRequest(q, 2) == nil {
+			t.Fatal(other)
+		}
+	}
+	a.Target.Key.DeviceID = "wrong"
+	if h.CheckRequest(q, 2) == nil {
+		t.Fatal("foreign device")
+	}
+	a.Target.Key.DeviceID = "pc"
+	reply := v1.Audited{}
+	r := v1.Frame{Version: 1, Seq: 2, Op: q.Op, Reply: true, Body: &reply}
+	if !q.Match(r) {
+		t.Fatal("miss")
+	}
+	reply.StartID = strings.Repeat("a", 64)
+	if q.Match(r) {
+		t.Fatal("partial")
+	}
+	reply.EndID = strings.Repeat("b", 64)
+	for _, f := range []v1.Frame{q, r} {
+		data, err := v1.Encode(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := v1.Read(bytes.NewReader(data))
+		if err != nil || f.Reply && !q.Match(got) || !f.Reply && !got.Match(r) {
+			t.Fatal(got, err)
+		}
+	}
+}

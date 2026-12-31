@@ -68,6 +68,13 @@ const SyncCapability = "sync-v1"
 
 type Sync struct{ Target Target }
 
+// An audit checks the active job in place. It cannot reserve the writer,
+// issue a snapshot or authorize a transfer. Empty IDs require reconciliation.
+const AuditCapability = "sync-audit-v1"
+
+type Audit struct{ Target Target }
+type Audited struct{ StartID, EndID string }
+
 type Acquire struct {
 	DeviceID, WorkspaceID string
 	// Empty for a normal acquisition. A replacement reserves the specific
@@ -154,6 +161,7 @@ func op[Q, R any](capability string) operation {
 }
 
 var operations = map[string]operation{
+	"audit":           op[Audit, Audited](AuditCapability),
 	"inspect-delta":   op[Delta, DeltaInventory](DeltaCapability),
 	"inspect-changes": op[Changes, ChangesInventory](ChangesCapability),
 
