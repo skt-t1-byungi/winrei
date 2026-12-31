@@ -372,3 +372,31 @@ func TestLiveSyncGitSubdirectory(t *testing.T) {
 	r.call(0, "sync", "job-1")
 	workspacetest.Check(t, r.copy(), "source.txt", "edited")
 }
+
+func TestLiveSyncLastUntrackedFileInDirectory(t *testing.T) {
+	r := newRig(t)
+	if err := exec.Command("git", "init", "-q", r.root).Run(); err != nil {
+		t.Fatal(err)
+	}
+	r.source(".gitignore", "*.tmp\n")
+	r.source("sub/file", "old")
+	r.source("empty/file", "old")
+	r.source("sub/ignored.tmp", "skip")
+	r.call(0, "run", "--live", "--background", "--", "serve")
+	for _, name := range []string{"sub/file", "empty/file"} {
+		if err := os.Remove(filepath.Join(r.root, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.source("source.txt", "edited")
+	result, err := r.cli.Sync(t.Context(), "job-1")
+	if err != nil || result.Deleted != 2 || result.Sent != 1 {
+		t.Fatal(result, err)
+	}
+	workspacetest.Check(t, r.copy(), "source.txt", "edited")
+	for _, name := range []string{"sub/file", "empty/file", "sub/ignored.tmp"} {
+		if _, err := os.Stat(filepath.Join(r.copy(), name)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatal(name, err)
+		}
+	}
+}

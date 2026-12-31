@@ -254,11 +254,18 @@ func checkRetired(ctx context.Context, root *os.Root, m Manifest, deleted []stri
 			// returned by the time we walk its directory. Distinguish
 			// that race from a stable exclusion before stopping a watch.
 			if reason == "Git ignored" {
+				// Git also prunes directories with no eligible files left.
+				// Confirm the exact path is gone before accepting a deletion.
+				if _, err := root.Lstat(name); errors.Is(err, os.ErrNotExist) {
+					continue
+				} else if err != nil {
+					return err
+				}
 				git, err := gitFiles(ctx, root.Name())
 				if err != nil {
 					return err
 				}
-				if _, err := root.Lstat(name); git == nil || git.contains(root, name) || errors.Is(err, os.ErrNotExist) {
+				if git == nil || git.contains(root, name) {
 					return ErrSourceChanged
 				}
 			}
