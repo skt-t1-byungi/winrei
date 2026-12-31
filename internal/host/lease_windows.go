@@ -404,10 +404,11 @@ func (l *Lease) Start(ctx context.Context, q v1.Start) (*Job, contract.Result, e
 	if req.DeviceID != l.who.Device || req.WorkspaceID != l.workspace || req.RequestID == "" {
 		return nil, res, access.ErrDenied
 	}
-	if !compatibleArchitecture(q.Architecture) || q.Mode != "foreground" && q.Mode != "background" && q.Mode != "gui" {
+	control := v1.ControlEnabled && q.Mode == "control"
+	if !compatibleArchitecture(q.Architecture) || q.Mode != "foreground" && q.Mode != "background" && q.Mode != "gui" && !control {
 		return nil, res, v1.ErrFrame
 	}
-	if r := l.replace; r != nil && (q.Mode != "gui" || req.RequestID == r.Incumbent.Key.RequestID || req.Dir != r.Dir || req.Program != r.Program) {
+	if r := l.replace; r != nil && (q.Mode != "gui" && !control || req.RequestID == r.Incumbent.Key.RequestID || req.Dir != r.Dir || req.Program != r.Program) {
 		return nil, res, ErrInstance
 	}
 	if err := l.Check(); err != nil {
@@ -435,7 +436,14 @@ func (l *Lease) Start(ctx context.Context, q v1.Start) (*Job, contract.Result, e
 		if _, err := os.Lstat(receipt(l.base, req.Key)); !errors.Is(err, os.ErrNotExist) {
 			return ErrLookup
 		}
-		opts := Options{GUI: q.Mode == "gui", NoRetain: q.NoRetain, Tail: l.tail}
+		opts := Options{GUI: q.Mode == "gui" || control, NoRetain: q.NoRetain, Tail: l.tail}
+		if control {
+			var e error
+			opts.control, e = newControlRun(l.epoch)
+			if e != nil {
+				return e
+			}
+		}
 		j, res, err = l.h.launch(ctx, l.who, req, opts, dir, l.lock, release)
 		return err
 	})

@@ -63,7 +63,7 @@ identify test designs. They do not indicate completion.
 | [UI-01](spec/desktop.md#ui-01) | Model session readiness | Alpha | AT-16 |
 | [UI-02](spec/desktop.md#ui-02) | Launch and inspect a window | Alpha | AT-16, AT-17, AT-20 |
 | [UI-03](spec/desktop.md#ui-03) | Human inspection | Alpha | AT-02, AT-17 |
-| [UI-04](spec/desktop.md#ui-04) | Agent interaction | Later | AT-22 |
+| [UI-04](spec/desktop.md#ui-04) | Agent interaction · [development build](cli.md#qa-of-a-running-app-development-builds-only) | Later | AT-22 |
 | [PKG-01](spec/distribution.md#pkg-01) | Install on Mac | Alpha | AT-03, AT-18 |
 | [PKG-02](spec/distribution.md#pkg-02) | Install on Windows | Alpha | AT-03, AT-19 |
 | [PKG-03](spec/distribution.md#pkg-03) | One operational skill | Alpha | AT-18 |

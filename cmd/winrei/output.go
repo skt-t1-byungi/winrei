@@ -592,7 +592,11 @@ func (c *console) outcome(ctx context.Context, r contract.Result, opt client.Opt
 			if opt.Replace {
 				n.text += ", the earlier one was closed"
 			}
-			n.hint("Capture it: winrei screenshot --out NEW.png %s", short(r.RunID))
+			if opt.Control {
+				n.hint("Inspect it: winrei elements %s", short(r.RunID))
+			} else {
+				n.hint("Capture it: winrei screenshot --out NEW.png %s", short(r.RunID))
+			}
 		case opt.Background:
 			n.text = title(c.pc) + " · running in the background"
 			n.hint("Check: winrei status %s", short(r.RunID))

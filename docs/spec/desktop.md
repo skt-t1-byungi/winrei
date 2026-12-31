@@ -72,3 +72,9 @@ Pause input on conflict with a human or on an explicit access pause. Do not
 interact with unrelated windows, protected prompts or elevated apps outside
 the permitted context. No silent escalation. The agent selects actions,
 defines scenarios and evaluates the evidence.
+
+The [development build](../cli.md#qa-of-a-running-app-development-builds-only)
+tests semantic actions on a single explicitly controlled GUI run. Reuse
+the Host's Pause control to stop further actions. Do not infer successful
+QA from dispatch or an observed change. Physical input and control across
+a lock or user takeover remain outside this experiment.

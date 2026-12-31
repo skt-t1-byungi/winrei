@@ -185,3 +185,52 @@ func TestExpand(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestActionReceipts(t *testing.T) {
+	t.Setenv("APPDATA", t.TempDir())
+	workspacetest.Home(t)
+	r := Entry{RequestID: rand.Text(), DeviceID: "lab", WorkspaceID: "project", State: "running", RunID: "run", Control: true, GUI: true}
+	if err := Save(r); err != nil {
+		t.Fatal(err)
+	}
+	a, b := rand.Text(), rand.Text()
+	if err := Action(r, a); err != nil {
+		t.Fatal(err)
+	}
+	if err := Learn(r); err != nil {
+		t.Fatal(err)
+	}
+	if err := Action(r, b); !errors.Is(err, ErrChanged) {
+		t.Fatal("stale lookup lost action", err)
+	}
+	old := r
+	old.PendingAction = a
+	if err := Action(old, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := Action(r, b); err != nil {
+		t.Fatal(err)
+	}
+	if err := Action(old, ""); !errors.Is(err, ErrChanged) {
+		t.Fatal("late response cleared newer action", err)
+	}
+	current, err := Recent()
+	if err != nil || current[0].PendingAction != b {
+		t.Fatal(current, err)
+	}
+
+	// Another process can observe exit while the action reply is in flight.
+	done := r
+	done.State = "exited"
+	if err := Learn(done); err != nil {
+		t.Fatal(err)
+	}
+	r.PendingAction = b
+	if err := Action(r, ""); err != nil {
+		t.Fatal("could not clear confirmed action after exit", err)
+	}
+	current, err = Recent()
+	if err != nil || current[0].State != "exited" || current[0].PendingAction != "" {
+		t.Fatal("lost terminal state", current, err)
+	}
+}

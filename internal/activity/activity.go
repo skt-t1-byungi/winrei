@@ -19,6 +19,8 @@ import (
 type Entry struct {
 	Background                                                    bool `json:",omitempty"`
 	GUI                                                           bool
+	Control                                                       bool   `json:"control,omitempty"`
+	PendingAction                                                 string `json:"pendingAction,omitempty"`
 	ProgramHash                                                   string
 	DeviceID, WorkspaceID, RequestID, RunID, State, Problem, Path string
 	Updated                                                       time.Time
@@ -130,10 +132,13 @@ var ErrChanged = errors.New("receipt already identifies a different run or outco
 
 // An older lookup can arrive after another CLI has recorded completion.
 // Never let it change the accepted input, replace the run or revive a job.
-func (previous Entry) accepts(next Entry) bool {
+func (previous Entry) accepts(next Entry, clearing bool) bool {
 	if previous.DeviceID != next.DeviceID || previous.WorkspaceID != next.WorkspaceID ||
 		previous.InputID != next.InputID || previous.RunID != "" && previous.RunID != next.RunID {
 		return false
+	}
+	if clearing {
+		return true // save compares the exact run and pending action below.
 	}
 	switch previous.State {
 	case "submitting", "unknown", "running":
@@ -153,16 +158,26 @@ func (previous Entry) accepts(next Entry) bool {
 
 // Update requires an existing receipt even when the submitting process
 // still holds its original, unstamped entry.
-func Update(entry Entry) error { return save(entry, true, false) }
+func Update(entry Entry) error { return save(entry, true, false, nil) }
 
 // Learn is Update for an outcome that nobody waited for. The receipt keeps its
 // time, because the job ended at some unknown moment before now. So it also
 // stays below what was run after it, such as a conflict that needs an answer.
-func Learn(entry Entry) error { return save(entry, true, true) }
+func Learn(entry Entry) error { return save(entry, true, true, nil) }
 
-func Save(entry Entry) error { return save(entry, false, false) }
+func Save(entry Entry) error { return save(entry, false, false, nil) }
 
-func save(entry Entry, updating, keepTime bool) error {
+// Action records only the identity of an unconfirmed action. A concurrent
+// process lookup must never clear it, nor may a late reply clear a newer ID.
+func Action(entry Entry, next string) error {
+	if !entry.Control || entry.RunID == "" || (next == "") == (entry.PendingAction == "") ||
+		next != "" && (!validID(next) || entry.State != "running") {
+		return ErrChanged
+	}
+	return save(entry, true, true, &next)
+}
+
+func save(entry Entry, updating, keepTime bool, action *string) error {
 	if !validID(entry.RequestID) || entry.DeviceID == "" || entry.WorkspaceID == "" {
 		return errors.New("missing receipt identity")
 	}
@@ -188,8 +203,20 @@ func save(entry Entry, updating, keepTime bool) error {
 	entry.waiter = os.Getpid()
 	now := time.Now().UTC()
 	if i >= 0 {
-		if !entries[i].accepts(entry) {
+		// Clearing a matching delivery must preserve a newer terminal
+		// process outcome even if the reply predates that observation.
+		clearing := action != nil && *action == ""
+		if entries[i].Control != entry.Control || !entries[i].accepts(entry, clearing) {
 			return ErrChanged
+		}
+		if action != nil {
+			if entries[i].PendingAction != entry.PendingAction || entries[i].RunID != entry.RunID || *action != "" && entries[i].State != "running" {
+				return ErrChanged
+			}
+			entry = entries[i]
+			entry.PendingAction = *action
+		} else {
+			entry.PendingAction = entries[i].PendingAction
 		}
 		if entry.waiter = entries[i].waiter; !waits(entry.waiter) {
 			entry.waiter = 0
