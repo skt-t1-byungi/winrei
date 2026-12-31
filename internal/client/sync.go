@@ -186,7 +186,7 @@ func (c Client) sync(ctx context.Context, job activity.Entry, previous *watchBas
 		l := lease.(*wireLease)
 		next, verified, e := workspace.Manifest{}, workspace.Verified{}, workspace.ErrFullSync
 		if l.changes {
-			l.checkEvents = func() error { return previous.checkPending(paths) }
+			l.checkEvents = func() error { return previous.checkPending(w.Root, paths) }
 			next, verified, e = workspace.SyncChanges(ctx, w, l, base, paths)
 		}
 		if closeErr := l.Close(); closeErr != nil {
@@ -313,7 +313,7 @@ func (c Client) Watch(ctx context.Context, id string, emit func(SyncResult) erro
 			if changed == nil || !time.Now().Before(previous.fullAfter) {
 				break
 			}
-			batch := changed(false)
+			batch := changed(false).withoutTransient(root, previous.manifest)
 			if batch.full || len(batch.paths) != 0 {
 				paths = batch.paths
 				break

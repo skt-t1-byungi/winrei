@@ -188,10 +188,13 @@ Keep stdout and logs outside the watched tree.
 
 Keep the watcher running for repeated edits. On compatible development
 builds it can verify just the changed files after a full checkpoint.
-For example, after editing a selected source file, wait for a new JSON
-receipt with `state=verified`, `scope=changes` and that file in `paths`.
-Check the program separately. For edits to several files, account for all
-of them or take a full checkpoint before testing the combined result.
+After editing a selected file, look for a new `state=verified` receipt
+covering that edit. Accept either a full receipt or `scope=changes` with
+the file in `paths`. An editor's temporary name can disappear before
+inspection. An existing new file or a managed deletion requires a full
+check. If an earlier save might still be in flight, compare the expected
+input ID or request a one-time sync. Check the program separately.
+For several edits, account for all of them or take a full checkpoint.
 
 | Receipt | What was checked | When to use it |
 |---|---|---|

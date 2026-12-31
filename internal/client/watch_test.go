@@ -117,7 +117,7 @@ func TestLiveSyncChangeScope(t *testing.T) {
 }
 
 func TestLiveSyncEventDuringUpload(t *testing.T) {
-	for _, ev := range []watchEvents{{full: true}, {paths: []string{"other"}}, {paths: []string{"empty"}}} {
+	for _, ev := range []watchEvents{{full: true}, {paths: []string{"한글.txt"}}, {paths: []string{"empty"}}} {
 		c, pc := scripted(t)
 		ctx := t.Context()
 		o, err := c.Run(ctx, Options{Program: "serve", Dir: ".", Live: true, Background: true})
@@ -181,5 +181,27 @@ func TestLiveSyncScopedCommitConflict(t *testing.T) {
 		} else if !errors.Is(err, sshwire.Fault("conflict")) || r.InputID != "" {
 			t.Fatal("second failure masked", r, err)
 		}
+	}
+}
+
+func TestLiveSyncTransientEvents(t *testing.T) {
+	c, _ := scripted(t)
+	w := watchBase{manifest: workspace.Manifest{Files: []workspace.File{{Path: "empty"}, {Path: "dir/관리"}}, Excluded: []workspace.Exclusion{{Path: "omitted"}}}}
+	b := watchEvents{paths: []string{"tmp", "empty"}}.withoutTransient(c.Root, w.manifest)
+	if b.full || !slices.Equal(b.paths, []string{"empty"}) {
+		t.Fatal(b)
+	}
+	for _, name := range []string{"dir/관리", "DIR/관리", "omitted", ".git/index", ".gitignore", "winrei.yaml", "empty/child"} {
+		if !(watchEvents{paths: []string{name}}).withoutTransient(c.Root, w.manifest).full {
+			t.Fatal("discarded", name)
+		}
+	}
+	w.poll = func(bool) watchEvents { return watchEvents{paths: []string{"temp"}} }
+	if err := w.checkPending(c.Root, []string{"empty"}); err != nil {
+		t.Fatal(err)
+	}
+	workspacetest.Write(t, c.Root, "temp", "actual addition")
+	if err := w.checkPending(c.Root, []string{"empty"}); !errors.Is(err, workspace.ErrSourceChanged) {
+		t.Fatal("new input missed", err)
 	}
 }

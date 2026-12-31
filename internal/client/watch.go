@@ -1,13 +1,17 @@
 package client
 
 import (
+	"errors"
 	"io/fs"
+	"os"
+	"path"
 	"slices"
 	"strings"
 	"unicode/utf8"
 
 	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
+	"golang.org/x/text/unicode/norm"
 )
 
 // Notifications select candidates, never bytes or deletion instructions.
@@ -41,15 +45,63 @@ func watchPaths(root, events string) watchEvents {
 	return batch
 }
 
+// An editor can rename a temporary file over its target. FSEvents then
+// names both. Discard only a vanished, previously unknown file. Never
+// suppress a managed deletion, a policy change or a possible disk alias.
+func (b watchEvents) withoutTransient(root string, m workspace.Manifest) watchEvents {
+	if b.full || len(b.paths) == 0 {
+		return b
+	}
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		return watchEvents{full: true}
+	}
+	defer dir.Close()
+	var missing map[string]bool
+	kept := b.paths[:0]
+	key := func(name string) string { return strings.ToUpper(norm.NFC.String(name)) }
+	for _, name := range b.paths {
+		if _, err := dir.Lstat(name); err == nil {
+			kept = append(kept, name)
+			continue
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return watchEvents{full: true}
+		}
+		lower := strings.ToLower(name)
+		if lower == "winrei.yaml" || path.Base(lower) == ".gitignore" || strings.Contains("/"+lower+"/", "/.git/") {
+			return watchEvents{full: true}
+		}
+		if missing == nil {
+			missing = make(map[string]bool)
+		}
+		missing[key(name)] = true
+	}
+	if len(missing) == 0 {
+		return b
+	}
+	for _, f := range m.Files {
+		if missing[key(f.Path)] {
+			return watchEvents{full: true}
+		}
+	}
+	for _, f := range m.Excluded {
+		if missing[key(f.Path)] {
+			return watchEvents{full: true}
+		}
+	}
+	b.paths = kept
+	return b
+}
+
 // Before committing, drain changes generated during staging. An edit outside
 // this batch can change selection (for example a newly sensitive sibling).
 // ErrSourceChanged discards these hints and forces a fresh full inspection.
 // Edited paths are themselves rehashed again after the commit.
-func (w *watchBase) checkPending(paths []string) error {
+func (w *watchBase) checkPending(root string, paths []string) error {
 	if w.poll == nil {
 		return nil
 	}
-	b := w.poll(true)
+	b := w.poll(true).withoutTransient(root, w.manifest)
 	if b.full || slices.ContainsFunc(b.paths, func(name string) bool { return !slices.Contains(paths, name) }) {
 		return workspace.ErrSourceChanged
 	}
