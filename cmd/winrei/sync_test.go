@@ -153,7 +153,7 @@ func TestLiveSyncSelection(t *testing.T) {
 }
 
 func TestLiveSyncExternalIgnores(t *testing.T) {
-	for _, mode := range []string{"parent", "info", "excluded", "global", "hidden", "case"} {
+	for _, mode := range []string{"parent", "info", "excluded", "global", "hidden", "case", "alias", "hidden-alias"} {
 		t.Run(mode, func(t *testing.T) {
 			r := newRig(t)
 			top := r.root
@@ -169,6 +169,9 @@ func TestLiveSyncExternalIgnores(t *testing.T) {
 				name = filepath.Join(top, ".git", "info", "exclude")
 			case "excluded":
 				r.source("winrei.yaml", "exclude: [.gitignore]\n")
+			case "alias", "hidden-alias":
+				name = filepath.Join(top, "sub", ".GITIGNORE")
+				r.source("sub/local-only.txt", "private")
 			case "hidden":
 				r.source(".git/info/exclude", ".gitignore\n")
 				name = filepath.Join(top, "sub", ".gitignore")
@@ -183,16 +186,27 @@ func TestLiveSyncExternalIgnores(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if mode != "hidden" {
+			if mode != "hidden" && mode != "alias" && mode != "hidden-alias" {
 				r.source("local-only.txt", "private")
 			}
 			r.source("keep.txt", "keep")
 			pattern := "local-only.txt\n"
+			if mode == "hidden-alias" {
+				pattern = "*\n"
+			}
 			if mode == "case" {
 				pattern = "LOCAL-ONLY.TXT\n"
 			}
 			if err := os.WriteFile(name, []byte(pattern), 0600); err != nil {
 				t.Fatal(err)
+			}
+			if mode == "alias" || mode == "hidden-alias" {
+				if _, err := os.Stat(filepath.Join(top, "sub", ".gitignore")); errors.Is(err, os.ErrNotExist) {
+					t.Skip("case-sensitive file system")
+				}
+				if err := exec.Command("git", "-C", top, "check-ignore", "-q", "sub/local-only.txt").Run(); err != nil {
+					t.Fatal(err)
+				}
 			}
 			r.call(0, "run", "--live", "--background", "--", "serve")
 			if mode == "case" {

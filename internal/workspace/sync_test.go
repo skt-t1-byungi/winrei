@@ -458,7 +458,7 @@ func TestLiveSyncRepositoryChangeDuringInspect(t *testing.T) {
 }
 
 func TestLiveSyncExternalConfigDuringUpload(t *testing.T) {
-	for _, mode := range []string{"global", "include"} {
+	for _, mode := range []string{"global", "include", "branch"} {
 		t.Run(mode, func(t *testing.T) {
 			workspacetest.Home(t)
 			opts, h, _ := pair(t)
@@ -469,10 +469,16 @@ func TestLiveSyncExternalConfigDuringUpload(t *testing.T) {
 				put(t, home, ".gitconfig", "[include]\n path = settings\n")
 				name = filepath.Join(home, "settings")
 			}
-			if err := exec.Command("git", "init", "-q", opts.Root).Run(); err != nil {
+			if err := exec.Command("git", "init", "-q", "-b", "dev", opts.Root).Run(); err != nil {
 				t.Fatal(err)
 			}
 			put(t, home, "ignore", "b\n")
+			if mode == "branch" {
+				put(t, home, ".gitconfig", "[includeIf \"onbranch:restricted\"]\n path = settings\n")
+				if err := exec.Command("git", "config", "--file", filepath.Join(home, "settings"), "core.excludesFile", filepath.Join(home, "ignore")).Run(); err != nil {
+					t.Fatal(err)
+				}
+			}
 			put(t, opts.Root, "a", "first")
 			put(t, opts.Root, "b", "private")
 			peer := inject{h, func(l workspace.Lease) workspace.Lease {
@@ -480,8 +486,15 @@ func TestLiveSyncExternalConfigDuringUpload(t *testing.T) {
 					if f.Path != "a" {
 						t.Fatal("staged after external configuration changed", f.Path)
 					}
-					if err := exec.Command("git", "config", "--file", name, "core.excludesFile", filepath.Join(home, "ignore")).Run(); err != nil {
+					change := exec.Command("git", "config", "--file", name, "core.excludesFile", filepath.Join(home, "ignore"))
+					if mode == "branch" {
+						change = exec.Command("git", "-C", opts.Root, "symbolic-ref", "HEAD", "refs/heads/restricted")
+					}
+					if err := change.Run(); err != nil {
 						t.Fatal(err)
+					}
+					if err := exec.Command("git", "-C", opts.Root, "check-ignore", "-q", "b").Run(); err != nil {
+						t.Fatal("expected b to be ignored", err)
 					}
 					return r
 				}}

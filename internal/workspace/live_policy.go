@@ -23,7 +23,8 @@ type liveRules struct {
 	common     []string
 	marks      map[string]string
 	ignoreCase string
-	// A new index is allowed on the next scan, but invalidates this upload.
+	// The index and HEAD (includeIf.onbranch) can change Git eligibility
+	// during an upload. Reevaluate them on a fresh scan.
 	during map[string]string
 }
 
@@ -47,9 +48,9 @@ func gitRules(ctx context.Context, root string, cfg config) (rules *liveRules, e
 			rules, err = nil, ctx.Err()
 		}
 	}()
-	out, err := gitCommand(ctx, root, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-path", "info/exclude", "--git-path", "config", "--git-path", "config.worktree", "--git-path", "index").Output()
+	out, err := gitCommand(ctx, root, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-path", "info/exclude", "--git-path", "config", "--git-path", "config.worktree", "--git-path", "index", "--git-path", "HEAD").Output()
 	parts := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
-	if err != nil || len(parts) != 5 || !filepath.IsAbs(parts[0]) || !filepath.IsAbs(parts[1]) {
+	if err != nil || len(parts) != 6 || !filepath.IsAbs(parts[0]) || !filepath.IsAbs(parts[1]) {
 		return nil, errGitRules
 	}
 	top, err := localfs.Resolve(parts[0])
@@ -101,7 +102,7 @@ func gitRules(ctx context.Context, root string, cfg config) (rules *liveRules, e
 	// A directory with no eligible files is pruned from the normal walk.
 	// Git may still be using an ignored .gitignore inside that directory.
 	// --directory collapses ignored subtrees, whose own rules are inert.
-	hidden, err := gitCommand(ctx, root, "ls-files", "-z", "--others", "--ignored", "--directory", "--exclude-standard", "--", ":(glob)**/.gitignore").Output()
+	hidden, err := gitCommand(ctx, root, "ls-files", "-z", "--others", "--ignored", "--directory", "--exclude-standard", "--", ":(glob,icase)**/.gitignore").Output()
 	if err != nil {
 		return nil, errGitRules
 	}
@@ -117,7 +118,7 @@ hiddenRules:
 				continue hiddenRules
 			}
 		}
-		if err := r.remember(filepath.Join(root, string(name))); err != nil {
+		if err := r.remember(filepath.Join(root, path.Dir(string(name)), ".gitignore")); err != nil {
 			return nil, err
 		}
 	}

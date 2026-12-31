@@ -15,6 +15,7 @@ import (
 	"runtime"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 )
@@ -144,8 +145,11 @@ func scan(ctx context.Context, root *os.Root, opts Options) (Manifest, error) {
 		if path.Base(name) == ".git" && name != ".git" {
 			return fmt.Errorf("exclude the nested repository %q or select it as a separate project", path.Dir(name))
 		}
-		if m.rules != nil && path.Base(name) == ".gitignore" {
-			if err := m.rules.remember(filepath.Join(root.Name(), name)); err != nil {
+		// Use Git's lookup spelling so aliases on case-insensitive volumes
+		// match the per-upload check. A different file on a case-sensitive
+		// volume cannot act as an ignore rule.
+		if m.rules != nil && strings.EqualFold(path.Base(name), ".gitignore") {
+			if err := m.rules.remember(filepath.Join(root.Name(), path.Dir(name), ".gitignore")); err != nil {
 				return err
 			}
 		}
