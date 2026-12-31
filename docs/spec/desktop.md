@@ -76,5 +76,9 @@ defines scenarios and evaluates the evidence.
 The [development build](../cli.md#qa-of-a-running-app-development-builds-only)
 tests semantic actions on a single explicitly controlled GUI run. Reuse
 the Host's Pause control to stop further actions. Do not infer successful
-QA from dispatch or an observed change. Physical input and control across
-a lock or user takeover remain outside this experiment.
+QA from dispatch or an observed change. Physical input needs an additional grant at launch.
+Scope it to the foreground client of that run using a fresh element or
+window image. Keep each gesture bounded. Require a new observation when
+a target changes. On interruption stop new actions, release only the
+inputs this gesture pressed and preserve uncertain delivery. Keep browser
+automation and control across a lock or user takeover out of scope.

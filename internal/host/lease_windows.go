@@ -404,7 +404,7 @@ func (l *Lease) Start(ctx context.Context, q v1.Start) (*Job, contract.Result, e
 	if req.DeviceID != l.who.Device || req.WorkspaceID != l.workspace || req.RequestID == "" {
 		return nil, res, access.ErrDenied
 	}
-	control := v1.ControlEnabled && q.Mode == "control"
+	control := v1.ControlEnabled && (q.Mode == "control" || q.Mode == "input")
 	if !compatibleArchitecture(q.Architecture) || q.Mode != "foreground" && q.Mode != "background" && q.Mode != "gui" && !control {
 		return nil, res, v1.ErrFrame
 	}
@@ -439,7 +439,7 @@ func (l *Lease) Start(ctx context.Context, q v1.Start) (*Job, contract.Result, e
 		opts := Options{GUI: q.Mode == "gui" || control, NoRetain: q.NoRetain, Tail: l.tail}
 		if control {
 			var e error
-			opts.control, e = newControlRun(l.epoch)
+			opts.control, e = newControlRun(l.epoch, q.Mode == "input")
 			if e != nil {
 				return e
 			}

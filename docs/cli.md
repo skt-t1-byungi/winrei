@@ -247,3 +247,42 @@ winrei screenshot --out result.png R
   evidence and report the gap. A paused Host, user input or a changed
   window can end control. Taking a screenshot that wakes a sleeping
   display may also register as input. Stop and leave the user's app open.
+
+### Mouse, keyboard and image coordinates
+
+For an authorized test on a dedicated, unlocked Windows desktop, add
+`--input` to the controlled launch. This exposes the real session cursor and
+keyboard. Keep the app in front. Windows may flash its taskbar button
+during an input request. Stop with Host Pause. Windows can switch
+targets between the final check and input delivery. Keep people, unrelated
+apps and sensitive data off this desktop.
+
+Use the [drawing fixture](../testdata/uia/Canvas.md) to try the following.
+Substitute the returned run, window and capture IDs for R, W and C.
+Choose the points from **your** original PNG. The numbers are examples.
+
+```sh
+winrei run --gui --control --input -- '.\Canvas.exe' demo
+winrei windows R
+winrei screenshot --window W --out before.png --json R
+winrei mark --at 144,198 --out point.png before.png
+winrei drag --window W --capture C --from 144,198 --to 339,260 R
+winrei screenshot --window W --out dropped.png R
+winrei press --window W Ctrl+S R
+winrei screenshot --window W --out saved.png R
+```
+
+- Image coordinates start at zero. With `--region X,Y,W,H`, measure from
+  the cropped PNG's top left. Use the actual PNG dimensions even on a
+  scaled monitor. `mark` makes a local preview without contacting Windows.
+- Use a fresh capture after an action or a changed window. Captures expire
+  within 60 seconds. Animations can invalidate a capture. `--plain` requests
+  an ordinary full-window image without a capture ID.
+- Use `click`, `hover` or `scroll` with `--element E` or `--capture C --at X,Y`.
+  Select `--button right` or `--button double` for a non-default click.
+  Scroll with `--up N` or `--down N` for 1–10 wheel steps. For a focused,
+  writable edit, pipe literal text to `type --element E --value-stdin R`.
+  Check `help all` for supported keys. Do not use a password or paste secrets.
+- If an action is uncertain, look up its receipt before doing anything else.
+  Stop on conflict. Verify the saved document and expected point in a new
+  instance even if the app shows success.

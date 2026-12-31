@@ -102,6 +102,10 @@ func (h Hello) Accept(peer Hello) error {
 			if !h.has("live") {
 				return ErrFrame
 			}
+		case InputCapability:
+			if !ControlEnabled || !h.has(ControlCapability) {
+				return ErrFrame
+			}
 		case ControlCapability:
 			if !ControlEnabled || !h.has("desktop") {
 				return ErrFrame
@@ -202,10 +206,12 @@ func (h Hello) CheckRequest(f Frame, next uint32) error {
 		ok = b.LeaseID != "" && validToken(b.SnapshotID) && digest(b.InputID) && workspace.CheckFilePaths(paths) == nil
 	case *Pull:
 		ok = b.LeaseID != "" && withinPathLimit(b.Path) && workspace.CheckFilePaths([]workspace.File{{Path: b.Path}}) == nil
-	case *Interaction:
+	case *Snapshot:
 		ok = h.validTarget(b.Selection.Target) && b.Valid()
+	case *Interaction:
+		ok = h.validTarget(b.Selection.Target) && b.Valid() && (!b.Physical() || h.has(InputCapability))
 	case *Start:
-		mode := b.Mode == "foreground" || b.Mode == "background" && h.has("live") || b.Mode == "gui" && h.has("desktop") || b.Mode == "control" && h.has(ControlCapability)
+		mode := b.Mode == "foreground" || b.Mode == "background" && h.has("live") || b.Mode == "gui" && h.has("desktop") || b.Mode == "control" && h.has(ControlCapability) || b.Mode == "input" && h.has(InputCapability)
 		ok = mode && h.has("workspace") && b.LeaseID != "" && h.validKey(b.Request.Key) && validLaunch(b.Request, b.Architecture)
 	case *Lookup:
 		ok = h.validKey(b.Key) && digest(b.InputID) && (b.RunID == "" || ValidRun(b.RunID))
@@ -334,6 +340,8 @@ func (f Frame) Match(response Frame) bool {
 		}
 	case *Observation:
 		return f.Body.(*Interaction).Accepts(r)
+	case *Shot:
+		return f.Body.(*Snapshot).Accepts(r)
 	case *Image:
 		return r.Selection == *f.Body.(*Selection) && r.PNG.valid() && r.PNG.Size > 0
 	case *contract.Result:

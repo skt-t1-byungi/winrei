@@ -175,9 +175,13 @@ func (c *control) evidence(f v1.Frame) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		file := workspace.File{Size: int64(len(png)), SHA256: fmt.Sprintf("%x", sha256.Sum256(png))}
-		slot, err := c.store.Download(file, io.NopCloser(bytes.NewReader(png)))
+		slot, err := c.downloadPNG(png)
 		return &v1.Image{Selection: *q, PNG: slot}, err
 	}
 	return nil, v1.ErrFrame
+}
+
+func (c *control) downloadPNG(png []byte) (v1.Slot, error) {
+	file := workspace.File{Size: int64(len(png)), SHA256: fmt.Sprintf("%x", sha256.Sum256(png))}
+	return c.store.Download(file, io.NopCloser(bytes.NewReader(png)))
 }

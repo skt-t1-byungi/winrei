@@ -52,6 +52,15 @@ func (h *uiHost) Interact(_ context.Context, q v1.Interaction) (v1.Observation, 
 		if h.change == "stale" || h.change == "not-found" {
 			return v1.Observation{}, sshwire.Fault(h.change)
 		}
+	case "click", "hover", "drag", "scroll", "press", "type":
+		switch {
+		case h.lost:
+			return v1.Observation{}, io.EOF
+		case q.Input.CaptureID == "old":
+			return v1.Observation{}, sshwire.Fault("stale")
+		case h.change == "wrong":
+			r.ActionID = "wrong"
+		}
 	case "invoke":
 		switch {
 		case h.lost:
@@ -76,10 +85,15 @@ func TestControlOptions(t *testing.T) {
 	t.Setenv("APPDATA", t.TempDir())
 	r := newStudio(t)
 	all, _ := r.call(0, "help", "all")
-	if strings.Contains(all, "--control") != v1.ControlEnabled {
-		t.Fatal(all)
+	for _, flag := range []string{"--control", "--input", "--region", "click [", "press ["} {
+		if strings.Contains(all, flag) != v1.ControlEnabled {
+			t.Fatal(all)
+		}
 	}
 	if !v1.ControlEnabled {
+		r.call(2, "run", "--gui", "--input", "--", "app")
+		r.call(2, "press", "Enter", "job-1")
+		r.call(2, "screenshot", "--region", "1,2,3,4", "--out", "new.png", "job-1")
 		r.call(2, "run", "--gui", "--control", "--", "app")
 		r.call(2, "elements", "job-1")
 		r.call(2, "status", "--action", "A", "job-1")

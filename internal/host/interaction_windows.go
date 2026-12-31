@@ -17,7 +17,6 @@ import (
 
 // One UIA call per desktop worker. A stuck provider keeps this slot, never
 // the policy lock. The tray, cancellation and action lookup remain available.
-var interactionSlot = make(chan struct{}, 1)
 var lastInput = windows.NewLazySystemDLL("user32.dll").NewProc("GetLastInputInfo")
 
 func inputTick() (uint32, error) {
@@ -32,6 +31,8 @@ func inputTick() (uint32, error) {
 // cannot be rearmed by reconnecting, relisting windows or resuming the Host.
 type controlRun struct {
 	epoch                 string
+	input                 bool
+	frame                 *visualFrame
 	tick                  uint32
 	mu                    sync.Mutex
 	closed, busy, stopped bool
@@ -40,12 +41,12 @@ type controlRun struct {
 	engine                desktop.Automation
 }
 
-func newControlRun(epoch string) (*controlRun, error) {
+func newControlRun(epoch string, input bool) (*controlRun, error) {
 	tick, err := inputTick()
 	if err != nil {
 		return nil, err
 	}
-	return &controlRun{epoch: epoch, tick: tick, actions: make(map[string]string)}, nil
+	return &controlRun{epoch: epoch, input: input, tick: tick, actions: make(map[string]string)}, nil
 }
 
 func (r *controlRun) close() {
@@ -117,7 +118,7 @@ func (c *control) interact(ctx context.Context, q v1.Interaction) (*v1.Observati
 	h, t := c.gate.host, q.Selection.Target
 	var job *Job
 	if err := h.managed(c.who, t.Key, t.RunID, func(j *Job) error {
-		if j.control == nil || j.targets == nil {
+		if j.control == nil || j.targets == nil || q.Physical() && !j.control.input {
 			return access.ErrDenied
 		}
 		job = j
@@ -144,7 +145,7 @@ func (c *control) interact(ctx context.Context, q v1.Interaction) (*v1.Observati
 		<-interactionSlot
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second+time.Duration(q.WaitMS)*time.Millisecond)
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second+desktop.InputAllowance(q)+time.Duration(q.WaitMS)*time.Millisecond)
 	defer cancel()
 	type result struct {
 		obs v1.Observation
@@ -168,8 +169,12 @@ func (c *control) interact(ctx context.Context, q v1.Interaction) (*v1.Observati
 				if j != job {
 					return ErrInstance
 				}
-				if err := r.checkInput(inputTick()); err != nil {
-					return err
+				// Dispatch checks each event's marker after admission. A tick
+				// comparison alone would classify our own drag as interruption.
+				if !admitted || !q.Physical() {
+					if err := r.checkInput(inputTick()); err != nil {
+						return err
+					}
 				}
 				return ctx.Err()
 			})
@@ -192,6 +197,17 @@ func (c *control) interact(ctx context.Context, q v1.Interaction) (*v1.Observati
 					r.engine = desktop.Automation{}
 				}
 				r.window = q.Selection.WindowID
+				frame := r.frame
+				if q.ActionID != "" || frame != nil && frame.request.Selection != q.Selection {
+					r.frame = nil
+				}
+				if q.Physical() {
+					res.err = r.dispatch(windows.Handle(raw), w, q, frame, check, admit)
+					if res.err == nil {
+						res.obs = v1.Observation{Selection: q.Selection, ActionID: q.ActionID, State: "dispatched"}
+					}
+					return
+				}
 				res.obs, res.err = r.engine.Inspect(windows.Handle(raw), w, q, admit)
 			})
 			if err != nil {

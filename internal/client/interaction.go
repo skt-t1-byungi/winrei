@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"io"
 	"slices"
 
 	"github.com/skt-t1-byungi/winrei/internal/activity"
@@ -12,6 +13,16 @@ import (
 )
 
 var ErrNoControl = errors.New("UI Automation requires a compatible Host and an app started with --gui --control")
+
+var ErrNoInput = errors.New("physical input requires a compatible Host and an app started with --gui --control --input")
+
+func controlCaps(caps []string, input bool) []string {
+	caps = append(caps, v1.ControlCapability)
+	if input {
+		caps = append(caps, v1.InputCapability)
+	}
+	return caps
+}
 
 type controller interface {
 	Interact(context.Context, v1.Interaction) (v1.Observation, error)
@@ -25,13 +36,93 @@ func (e beforeAction) Unwrap() error { return e.error }
 
 func (h *remote) Interact(ctx context.Context, q v1.Interaction) (v1.Observation, error) {
 	var r v1.Observation
-	conn, err := h.open(ctx, q.Selection.Target.Key, append(desktopCaps(), v1.ControlCapability))
+	conn, err := h.open(ctx, q.Selection.Target.Key, controlCaps(desktopCaps(), q.Physical()))
 	if err != nil {
 		return r, beforeAction{err}
 	}
 	defer conn.Close()
 	err = conn.Call(ctx, "interact", &q, &r)
 	return r, err
+}
+
+func (c Client) controlledRun(id string, input bool) (activity.Entry, error) {
+	_, key, err := c.scope()
+	if err != nil {
+		return activity.Entry{}, err
+	}
+	entry, err := find(key, id)
+	if err != nil {
+		return activity.Entry{}, err
+	}
+	if input && !entry.Input {
+		return activity.Entry{}, ErrNoInput
+	}
+	if !entry.GUI || !entry.Control {
+		return activity.Entry{}, ErrNoControl
+	}
+	return entry, nil
+}
+
+func (c Client) controlWindow(ctx context.Context, id, window string, entry *activity.Entry) (v1.Selection, error) {
+	job, windows, err := c.windows(ctx, id)
+	if err != nil {
+		return v1.Selection{}, err
+	}
+	if job.Key != keyFor(*entry) || entry.RunID != "" && entry.RunID != job.RunID {
+		return v1.Selection{}, ErrScope
+	}
+	if window == "" && len(windows) == 1 {
+		window = windows[0].ID
+	}
+	if !slices.ContainsFunc(windows, func(w Window) bool { return w.ID == window }) {
+		return v1.Selection{}, Choose{Windows: windows}
+	}
+	entry.RunID, entry.State = job.RunID, string(job.State)
+	return v1.Selection{Target: v1.Target{Key: job.Key, RunID: job.RunID}, WindowID: window}, nil
+}
+
+type snapshotter interface {
+	Snapshot(context.Context, v1.Snapshot) (v1.Shot, []byte, error)
+}
+
+// Snapshot publishes the PNG and its coordinate reference together. Never
+// substitute a plain capture when the Host refuses the requested snapshot.
+func (c Client) Snapshot(ctx context.Context, id, window, dest string, region v1.Rect) (v1.Shot, error) {
+	h, ok := c.Host.(snapshotter)
+	if !v1.ControlEnabled || !ok {
+		return v1.Shot{}, ErrNoControl
+	}
+	q := v1.Snapshot{Region: region}
+	if !q.ValidRegion() {
+		return v1.Shot{}, v1.ErrFrame
+	}
+	entry, err := c.controlledRun(id, false)
+	if err != nil {
+		return v1.Shot{}, err
+	}
+	q.Selection, err = c.controlWindow(ctx, id, window, &entry)
+	if err != nil {
+		return v1.Shot{}, err
+	}
+	if !q.Valid() {
+		return v1.Shot{}, v1.ErrFrame
+	}
+	var shot v1.Shot
+	err = saveNew(dest, func(dst io.Writer) error {
+		r, data, err := h.Snapshot(ctx, q)
+		if err != nil {
+			return c.explain(ctx, id, err)
+		}
+		if !q.Accepts(&r) || r.PNG.Size != int64(len(data)) {
+			return v1.ErrFrame
+		}
+		shot = r
+		return writePNG(dst, data, int(r.Bounds.Width), int(r.Bounds.Height))
+	})
+	if err != nil {
+		return v1.Shot{}, err
+	}
+	return shot, nil
 }
 
 // Interact binds a request to a recorded run and its current window. Only
@@ -47,41 +138,27 @@ func (c Client) Interact(ctx context.Context, id string, q v1.Interaction) (v1.O
 		q.AutomationID != "" && q.Selection.WindowID == "" {
 		return empty, ErrScope
 	}
-	_, key, err := c.scope()
+	entry, err := c.controlledRun(id, q.Physical())
 	if err != nil {
 		return empty, err
 	}
-	entry, err := find(key, id)
-	if err != nil {
-		return empty, err
+	write := q.Kind != "elements" && q.Kind != "status"
+	if write && entry.PendingAction != "" {
+		target := v1.Target{Key: keyFor(entry), RunID: entry.RunID}
+		return v1.Observation{Selection: v1.Selection{Target: target}, ActionID: entry.PendingAction, State: "unknown"}, ErrUnknown
 	}
-	if !entry.GUI || !entry.Control {
-		return empty, ErrNoControl
-	}
-	q.Selection.Target = v1.Target{Key: keyFor(entry), RunID: entry.RunID}
 	if q.Kind == "status" {
 		// Consult the action even if the job closed or the PC locked.
-		if _, err := c.ready(ctx, key, false); err != nil {
+		q.Selection.Target = v1.Target{Key: keyFor(entry), RunID: entry.RunID}
+		if _, err := c.ready(ctx, keyFor(entry), false); err != nil {
 			return empty, err
 		}
 	} else {
-		job, windows, err := c.windows(ctx, id)
+		q.Selection, err = c.controlWindow(ctx, id, q.Selection.WindowID, &entry)
 		if err != nil {
 			return empty, err
 		}
-		if job.Key != keyFor(entry) || entry.RunID != "" && entry.RunID != job.RunID {
-			return empty, ErrScope
-		}
-		q.Selection.Target.RunID = job.RunID
-		entry.RunID, entry.State = job.RunID, string(job.State)
-		if q.Selection.WindowID == "" && len(windows) == 1 {
-			q.Selection.WindowID = windows[0].ID
-		}
-		if !slices.ContainsFunc(windows, func(w Window) bool { return w.ID == q.Selection.WindowID }) {
-			return empty, Choose{Windows: windows}
-		}
 	}
-	write := q.Kind != "elements" && q.Kind != "status"
 	if write {
 		q.ActionID = rand.Text()
 	}
@@ -92,9 +169,6 @@ func (c Client) Interact(ctx context.Context, id string, q v1.Interaction) (v1.O
 		return empty, err
 	}
 	if write {
-		if entry.PendingAction != "" {
-			return v1.Observation{Selection: v1.Selection{Target: q.Selection.Target}, ActionID: entry.PendingAction, State: "unknown"}, ErrUnknown
-		}
 		if err := activity.Action(entry, q.ActionID); err != nil {
 			return empty, ErrReceipt
 		}

@@ -669,7 +669,12 @@ func (c *console) window(ctx context.Context, cli client.Client, id, dest string
 	}
 	code, n := c.explain("operation", err)
 	if choose, ok := errors.AsType[client.Choose](err); ok && len(choose.Windows) > 0 && c.cmd == "screenshot" {
-		n.hint("Use: %s", command("screenshot", "--window", choose.Windows[0].ID, "--out", dest, short(id)))
+		words := []string{"screenshot", "--window", choose.Windows[0].ID}
+		if c.plainCapture {
+			words = append(words, "--plain")
+		}
+		words = append(words, "--out", dest, short(id))
+		n.hint("Use: %s", command(words...))
 	}
 	return c.stop(code, n)
 }

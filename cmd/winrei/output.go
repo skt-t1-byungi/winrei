@@ -23,16 +23,17 @@ import (
 )
 
 type console struct {
-	out, err  io.Writer
-	width     func() int // of the terminal behind err, 0 without one
-	json, raw bool
-	cmd       string
-	options   []string       // as typed, for a command to run next
-	argv      []string       // the program and its arguments
-	target    string         // the PC as named by the user
-	ran       bool           // the PC comes from the record of a command
-	pc        devices.Device // empty until it is known
-	page      func() uint32  // asks the PC for the code page of its console
+	out, err     io.Writer
+	width        func() int // of the terminal behind err, 0 without one
+	json, raw    bool
+	plainCapture bool
+	cmd          string
+	options      []string       // as typed, for a command to run next
+	argv         []string       // the program and its arguments
+	target       string         // the PC as named by the user
+	ran          bool           // the PC comes from the record of a command
+	pc           devices.Device // empty until it is known
+	page         func() uint32  // asks the PC for the code page of its console
 }
 
 // A notice is what WinRei itself says. Its first line starts with winrei: and
@@ -470,6 +471,9 @@ func (c *console) receipt(ctx context.Context, o client.Outcome, e error, opt cl
 	n := c.outcome(ctx, r, opt)
 	if r.State == contract.Running {
 		code = 0
+		if opt.Input {
+			status["mode"] = "input"
+		}
 	}
 	evidence := false // whether --raw has something to say
 	if x := r.Exit; x != nil {
@@ -592,7 +596,10 @@ func (c *console) outcome(ctx context.Context, r contract.Result, opt client.Opt
 			if opt.Replace {
 				n.text += ", the earlier one was closed"
 			}
-			if opt.Control {
+			if opt.Input {
+				n.text += " · physical input enabled"
+				n.hint("Inspect it: winrei screenshot --out NEW.png --json %s", short(r.RunID))
+			} else if opt.Control {
 				n.hint("Inspect it: winrei elements %s", short(r.RunID))
 			} else {
 				n.hint("Capture it: winrei screenshot --out NEW.png %s", short(r.RunID))

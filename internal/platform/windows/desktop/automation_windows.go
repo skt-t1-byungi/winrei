@@ -22,6 +22,7 @@ type automationSession struct {
 	client, walker *automationObject
 	window         *stamp
 	refs           map[string]elementRef
+	hits           [2]*automationObject
 }
 
 type elementRef struct {
@@ -30,6 +31,7 @@ type elementRef struct {
 }
 
 func (s *automationSession) forget() {
+	s.clearHits()
 	for _, ref := range s.refs {
 		ref.node.release()
 	}

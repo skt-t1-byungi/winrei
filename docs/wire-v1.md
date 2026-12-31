@@ -551,7 +551,7 @@ desktop and the approved interactive session. Wire modes are lowercase
 The `winrei_uia` build tag gates capability `control-v2`, which requires
 `desktop`. Reject the earlier experimental `control` capability to avoid
 missing toggle verification or misreading omitted fields. The ordinary v1 records and golden transcript stay unchanged.
-Only `Start.Mode = "control"` grants a managed GUI run this capability.
+Only `Start.Mode = "control"` or `"input"` grants a managed GUI run this capability.
 Do not downgrade the mode or attach to an existing app on refusal.
 
 - `interact` takes an [Interaction](../internal/contract/v1/interaction.go).
@@ -582,3 +582,32 @@ Do not downgrade the mode or attach to an existing app on refusal.
   An already issued provider call may finish. The worker bounds its wait
   independently of access checks and refuses overlapping operations.
   A hung provider can keep the desktop slot busy until it returns.
+
+## Experimental physical input (Input-1)
+
+The same development tag gates `input-v1`, which requires `control-v2`.
+Only `Start.Mode = "input"` permits physical actions. Never upgrade an
+existing launch. A negotiated capability alone grants no authority.
+
+- `snapshot` takes a [Selection and optional Region](../internal/contract/v1/input.go)
+  on either controlled launch. Its Shot contains one download slot, a
+  capture ID, physical screen bounds and the monitor scale in percent.
+  An empty region means the full visible window. A crop uses offsets from
+  that image. Its own upper left is the new origin for subsequent actions.
+  Screen origins can be negative. Do not rescale the pixels.
+- Bind at most one visual reference per run to the selected window, the
+  geometry, scale and full rendered image. Retain a digest for up to 60
+  seconds. A replacement snapshot or intervening mutation can invalidate it.
+  Reject stale, out-of-range and expired references before moving the pointer.
+- Physical `interact` actions share the existing action and delivery records.
+  `click`, `hover` and `scroll` use one element or one capture and point.
+  `drag` takes two distinct offsets in one capture. `press` takes a supported
+  key including a bounded chord. `type` takes a focused writable edit and
+  1–256 UTF-8 bytes without control characters. No secret fields, clipboard,
+  arbitrary key sequences or cross-request holds.
+- Require the live foreground target, input desktop and current grant.
+  Check newly observed input against marked native events. Unexpected
+  activity stops control. Keep state and timestamps only. Do not record
+  external key values. A physical `dispatched` receipt describes insertion
+  into the input stream. Check the application effect independently.
+  An interrupted dispatch may have partial effects. Stop without replay.
