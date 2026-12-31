@@ -1,6 +1,7 @@
 package client
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"os"
@@ -31,7 +32,7 @@ func watchPaths(root, events string) watchEvents {
 		}
 		events = rest
 		name, ok = strings.CutPrefix(name, root+"/")
-		if !ok || name == "." || !utf8.ValidString(name) || !fs.ValidPath(name) || strings.Contains(name, "\\") {
+		if !ok || name == "." || !utf8.ValidString(name) || !fs.ValidPath(strings.TrimSuffix(name, "/")) || strings.Contains(name, "\\") {
 			return watchEvents{full: true}
 		}
 		if !seen[name] {
@@ -43,6 +44,21 @@ func watchPaths(root, events string) watchEvents {
 		}
 	}
 	return batch
+}
+
+// A directory notification outside a known excluded subtree can cover
+// arbitrarily many inputs, even if the directory no longer exists.
+func (w *watchBase) candidates(ctx context.Context, root string, flush bool) watchEvents {
+	b := w.poll(flush)
+	if !b.full && len(b.paths) != 0 {
+		b.paths = w.manifest.WatchCandidates(ctx, root, b.paths)
+		for _, event := range b.paths {
+			if strings.HasSuffix(event, "/") {
+				return watchEvents{full: true}
+			}
+		}
+	}
+	return b.withoutTransient(root, w.manifest)
 }
 
 // An editor can rename a temporary file over its target. FSEvents then
@@ -97,11 +113,11 @@ func (b watchEvents) withoutTransient(root string, m workspace.Manifest) watchEv
 // this batch can change selection (for example a newly sensitive sibling).
 // ErrSourceChanged discards these hints and forces a fresh full inspection.
 // Edited paths are themselves rehashed again after the commit.
-func (w *watchBase) checkPending(root string, paths []string) error {
+func (w *watchBase) checkPending(ctx context.Context, root string, paths []string) error {
 	if w.poll == nil {
 		return nil
 	}
-	b := w.poll(true).withoutTransient(root, w.manifest)
+	b := w.candidates(ctx, root, true)
 	if b.full || slices.ContainsFunc(b.paths, func(name string) bool { return !slices.Contains(paths, name) }) {
 		return workspace.ErrSourceChanged
 	}

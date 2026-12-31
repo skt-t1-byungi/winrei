@@ -402,3 +402,40 @@ func TestLiveSyncIgnoreRuleHardLinks(t *testing.T) {
 		t.Fatalf("missed hard-linked rule move: %v, probe %+v", err, p)
 	}
 }
+
+func TestLiveSyncWatchCandidates(t *testing.T) {
+	opts, _ := allowanceSetup(t)
+	opts.Live = true
+	opts.Exclude = []string{"output"}
+	if err := exec.Command("git", "-C", opts.Root, "init", "-q").Run(); err != nil {
+		t.Fatal(err)
+	}
+	write(t, opts.Root, ".gitignore", "*.log\n")
+	for _, name := range []string{"tracked", "app.log", "logs/old.log", "output/a", ".env", ".build/temp"} {
+		write(t, opts.Root, name, "before")
+	}
+	m, err := Preview(t.Context(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Git reports logs as a pruned directory when all its files are ignored.
+	write(t, opts.Root, "logs/new.log", "after")
+	events := []string{"app.log", "logs/new.log", "logs/", "output/", "output/another", ".build/out/", ".build/out/main", "tracked", ".env", ".git/index", "output/.gitignore", "winrei.yaml"}
+	expected := events[7:]
+	if got := m.WatchCandidates(t.Context(), opts.Root, events); !slices.Equal(got, expected) {
+		t.Fatal(got)
+	}
+	// An eligible addition below a formerly pruned directory cannot be dropped.
+	write(t, opts.Root, "logs/source", "input")
+	for _, name := range []string{"logs/source", "logs/", "unknown", ".build", ".BUILD/out", "/out"} {
+		if len(m.WatchCandidates(t.Context(), opts.Root, []string{name})) == 0 {
+			t.Fatal("discarded", name)
+		}
+	}
+	if err := exec.Command("git", "-C", opts.Root, "add", "-f", "--", "app.log").Run(); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.WatchCandidates(t.Context(), opts.Root, []string{"app.log"})) != 1 {
+		t.Fatal("stale Git exclusion")
+	}
+}

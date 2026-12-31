@@ -197,11 +197,64 @@ func TestLiveSyncTransientEvents(t *testing.T) {
 		}
 	}
 	w.poll = func(bool) watchEvents { return watchEvents{paths: []string{"temp"}} }
-	if err := w.checkPending(c.Root, []string{"empty"}); err != nil {
+	if err := w.checkPending(t.Context(), c.Root, []string{"empty"}); err != nil {
 		t.Fatal(err)
 	}
 	workspacetest.Write(t, c.Root, "temp", "actual addition")
-	if err := w.checkPending(c.Root, []string{"empty"}); !errors.Is(err, workspace.ErrSourceChanged) {
+	if err := w.checkPending(t.Context(), c.Root, []string{"empty"}); !errors.Is(err, workspace.ErrSourceChanged) {
 		t.Fatal("new input missed", err)
+	}
+}
+
+func TestLiveSyncDeferKnownOutputs(t *testing.T) {
+	c, pc := scripted(t)
+	ctx := t.Context()
+	workspacetest.Write(t, c.Root, ".build/out", "old")
+	o, err := c.Run(ctx, Options{Program: "serve", Dir: ".", Live: true, Background: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	job, err := c.syncTarget(o.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var w watchBase
+	if _, err = c.sync(ctx, job, &w, nil); err != nil {
+		t.Fatal(err)
+	}
+	workspacetest.Write(t, c.Root, "empty", "new")
+	workspacetest.Write(t, c.Root, ".build/out", "new")
+	w.poll = func(flush bool) watchEvents {
+		events := "/project/.build/out\x00/project/.build/objects/\x00"
+		if !flush {
+			events += "/project/empty\x00"
+		}
+		return watchPaths("/project", events)
+	}
+	b := w.candidates(ctx, c.Root, false)
+	if b.full || !slices.Equal(b.paths, []string{"empty"}) {
+		t.Fatal("unrelated output", b)
+	}
+	before := pc.inspections
+	r, err := c.sync(ctx, job, &w, b.paths)
+	if err != nil || r.Scope != "changes" || r.Sent != 1 || pc.inspections != before {
+		t.Fatal(r, err)
+	}
+	for _, event := range []string{"dir/", ".build/.gitignore", ".build/.git/config", "winrei.yaml", ".build/../unsafe"} {
+		w.poll = func(bool) watchEvents { return watchPaths("/project", "/project/"+event+"\x00") }
+		if err := w.checkPending(ctx, c.Root, []string{"empty"}); !errors.Is(err, workspace.ErrSourceChanged) {
+			t.Fatal("missed", event, err)
+		}
+	}
+}
+
+func TestLiveSyncOverdueRest(t *testing.T) {
+	start := time.Now()
+	for _, elapsed := range []time.Duration{time.Second, 29 * time.Second, 30 * time.Second, time.Minute} {
+		finished := start.Add(elapsed)
+		got := nextAudit(start, finished)
+		if !got.After(finished) || got.After(finished.Add(auditInterval)) || elapsed < auditInterval && got != start.Add(auditInterval) {
+			t.Fatal(elapsed, got.Sub(finished))
+		}
 	}
 }

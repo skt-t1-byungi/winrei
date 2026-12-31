@@ -55,8 +55,12 @@ func readConfig(root *os.Root, extra []string) (config, error) {
 
 // The reasons for leaving out a file that the user may expect on the PC.
 const (
-	sensitive      = "sensitive input"
-	authentication = "authentication material"
+	sensitive          = "sensitive input"
+	authentication     = "authentication material"
+	gitIgnored         = "Git ignored"
+	generatedOutput    = "platform dependencies or generated output"
+	explicitlyExcluded = "explicit exclusion"
+	platformMetadata   = "platform metadata"
 )
 
 // tempPrefix starts the name of a file that only exists while WinRei replaces
@@ -78,13 +82,13 @@ func (c config) exclude(name string, dir bool, permitted bool) string {
 	}
 	for _, s := range c.Exclude {
 		if matched, _ := path.Match(s, name); matched {
-			return "explicit exclusion"
+			return explicitlyExcluded
 		}
 	}
 	if dir {
 		switch base {
 		case "node_modules", ".venv", "__pycache__", ".pytest_cache", ".next", ".gradle", ".cache", ".vs", ".turbo", ".parcel-cache", ".swiftpm", ".build", "deriveddata", ".dsym":
-			return "platform dependencies or generated output"
+			return generatedOutput
 		}
 		return ""
 	}
@@ -93,7 +97,7 @@ func (c config) exclude(name string, dir bool, permitted bool) string {
 	}
 	switch base {
 	case ".ds_store", "thumbs.db":
-		return "platform metadata"
+		return platformMetadata
 	case ".netrc", ".git-credentials", ".npmrc", ".pypirc", "credentials.json", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519":
 		return authentication
 	}

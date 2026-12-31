@@ -86,6 +86,11 @@ targets and Windows originals. Use matching development builds with
   one second. Separate cold setup, full checkpoints and UI latency.
   Verify that an edit to another managed Windows path survives and a
   fresh inspection detects it. Check notification loss and older peers.
+- Keep writing under an already excluded build directory while saving
+  an existing source file. Check that excluded output neither enters the
+  input nor repeatedly triggers full reconciliation. Check that a newly
+  eligible Git file still reaches inspection. After a managed rename or
+  deletion, verify the next ordinary save can use the scoped path.
 - Separately save while the scheduled 30-second verification is running.
   Record start and finish on one monotonic clock and prove that the Host
   began before the save. Report only overlapping saves in that group.

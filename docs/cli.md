@@ -282,7 +282,16 @@ can signal overflow. In either case, uncertainty requires a full inspection.
 Schedule a full check every 30 seconds even during steady edits, or poll
 every two seconds without a Mac event stream. The 30 seconds start at
 the final inventory request of a full sync or the start of the last
-successful background pass. An in-flight operation can delay the next check. See [scoped live inspections](wire-v1.md#scoped-live-inspections).
+successful background pass. If a full sync already consumed the period
+since its final inventory request, wait one period after completion to
+avoid continuous disk scans. File events still run on the next tick.
+See [scoped live inspections](wire-v1.md#scoped-live-inspections).
+
+The watcher can defer activity in known excluded outputs to that
+periodic scan. For example, writes under an existing `.build` directory
+need not interrupt a source edit. Check Git again for events in
+previously ignored paths, since an empty directory can gain a new input.
+Policy changes and ambiguous events still require a full check.
 
 With matching builds, [background verification](wire-v1.md#background-verification)
 uses another authenticated connection for the periodic check. A waiting

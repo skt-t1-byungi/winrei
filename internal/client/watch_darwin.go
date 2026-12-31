@@ -29,22 +29,26 @@ static void markChanged(ConstFSEventStreamRef stream, void *info, size_t count,
         kFSEventStreamEventFlagMustScanSubDirs | kFSEventStreamEventFlagUserDropped |
         kFSEventStreamEventFlagKernelDropped | kFSEventStreamEventFlagEventIdsWrapped |
         kFSEventStreamEventFlagRootChanged | kFSEventStreamEventFlagMount |
-        kFSEventStreamEventFlagUnmount | kFSEventStreamEventFlagItemIsDir |
+        kFSEventStreamEventFlagUnmount |
         kFSEventStreamEventFlagItemIsSymlink | kFSEventStreamEventFlagItemIsHardlink |
         kFSEventStreamEventFlagItemIsLastHardlink;
     for (size_t i = 0; i < count && !p->full; i++) {
-        if ((flags[i] & invalid) || !(flags[i] & kFSEventStreamEventFlagItemIsFile)) {
+        bool dir = flags[i] & kFSEventStreamEventFlagItemIsDir;
+        bool file = flags[i] & kFSEventStreamEventFlagItemIsFile;
+        if ((flags[i] & invalid) || dir == file) {
             p->full = true;
             return;
         }
         const char *path = ((char **)paths)[i];
-        size_t n = strlen(path) + 1;
-        if (n > sizeof(p->paths) - p->used) {
+        size_t n = strlen(path);
+        if (n + dir + 1 > sizeof(p->paths) - p->used) {
             p->full = true;
             return;
         }
         memcpy(p->paths+p->used, path, n);
         p->used += n;
+        if (dir) p->paths[p->used++] = '/';
+        p->paths[p->used++] = 0;
     }
 }
 

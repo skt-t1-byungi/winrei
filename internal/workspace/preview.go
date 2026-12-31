@@ -56,6 +56,7 @@ type Manifest struct {
 	// new exclusions, a different repository mode or broader permissions.
 	SelectionID                        string `json:"-"`
 	exclude                            []string
+	outputs                            map[string]string
 	markers                            []string
 	rules                              *liveRules
 	WorkspaceID, InputID, Architecture string
@@ -158,7 +159,7 @@ func scan(ctx context.Context, root *os.Root, opts Options) (Manifest, error) {
 		permitted := m.WorkspaceID != "" && slices.Contains(opts.Grants, Grant{m.WorkspaceID, name})
 		reason := cfg.exclude(name, d.IsDir(), permitted)
 		if reason == "" && git != nil && !git.contains(root, name) && !(d.IsDir() && git.contains(root, name+"/")) {
-			reason = "Git ignored"
+			reason = gitIgnored
 		}
 		if reason == "" {
 			if err := seen.add(name); err != nil {
@@ -240,6 +241,15 @@ func scan(ctx context.Context, root *os.Root, opts Options) (Manifest, error) {
 		}
 		if item.reason != "" {
 			m.Excluded = append(m.Excluded, Exclusion{item.file.Path, item.reason})
+			if opts.Live {
+				switch item.reason {
+				case generatedOutput, explicitlyExcluded, gitIgnored, platformMetadata:
+					if m.outputs == nil {
+						m.outputs = make(map[string]string)
+					}
+					m.outputs[item.file.Path] = item.reason
+				}
+			}
 		} else {
 			m.Files = append(m.Files, item.file)
 		}

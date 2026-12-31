@@ -273,7 +273,7 @@ func checkRetired(ctx context.Context, root *os.Root, opts Options, m Manifest, 
 			// An untracked file absent from ls-files may already have
 			// returned by the time we walk its directory. Distinguish
 			// that race from a stable exclusion before stopping a watch.
-			if reason == "Git ignored" {
+			if reason == gitIgnored {
 				// Git also prunes directories with no eligible files left.
 				// Confirm the exact path is gone before accepting a deletion.
 				before, err := root.Lstat(name)

@@ -637,7 +637,9 @@ file transfer, journal recovery, commit, receipt or process side effects.
    seconds of overlap. Only a complete successful pass refreshes the
    deadline, measured from the start of that pass. After a full writer
    reconciliation the Mac schedules from its final full inspection
-   request, before the Host registers the observation.
+   request, before the Host registers the observation. If reconciliation
+   has already consumed that period, let one period elapse from completion
+   instead. This does not renew the Host registration or defer file events.
 4. The Mac scans the source in parallel. Check that both returned IDs
    occurred in order in this watch's verified history since the scan began.
    Compare the source against the latest verified manifest. Re-read differing

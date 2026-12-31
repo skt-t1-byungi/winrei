@@ -204,7 +204,7 @@ func (c Client) sync(ctx context.Context, job activity.Entry, previous *watchBas
 		next, verified, e := workspace.Manifest{}, workspace.Verified{}, workspace.ErrFullSync
 		afterRead := previous.audit.afterRead()
 		if l.changes {
-			l.checkEvents = func() error { return previous.checkPending(w.Root, paths) }
+			l.checkEvents = func() error { return previous.checkPending(ctx, w.Root, paths) }
 			next, verified, e = workspace.SyncChanges(ctx, w, l, base, paths)
 		}
 		if closeErr := l.Close(); closeErr != nil {
@@ -264,7 +264,7 @@ func (c Client) sync(ctx context.Context, job activity.Entry, previous *watchBas
 		if r, ok := h.(*remote); ok && r.lease != nil && !r.lease.inspected.IsZero() {
 			start = r.lease.inspected
 		}
-		*previous = watchBase{session: session, poll: previous.poll, manifest: proposed, fullAfter: start.Add(auditInterval)}
+		*previous = watchBase{session: session, poll: previous.poll, manifest: proposed, fullAfter: nextAudit(start, time.Now())}
 	}
 	return result, nil
 }

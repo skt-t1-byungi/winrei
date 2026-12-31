@@ -3,9 +3,11 @@ package workspace
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"path"
 	"slices"
+	"strings"
 
 	"github.com/skt-t1-byungi/winrei/internal/localfs"
 )
@@ -231,4 +233,56 @@ func changedFile(ctx context.Context, root *os.Root, opts Options, name string) 
 		return File{}, ErrSourceChanged
 	}
 	return file, nil
+}
+
+// WatchCandidates filters only names excluded at the last full inspection.
+// A trailing slash identifies a directory event. Policy files, new names
+// outside known outputs, and sensitive exclusions still need inspection.
+// The periodic scan independently checks the entire selection.
+func (m Manifest) WatchCandidates(ctx context.Context, root string, events []string) []string {
+	if len(m.outputs) == 0 {
+		return events
+	}
+	var keep, git []string
+	for _, event := range events {
+		name := strings.TrimSuffix(event, "/")
+		if name == "." || !fs.ValidPath(name) {
+			return events
+		}
+		lower := strings.ToLower(name)
+		if lower == "winrei.yaml" || path.Base(lower) == ".gitignore" || strings.Contains("/"+lower+"/", "/.git/") {
+			keep = append(keep, event)
+			continue
+		}
+		p := name
+		for p != "." && m.outputs[p] == "" {
+			p = path.Dir(p)
+		}
+		switch m.outputs[p] {
+		case generatedOutput:
+			// A directory replaced by a regular file may now be an input.
+			if p == event {
+				keep = append(keep, event)
+			}
+		case explicitlyExcluded:
+			continue
+		case platformMetadata:
+			if p != event {
+				keep = append(keep, event)
+			}
+		case gitIgnored:
+			// An ignored or empty directory can gain an eligible child.
+			// Ask Git only about these literal paths, as a single batch.
+			git = append(git, name)
+		default:
+			keep = append(keep, event)
+		}
+	}
+	if len(git) > 0 {
+		files, err := gitFiles(ctx, root, git...)
+		if err != nil || files == nil || len(files) != 0 {
+			return events
+		}
+	}
+	return keep
 }

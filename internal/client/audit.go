@@ -13,6 +13,17 @@ import (
 
 const auditInterval = 30 * time.Second
 
+// If a full reconciliation consumed the entire period, give the disks a
+// rest instead of immediately starting another pass. Queued events still
+// run on the next tick. The Host independently enforces registration age.
+func nextAudit(start, finished time.Time) time.Time {
+	due := start.Add(auditInterval)
+	if !due.After(finished) {
+		return finished.Add(auditInterval)
+	}
+	return due
+}
+
 // Only the watch loop owns the manifest, event stream, history and writer.
 // The worker reads both trees independently. Its results are hints, never
 // receipts or a replacement for a newer checkpoint.
@@ -184,7 +195,7 @@ func (w *watchBase) wait(ctx context.Context, c Client, job activity.Entry, root
 		}
 		// Drain coalesced source events while the disks are busy. Only the
 		// watch loop touches the stream, including this last tick of a scan.
-		b := w.poll(w.audit != nil || len(due.paths) != 0).withoutTransient(root, w.manifest)
+		b := w.candidates(ctx, root, w.audit != nil || len(due.paths) != 0)
 		if b.full {
 			return nil, nil
 		}
