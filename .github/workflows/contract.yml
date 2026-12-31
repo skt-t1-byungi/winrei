@@ -36,6 +36,9 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+      - name: Exercise opt-in live sync with a running Windows process
+        shell: pwsh
+        run: go test -mod=readonly -p 1 -tags 'winrei_sync,winrei_uia' -count=1 -v -run '^TestLiveSync' ./internal/contract/v1 ./internal/host
       - name: Test the shared contract and Host without installing services
         shell: pwsh
         run: |

@@ -33,3 +33,49 @@ func TestLiveSync(t *testing.T) {
 	}
 	workspacetest.Check(t, r.copy(), "source.txt", "same")
 }
+
+func TestLiveSyncFlags(t *testing.T) {
+	r := newRig(t)
+	for _, args := range [][]string{
+		{"exec", "--live", "--background", "--", "serve"},
+		{"run", "--live", "--", "serve"},
+		{"run", "--allow-once", ".env", "--gui", "--live", "--", "serve"},
+		{"run", "--live", "--background", "--exclude", "x", "--", "serve"},
+		{"sync", "--watch"}, {"sync", "--target=", "job-1"}, {"sync", "--target", "a", "--target", "b", "job-1"},
+		{"sync", "job-1", "--watch"}, {"sync", "--allow-once", "a", "job-1"},
+	} {
+		r.call(2, args...)
+	}
+	if len(r.f.starts) != 0 {
+		t.Fatal("bad launch")
+	}
+	r.call(0, "run", "--gui", "--", "serve")
+	r.call(1, "sync", "job-1")
+	if len(r.f.starts) != 1 {
+		t.Fatal("unexpected relaunch")
+	}
+}
+
+func TestLiveSyncConflict(t *testing.T) {
+	r := newRig(t)
+	r.call(0, "run", "--gui", "--live", "--", "serve")
+	r.remote("source.txt", "pc")
+	r.remote("extra", "foreign")
+	r.source("source.txt", "mac")
+	r.source("extra", "new")
+	out, _ := r.call(1, "sync", "--watch", "--json", "job-1")
+	var conflict struct {
+		Request, State string
+		Files          []changed
+	}
+	if err := json.Unmarshal([]byte(out), &conflict); err != nil || conflict.State != "conflict" || len(conflict.Files) != 2 || conflict.Request == r.f.starts[0].RequestID {
+		t.Fatal(out)
+	}
+	r.call(0, "conflict", conflict.Request)
+	workspacetest.Check(t, r.copy(), "source.txt", "pc")
+	workspacetest.Check(t, r.copy(), "extra", "foreign")
+	workspacetest.Check(t, r.root, "source.txt", "mac")
+	if len(r.f.starts) != 1 || r.f.cancelled {
+		t.Fatal("running job interrupted")
+	}
+}

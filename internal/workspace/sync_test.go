@@ -260,3 +260,36 @@ func TestRecoverForeignAfterOneUseGrant(t *testing.T) {
 	check(t, dir, ".env", "PC version")
 	check(t, opts.Root, ".env", "local version")
 }
+
+func TestLiveSyncPrecommit(t *testing.T) {
+	opts, h, dir := pair(t)
+	opts.Live = true
+	put(t, opts.Root, "source", "one")
+	syncOK(t, opts, h, 1, 0)
+	put(t, opts.Root, "source", "two")
+	peer := inject{h, func(l workspace.Lease) workspace.Lease {
+		return fault{Lease: l, stage: func(f workspace.File, r io.Reader) io.Reader {
+			put(t, opts.Root, "source", "end")
+			return r
+		}}
+	}}
+	if err := blocked(t, opts, peer); !errors.Is(err, workspace.ErrSourceChanged) {
+		t.Fatal(err)
+	}
+	check(t, dir, "source", "one")
+	syncOK(t, opts, h, 1, 0)
+	check(t, dir, "source", "end")
+	if err := os.Remove(filepath.Join(opts.Root, "source")); err != nil {
+		t.Fatal(err)
+	}
+	blocked(t, opts, h)
+	check(t, dir, "source", "end")
+	put(t, opts.Root, "other", "keep")
+	put(t, opts.Root, "source", "password"+"=value")
+	blocked(t, opts, h)
+	check(t, dir, "source", "end")
+	put(t, opts.Root, "source", "end")
+	put(t, opts.Root, "winrei.yaml", "exclude: [source]\n")
+	blocked(t, opts, h)
+	check(t, dir, "source", "end")
+}

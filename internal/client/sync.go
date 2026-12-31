@@ -216,6 +216,10 @@ func (c Client) Watch(ctx context.Context, id string, emit func(SyncResult) erro
 			}
 			select {
 			case <-ctx.Done():
+				// Stopping between verified batches has no pending transfer.
+				if ctx.Err() == context.Canceled {
+					return nil
+				}
 				return ctx.Err()
 			case <-time.After(delay):
 			}

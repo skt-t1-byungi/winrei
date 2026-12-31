@@ -33,6 +33,8 @@ type scriptedPC struct {
 	refuseCancel                   bool
 	stop                           func() (contract.State, error) // one forced stop
 	lastDir, lastMode              string
+	liveSync                       bool
+	dropCommit                     bool
 	interaction                    func(v1.Interaction) (v1.Observation, error)
 	snapshot                       func(v1.Snapshot) v1.Shot
 	picture                        []byte
@@ -60,7 +62,9 @@ type scriptedChannel struct {
 }
 
 func (pc *scriptedPC) open(_ context.Context, k contract.Key, caps []string) (channel, error) {
-	if pc.old && slices.ContainsFunc(caps, func(c string) bool { return c == "tail" || c == "adopt" || c == "name" || c == "console" }) {
+	if pc.old && slices.ContainsFunc(caps, func(c string) bool {
+		return c == v1.SyncCapability || c == "tail" || c == "adopt" || c == "name" || c == "console"
+	}) {
 		return nil, sshwire.Fault("unsupported")
 	}
 	pc.opens++
@@ -102,6 +106,13 @@ func (s *scriptedChannel) Call(_ context.Context, op string, req, res any) error
 		s.t.Fatalf("bad request %s, caps %v", op, s.hello.Capabilities)
 	}
 	switch op {
+	case "sync":
+		target := req.(*v1.Sync).Target
+		if s.held || !s.liveSync || target.Key != s.result.Key || target.RunID != s.result.RunID {
+			s.t.Fatal("unscoped sync")
+		}
+		s.held = true
+		res.(*v1.Lease).LeaseID = "update"
 	case "acquire":
 		if s.held {
 			s.t.Fatal("double acquire")
@@ -139,11 +150,16 @@ func (s *scriptedChannel) Call(_ context.Context, op string, req, res any) error
 			s.t.Fatal("commit changed order")
 		}
 		s.input = s.proposal
+		if s.dropCommit {
+			s.dropCommit = false
+			return sshwire.ErrConnection
+		}
 		res.(*v1.Verified).InputID = workspace.InputID(s.input)
 	case "current":
 		res.(*v1.Verified).InputID = workspace.InputID(s.input)
 	case "start":
 		s.starts++
+		s.liveSync = slices.Contains(s.hello.Capabilities, v1.SyncCapability)
 		start := req.(*v1.Start)
 		s.lastDir, s.lastMode = start.Request.Dir, start.Mode
 		if !s.held || start.LeaseID != "lease" || start.Request.InputID != workspace.InputID(s.input) {
