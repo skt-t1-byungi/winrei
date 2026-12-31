@@ -3,7 +3,7 @@
 **Mac integration baseline for [#5](https://github.com/skt-t1-byungi/winrei/issues/5#issuecomment-7916949257).**
 Pin the reviewed Git SHA alongside version 1. Both owners must confirm that
 SHA before enabling dependent adapters. The codec and examples are executable.
-[Enrollment](#enrollment-review) is on for private builds only. The Host
+[Enrollment](#enrollment-review) is on. The Host
 listens for it only after the machine setup and accepts a Mac only while a
 code is open.
 
@@ -49,8 +49,8 @@ Mac owns route selection, client credentials and the approved PC pin.
    primitives in an adapter.
    Provider selection, the provider's password parameters and bootstrap byte
    vectors require independent security review before enabling enrollment.
-   [D-006](changes.md#subsequent-decisions) accepts the recorded AI reviews
-   for private builds only. A change to any of them needs a new review.
+   [D-006 and D-020](changes.md#subsequent-decisions) accept the recorded AI
+   reviews for the alpha. A change to any of them needs a new review.
    Neither side may invent a fallback.
 4. Windows provisions an isolated SSH endpoint on TCP 49732 for an eligible
    existing Windows account with explicit consent. Setup selects the
@@ -128,9 +128,9 @@ Discovery may fail on a Public network. A manual address still works.
 
 ## Enrollment review
 
-CON-02/03 · AT-04/05. [Candidate](../internal/transport/enroll/exchange.go)
-for private builds. A person must review the provider, password profile and
-byte examples before any public release. Both sides must use the same exact
+CON-02/03 · AT-04/05. [Exchange](../internal/transport/enroll/exchange.go).
+The provider, password profile and byte examples still need a review by a
+person. The alpha is public without it (D-020). Both sides must use the same exact
 revision. This adds no alternate login or fallback to an older peer. Check the
 [provider notice](https://pkg.go.dev/github.com/backkem/spake2-go@v0.0.1#readme)
 and [RFC 9382](https://www.rfc-editor.org/rfc/rfc9382). Successful fixtures
@@ -274,7 +274,8 @@ Two separate AI reviews of the
 version 1 profile at `426f885` on 2026-12-22 accepted it
 with conditions. They are not a formal audit. On 2026-12-22 the owner accepted
 these reviews for private use ([D-006](changes.md#subsequent-decisions)).
-The review by a person stays a [release gate](acceptance.md#release-gates). The exchange bytes matched a second
+The review by a person is still open. The owner released the alpha without it
+([D-020](changes.md#subsequent-decisions)). The exchange bytes matched a second
 implementation and the RFC vectors. Keep the provider and its dependencies
 at their exact pins and keep the [reference peer](../internal/transport/enroll/reference_test.go)
 passing on both platforms.

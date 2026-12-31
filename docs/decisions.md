@@ -34,6 +34,8 @@
 
 **후속 결정 [D-015](changes.md#subsequent-decisions)** — [첫 PC가 기본 PC](spec/connection.md#con-04)가 됩니다. 기본 PC의 연결을 해제해도 다른 PC로 저절로 바뀌지 않고, 다음 명령이 멈춰서 고르게 합니다.
 
+**후속 결정 [D-020](changes.md#subsequent-decisions)** — 사람의 보안 검토 없이 소스와 첫 알파를 공개합니다. D-006에서 공개 전에 받기로 한 조건을 바꾼 것입니다. 연결과 설치 코드를 AI만 검토했다는 사실은 [보안 문서](../SECURITY.md#known-limits)와 홈페이지에 밝힙니다. 사람의 검토는 남은 일로 둡니다.
+
 ## 1. 제품의 목적과 원칙
 
 | 번호 | 결정 | 관련 사양 |

@@ -18,11 +18,11 @@ No runtime, installer or passing test is implied by a document.
 - **Windows hands off via PR and never updates or merges into main.** Include
   the tested commit, contract revision, requirement and AT IDs, native results
   and outstanding checks. Do not enable auto-merge.
-- **Only the designated Mac integrator merges into private main.** Merge
+- **Only the designated Mac integrator merges into main.** Merge
   completed changes after review and relevant automated checks pass.
   [Verify on real devices after merge](docs/development.md#5-integrate-on-mac).
   Keep the issue open for pending device checks. Record results there and
-  address failures in follow-up PRs. Public release requires separate approval.
+  address failures in follow-up PRs. Publishing a release requires the owner's approval.
 
 | Task | Read first |
 |---|---|
@@ -61,8 +61,8 @@ guide that [development](docs/development.md#mygo-tooling) names for the task.
   a framework for customer projects. Keep later features out of alpha.
 - Report affected IDs, actual checks run and untested environments. A design
   target is not a measurement. Use synthetic identities and redact evidence.
-- Keep the repository private until the owner explicitly approves publication.
-  Never commit credentials, pairing codes in use, private logs or signing keys.
+- The repository is public, with its history, issues and workflow logs. Look at
+  what you stage, build outside the checkout and never commit credentials, pairing codes in use, private logs or signing keys.
 
 This file guides agents developing WinRei. The [end-user skill](skills/winrei/SKILL.md)
 is a separate, short reference for operating WinRei.
