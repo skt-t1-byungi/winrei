@@ -41,6 +41,8 @@ func TestLiveSyncFlags(t *testing.T) {
 	for _, args := range [][]string{
 		{"exec", "--live", "--background", "--", "serve"},
 		{"run", "--live", "--", "serve"},
+		{"run", "--live", "--background", "--project", "/absent", "--project", r.root, "--", "serve"},
+		{"run", "--live", "--background", "--target", "other", "--target", "lab", "--", "serve"},
 		{"run", "--allow-once", ".env", "--gui", "--live", "--", "serve"},
 		{"run", "--live", "--background", "--exclude", "x", "--", "serve"},
 		{"sync", "--watch"}, {"sync", "--target=", "job-1"}, {"sync", "--target", "a", "--target", "b", "job-1"},

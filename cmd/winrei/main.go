@@ -167,17 +167,18 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 		if v1.ControlEnabled {
 			fs.BoolVar(&opt.Control, "control", false, "allow UI Automation in this run")
 			fs.BoolVar(&opt.Input, "input", false, "permit physical input for this controlled run")
-			for _, key := range []string{"control", "input", "gui", "target", "project"} {
-				f := fs.Lookup(key)
-				f.Value = &onceFlag{Value: f.Value}
+		}
+		if cmd == "run" && v1.SyncEnabled {
+			fs.BoolVar(&opt.Live, "live", false, "allow updates to this running copy")
+		}
+		if v1.ControlEnabled || cmd == "run" && v1.SyncEnabled {
+			for _, key := range []string{"control", "input", "gui", "target", "project", "live"} {
+				if f := fs.Lookup(key); f != nil {
+					f.Value = &onceFlag{Value: f.Value}
+				}
 			}
 		}
 		if cmd == "run" {
-			if v1.SyncEnabled {
-				fs.BoolVar(&opt.Live, "live", false, "allow updates to this running copy")
-				f := fs.Lookup("live")
-				f.Value = &onceFlag{Value: f.Value}
-			}
 			fs.BoolVar(&opt.Replace, "replace", false, "replace an identified managed instance")
 			fs.Func("allow-once", "allow one specific sensitive file", func(s string) error { opt.Allow = append(opt.Allow, s); return nil })
 		}
