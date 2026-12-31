@@ -94,7 +94,7 @@ class DrawingBoard : FrameworkElement
     readonly StreamWriter log;
     int layout, seq, saves, moves;
     Point point, goal, pixel, target;
-    bool hover, guides = true, menu, shortcut;
+    bool hover, guides = true, menu, shortcut, loaded;
     int leftRow = 20, rightRow = 40;
 
     [STAThread]
@@ -128,17 +128,13 @@ class DrawingBoard : FrameworkElement
         point = Starts[layout];
         goal = Goals[layout];
         Focusable = true;
-        var work = SystemParameters.WorkArea;
-        window.Width = Math.Min(700, work.Width - 225);
-        window.Height = Math.Min(474, work.Height - 20);
-        window.Left = work.Left + 12;
-        window.Top = work.Top + (work.Height - window.Height) / 2;
+        PlaceEditor();
         window.ShowActivated = mode != "decoy" && mode != "reopen";
         if (mode == "decoy")
         {
             window.Width = 184;
             window.Height = 118;
-            window.Left = work.Right - 12 - window.Width;
+            window.Left = SystemParameters.WorkArea.Right - 12 - window.Width;
             window.Background = Ink(0x821957);
             window.Content = new TextBlock { Text = "비교 창  B", FontSize = 18, Foreground = Brushes.White,
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
@@ -148,7 +144,7 @@ class DrawingBoard : FrameworkElement
             ((Border)window.FindName("surface")).Child = this;
             ((TextBlock)window.FindName("document")).Text = "DOC / " + doc;
             ((Button)window.FindName("save")).Click += delegate { Save(); };
-            ((Button)window.FindName("reload")).Click += delegate { Reload(); };
+            ((Button)window.FindName("reload")).Click += delegate { Record(Reload() ? "reload" : "reload-failed"); };
             ((Button)window.FindName("reset")).Click += delegate {
                 point = Starts[this.layout];
                 Update("저장 안 됨");
@@ -156,9 +152,19 @@ class DrawingBoard : FrameworkElement
             };
             var field = (TextBox)window.FindName("label");
             field.TextChanged += delegate { if (field.Text == "봄날 A7") Record("typed"); };
-            Update("저장 안 됨");
+            if (mode == "reopen") loaded = Reload();
+            else Update("저장 안 됨");
         }
         window.ContentRendered += Ready;
+    }
+
+    void PlaceEditor()
+    {
+        var work = SystemParameters.WorkArea;
+        window.Width = Math.Min(700, work.Width - 225);
+        window.Height = Math.Min(474, work.Height - 20);
+        window.Left = work.Left + 12;
+        window.Top = work.Top + (work.Height - window.Height) / 2;
     }
 
     void Ready(object sender, EventArgs args)
@@ -185,19 +191,37 @@ class DrawingBoard : FrameworkElement
         window.PreviewKeyUp += Shortcut;
         window.GotKeyboardFocus += delegate(object o, KeyboardFocusChangedEventArgs e) {
             var focus = e.NewFocus as DependencyObject;
-            Record("focus", " id=" + (focus == null ? "" : AutomationProperties.GetAutomationId(focus)));
+            var id = focus == null ? "" : AutomationProperties.GetAutomationId(focus);
+            Record("focus", " id=" + (focus == this ? "board" : string.IsNullOrEmpty(id) ? "window" : id));
         };
         window.Activated += delegate { Record("activated"); };
         window.Deactivated += delegate { Record("deactivated"); };
         window.LocationChanged += delegate { Record("moved"); };
         window.SizeChanged += delegate { Record("resized"); };
         window.Closed += delegate { Record("closed"); };
-        if (mode == "reopen") Reload();
-        if (mode != "decoy" && window.IsActive) Focus();
+        if (mode == "reopen") Record(loaded ? "reload" : "reload-failed");
+        if (window.ShowActivated && window.Activate()) Focus();
         Record("ready", " mode=" + mode + " active=" + (window.IsActive ? "1" : "0"));
-        if (mode == "decoy" || mode == "reopen") return;
+        if (mode == "reopen") return;
         var marker = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(60) };
         marker.Tick += delegate {
+            if (mode == "decoy")
+            {
+                if (File.Exists("close.flag"))
+                {
+                    marker.Stop();
+                    window.Close();
+                }
+                else if (!window.Topmost && File.Exists("cover.flag"))
+                {
+                    PlaceEditor();
+                    window.Topmost = true;
+                    window.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(delegate {
+                        Record("covered", " active=" + (window.IsActive ? "1" : "0"));
+                    }));
+                }
+                return;
+            }
             if (!File.Exists("mutate.flag")) return;
             marker.Stop();
             layout = (layout + 1) % Starts.Length;
@@ -219,7 +243,7 @@ class DrawingBoard : FrameworkElement
 
     void Pointer(object sender, MouseButtonEventArgs e)
     {
-        Record(e.ButtonState == MouseButtonState.Pressed ? "down" : "up",
+        Record(e.RoutedEvent == Mouse.PreviewMouseDownEvent ? "down" : "up",
             Screen(e) + " button=" + e.ChangedButton.ToString().ToLowerInvariant() + " clicks=" + e.ClickCount);
     }
 
@@ -282,20 +306,19 @@ class DrawingBoard : FrameworkElement
         Record("save");
     }
 
-    void Reload()
+    bool Reload()
     {
         var match = Regex.Match(File.Exists("saved.txt") ? File.ReadAllText("saved.txt") : "",
             @"\Adoc=" + doc + @" x=(\d{1,3}) y=(\d{1,3}) saves=(\d{1,9})\n\z");
         if (!match.Success || int.Parse(match.Groups[1].Value) > 436 || int.Parse(match.Groups[2].Value) > 240)
         {
             Update("열기 실패");
-            Record("reload-failed");
-            return;
+            return false;
         }
         point = new Point(int.Parse(match.Groups[1].Value), int.Parse(match.Groups[2].Value));
         saves = int.Parse(match.Groups[3].Value);
         Update("저장 완료");
-        Record("reload");
+        return true;
     }
 
     protected override void OnMouseDown(MouseButtonEventArgs e)
