@@ -10,7 +10,9 @@ import (
 
 type controlRun struct{}
 
-func (*control) snapshot(context.Context, v1.Snapshot) (*v1.Shot, error) { return nil, v1.ErrFrame }
+func (*control) visualSnapshot(context.Context, v1.Snapshot) (*v1.Shot, error) {
+	return nil, v1.ErrFrame
+}
 
 func newControlRun(string, bool) (*controlRun, error) { return nil, v1.ErrFrame }
 func (*controlRun) close()                            {}

@@ -25,7 +25,7 @@ type visualFrame struct {
 	digest  [32]byte
 }
 
-func (c *control) snapshot(ctx context.Context, q v1.Snapshot) (*v1.Shot, error) {
+func (c *control) visualSnapshot(ctx context.Context, q v1.Snapshot) (*v1.Shot, error) {
 	h, t := c.gate.host, q.Selection.Target
 	var job *Job
 	if err := h.managed(c.who, t.Key, t.RunID, func(j *Job) error {

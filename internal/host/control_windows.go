@@ -319,7 +319,7 @@ func (c *control) dispatch(ctx context.Context, f v1.Frame) (any, error) {
 		}
 		return &v1.Label{Name: name}, err
 	case *v1.Snapshot:
-		return c.snapshot(ctx, *q)
+		return c.visualSnapshot(ctx, *q)
 	case *v1.Interaction:
 		return c.interact(ctx, *q)
 	case *v1.Log, *v1.Selection, *v1.Placement, *v1.Target:
