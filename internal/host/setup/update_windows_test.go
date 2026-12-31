@@ -329,6 +329,11 @@ func TestUpdateRepeatedAfterHalfway(t *testing.T) {
 					t.Fatal(err)
 				}
 				now := service.Installation{Path: f.old.Path, Digest: [32]byte(recorded)}
+				if _, e := os.Lstat(now.Path); !errors.Is(e, os.ErrNotExist) {
+					if err := checkInstalledImage(now); err != nil {
+						t.Fatal("unable to remove after interrupted rollback", err)
+					}
+				}
 				f.before = func(s string) error {
 					if s == "start" && then == "fails" {
 						if have, err := digest(f.old.Path); err != nil || have == f.next.Digest {

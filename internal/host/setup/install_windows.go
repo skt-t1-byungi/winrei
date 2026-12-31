@@ -367,7 +367,7 @@ func (in installer) remove(ctx context.Context, image service.Installation) erro
 	// Keep the pending receipt and previous EXE until the running image is
 	// gone. A failed removal during an interrupted update still needs both.
 	for _, name := range slices.Concat(updateCopies(image.Path), []string{
-		receipt + incoming, filepath.Join(machine, appsReceipt+incoming), filepath.Join(machine, appsReceipt),
+		receipt + incoming, receipt + previous, filepath.Join(machine, appsReceipt+incoming), filepath.Join(machine, appsReceipt),
 		filepath.Join(machine, loginReceipt), filepath.Join(machine, selectionFile), receipt, machine, filepath.Dir(image.Path),
 	}) {
 		if err := discard(ctx, name); err != nil {

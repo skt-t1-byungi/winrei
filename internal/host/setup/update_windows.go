@@ -220,13 +220,23 @@ func (in installer) restore(ctx context.Context, control controls, old service.I
 	// The receipt goes first. From here on it names the copy, and the same
 	// command can continue if any later step fails.
 	if inspectReceipt(machine, old.Digest) != nil {
-		if err := discard(ctx, receipt+incoming); err != nil {
+		// Keep proof of the newer EXE until setAside succeeds. If it is
+		// locked, removal still needs to recognize both programs.
+		current, err := readRecord(machine, stageReceipt)
+		if err != nil || len(current) != len(old.Digest) {
+			return errors.Join(service.ErrPreserved, err)
+		}
+		if err := errors.Join(discard(ctx, receipt+incoming), discard(ctx, receipt+previous)); err != nil {
 			return err
 		}
-		if err := writeRecord(machine, stageReceipt+incoming, old.Digest[:], recordACL(in.owner, sid)); err != nil {
+		acl := recordACL(in.owner, sid)
+		if err := writeRecord(machine, stageReceipt+incoming, current, acl); err != nil {
 			return err
 		}
-		if err := replace(ctx, receipt+incoming, receipt); err != nil {
+		if err := writeRecord(machine, stageReceipt+previous, old.Digest[:], acl); err != nil {
+			return err
+		}
+		if err := replace(ctx, receipt+previous, receipt); err != nil {
 			return err
 		}
 	}
@@ -267,6 +277,7 @@ func setAside(ctx context.Context, path string) error {
 func cleanUp(ctx context.Context, path string) {
 	_, receipt := machinePaths(path)
 	discard(ctx, receipt+incoming)
+	discard(ctx, receipt+previous)
 	for _, name := range updateCopies(path) {
 		discard(ctx, name)
 	}
