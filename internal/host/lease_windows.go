@@ -44,6 +44,8 @@ type Lease struct {
 	tree         *tree.Tree
 	replace      *v1.Replacement
 	incumbent    *Job
+	live         *Job // update-only lease, workspace.lock stays with the job
+	allowSync    bool // grant an update channel to the job at launch
 	adopt, tail  bool // negotiated by the control channel
 
 	proposal           v1.Inspect
@@ -74,11 +76,9 @@ func (h *Host) Acquire(who access.Principal, q v1.Acquire) (*Lease, error) {
 		if err := os.MkdirAll(l.base, 0700); err != nil {
 			return err
 		}
-		writer, err := local.Lock(filepath.Join(l.base, "writer.lock"), false)
-		if err != nil {
-			return ErrBusy
+		if err := l.takeWriter(); err != nil {
+			return err
 		}
-		l.writer = writer
 		if q.Replace != nil {
 			r := *q.Replace
 			active, ok := h.registry().Load(l.base)
@@ -105,6 +105,36 @@ func (h *Host) Acquire(who access.Principal, q v1.Acquire) (*Lease, error) {
 	return l, nil
 }
 
+// acquireSync cannot create a project, recover a pending journal, start a
+// command or replace a job. Serialize writes with every other lease while
+// the original job keeps its workspace lock, receipt and execution fence.
+func (h *Host) acquireSync(who access.Principal, target v1.Target) (*Lease, error) {
+	base := h.base(who, target.Key)
+	active, ok := h.registry().Load(base)
+	if !ok {
+		return nil, ErrInstance
+	}
+	j := active.(*Job)
+	if !v1.SyncEnabled || j.who != who || j.key != target.Key || j.id != target.RunID || j.syncGrant == nil {
+		return nil, ErrInstance
+	}
+	l := &Lease{ID: opaqueID(), h: h, who: who, base: base, workspace: j.key.WorkspaceID,
+		live: j, epoch: j.syncGrant.epoch, tree: j.syncGrant.tree}
+	if err := l.admit(l.takeWriter); err != nil {
+		return nil, errors.Join(err, l.Close())
+	}
+	return l, nil
+}
+
+func (l *Lease) takeWriter() error {
+	writer, err := local.Lock(filepath.Join(l.base, "writer.lock"), false)
+	if err != nil {
+		return ErrBusy
+	}
+	l.writer = writer
+	return nil
+}
+
 func (l *Lease) intent() contract.Request {
 	return contract.Request{Key: l.incumbent.key, Dir: l.replace.Dir, Program: l.replace.Program}
 }
@@ -125,6 +155,14 @@ func (l *Lease) admit(op func() error) error {
 	return l.h.grants().AdmitGeneration(l.who, l.epoch, func() error {
 		if l.closed.Load() {
 			return ErrStale
+		}
+		// Recheck the exact launch under the policy lock at every write
+		// batch and before publishing ownership and the accepted manifest.
+		if l.live != nil {
+			active, _ := l.h.registry().Load(l.base)
+			if active != l.live || !l.live.running() {
+				return ErrInstance
+			}
 		}
 		return op()
 	})
@@ -225,6 +263,9 @@ func (l *Lease) Pull(path string) (io.ReadCloser, workspace.File, error) {
 }
 
 func (l *Lease) open(path string, view *tree.View) (io.ReadCloser, workspace.File, error) {
+	if l.live != nil {
+		return nil, workspace.File{}, ErrStale
+	}
 	if err := l.Check(); err != nil {
 		return nil, workspace.File{}, err
 	}
@@ -298,7 +339,7 @@ func (l *Lease) Commit(ctx context.Context, q v1.Commit, uploads map[string]io.R
 		return empty, errors.Join(ErrTransfer, err)
 	}
 	approved, err := tr.Match(l.view, q.UseMac, l.adopt)
-	if err != nil {
+	if err != nil || l.live != nil && slices.ContainsFunc(approved, func(c tree.Conflict) bool { return !c.Converged() }) {
 		return empty, errors.Join(ErrConflict, err, tr.Close())
 	}
 	if l.replace != nil {
@@ -320,7 +361,7 @@ func (l *Lease) Commit(ctx context.Context, q v1.Commit, uploads map[string]io.R
 	}
 	err = tr.ResolveAdmitted(admit, approved...)
 	if err = errors.Join(err, tr.Close()); err != nil {
-		if errors.Is(err, access.ErrDenied) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		if errors.Is(err, ErrInstance) || errors.Is(err, access.ErrDenied) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return empty, err
 		}
 		return empty, errors.Join(ErrConflict, err)
@@ -366,7 +407,7 @@ func (l *Lease) Current() (v1.Verified, error) {
 	if err := l.forget(); err != nil {
 		return v1.Verified{}, err
 	}
-	if l.replace != nil {
+	if l.replace != nil || l.live != nil || l.allowSync {
 		return v1.Verified{}, ErrStale
 	}
 	if err := l.Check(); err != nil {
@@ -437,6 +478,9 @@ func (l *Lease) Start(ctx context.Context, q v1.Start) (*Job, contract.Result, e
 			return ErrLookup
 		}
 		opts := Options{GUI: q.Mode == "gui" || control, NoRetain: q.NoRetain, Tail: l.tail}
+		if v1.SyncEnabled && l.allowSync && q.Mode != "foreground" {
+			opts.syncGrant = &syncGrant{epoch: l.epoch, tree: l.tree}
+		}
 		if control {
 			var e error
 			opts.control, e = newControlRun(l.epoch, q.Mode == "input")

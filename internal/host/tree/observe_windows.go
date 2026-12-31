@@ -30,8 +30,8 @@ func describe(name string, d digest, size int64) ws.File {
 	return ws.File{Path: name, SHA256: hex.EncodeToString(d[:]), Size: size}
 }
 
-// Observe must run under the workspace lock, or a writer reservation for
-// replacement. A reservation must never repair or modify a live workspace.
+// Observe requires the workspace lock or a writer reservation for a
+// replacement or live update. Only an exclusive owner may recover a journal.
 func (t *Tree) Observe(files []File, recoverPending bool) (*View, error) {
 	root, err := t.root()
 	if err != nil {

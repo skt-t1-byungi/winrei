@@ -212,6 +212,9 @@ func (c *control) answer(ctx context.Context, f v1.Frame) v1.Frame {
 		if v1.ControlEnabled {
 			full.Capabilities = append(full.Capabilities, v1.ControlCapability, v1.InputCapability)
 		}
+		if f.Op == "sync" && v1.SyncEnabled {
+			full.Capabilities = append(full.Capabilities, v1.SyncCapability)
+		}
 		if full.CheckRequest(f, f.Seq) == nil {
 			return fail("unsupported")
 		}
@@ -288,6 +291,17 @@ func (c *control) dispatch(ctx context.Context, f v1.Frame) (any, error) {
 			return nil, err
 		}
 		l.adopt, l.tail = c.has("adopt"), c.has("tail")
+		l.allowSync = c.has(v1.SyncCapability)
+		c.lease = l
+		return &v1.Lease{LeaseID: l.ID}, nil
+	case *v1.Sync:
+		if c.lease != nil {
+			return nil, ErrBusy
+		}
+		l, err := c.gate.host.acquireSync(c.who, q.Target)
+		if err != nil {
+			return nil, err
+		}
 		c.lease = l
 		return &v1.Lease{LeaseID: l.ID}, nil
 	case *v1.Lookup:
@@ -382,6 +396,11 @@ func (c *control) dispatch(ctx context.Context, f v1.Frame) (any, error) {
 			return nil, ErrStale
 		}
 		if f.Op == "stage" {
+			if l.live != nil {
+				if err := l.Check(); err != nil {
+					return nil, err
+				}
+			}
 			if c.changed[q.File.Path] != q.File {
 				return nil, ErrTransfer
 			}

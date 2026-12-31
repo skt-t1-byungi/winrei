@@ -52,6 +52,12 @@ type Conflict struct {
 	owned, current, requested version
 }
 
+// Converged means a managed path already has the proposed content. A
+// live update can record that agreement without replacing a PC edit.
+func (c Conflict) Converged() bool {
+	return c.owned.Present && c.current == c.requested
+}
+
 func (c *Conflict) Error() string {
 	if !c.owned.Present {
 		return "Windows-only file in the way; move it before syncing"
