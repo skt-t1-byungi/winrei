@@ -102,7 +102,7 @@ func (h Hello) Accept(peer Hello) error {
 			if !h.has("live") {
 				return ErrFrame
 			}
-		case AuditCapability:
+		case AuditCapability, InlineCapability:
 			if !h.has(ChangesCapability) {
 				return ErrFrame
 			}
@@ -210,6 +210,10 @@ func (h Hello) CheckRequest(f Frame, next uint32) error {
 		ok = b.valid()
 	case *Inspect:
 		ok = b.LeaseID != "" && checkFiles(b.Files) == nil
+	case *Inline:
+		t := b.Transfer
+		ok = t.LeaseID != "" && validToken(t.SnapshotID) && checkFiles([]workspace.File{t.File}) == nil &&
+			len(b.Data) <= MaxInline && int64(len(b.Data)) == t.File.Size && fmt.Sprintf("%x", sha256.Sum256(b.Data)) == t.File.SHA256
 	case *Transfer:
 		ok = b.LeaseID != "" && validToken(b.SnapshotID) && checkFiles([]workspace.File{b.File}) == nil
 	case *Commit:
