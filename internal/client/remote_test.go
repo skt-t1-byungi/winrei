@@ -35,6 +35,9 @@ type scriptedPC struct {
 	lastDir, lastMode              string
 	liveSync                       bool
 	noDelta                        bool
+	noChanges, declineChanges      bool
+	changeCalls                    int
+	changeErr                      error
 	onSync                         func()
 	deltas, inspections            int
 	deltaErr                       error
@@ -66,6 +69,9 @@ type scriptedChannel struct {
 }
 
 func (pc *scriptedPC) open(_ context.Context, k contract.Key, caps []string) (channel, error) {
+	if pc.noChanges && slices.Contains(caps, v1.ChangesCapability) {
+		return nil, sshwire.Fault("unsupported")
+	}
 	if pc.noDelta && slices.Contains(caps, v1.DeltaCapability) {
 		return nil, sshwire.Fault("unsupported")
 	}
@@ -144,6 +150,16 @@ func (s *scriptedChannel) Call(_ context.Context, op string, req, res any) error
 			access = "paused"
 		}
 		*res.(*v1.Status) = v1.Status{Access: access, Desktop: "ready", RDP: "unknown"}
+	case "inspect-changes":
+		s.changeCalls++
+		if s.changeErr != nil {
+			return s.changeErr
+		}
+		c := req.(*v1.Changes)
+		if full, ok := c.Expand(s.input); ok && !s.declineChanges {
+			s.proposal = full.Files
+			*res.(*v1.ChangesInventory) = v1.ChangesInventory{SnapshotID: token, BaseID: c.BaseID, InputID: c.InputID}
+		}
 	case "inspect-delta":
 		s.deltas++
 		if s.deltaErr != nil {

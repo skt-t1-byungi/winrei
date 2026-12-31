@@ -1,0 +1,116 @@
+//go:build unix && winrei_sync
+
+package client
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/skt-t1-byungi/winrei/internal/transport/sshwire"
+	"github.com/skt-t1-byungi/winrei/internal/workspace/workspacetest"
+)
+
+func TestLiveSyncPaths(t *testing.T) {
+	raw := "/root/sub/a\x00/root/sub/a\x00/root/file\x00"
+	if b := watchPaths("/root", raw); b.full || !slices.Equal(b.paths, []string{"sub/a", "file"}) {
+		t.Fatal(b)
+	}
+	var flood strings.Builder
+	for i := range 257 {
+		fmt.Fprintf(&flood, "/root/file%d\x00", i)
+	}
+	for _, bad := range []string{flood.String(), "/root/a", "/root2/a\x00", "/root/.\x00", "/root/a/../b\x00", "/root/\xff\x00", "/root/a\\b\x00"} {
+		if b := watchPaths("/root", raw+bad); !b.full || len(b.paths) > 0 {
+			t.Fatal("ignored questionable event", b)
+		}
+	}
+}
+
+func TestLiveSyncChangeScope(t *testing.T) {
+	for _, mode := range []string{"apply", "declined", "older-peer", "expired", "lost-ack", "fault", "unchanged", "addition", "missed-event"} {
+		t.Run(mode, func(t *testing.T) {
+			ctx := t.Context()
+			c, pc := scripted(t)
+			pc.noChanges = mode == "older-peer"
+			o, err := c.Run(ctx, Options{Program: "serve", Dir: ".", Live: true, Background: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			job, err := c.syncTarget(o.RunID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var w watchBase
+			first, err := c.sync(ctx, job, &w, nil)
+			if err != nil || first.Scope != "" || first.InputID == "" || w.manifest.InputID != first.InputID || pc.changeCalls != 0 {
+				t.Fatal(first, err)
+			}
+			path := "empty"
+			if mode == "addition" {
+				path = "new.txt"
+			}
+			if mode != "unchanged" {
+				workspacetest.Write(t, c.Root, path, "1234")
+			}
+			if mode == "expired" {
+				w.fullAfter = time.Now().Add(-time.Second)
+			}
+			if mode == "missed-event" {
+				workspacetest.Write(t, c.Root, "한글.txt", "also changed")
+			}
+			if mode == "fault" {
+				pc.changeErr = context.DeadlineExceeded
+			}
+			pc.dropCommit = mode == "lost-ack"
+			pc.declineChanges = mode == "declined"
+			deadline := w.fullAfter
+			before := len(pc.uploads)
+			r, err := c.sync(ctx, job, &w, []string{path})
+			switch mode {
+			case "lost-ack", "fault":
+				want, n := error(sshwire.ErrConnection), 1
+				if mode == "fault" {
+					want, n = context.DeadlineExceeded, 0
+				}
+				if !errors.Is(err, want) || len(pc.uploads) != before+n || w.manifest.InputID != first.InputID || r.InputID != "" {
+					t.Fatal("uncertain write replay or false receipt", err, r)
+				}
+				if mode == "lost-ack" {
+					fresh, err := c.sync(ctx, job, &watchBase{}, nil)
+					if err != nil || fresh.Sent != 0 || fresh.Scope != "" || fresh.InputID == first.InputID || len(pc.uploads) != before+1 {
+						t.Fatal(fresh, err)
+					}
+				}
+				return
+			case "unchanged":
+				if r.InputID != "" || err != nil || deadline != w.fullAfter || pc.changeCalls != 0 {
+					t.Fatal(r, err)
+				}
+				return
+			case "apply", "missed-event":
+				if pc.changeCalls != 1 || r.Scope != "changes" || !slices.Equal(r.Paths, []string{path}) || w.fullAfter != deadline {
+					t.Fatal("not scoped", pc.changeCalls, r)
+				}
+			default:
+				if r.Scope != "" || len(r.Paths) > 0 || !w.fullAfter.After(deadline) {
+					t.Fatal("not a full inspection", r)
+				}
+			}
+			if err != nil || w.manifest.InputID != r.InputID || r.Sent != 1 || r.Bytes != 4 || pc.starts != 1 {
+				t.Fatal(r, err)
+			}
+			if mode == "missed-event" {
+				// An independent checkpoint must pick up a missed second edit.
+				next, err := c.Sync(ctx, o.RunID)
+				if err != nil || next.InputID == r.InputID || next.Scope != "" || next.Sent != 1 || pc.starts != 1 {
+					t.Fatal(next, err)
+				}
+			}
+		})
+	}
+}
