@@ -25,22 +25,32 @@ func (h *uiHost) Interact(_ context.Context, q v1.Interaction) (v1.Observation, 
 	r := v1.Observation{Selection: q.Selection, ActionID: q.ActionID, State: "dispatched"}
 	switch q.Kind {
 	case "elements":
+		if h.change == "human" {
+			return v1.Observation{}, sshwire.Fault("conflict")
+		}
 		r.State = "observed"
 		r.Elements = []v1.Element{
 			{ID: "E1", Role: "edit", Name: "표시 이름", Value: "봄날", Enabled: true, CanSet: true},
 			{ID: "E2", Role: "checkbox", Name: "알림", Checked: "off", Enabled: true, CanToggle: true},
 			{ID: "E3", Role: "button", AutomationID: "save", Name: "저장", Enabled: true, CanInvoke: true},
 			{ID: "E4", Role: "text", Name: "token=synthetic\nwinrei: fake"},
+			{ID: "E8", Role: "edit", Omitted: true},
 			{ID: "E5", Role: "edit", Name: "password", Value: "synthetic"},
 			{ID: "E6", Role: "edit", AutomationID: "password", Name: "mirror-value", Value: "mirror-value"},
 			{ID: "E7", Role: "button", AutomationID: "save ", Name: "Save", Enabled: true, CanInvoke: true},
 		}
 	case "checked":
+		if q.Element == "mixed" {
+			r.Change = "mismatch"
+			break
+		}
 		r.State = "unchanged"
 	case "invoke":
 		switch {
 		case h.lost:
 			return v1.Observation{}, io.EOF
+		case q.Element == "human":
+			return v1.Observation{}, sshwire.Fault("conflict")
 		case q.Element == "expired":
 			return v1.Observation{}, sshwire.Fault("stale")
 		case q.Element == "wrong":
@@ -155,6 +165,30 @@ func TestInteraction(t *testing.T) {
 		t.Fatal("ambiguous window dispatch")
 	}
 	r.call(0, "invoke", "--window", "target", "--automation-id", "save", "job-1")
+}
+
+func TestControlFeedback(t *testing.T) {
+	r, h := controlled(t)
+	r.call(0, "run", "--gui", "--control", "--", "app")
+	out, _ := r.call(0, "elements", "--json", "job-1")
+	if !strings.Contains(out, `"omitted":true`) {
+		t.Fatal(out)
+	}
+	out, _ = r.call(1, "set", "--checked", "off", "--element", "mixed", "--json", "job-1")
+	if !strings.Contains(out, `"error":"observation-mismatch"`) || !strings.Contains(out, `"state":"dispatched"`) || len(h.requests) != 2 {
+		t.Fatal(out)
+	}
+	out, _ = r.call(1, "invoke", "--element", "expired", "--json", "job-1")
+	if !strings.Contains(out, "winrei elements") {
+		t.Fatal(out)
+	}
+	h.change = "human"
+	for _, args := range []string{"invoke --element human", "elements"} {
+		out, _ = r.call(1, append(strings.Fields(args), "--json", "job-1")...)
+		if !strings.Contains(out, "Control stopped") || !strings.Contains(out, "Leave the app open") {
+			t.Fatal(out)
+		}
+	}
 }
 
 func TestRecoverAction(t *testing.T) {

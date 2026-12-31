@@ -6,6 +6,7 @@ import (
 	"errors"
 	"slices"
 	"syscall"
+	"unicode/utf8"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -45,7 +46,7 @@ func (o *automationObject) integer(slot int) int32 {
 	return n
 }
 
-func (o *automationObject) text(slot, limit int) (string, error) {
+func (o *automationObject) text(slot, limit int, omitted *bool) (string, error) {
 	var s *uint16
 	if !o.call(slot, uintptr(unsafe.Pointer(&s))) {
 		return "", errAutomation
@@ -55,18 +56,19 @@ func (o *automationObject) text(slot, limit int) (string, error) {
 	}
 	defer freeString.Call(uintptr(unsafe.Pointer(s)))
 	n, _, _ := stringLength.Call(uintptr(unsafe.Pointer(s)))
-	if n > uintptr(limit) {
-		return "", errAutomation
+	// Omit the whole field, never a prefix that might target a different
+	// control. Do not allocate from an unbounded provider length.
+	if n <= uintptr(limit) {
+		units := unsafe.Slice(s, n)
+		if !slices.Contains(units, 0) {
+			v := windows.UTF16ToString(units)
+			if len(v) <= limit && utf8.ValidString(v) {
+				return v, nil
+			}
+		}
 	}
-	units := unsafe.Slice(s, n)
-	if slices.Contains(units, 0) {
-		return "", errAutomation
-	}
-	v := windows.UTF16ToString(units)
-	if len(v) > limit {
-		return "", errAutomation
-	}
-	return v, nil
+	*omitted = true
+	return "", nil
 }
 
 func iid(s string) windows.GUID {

@@ -173,12 +173,13 @@ func (s *automationSession) scan(w Window) (candidates, error) {
 			if len(out) >= 128 {
 				return errAutomation
 			}
-			id, err := node.text(29, 256)
+			var omitted bool
+			id, err := node.text(29, 256, &omitted)
 			if err != nil {
 				return err
 			}
 			node.call(1) // AddRef for out
-			out = append(out, candidate{node, v1.Element{Role: role, AutomationID: id}})
+			out = append(out, candidate{node, v1.Element{Role: role, AutomationID: id, Omitted: omitted}})
 		}
 		return s.children(node, depth+1, visit)
 	}
@@ -235,21 +236,31 @@ func (s *automationSession) find(c candidates, w Window, ref, automationID strin
 	if automationID != "" {
 		return c.selectOne(func(e candidate) bool { return e.data.AutomationID == automationID })
 	}
-	old, ok := s.refs[ref]
-	if !ok || s.window != w.stamp {
-		return candidate{}, errStale
+	e, err := s.resolve(c, w, ref)
+	if err != nil {
+		s.retire(ref)
 	}
-	if !old.node.visibleIn(w) {
+	return e, err
+}
+
+func (s *automationSession) retire(ref string) {
+	if old, ok := s.refs[ref]; ok {
 		delete(s.refs, ref)
 		old.node.release()
+	}
+}
+
+// Read-only polling keeps the original COM reference even if a provider
+// temporarily fails to answer. A fresh element with the same ID never suffices.
+func (s *automationSession) resolve(c candidates, w Window, ref string) (candidate, error) {
+	old, ok := s.refs[ref]
+	if !ok || s.window != w.stamp || !old.node.visibleIn(w) {
 		return candidate{}, errStale
 	}
 	e, err := c.selectOne(func(e candidate) bool {
 		return old.role == e.data.Role && old.automationID == e.data.AutomationID && s.client.same(old.node, e.node)
 	})
 	if err != nil {
-		delete(s.refs, ref)
-		old.node.release()
 		return candidate{}, err
 	}
 	e.data.ID = ref
@@ -265,7 +276,7 @@ func (e *candidate) describe(w Window) (*automationObject, error) {
 	}
 	var err error
 	d := &e.data
-	if d.Name, err = o.text(23, 4096); err != nil {
+	if d.Name, err = o.text(23, 4096, &d.Omitted); err != nil {
 		return nil, err
 	}
 	enabled := o.integer(28)
@@ -281,7 +292,7 @@ func (e *candidate) describe(w Window) (*automationObject, error) {
 	case "edit":
 		p = o.pattern(valuePattern)
 		if p != nil {
-			d.Value, err = p.text(4, 4096)
+			d.Value, err = p.text(4, 4096, &d.Omitted)
 			d.CanSet = d.Enabled && p.integer(5) == 0
 		}
 	case "checkbox":
@@ -343,6 +354,7 @@ func (s *automationSession) inspect(h windows.Handle, w Window, q v1.Interaction
 	var before v1.Element
 	if q.Watch != "" {
 		if before, err = s.read(c, w, q.Watch); err != nil {
+			s.retire(q.Watch)
 			return out, err
 		}
 	}
@@ -395,6 +407,23 @@ func (s *automationSession) inspect(h windows.Handle, w Window, q v1.Interaction
 		out.State = "unknown"
 		return out, nil
 	}
+	if q.Kind == "checked" && out.State == "dispatched" {
+		// UIA Toggle can cycle to an indeterminate third state. Never
+		// issue a corrective second toggle. Verify the original provider.
+		if Check(h, w) != nil || admit() != nil || !e.node.visibleIn(w) {
+			out.Change = "unavailable"
+			return out, nil
+		}
+		actual := toggleState(p.integer(4))
+		if actual == "" || Check(h, w) != nil || admit() != nil {
+			out.Change = "unavailable"
+			return out, nil
+		}
+		if actual != q.Value {
+			out.Change = "mismatch"
+			return out, nil
+		}
+	}
 	if q.Watch != "" {
 		s.watch(h, w, before, time.Duration(q.WaitMS)*time.Millisecond, admit, &out)
 	}
@@ -429,7 +458,7 @@ func allowed(d v1.Element, q v1.Interaction) bool {
 }
 
 func (s *automationSession) read(c candidates, w Window, id string) (v1.Element, error) {
-	e, err := s.find(c, w, id, "")
+	e, err := s.resolve(c, w, id)
 	if err != nil {
 		return v1.Element{}, err
 	}
@@ -439,27 +468,40 @@ func (s *automationSession) read(c candidates, w Window, id string) (v1.Element,
 }
 
 func (s *automationSession) watch(h windows.Handle, w Window, before v1.Element, wait time.Duration, admit func() error, out *v1.Observation) {
-	out.Change = "unavailable"
+	out.Change = "timeout"
+	defer func() {
+		if out.Change == "unavailable" {
+			s.retire(before.ID)
+		}
+	}()
 	end := time.Now().Add(wait)
 	for time.Now().Before(end) {
 		if Check(h, w) != nil || admit() != nil {
+			out.Change = "unavailable"
 			return
 		}
 		c, err := s.scan(w)
+		var after v1.Element
+		if err == nil {
+			after, err = s.read(c, w, before.ID)
+			c.release()
+		}
+		if Check(h, w) != nil || admit() != nil {
+			out.Change = "unavailable"
+			return
+		}
+		// Only retry observation. A busy provider or disappearing sibling
+		// can interrupt traversal, but a retired target must never be rebound.
 		if err != nil {
-			return
-		}
-		after, err := s.read(c, w, before.ID)
-		c.release()
-		if err != nil || Check(h, w) != nil || admit() != nil {
-			return
-		}
-		if after != before && time.Now().Before(end) {
-			out.Change = "changed"
-			out.Elements = []v1.Element{after}
-			return
+			out.Change = "unavailable"
+		} else {
+			out.Change = "timeout"
+			if after != before && time.Now().Before(end) {
+				out.Change = "changed"
+				out.Elements = []v1.Element{after}
+				return
+			}
 		}
 		time.Sleep(min(time.Until(end), 50*time.Millisecond))
 	}
-	out.Change = "timeout"
 }

@@ -132,10 +132,13 @@ var ErrChanged = errors.New("receipt already identifies a different run or outco
 
 // An older lookup can arrive after another CLI has recorded completion.
 // Never let it change the accepted input, replace the run or revive a job.
-func (previous Entry) accepts(next Entry) bool {
+func (previous Entry) accepts(next Entry, clearing bool) bool {
 	if previous.DeviceID != next.DeviceID || previous.WorkspaceID != next.WorkspaceID ||
 		previous.InputID != next.InputID || previous.RunID != "" && previous.RunID != next.RunID {
 		return false
+	}
+	if clearing {
+		return true // save compares the exact run and pending action below.
 	}
 	switch previous.State {
 	case "submitting", "unknown", "running":
@@ -200,7 +203,10 @@ func save(entry Entry, updating, keepTime bool, action *string) error {
 	entry.waiter = os.Getpid()
 	now := time.Now().UTC()
 	if i >= 0 {
-		if !entries[i].accepts(entry) || entries[i].Control != entry.Control {
+		// Clearing a matching delivery must preserve a newer terminal
+		// process outcome even if the reply predates that observation.
+		clearing := action != nil && *action == ""
+		if entries[i].Control != entry.Control || !entries[i].accepts(entry, clearing) {
 			return ErrChanged
 		}
 		if action != nil {

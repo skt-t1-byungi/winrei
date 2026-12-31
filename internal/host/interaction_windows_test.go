@@ -129,10 +129,19 @@ func checkForm(t *testing.T, mode string) {
 		return p.call("interact", &q).(*v1.Observation)
 	}
 	var name, notify, save, result string
+	var omittedValue, omittedID bool
 	for _, e := range call(read).Elements {
 		t.Log(e.Role, e.AutomationID, e.Name, e.CanSet, e.CanToggle, e.CanInvoke)
 		if e.AutomationID == "password" || e.Value == "sample" || e.Name == "sample" {
 			t.Fatal("password exposed")
+		}
+		if mode == "long" {
+			if e.Role == "edit" && e.Omitted && e.Value == "" {
+				omittedValue = true
+			}
+			if e.Name == "초기화" && e.Omitted && e.AutomationID == "" {
+				omittedID = true
+			}
 		}
 		switch {
 		case e.Role == "edit" && e.CanSet:
@@ -144,6 +153,12 @@ func checkForm(t *testing.T, mode string) {
 		case e.Name == "변경 전":
 			result = e.ID
 		}
+	}
+	if mode == "long" {
+		if !omittedID || !omittedValue {
+			t.Fatal("expected omission of oversized value and ID", omittedValue, omittedID)
+		}
+		t.Log("oracle long omitted value and ID")
 	}
 	if name == "" || notify == "" || save == "" || result == "" {
 		t.Fatal("incomplete accessibility tree")

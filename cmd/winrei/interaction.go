@@ -14,6 +14,7 @@ import (
 
 	"github.com/skt-t1-byungi/winrei/internal/client"
 	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
+	"github.com/skt-t1-byungi/winrei/internal/transport/sshwire"
 )
 
 func fullHelp() string {
@@ -143,6 +144,17 @@ func (u *interactionOptions) check(ctx context.Context, in io.Reader, given map[
 	return ""
 }
 
+func controlHint(err error) string {
+	fault, _ := errors.AsType[sshwire.Fault](err)
+	switch fault {
+	case "conflict":
+		return "Control stopped. Input on the PC may have changed. Leave the app open for its user."
+	case "unavailable", "stale":
+		return "The target may have changed, be protected or be ambiguous. Inspect it with winrei elements before continuing."
+	}
+	return ""
+}
+
 func (c *console) interact(ctx context.Context, cli client.Client, id string, u interactionOptions) int {
 	r, err := cli.Interact(ctx, id, u.q)
 	if err != nil && r.ActionID == "" {
@@ -151,6 +163,11 @@ func (c *console) interact(ctx context.Context, cli client.Client, id string, u 
 		}
 		if errors.Is(err, client.ErrDesktop) {
 			return c.stop("desktop-unavailable", notice{text: "The desktop is unavailable. No action was sent.", hints: []string{"Inspect the app after unlocking the PC."}})
+		}
+		if u.q.Kind == "elements" {
+			if hint := controlHint(err); hint != "" {
+				return c.stop("observation-unavailable", notice{text: "Cannot inspect the window.", hints: []string{hint}})
+			}
 		}
 		return c.window(ctx, cli, id, "", err)
 	}
@@ -175,10 +192,15 @@ func (c *console) interact(ctx context.Context, cli client.Client, id string, u 
 		n.hint("Do not repeat the action. Check: %s", command("status", "--action", r.ActionID, short(id)))
 		return c.stop("action-unknown", n)
 	case r.State == "rejected":
-		if err != nil {
+		if hint := controlHint(err); hint != "" {
+			n.hint("%s", hint)
+		} else if err != nil {
 			n.hint("%s", sentence(err.Error()))
 		}
 		return c.stop("action-rejected", n)
+	case r.Change == "mismatch":
+		n.hint("The checkbox did not reach the requested state. Do not toggle again. Inspect it with winrei elements %s", short(id))
+		return c.stop("observation-mismatch", n)
 	case r.Change == "timeout", r.Change == "unavailable":
 		n.hint("Check the app before continuing: winrei elements %s", short(id))
 		return c.stop("observation-"+r.Change, n)
@@ -190,7 +212,7 @@ func (c *console) interact(ctx context.Context, cli client.Client, id string, u 
 			e.Name, _ = hide(printable([]byte(e.Name)))
 			// Never offer a transformed automation ID as an actionable selector.
 			if clean, _ := hide(printable([]byte(e.AutomationID))); clean != e.AutomationID {
-				e.AutomationID = ""
+				e.AutomationID, e.Omitted = "", true
 			}
 			e.Value, _ = hide(printable([]byte(e.Value)))
 			if _, secrets := hide(e.Name + "=" + e.Value + "\n" + e.AutomationID + "=" + e.Value); secrets > 0 && e.Value != "" {
@@ -203,7 +225,7 @@ func (c *console) interact(ctx context.Context, cli client.Client, id string, u 
 			}
 			elements = append(elements, map[string]any{
 				"id": e.ID, "role": e.Role, "name": e.Name, "automationId": e.AutomationID, "value": e.Value,
-				"checked": e.Checked, "enabled": e.Enabled, "canSet": e.CanSet, "canToggle": e.CanToggle, "canInvoke": e.CanInvoke,
+				"omitted": e.Omitted, "checked": e.Checked, "enabled": e.Enabled, "canSet": e.CanSet, "canToggle": e.CanToggle, "canInvoke": e.CanInvoke,
 			})
 			if len(n.rows) < 24 {
 				n.rows = append(n.rows, elementRow(e))
@@ -222,6 +244,9 @@ func (c *console) interact(ctx context.Context, cli client.Client, id string, u 
 
 func elementRow(e v1.Element) []string {
 	var props []string
+	if e.Omitted {
+		props = append(props, "content-omitted")
+	}
 	if !e.Enabled {
 		props = append(props, "disabled")
 	}

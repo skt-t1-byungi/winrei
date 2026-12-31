@@ -58,4 +58,16 @@ func TestControlContract(t *testing.T) {
 	if !f.Match(reply) {
 		t.Fatal("uncertain dispatch")
 	}
+	r.State, r.Change = "dispatched", "mismatch"
+	if f.Match(reply) {
+		t.Fatal("non-toggle mismatch")
+	}
+	q.Kind, q.Value, q.Watch, q.WaitMS = "checked", "off", "", 0
+	if !f.Match(reply) {
+		t.Fatal("unchecked mismatch lost")
+	}
+	r.Elements = []Element{{ID: "E"}}
+	if f.Match(reply) {
+		t.Fatal("unexpected element on mismatch")
+	}
 }

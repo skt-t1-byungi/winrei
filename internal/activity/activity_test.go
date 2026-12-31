@@ -218,4 +218,19 @@ func TestActionReceipts(t *testing.T) {
 	if err != nil || current[0].PendingAction != b {
 		t.Fatal(current, err)
 	}
+
+	// Another process can observe exit while the action reply is in flight.
+	done := r
+	done.State = "exited"
+	if err := Learn(done); err != nil {
+		t.Fatal(err)
+	}
+	r.PendingAction = b
+	if err := Action(r, ""); err != nil {
+		t.Fatal("could not clear confirmed action after exit", err)
+	}
+	current, err = Recent()
+	if err != nil || current[0].State != "exited" || current[0].PendingAction != "" {
+		t.Fatal("lost terminal state", current, err)
+	}
 }

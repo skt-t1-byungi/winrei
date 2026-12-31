@@ -13,8 +13,8 @@ type Interaction struct {
 	WaitMS                                              int
 }
 type Element struct {
-	ID, Role, Name, AutomationID, Value, Checked string
-	Enabled, CanSet, CanToggle, CanInvoke        bool
+	ID, Role, Name, AutomationID, Value, Checked   string
+	Enabled, CanSet, CanToggle, CanInvoke, Omitted bool
 }
 type Observation struct {
 	Selection               Selection
@@ -84,6 +84,9 @@ func (q Interaction) Accepts(r *Observation) bool {
 	}
 	if r.State != "dispatched" && !(q.Kind == "checked" && r.State == "unchanged") {
 		return false
+	}
+	if q.Kind == "checked" && r.State == "dispatched" && (r.Change == "mismatch" || r.Change == "unavailable") {
+		return len(r.Elements) == 0
 	}
 	if q.Watch == "" {
 		return len(r.Elements) == 0 && r.Change == ""
