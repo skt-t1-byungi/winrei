@@ -138,3 +138,51 @@ func TestAppsPreserveConflicts(t *testing.T) {
 		})
 	}
 }
+
+func TestAppsInterruptedKeyCreation(t *testing.T) {
+	for _, mode := range []string{"resume", "remove", "public-empty"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newUpdateFixture(t)
+			a := f.in.apps
+			dir, _ := machinePaths(f.old.Path)
+			id, err := appsID(dir)
+			if err != nil || id == "" {
+				t.Fatal("missing installation ID", err)
+			}
+			if err = registry.DeleteKey(a.root, a.path); err != nil {
+				t.Fatal(err)
+			}
+			path := a.path + "-" + id
+			if mode == "public-empty" {
+				path = a.path
+			}
+			key, _, err := registry.CreateKey(a.root, path, registry.WRITE)
+			if err != nil {
+				t.Fatal(err)
+			}
+			key.Close()
+			defer registry.DeleteKey(a.root, path)
+			switch mode {
+			case "public-empty":
+				if !errors.Is(a.register(f.old.Path, f.in.owner), service.ErrPreserved) || !errors.Is(a.remove(f.old.Path), service.ErrPreserved) {
+					t.Fatal("adopted empty public key")
+				}
+				openApps(t, a)
+				return
+			case "resume":
+				if err := a.register(f.old.Path, f.in.owner); err != nil {
+					t.Fatal(err)
+				}
+				openApps(t, a)
+			case "remove":
+				if err := a.remove(f.old.Path); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if key, err := registry.OpenKey(a.root, path, registry.READ); !errors.Is(err, registry.ErrNotExist) {
+				key.Close()
+				t.Fatal("staging key still present", err)
+			}
+		})
+	}
+}

@@ -24,10 +24,13 @@ func checkInstalledImage(image service.Installation) error {
 	// An update may have placed the new EXE but not committed its receipt.
 	// Only recognize this state if BOTH programs match their own records.
 	root, _ := machinePaths(image.Path)
-	next, err := readRecord(root, stageReceipt+incoming)
-	if err == nil && bytes.Equal(next, got[:]) {
-		if old, err := installedDigest(image.Path + previous); err == nil && old == image.Digest {
-			return nil
+	for _, suffix := range []string{incoming, previous} {
+		next, err := readRecord(root, stageReceipt+suffix)
+		if err == nil && bytes.Equal(next, got[:]) {
+			if old, err := installedDigest(image.Path + previous); err == nil && old == image.Digest {
+				return nil
+			}
+			break
 		}
 	}
 	return at(service.StepRecords, service.ErrPreserved)

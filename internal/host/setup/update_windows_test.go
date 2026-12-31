@@ -468,6 +468,14 @@ func TestUpdateInterrupted(t *testing.T) {
 						}
 					}
 					if step == "placed" {
+						for range 2 {
+							if err := f.in.update(t.Context(), recorded, f.next, f.source+".missing"); err == nil {
+								t.Fatal("expected update failure")
+							}
+							if err := checkInstalledImage(recorded); err != nil {
+								t.Fatal("lost evidence on a failed update retry", err)
+							}
+						}
 						f.in.retire = func(string) error { return errors.New("queue unavailable") }
 						if err := f.in.remove(t.Context(), recorded); !errors.Is(err, ErrLeftover) {
 							t.Fatal("expected failed retirement", err)

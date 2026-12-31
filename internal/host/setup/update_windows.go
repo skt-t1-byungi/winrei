@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -136,6 +137,12 @@ func (in installer) update(ctx context.Context, old, next service.Installation, 
 		leftovers = append(leftovers, old.Path+previous)
 	} else if kept, err := digest(old.Path + previous); err != nil || kept != old.Digest {
 		return at(service.StepRecords, errors.Join(ErrChanged, err))
+	} else if pending, e := readRecord(machine, stageReceipt+incoming); e == nil && bytes.Equal(pending, present[:]) {
+		// A retry must not discard the only proof of the placed image
+		// when preparing its replacement, even if deployment fails.
+		if err := replace(ctx, receipt+incoming, receipt+previous); err != nil {
+			return at(service.StepRecords, err)
+		}
 	}
 	for _, name := range leftovers {
 		if err = discard(ctx, name); err != nil {

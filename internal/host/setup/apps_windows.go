@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unsafe"
 
 	"github.com/skt-t1-byungi/winrei/internal/platform/windows/service"
 	"golang.org/x/sys/windows"
@@ -17,6 +18,8 @@ const (
 	appsReceipt = "installed-apps.dat"
 	appsOwner   = "WinReiInstall"
 )
+
+var renameKey = windows.NewLazySystemDLL("advapi32.dll").NewProc("RegRenameKey")
 
 // The packager sets this to the same version as the Host's version resource.
 var displayVersion = "0.0.1-preview"
@@ -40,10 +43,15 @@ func appsStrings(image, version string) map[string]string {
 // The first value binds the key to a random ID in the protected installation
 // directory and records the version we wrote. Allow missing fields after an
 // interruption, but never adopt another key or replace an edited field.
-func appsVersion(key registry.Key, image, id string) (string, error) {
+func appsVersion(key registry.Key, image, id string, staged bool) (string, error) {
 	info, err := key.Stat()
 	if err != nil || info.SubKeyCount != 0 || info.MaxValueLen > 2*260 || info.ValueCount > 9 {
 		return "", errors.Join(service.ErrPreserved, err)
+	}
+	// Only a private staging name derived from our receipt can be
+	// empty. An empty public key might have been created by someone else.
+	if staged && info.ValueCount == 0 {
+		return "", nil
 	}
 	marker, _, err := key.GetStringValue(appsOwner)
 	version, ok := strings.CutPrefix(marker, id+" ")
@@ -100,7 +108,12 @@ func (a appsEntry) inspect(image string, remove bool) (err error) {
 	if err != nil {
 		return err
 	}
-	key, err := registry.OpenKey(a.root, a.path, registry.READ)
+	path := a.path
+	key, err := registry.OpenKey(a.root, path, registry.READ)
+	if errors.Is(err, registry.ErrNotExist) && id != "" {
+		path += "-" + id
+		key, err = registry.OpenKey(a.root, path, registry.READ)
+	}
 	if errors.Is(err, registry.ErrNotExist) {
 		return nil
 	}
@@ -108,9 +121,9 @@ func (a appsEntry) inspect(image string, remove bool) (err error) {
 		return err
 	}
 	defer key.Close()
-	_, err = appsVersion(key, image, id)
+	_, err = appsVersion(key, image, id, path != a.path)
 	if err == nil && remove {
-		err = registry.DeleteKey(a.root, a.path)
+		err = registry.DeleteKey(a.root, path)
 	}
 	return err
 }
@@ -138,31 +151,36 @@ func (a appsEntry) register(image, owner string) (err error) {
 			return err
 		}
 	}
-	key, exists, err := registry.CreateKey(a.root, a.path, registry.READ|registry.SET_VALUE)
+	key, err := registry.OpenKey(a.root, a.path, registry.READ|registry.SET_VALUE)
+	staged := errors.Is(err, registry.ErrNotExist)
+	if staged {
+		// Publish the fixed key only once it can be identified after a crash.
+		key, _, err = registry.CreateKey(a.root, a.path+"-"+id, registry.READ|registry.WRITE|windows.DELETE)
+	}
 	if err != nil {
 		return err
 	}
 	defer key.Close()
-	if exists {
-		version, err := appsVersion(key, image, id)
-		if err != nil {
+	version, err := appsVersion(key, image, id, staged)
+	if err != nil {
+		return err
+	}
+	// Delete the old version before changing the marker, so a retry
+	// never mistakes our interrupted update for a user edit.
+	if version != "" && version != displayVersion {
+		if err := key.DeleteValue("DisplayVersion"); err != nil && !errors.Is(err, registry.ErrNotExist) {
 			return err
-		}
-		// Delete the old version before changing the marker, so a retry
-		// never mistakes our interrupted update for a user edit.
-		if version != displayVersion {
-			if err := key.DeleteValue("DisplayVersion"); err != nil && !errors.Is(err, registry.ErrNotExist) {
-				return err
-			}
 		}
 	}
 	if err := key.SetStringValue(appsOwner, id+" "+displayVersion); err != nil {
-		if !exists {
-			if info, e := key.Stat(); e == nil && info.ValueCount == 0 && info.SubKeyCount == 0 {
-				return errors.Join(err, registry.DeleteKey(a.root, a.path))
-			}
-		}
 		return err
+	}
+	if staged {
+		// RegRenameKey refuses to overwrite a key that appeared meanwhile.
+		name := windows.StringToUTF16Ptr(filepath.Base(a.path))
+		if code, _, _ := renameKey.Call(uintptr(key), 0, uintptr(unsafe.Pointer(name))); code != 0 {
+			return windows.Errno(code)
+		}
 	}
 	for name, value := range appsStrings(image, displayVersion) {
 		if err := key.SetStringValue(name, value); err != nil {
