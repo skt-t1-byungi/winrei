@@ -102,25 +102,8 @@ func gitRules(ctx context.Context, root string, cfg config) (rules *liveRules, e
 	// A directory with no eligible files is pruned from the normal walk.
 	// Git may still be using an ignored .gitignore inside that directory.
 	// --directory collapses ignored subtrees, whose own rules are inert.
-	hidden, err := gitCommand(ctx, root, "ls-files", "-z", "--others", "--ignored", "--directory", "--exclude-standard", "--", ":(glob,icase)**/.gitignore").Output()
-	if err != nil {
-		return nil, errGitRules
-	}
-hiddenRules:
-	for name := range bytes.SplitSeq(hidden, []byte{0}) {
-		if len(name) == 0 || name[len(name)-1] == '/' {
-			continue
-		}
-		// Some tools create a cache whose own .gitignore hides its
-		// contents. Rules under a pruned directory cannot select input.
-		for parent := path.Dir(string(name)); parent != "."; parent = path.Dir(parent) {
-			if cfg.exclude(parent, true, false) != "" {
-				continue hiddenRules
-			}
-		}
-		if err := r.remember(filepath.Join(root, path.Dir(string(name)), ".gitignore")); err != nil {
-			return nil, err
-		}
+	if err := visitIgnoreRules(ctx, root, cfg, true, r.remember); err != nil {
+		return nil, err
 	}
 	for dir := root; dir != top; {
 		parent := filepath.Dir(dir)
@@ -217,4 +200,36 @@ func gitConfigFiles(ctx context.Context, root, top string) ([]string, error) {
 		out = next
 	}
 	return paths, nil
+}
+
+// Query rule names separately from candidate files. A rule may exclude
+// itself or be introduced in a sibling with no other visible files.
+func visitIgnoreRules(ctx context.Context, root string, cfg config, hidden bool, visit func(string) error) error {
+	args := []string{"ls-files", "-z", "--others", "--exclude-standard"}
+	if hidden {
+		args = append(args, "--ignored", "--directory")
+	} else {
+		args = append(args, "--cached")
+	}
+	names, err := gitCommand(ctx, root, append(args, "--", ":(glob,icase)**/.gitignore")...).Output()
+	if err != nil {
+		return errGitRules
+	}
+hiddenRules:
+	for name := range bytes.SplitSeq(names, []byte{0}) {
+		if len(name) == 0 || name[len(name)-1] == '/' {
+			continue
+		}
+		// Some tools create a cache whose own .gitignore hides its
+		// contents. Rules under a pruned directory cannot select input.
+		for parent := path.Dir(string(name)); parent != "."; parent = path.Dir(parent) {
+			if cfg.exclude(parent, true, false) != "" {
+				continue hiddenRules
+			}
+		}
+		if err := visit(filepath.Join(root, path.Dir(string(name)), ".gitignore")); err != nil {
+			return err
+		}
+	}
+	return nil
 }

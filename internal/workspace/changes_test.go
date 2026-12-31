@@ -90,7 +90,7 @@ func TestLiveSyncChanges(t *testing.T) {
 }
 
 func TestLiveSyncChangesSafety(t *testing.T) {
-	for _, tc := range []string{"add", "delete", "duplicate", "invalid-base", "config", "ignore", "secret", "output", "parent-link", "root", "peer", "access", "stage", "commit"} {
+	for _, tc := range []string{"add", "delete", "duplicate", "invalid-base", "config", "ignore", "secret", "output", "parent-link", "root", "peer", "access", "revoked", "stage", "commit"} {
 		t.Run(tc, func(t *testing.T) {
 			opts, _ := allowanceSetup(t)
 			opts.Live = true
@@ -158,6 +158,15 @@ func TestLiveSyncChangesSafety(t *testing.T) {
 				want = ErrSelectionChanged
 			case "peer":
 				p.reject = true
+			case "revoked":
+				var denied error
+				opts.CheckAccess = func() error { return denied }
+				p.hook = func(step string) {
+					if step == "inspect" {
+						denied = access
+					}
+				}
+				want = access
 			case "access":
 				opts.CheckAccess = func() error { return access }
 				want = access
@@ -179,7 +188,19 @@ func TestLiveSyncChangesSafety(t *testing.T) {
 
 // Only the Mac side is timed. Remote methods accept the proposal in memory.
 func BenchmarkLiveSyncChanges(b *testing.B) {
+	for _, git := range []bool{false, true} {
+		b.Run(fmt.Sprintf("git=%t", git), func(b *testing.B) {
+			benchmarkChanges(b, git)
+		})
+	}
+}
+func benchmarkChanges(b *testing.B, git bool) {
 	opts := Options{Live: true, Root: b.TempDir(), DeviceID: "pc", MacID: "mac"}
+	if git {
+		if err := exec.Command("git", "-C", opts.Root, "init", "-q").Run(); err != nil {
+			b.Fatal(err)
+		}
+	}
 	for i := range 10000 {
 		if err := os.WriteFile(filepath.Join(opts.Root, fmt.Sprint(i)), []byte("first"), 0600); err != nil {
 			b.Fatal(err)
@@ -202,5 +223,31 @@ func BenchmarkLiveSyncChanges(b *testing.B) {
 		if err != nil || v.Sent != 1 {
 			b.Fatalf("sent %d, %v", v.Sent, err)
 		}
+	}
+}
+
+func TestLiveSyncNewIgnoreRuleInSibling(t *testing.T) {
+	for _, pattern := range []string{"b", "*"} {
+		t.Run(pattern, func(t *testing.T) {
+			opts, _ := allowanceSetup(t)
+			opts.Live = true
+			if err := exec.Command("git", "-C", opts.Root, "init", "-q").Run(); err != nil {
+				t.Fatal(err)
+			}
+			write(t, opts.Root, "dir/a", "one")
+			write(t, opts.Root, "sub/b", "keep")
+			m := preview(t, opts)
+			opts.LastVerified = m.InputID
+			write(t, opts.Root, "dir/a", "two")
+			p := &changeProbe{hook: func(step string) {
+				if step == "inspect" {
+					write(t, opts.Root, "sub/.gitignore", pattern+"\n")
+				}
+			}}
+			_, _, err := SyncChanges(t.Context(), opts, p, m, []string{"dir/a"})
+			if !errors.Is(err, ErrSelectionChanged) || len(p.staged) > 0 || p.commits > 0 {
+				t.Fatalf("selection changed before stage: %v, stage %d commit %d", err, len(p.staged), p.commits)
+			}
+		})
 	}
 }

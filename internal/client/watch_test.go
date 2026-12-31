@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/skt-t1-byungi/winrei/internal/transport/sshwire"
+	"github.com/skt-t1-byungi/winrei/internal/workspace"
 	"github.com/skt-t1-byungi/winrei/internal/workspace/workspacetest"
 )
 
@@ -112,5 +113,40 @@ func TestLiveSyncChangeScope(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestLiveSyncEventDuringUpload(t *testing.T) {
+	for _, ev := range []watchEvents{{full: true}, {paths: []string{"other"}}, {paths: []string{"empty"}}} {
+		c, pc := scripted(t)
+		ctx := t.Context()
+		o, err := c.Run(ctx, Options{Program: "serve", Dir: ".", Live: true, Background: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		job, err := c.syncTarget(o.RunID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var w watchBase
+		first, err := c.sync(ctx, job, &w, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.poll = func(flush bool) watchEvents {
+			if !flush {
+				t.Fatal("events not flushed")
+			}
+			return ev
+		}
+		workspacetest.Write(t, c.Root, "empty", "change")
+		result, err := c.sync(ctx, job, &w, []string{"empty"})
+		if slices.Contains(ev.paths, "empty") {
+			if err != nil || result.Scope != "changes" {
+				t.Fatal(result, err)
+			}
+		} else if !errors.Is(err, workspace.ErrSourceChanged) || result.InputID != "" || workspace.InputID(pc.input) != first.InputID {
+			t.Fatal("committed despite invalidation", err, result)
+		}
 	}
 }

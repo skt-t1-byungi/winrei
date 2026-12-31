@@ -42,6 +42,7 @@ type syncHost interface {
 // Only an attached watcher can reuse a successful in-memory checkpoint.
 // Never reset the full reconciliation deadline on incremental success.
 type watchBase struct {
+	poll      func(bool) watchEvents
 	manifest  workspace.Manifest
 	fullAfter time.Time
 }
@@ -183,6 +184,7 @@ func (c Client) sync(ctx context.Context, job activity.Entry, previous *watchBas
 		l := lease.(*wireLease)
 		next, verified, e := workspace.Manifest{}, workspace.Verified{}, workspace.ErrFullSync
 		if l.changes {
+			l.checkEvents = func() error { return previous.checkPending(paths) }
 			next, verified, e = workspace.SyncChanges(ctx, w, l, base, paths)
 		}
 		if closeErr := l.Close(); closeErr != nil {
@@ -252,6 +254,7 @@ func (c Client) Watch(ctx context.Context, id string, emit func(SyncResult) erro
 		if err := ctx.Err(); err != nil {
 			return err
 		}
+		previous.poll = changed
 		r, err := c.sync(ctx, t, &previous, paths)
 		paths = nil
 		if err != nil {
@@ -302,7 +305,7 @@ func (c Client) Watch(ctx context.Context, id string, emit func(SyncResult) erro
 			if changed == nil || !time.Now().Before(previous.fullAfter) {
 				break
 			}
-			batch := changed()
+			batch := changed(false)
 			if batch.full || len(batch.paths) != 0 {
 				paths = batch.paths
 				break

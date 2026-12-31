@@ -219,6 +219,7 @@ func (h *remote) Start(ctx context.Context, cmd Launch) (contract.Result, error)
 }
 
 type wireLease struct {
+	checkEvents     func() error
 	changes         bool
 	paths           []string
 	delta           bool
@@ -304,6 +305,11 @@ func (l *wireLease) Commit(ctx context.Context, changes workspace.ChangeSet) err
 	inspect := v1.Inspect{LeaseID: l.ref.LeaseID, Files: l.proposal}
 	if l.snapshot == "" || !slices.Equal(changes.Files, l.proposal) || inspect.Preflight(l.owned) != nil {
 		return v1.ErrFrame
+	}
+	if l.checkEvents != nil {
+		if err := l.checkEvents(); err != nil {
+			return err
+		}
 	}
 	q := v1.Commit{LeaseID: l.ref.LeaseID, SnapshotID: l.snapshot, InputID: workspace.InputID(changes.Files), UseMac: changes.UseMac}
 	l.snapshot = ""

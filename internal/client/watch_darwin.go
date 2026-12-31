@@ -97,7 +97,7 @@ static changes *startChanges(const char *root) {
 import "C"
 import "unsafe"
 
-func watchChanges(root string) (func() watchEvents, func()) {
+func watchChanges(root string) (func(bool) watchEvents, func()) {
 	path := C.CString(root)
 	defer C.free(unsafe.Pointer(path))
 	w := C.startChanges(path)
@@ -105,7 +105,10 @@ func watchChanges(root string) (func() watchEvents, func()) {
 		return nil, func() {}
 	}
 	var b C.batch
-	return func() watchEvents {
+	return func(flush bool) watchEvents {
+		if flush {
+			C.FSEventStreamFlushSync(w.stream)
+		}
 		C.takeChanges(w, &b)
 		if bool(b.full) {
 			return watchEvents{full: true}

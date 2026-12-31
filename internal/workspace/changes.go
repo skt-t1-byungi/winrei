@@ -118,6 +118,9 @@ func SyncChanges(ctx context.Context, opts Options, lease ChangeLease, base Mani
 	}
 	for _, f := range changes.Send {
 		check := func() error {
+			if err := opts.checkAccess(); err != nil {
+				return err
+			}
 			if err := base.beforeUpload(root, opts, f.Path); err != nil {
 				return err
 			}
@@ -171,6 +174,23 @@ func (m Manifest) checkChanges(ctx context.Context, root *os.Root, opts Options,
 		return ErrSelectionChanged
 	}
 	if m.rules != nil {
+		cfg := config{Exclude: m.exclude}
+		check := func(name string) error {
+			if _, known := m.rules.marks[name]; !known {
+				if mark, err := ruleStamp(name); err != nil || mark != "" {
+					return ErrSelectionChanged
+				}
+			}
+			return nil
+		}
+		for _, hidden := range []bool{true, false} {
+			if err := visitIgnoreRules(ctx, root.Name(), cfg, hidden, check); err != nil {
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				return err
+			}
+		}
 		for name, mark := range m.rules.marks {
 			if got, err := ruleStamp(name); err != nil || got != mark {
 				return ErrSelectionChanged
