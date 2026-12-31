@@ -59,7 +59,7 @@ code { font-family: var(--mono) }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px }
 :any-link:hover { text-decoration-color: var(--red) }
 .wrap { padding-inline: var(--side) }
-.skip { position: absolute; left: var(--edge); top: 0; z-index: 9; transform: translateY(-100%); padding: 10px 16px; background: var(--ink); color: #fff }
+.skip { position: absolute; left: var(--edge); top: 0; z-index: 9; transform: translateY(calc(-100% - 2px)); padding: 10px 16px; background: var(--ink); color: #fff }
 .skip:focus { top: 12px; transform: none }
 
 h1, h2, h3, [data-display] { font-family: var(--display); font-weight: 900; color: var(--ink); letter-spacing: -.008em }
@@ -77,7 +77,9 @@ h2 + p { max-width: 36em; margin-top: 16px }
 .bar :is(a, button) { pointer-events: auto }
 .bar::before { content: ""; position: absolute; inset: 0; z-index: -1; background: #fff }
 .bar > div { display: flex; align-items: center; justify-content: space-between; height: var(--tall) }
-.logo { display: flex; align-items: center; gap: 12px; margin-left: -3px; transform-origin: 0 50% }
+/* The panes reach from the dots of the i to the baseline, one pane away from the letters. The margin makes up for the uneven space in the picture. */
+.logo { display: flex; align-items: center; gap: 7px; margin-left: -3px; transform-origin: 0 50% }
+.logo img + img { margin-top: 2px }
 .dense::before { translate: 0 calc(-1 * var(--less)) }
 .dense > div { translate: 0 calc(var(--less) / -2) }
 .dense .logo { scale: .86 }
@@ -433,9 +435,9 @@ footer nav a { font-size: 16px; text-decoration-color: transparent }
   body { font-size: 17px }
   html { scroll-padding-top: 42px }
   .bar { --tall: 64px; --less: 14px }
-  .logo { gap: 10px }
-  .logo img { width: 29px; height: auto }
-  .logo img + img { width: 89px }
+  .logo { gap: 6px }
+  .logo img { width: 25px; height: auto }
+  .logo img + img { width: 95px }
   .bar nav { font-size: 15px }
   .buttons .btn, .two .btn { flex: 1 1 100%; width: 100% }
   .part { grid-template-columns: minmax(0, 1fr); row-gap: 22px }
