@@ -72,3 +72,33 @@ func (d Delta) Expand(base []workspace.File) (Inspect, bool) {
 	}
 	return Inspect{LeaseID: d.LeaseID, Files: next}, true
 }
+
+// ChangesCapability allows a watch to check replacements against a previously
+// accepted input. Unlike inspect-delta, this never certifies the entire tree.
+const ChangesCapability = "sync-changes-v1"
+
+type Changes Delta
+type ChangesInventory DeltaInventory
+
+func (c Changes) valid() bool {
+	return len(c.Updates) > 0 && c.BaseID != c.InputID && Delta(c).valid()
+}
+
+// Expand also rejects redundant updates. Every authorized path must have
+// exactly one staged replacement, even when its new size is zero.
+func (c Changes) Expand(base []workspace.File) (Inspect, bool) {
+	if !c.valid() {
+		return Inspect{}, false
+	}
+	q, ok := Delta(c).Expand(base)
+	if !ok {
+		return Inspect{}, false
+	}
+	n := 0
+	for i, f := range q.Files {
+		if f != base[i] {
+			n++
+		}
+	}
+	return q, n == len(c.Updates)
+}

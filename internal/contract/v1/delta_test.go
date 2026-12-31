@@ -78,3 +78,43 @@ func TestLiveSyncDelta(t *testing.T) {
 		}
 	}
 }
+
+func TestLiveSyncChanges(t *testing.T) {
+	base := []workspace.File{{Path: "a", SHA256: strings.Repeat("1", 64)}, {Path: "b", SHA256: strings.Repeat("2", 64)}}
+	next := slices.Clone(base)
+	next[1].SHA256 = strings.Repeat("3", 64)
+	d, _ := v1.NewDelta("lease", base, next)
+	c := v1.Changes(d)
+	q := v1.Frame{Version: 1, Seq: 2, Op: "inspect-changes", Body: &c}
+	for _, caps := range [][]string{{"workspace", v1.ChangesCapability}, {"workspace", v1.SyncCapability, v1.DeltaCapability}, {"workspace", v1.SyncCapability, v1.ChangesCapability}} {
+		h := v1.Hello{DeviceID: "pc", Capabilities: caps}
+		if (h.CheckRequest(q, 2) == nil) != (v1.SyncEnabled && len(caps) == 3 && caps[2] == v1.ChangesCapability) {
+			t.Fatal(caps)
+		}
+	}
+	if expanded, ok := c.Expand(base); !ok || !slices.Equal(expanded.Files, next) {
+		t.Fatal("replacement")
+	}
+	reply := v1.ChangesInventory{SnapshotID: strings.Repeat("A", 22), BaseID: c.BaseID, InputID: c.InputID}
+	r := v1.Frame{Version: 1, Seq: 2, Op: q.Op, Reply: true, Body: &reply}
+	if !q.Match(r) {
+		t.Fatal("scoped response")
+	}
+	reply.BaseID = c.InputID
+	if q.Match(r) {
+		t.Fatal("stale input")
+	}
+	reply = v1.ChangesInventory{}
+	if !q.Match(r) {
+		t.Fatal("full scan request")
+	}
+	c.Updates = append(c.Updates, base[0])
+	if _, ok := c.Expand(base); ok {
+		t.Fatal("unchanged path")
+	}
+	c.Updates = nil
+	c.InputID = c.BaseID
+	if _, ok := c.Expand(base); ok {
+		t.Fatal("empty changes")
+	}
+}

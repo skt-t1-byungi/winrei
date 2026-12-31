@@ -154,7 +154,8 @@ func op[Q, R any](capability string) operation {
 }
 
 var operations = map[string]operation{
-	"inspect-delta": op[Delta, DeltaInventory](DeltaCapability),
+	"inspect-delta":   op[Delta, DeltaInventory](DeltaCapability),
+	"inspect-changes": op[Changes, ChangesInventory](ChangesCapability),
 
 	"hello":    op[Hello, Hello](""),
 	"status":   op[Empty, Status](""),
