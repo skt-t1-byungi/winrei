@@ -17,7 +17,6 @@ import (
 
 // One UIA call per desktop worker. A stuck provider keeps this slot, never
 // the policy lock. The tray, cancellation and action lookup remain available.
-var interactionSlot = make(chan struct{}, 1)
 var lastInput = windows.NewLazySystemDLL("user32.dll").NewProc("GetLastInputInfo")
 
 func inputTick() (uint32, error) {

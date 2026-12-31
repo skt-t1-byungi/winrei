@@ -19,6 +19,9 @@ func CaptureRegion(h windows.Handle, w Window, region v1.Rect) ([]byte, v1.Rect,
 	var data []byte
 	var b v1.Rect
 	var digest [32]byte
+	if DisplayOff() {
+		return nil, b, digest, errDisplay
+	}
 	err := withPixels(func() error {
 		if err := w.recheck(h); err != nil {
 			return err
@@ -67,7 +70,22 @@ func CaptureRegion(h windows.Handle, w Window, region v1.Rect) ([]byte, v1.Rect,
 // Only the owning COM worker dereferences elements. For a custom canvas
 // a point may resolve to the window itself. Reject foreign roots, disabled
 // nodes, password subtrees and focus on a different edit.
-func (a *Automation) PhysicalTarget(w Window, q v1.Interaction, from, to image.Point) (image.Point, error) {
+func (a *Automation) PhysicalTarget(h windows.Handle, w Window, q v1.Interaction, from, to image.Point) (image.Point, error) {
+	if unsafe.Sizeof(uintptr(0)) != 8 || DisplayOff() {
+		return from, errStale
+	}
+	if err := withPixels(func() error {
+		d := nativeInput{h: h, w: w, screen: inputScreen(), needFocus: q.Kind == "press" || q.Kind == "type"}
+		if err := d.target(false); err != nil {
+			return err
+		}
+		if q.Input.CaptureID != "" && (!d.hit(from) || q.Kind == "drag" && !d.hit(to)) {
+			return errStale
+		}
+		return nil
+	}); err != nil {
+		return from, err
+	}
 	if a.work == nil {
 		a.work = make(chan func(*automationSession))
 		go automationWorker(a.work)

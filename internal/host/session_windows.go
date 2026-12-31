@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/skt-t1-byungi/winrei/internal/contract"
+	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
 	"github.com/skt-t1-byungi/winrei/internal/host/access"
 	"github.com/skt-t1-byungi/winrei/internal/platform/windows/desktop"
 	"golang.org/x/sys/windows"
@@ -183,6 +184,10 @@ func (s *Session) selected(ref string, act func(windows.Handle, desktop.Window) 
 	})
 }
 
+// Desktop mutations and wake-up share admission with input. Do not let
+// another connection move the target between a hit test and a click.
+var interactionSlot = make(chan struct{}, 1)
+
 // An app may need a moment to draw a new window.
 const drawLimit = 2 * time.Second
 
@@ -191,6 +196,14 @@ const drawLimit = 2 * time.Second
 // for the display or the app, so each step checks access and the window anew.
 func (s *Session) Capture(ref string) ([]byte, error) {
 	if desktop.DisplayOff() {
+		if v1.ControlEnabled {
+			select {
+			case interactionSlot <- struct{}{}:
+				defer func() { <-interactionSlot }()
+			default:
+				return nil, ErrBusy
+			}
+		}
 		if err := s.selected(ref, desktop.Check); err != nil {
 			return nil, err
 		}
@@ -218,6 +231,14 @@ func (s *Session) Capture(ref string) ([]byte, error) {
 }
 
 func (s *Session) Move(ref string, x, y, width, height int) error {
+	if v1.ControlEnabled {
+		select {
+		case interactionSlot <- struct{}{}:
+			defer func() { <-interactionSlot }()
+		default:
+			return ErrBusy
+		}
+	}
 	return s.selected(ref, func(h windows.Handle, w desktop.Window) error {
 		return desktop.Move(h, w, x, y, width, height)
 	})

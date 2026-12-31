@@ -221,3 +221,11 @@ func TestInputReceipt(t *testing.T) {
 		}
 	}
 }
+
+func TestInputMovedDuringAdmission(t *testing.T) {
+	g, f := simulateInput()
+	g.before = func() error { p := image.Pt(10, 20); f.blocked = &p; return nil }
+	if g.run(v1.Interaction{Kind: "click", Value: "left"}, image.Pt(10, 20), image.Point{}) == nil || len(f.sent) != 0 {
+		t.Fatal("moved during admission")
+	}
+}

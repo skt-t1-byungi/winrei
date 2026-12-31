@@ -112,7 +112,7 @@ func (r *controlRun) dispatch(h windows.Handle, w desktop.Window, q v1.Interacti
 			return err
 		}
 	}
-	from, err := r.engine.PhysicalTarget(w, q, from, to)
+	from, err := r.engine.PhysicalTarget(h, w, q, from, to)
 	if err != nil {
 		return err
 	}

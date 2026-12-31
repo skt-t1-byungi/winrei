@@ -93,6 +93,14 @@ func (g *gesture) batch(move *image.Point, events ...packet) error {
 			return err
 		}
 	}
+	// Admission (especially UIA focus verification) can block. Narrow
+	// the final race with a fresh foreground, geometry and hit check.
+	if err := g.device.ready(len(g.held) != 0, g.cursor); err != nil {
+		return err
+	}
+	if move != nil && !g.device.hit(*move) {
+		return errStale
+	}
 	n := g.device.send(events)
 	for _, e := range events[:n] {
 		switch {
@@ -120,12 +128,14 @@ func (g *gesture) batch(move *image.Point, events ...packet) error {
 	return err
 }
 
-func (g *gesture) run(q v1.Interaction, from, to image.Point) error {
+func (g *gesture) run(q v1.Interaction, from, to image.Point) (err error) {
 	defer func() {
 		// Cancellation never permits more movement, clicks or keystrokes.
 		// Only release what this sequence actually pressed, in reverse.
 		for i := len(g.held) - 1; i >= 0; i-- {
-			g.device.send(g.held[i : i+1])
+			if g.device.send(g.held[i:i+1]) != 1 {
+				err = ErrInputConflict
+			}
 		}
 	}()
 	switch q.Kind {

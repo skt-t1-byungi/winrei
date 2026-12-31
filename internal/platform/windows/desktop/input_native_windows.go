@@ -34,6 +34,9 @@ type nativeInput struct {
 // desktop. The caller binds UIA identity (including password and focus checks)
 // or validates the captured pixels. No activation, focus change or retry.
 func Dispatch(h windows.Handle, w Window, q v1.Interaction, from, to image.Point, check, before func() error) (uint32, error) {
+	if DisplayOff() {
+		return 0, errDisplay
+	}
 	if !q.Physical() || !q.Valid() || check == nil || before == nil || w.stamp == nil || unsafe.Sizeof(uintptr(0)) != 8 {
 		return 0, errStale
 	}
