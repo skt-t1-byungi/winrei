@@ -46,7 +46,7 @@ func (a *app) view() {
 		}
 	})
 	ui.Row().DragWindow().Style(design.Row, design.Bottom, s.Height(40), s.PaddingX(20)).Children(func() {
-		design.Lockup(16, 54, 16)
+		design.Lockup(16)
 		ui.Show(func() bool { return !compact() || !slow.Get() }, func() {
 			ui.Text("Windows "+strings.TrimPrefix(a.title, "WinRei ")).Style(design.Small, s.MarginLeft(4))
 		})

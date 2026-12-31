@@ -46,7 +46,7 @@ func progressPage(m *locale.Text, update bool) {
 	design.Theme(14)
 	followTextSize(func() (float32, float32) { return progressWidth, progressHeight })
 	ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(24, 28), s.Gap(14)).Children(func() {
-		ui.Row().Style(design.Row).Children(func() { design.Lockup(16, 54, 16) })
+		ui.Row().Style(design.Row).Children(func() { design.Lockup(16) })
 		design.Seam(design.Ink)
 		ui.Text(title).Style(design.Display, s.FontSize(22), s.MarginTop(6))
 		ui.Text(m.SettingUpNote).Style(design.Small)

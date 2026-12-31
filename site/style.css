@@ -230,9 +230,9 @@ h1 span { display: block }
 .win .sheet { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: calc(22 * var(--p)) calc(32 * var(--p)) }
 .hat { display: flex; align-items: center; justify-content: space-between; height: calc(48 * var(--p)); padding-inline: calc(32 * var(--p)) calc(24 * var(--p)); border-bottom: 1px solid var(--line); background: #f8fafc }
 .hat b { font-size: calc(20 * var(--p)) }
-.brand { display: flex; align-items: center; gap: calc(9 * var(--p)) }
+.brand { display: flex; align-items: center; gap: calc(4 * var(--p)) }
 .brand img { width: calc(16 * var(--p)); height: auto }
-.brand img + img { width: calc(54 * var(--p)) }
+.brand img + img { width: calc(61 * var(--p)); margin-top: calc(1.2 * var(--p)) }
 .seam { display: block; position: relative; height: calc(3 * var(--p)); margin-top: calc(12 * var(--p)); background: linear-gradient(var(--ink) 0 0) 0 50% / 100% 1px no-repeat }
 .seam::before { content: ""; position: absolute; inset: 0 auto 0 0; width: calc(37 * var(--p)); background: linear-gradient(90deg, var(--ink) calc(30 * var(--p)), var(--red) 0); box-shadow: 0 0 0 1px #fff; clip-path: polygon(0 0, 100% 0, calc(100% - 3 * var(--p)) 100%, 0 100%) }
 .title { display: flex; align-items: baseline; justify-content: space-between; font-size: calc(24 * var(--p)); line-height: 1.3 }

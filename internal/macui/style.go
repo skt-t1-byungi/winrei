@@ -33,7 +33,7 @@ func fade() s.Attr {
 // read together needs the room between the lines.
 func small() bool { return ui.Current().Size().Get().Height < 640 }
 
-func brand() { design.Lockup(20, 61, 18) }
+func brand() { design.Lockup(18) }
 
 func mutedText(v string) { ui.Text(v).Style(design.Small) }
 

@@ -145,10 +145,15 @@ func Icon(id string, size float32) {
 	ui.Image(icons[id]).Style(s.Size(size), s.NoShrink(true))
 }
 
-// Lockup is the mark followed by the wordmark.
-func Lockup(mark, width, height float32) {
-	Icon("mark-color", mark)
-	ui.Image(wordmark).Label("win:rei").Style(s.Width(width), s.Height(height))
+// Lockup is the mark followed by the wordmark, in the proportions of the
+// website. The panes reach from the dots of the i to the baseline, one pane away
+// from the letters. The shift makes up for the uneven space in the picture.
+func Lockup(mark float32) {
+	width := mark * 107 / 28
+	ui.Row().Style(s.Align(s.Center), s.Gap(mark/4)).Children(func() {
+		Icon("mark-color", mark)
+		ui.Image(wordmark).Label("win:rei").Style(s.Width(width), s.Height(width*150/507), s.Translate(0, mark/28))
+	})
 }
 
 func Hairline() {
