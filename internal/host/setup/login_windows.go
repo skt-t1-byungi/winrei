@@ -104,7 +104,10 @@ func (in installer) enableLogin(image service.Installation, account string) (err
 	return in.control(image).Automatic()
 }
 
-func (l loginEntry) remove(image string) (err error) {
+func (l loginEntry) checkRemoval(image string) error { return l.removeIfOwned(image, false) }
+func (l loginEntry) remove(image string) error       { return l.removeIfOwned(image, true) }
+
+func (l loginEntry) removeIfOwned(image string, remove bool) (err error) {
 	defer func() { err = at(service.StepStartup, err) }()
 	command, err := recordedLogin(image)
 	if err != nil || command == "" {
@@ -119,7 +122,7 @@ func (l loginEntry) remove(image string) (err error) {
 	if err != nil {
 		return errors.Join(ErrLoginConflict, service.ErrPreserved, err)
 	}
-	if !exists {
+	if !exists || !remove {
 		return nil
 	}
 	return key.DeleteValue(loginValue)

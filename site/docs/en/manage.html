@@ -18,7 +18,7 @@
 <p>To connect again, you need a new code. Your projects then go to new folders on the PC, and files that you made there stay in the old ones.</p>
 
 <h2 id="change">Use another account or network</h2>
-<p>WinRei Host is tied to the Windows account and network it was installed with. To change either, do the last step of <a href="#remove">Remove</a>, install it again and connect your Mac with a new code.</p>
+<p>WinRei Host uses the Windows account and network it was installed with. To change either, <a href="#remove">uninstall WinRei Host on the PC</a>, install it again and connect your Mac with a new code.</p>
 <p>If the code screen shows the name of a different PC, choose <b>Cancel</b> and reconnect that PC with a new code first. If the same PC is listed twice afterwards, disconnect the older entry.</p>
 
 <h2 id="update">Update</h2>
@@ -28,14 +28,25 @@
   <li><strong>Mac.</strong> Replace WinRei in Applications and open it. Under <b>Install tools</b>, update the command and the skills.</li>
 </ol>
 
-<h2 id="remove">Remove</h2>
+<h2 id="remove-mac">Remove WinRei from your Mac</h2>
+<p>If you’re removing both apps, start on the Mac.</p>
 <ol class="steps">
   <li>Turn on your PCs and disconnect each one on the Mac.</li>
   <li>Remove the command and the skills.
 <pre><code>winrei unlink --cli --codex --claude</code></pre></li>
   <li>Quit WinRei and move it to the Trash.</li>
-  <li>On the PC, right-click the WinRei icon in the tray and choose <b>Quit WinRei Host</b>. Open PowerShell in the folder with the setup file and run this.
-<pre><code>.\WinRei-Setup.exe --machine-remove</code></pre></li>
 </ol>
-<p>This removes the program, the service, the startup entry and the firewall rules, and ends the access of every Mac. The copies of your projects stay in <code>%LOCALAPPDATA%\WinReiWorker</code>. Check them for results you still need, then delete the folder. The Mac keeps its settings and past jobs in <code>~/Library/Application Support/WinRei</code>. Delete that folder only after every PC is disconnected.</p>
-<p>Don’t delete <code>C:\Program Files\WinRei</code> by hand. The command above removes it.</p>
+<p>The Mac keeps its settings and past jobs in <code>~/Library/Application Support/WinRei</code>. Delete that folder only after every PC is disconnected.</p>
+
+<h2 id="remove">Uninstall WinRei Host on Windows</h2>
+<p>Save your work and wait for running commands to finish. Uninstalling disconnects every Mac. Your project copies stay in <code>%LOCALAPPDATA%\WinReiWorker</code>. Keep any results you need before deleting that folder.</p>
+<ol class="steps">
+  <li>Open <strong>Settings → Apps → Installed apps</strong>.</li>
+  <li>Next to WinRei Host, choose <strong>… → Uninstall</strong>. Approve the Windows prompt and confirm removal.</li>
+</ol>
+<p>This removes WinRei Host, its service, startup entry and firewall rules. Windows may delete the last file the next time you restart the PC. Don’t delete <code>C:\Program Files\WinRei</code> yourself. It holds the records needed for removal.</p>
+<details>
+<summary>WinRei Host isn’t listed or removal didn’t finish</summary>
+<p>If the WinRei icon is in the tray, right-click it and choose <b>Quit WinRei Host</b>. Open PowerShell in the folder with the <a href="{{page "install"}}#need">setup file</a> and run this command.</p>
+<pre><code>.\WinRei-Setup.exe --machine-remove</code></pre>
+</details>

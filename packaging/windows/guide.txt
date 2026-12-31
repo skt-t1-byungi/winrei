@@ -16,8 +16,14 @@ WinRei icon in the tray and two firewall rules for this network. To see every
 detail first, open PowerShell in the folder with the setup file and run
    .\WinRei-Setup.exe --machine-plan | Out-String
 
-To remove WinRei Host, quit it from the tray icon and run this in the same
-folder. This disconnects every Mac.
+To uninstall, save your work and wait for running commands to finish.
+Open Settings → Apps → Installed apps. Next to WinRei Host, choose
+… → Uninstall. Approve the Windows prompt and confirm removal.
+This disconnects every Mac. Project copies stay in %LOCALAPPDATA%\WinReiWorker.
+Windows may delete the last file the next time you restart the PC.
+
+If WinRei Host isn't listed or removal didn't finish, quit it from the tray
+if it's running. In the folder with the setup file, open PowerShell and run
    .\WinRei-Setup.exe --machine-remove
 
 If setup can't continue
@@ -47,8 +53,15 @@ WinRei Host · Windows 11 x64 · 개발 빌드
 아래 명령을 실행하세요.
    .\WinRei-Setup.exe --machine-plan | Out-String
 
-제거하려면 알림 영역에서 WinRei Host를 종료하고 같은 폴더에서 아래 명령을
-실행하세요. 모든 Mac의 연결이 해제됩니다.
+제거하려면 작업을 저장하고 실행 중인 명령이 끝날 때까지 기다리세요.
+설정 → 앱 → 설치된 앱에서 WinRei Host 옆의 … → 제거를 선택하세요.
+Windows가 권한을 요청하면 승인하고, WinRei Host에서 제거를 확인하세요.
+모든 Mac의 연결이 해제됩니다. 프로젝트 사본은 %LOCALAPPDATA%\WinReiWorker에 남습니다.
+마지막 파일은 다음에 PC를 다시 시작할 때 지워질 수 있습니다.
+
+목록에 WinRei Host가 없거나 제거가 끝나지 않았을 때
+WinRei Host가 실행 중이면 알림 영역에서 종료하세요. 설치 파일이 있는 폴더에서
+PowerShell을 열고 아래 명령을 실행하세요.
    .\WinRei-Setup.exe --machine-remove
 
 설치할 수 없을 때
@@ -79,8 +92,16 @@ WinRei Host · Windows 11 x64 · 開発版
 フォルダーでPowerShellを開き、次のコマンドを実行します。
    .\WinRei-Setup.exe --machine-plan | Out-String
 
-アンインストールするには、通知領域のアイコンからWinRei Hostを終了し、同じ
-フォルダーで次のコマンドを実行します。すべてのMacの接続が解除されます。
+アンインストールするには、作業内容を保存し、実行中のコマンドが終わるまで待ちます。
+「設定 → アプリ → インストールされているアプリ」で、WinRei Hostの横の
+「… → アンインストール」を選びます。Windowsの確認画面で変更を許可し、
+WinRei Hostで「削除」を選びます。すべてのMacの接続が解除されます。
+プロジェクトのコピーは%LOCALAPPDATA%\WinReiWorkerに残ります。
+最後のファイルは次にPCを再起動したときに削除されることがあります。
+
+WinRei Hostが一覧にない、またはアンインストールが完了しなかったときは、
+通知領域にアイコンがあれば、そこからWinRei Hostを終了します。セットアップ
+ファイルのあるフォルダーでPowerShellを開き、次のコマンドを実行します。
    .\WinRei-Setup.exe --machine-remove
 
 セットアップを続行できないとき
@@ -109,8 +130,14 @@ WinRei Host · Windows 11 x64 · 开发版
 打开 PowerShell 并运行：
    .\WinRei-Setup.exe --machine-plan | Out-String
 
-要卸载，请先通过系统托盘图标退出 WinRei Host，再在同一文件夹中运行下面的命令。
-所有 Mac 的连接都会断开。
+卸载前，请先保存工作，等正在运行的命令执行完毕。在“设置 → 应用 → 已安装的应用”
+中，选择 WinRei Host 旁边的“… → 卸载”。Windows 询问是否允许更改时，点击“是”，
+然后在 WinRei Host 中确认卸载。所有 Mac 的连接都会断开。项目副本仍保留在
+%LOCALAPPDATA%\WinReiWorker。
+最后一个文件可能要等到下次重启 PC 时才会删除。
+
+如果找不到 WinRei Host 或卸载未完成，请先通过系统托盘图标退出仍在运行的
+WinRei Host，再在安装文件所在的文件夹中打开 PowerShell，运行下面的命令。
    .\WinRei-Setup.exe --machine-remove
 
 无法继续安装时
@@ -137,8 +164,14 @@ WinRei Host · Windows 11 x64 · 開發版
 PowerShell 並執行：
    .\WinRei-Setup.exe --machine-plan | Out-String
 
-要移除，請先從通知區域圖示結束 WinRei Host，再在同一個資料夾執行下面的指令。
-所有 Mac 的連線都會中斷。
+移除前，請先儲存工作，等執行中的指令結束。開啟「設定 → 應用程式 →
+已安裝的應用程式」，在 WinRei Host 旁選擇「… → 解除安裝」。Windows 詢問是否
+允許變更時，選擇「是」，再到 WinRei Host 確認移除。所有 Mac 的連線都會中斷。
+專案副本仍留在 %LOCALAPPDATA%\WinReiWorker。
+最後一個檔案可能要等到下次重新啟動 PC 時才會刪除。
+
+如果找不到 WinRei Host 或移除未完成，請先從通知區域的圖示結束仍在執行的
+WinRei Host，再到安裝檔所在的資料夾開啟 PowerShell，執行下面的指令。
    .\WinRei-Setup.exe --machine-remove
 
 無法繼續安裝時

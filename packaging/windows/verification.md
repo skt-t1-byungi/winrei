@@ -45,8 +45,18 @@ SHA-256 first. Note every error number.
    connects and `winrei status` shows the result.
 5. **Failure.** Run the setup file as administrator from the context menu. It
    refuses with error number 38-0 and changes nothing.
-6. **Clean installation**, after `--machine-remove` with approval. Remove asks
-   once and says when it is done. Let another program listen on port 49731 and
+6. **Installed apps (AT-19).** On a disposable PC with pre-existing SSH
+   settings, check there is one WinRei Host entry with the installed version
+   after install, upgrade and same-version repair. Delete the download.
+   With the tray running, choose **Settings → Apps → Installed apps → WinRei
+   Host → … → Uninstall**. Cancel at Windows approval and again at the Host
+   dialog. Check the service, grants and listing are intact. Confirm removal
+   is deferred for a running command. After it finishes, approve removal.
+   Check the listing, service, startup value, two rules and grants are gone.
+   Compare the project copies and SSH settings. Reinstall before restarting,
+   then check that the new Host survives the restart and the old file is
+   gone. Also check recovery with a current setup file and `--machine-remove`.
+   For a clean installation, let another program listen on port 49731 and
    open the setup file. The failure comes to the front, names the port, says
    that nothing was changed and shows 25-10048. No folder, service, rule or
    startup entry stays. End that program and repeat. WinRei Host opens paused

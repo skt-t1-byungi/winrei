@@ -92,7 +92,8 @@ func backend(args []string) (hostui.Backend, error) {
   Machine: --machine-plan | --machine-install | --machine-update | --machine-remove
   Diagnostics: --inspect | --pair-check | --self-check
   Per-user settings preview only: --preview | --install | --uninstall
-Quit the Host before removal. The per-user preview cannot connect to a Mac.`)
+Remove WinRei Host from Installed apps in Windows Settings or use --machine-remove.
+The per-user preview cannot connect to a Mac.`)
 	default:
 		return nil, errors.New("invalid-options")
 	}

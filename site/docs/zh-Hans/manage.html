@@ -18,7 +18,7 @@
 <p>想再次连接，需要新的连接码。重新连接后，项目会发送到 PC 上的新文件夹，你在 PC 上创建的文件仍留在旧文件夹里。</p>
 
 <h2 id="change">更换账户或网络</h2>
-<p>WinRei Host 绑定的是安装时的 Windows 账户和网络。要更换其中任何一个，只需完成<a href="#remove">卸载</a>中的最后一步，再重新安装，然后用新的连接码连接 Mac。</p>
+<p>WinRei Host 绑定的是安装时的 Windows 账户和网络。要更换其中任何一个，请先<a href="#remove">在 PC 上卸载 WinRei Host</a>，再重新安装，然后用新的连接码连接 Mac。</p>
 <p>如果输入连接码的页面显示的是另一台 PC 的名称，请点击<b>取消</b>，先用新的连接码重新连接那台 PC。连接之后，如果同一台 PC 出现了两次，请断开较早的一个。</p>
 
 <h2 id="update">更新</h2>
@@ -28,14 +28,25 @@
   <li><strong>Mac</strong>：用新版本替换“应用程序”中的 WinRei 并打开，然后在<b>安装工具</b>中更新命令和技能。</li>
 </ol>
 
-<h2 id="remove">卸载</h2>
+<h2 id="remove-mac">在 Mac 上移除 WinRei</h2>
+<p>如果要卸载两端的应用，请先在 Mac 上操作。</p>
 <ol class="steps">
   <li>确保 PC 都已开机，然后在 Mac 上逐一断开连接。</li>
   <li>移除命令和技能。
 <pre><code>winrei unlink --cli --codex --claude</code></pre></li>
   <li>退出 WinRei，把它移到废纸篓。</li>
-  <li>在 PC 上，右键点击系统托盘中的 WinRei 图标，选择<b>退出 WinRei Host</b>。在安装文件所在的文件夹中打开 PowerShell，运行下面的命令。
-<pre><code>.\WinRei-Setup.exe --machine-remove</code></pre></li>
 </ol>
-<p>这会移除程序、服务、启动项和防火墙规则，所有 Mac 都不能再连接。项目副本仍保留在 <code>%LOCALAPPDATA%\WinReiWorker</code>。请先确认里面有没有还需要的结果，再删除这个文件夹。Mac 上的设置和运行记录保存在 <code>~/Library/Application Support/WinRei</code>，请先断开所有 PC，再删除这个文件夹。</p>
-<p>不要手动删除 <code>C:\Program Files\WinRei</code>，上面的命令会移除它。</p>
+<p>Mac 上的设置和运行记录保存在 <code>~/Library/Application Support/WinRei</code>，请先断开所有 PC，再删除这个文件夹。</p>
+
+<h2 id="remove">在 Windows 上卸载 WinRei Host</h2>
+<p>请先保存工作，等正在运行的命令执行完毕。卸载后，所有 Mac 的连接都会断开。项目副本仍保留在 <code>%LOCALAPPDATA%\WinReiWorker</code>。删除这个文件夹前，请先把需要的结果保存到别处。</p>
+<ol class="steps">
+  <li>打开“<strong>设置 → 应用 → 已安装的应用</strong>”。</li>
+  <li>在 WinRei Host 旁边选择“<strong>… → 卸载</strong>”。Windows 询问是否允许更改时，点击“是”，然后在 WinRei Host 中确认卸载。</li>
+</ol>
+<p>这会移除程序、服务、启动项和防火墙规则。最后一个文件可能要等到下次重启 PC 时才会删除。不要手动删除 <code>C:\Program Files\WinRei</code>，卸载时要用到里面的记录。</p>
+<details>
+<summary>找不到 WinRei Host 或卸载未完成</summary>
+<p>如果系统托盘中有 WinRei 图标，请右键点击它，选择<b>退出 WinRei Host</b>。在<a href="{{page "install"}}#need">安装文件</a>所在的文件夹中打开 PowerShell，运行下面的命令。</p>
+<pre><code>.\WinRei-Setup.exe --machine-remove</code></pre>
+</details>

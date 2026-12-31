@@ -329,6 +329,11 @@ func TestUpdateRepeatedAfterHalfway(t *testing.T) {
 					t.Fatal(err)
 				}
 				now := service.Installation{Path: f.old.Path, Digest: [32]byte(recorded)}
+				if _, e := os.Lstat(now.Path); !errors.Is(e, os.ErrNotExist) {
+					if err := checkInstalledImage(now); err != nil {
+						t.Fatal("unable to remove after interrupted rollback", err)
+					}
+				}
 				f.before = func(s string) error {
 					if s == "start" && then == "fails" {
 						if have, err := digest(f.old.Path); err != nil || have == f.next.Digest {
@@ -457,6 +462,39 @@ func TestUpdateInterrupted(t *testing.T) {
 						t.Fatal("not restored")
 					}
 				case "remove":
+					if step != "moved" {
+						if err := checkInstalledImage(recorded); err != nil {
+							t.Fatal("removal preflight", err)
+						}
+					}
+					if step == "placed" {
+						// A scanner may deny reads but still allow deletion.
+						h, err := windows.CreateFile(windows.StringToUTF16Ptr(receipt+incoming), windows.GENERIC_READ, windows.FILE_SHARE_DELETE, nil, windows.OPEN_EXISTING, 0, 0)
+						if err != nil {
+							t.Fatal(err)
+						}
+						err = f.in.update(t.Context(), recorded, f.next, f.source+".missing")
+						windows.CloseHandle(h)
+						if !errors.Is(err, service.ErrPreserved) || checkInstalledImage(recorded) != nil {
+							t.Fatal("discarded unreadable evidence", err)
+						}
+						for range 2 {
+							if err := f.in.update(t.Context(), recorded, f.next, f.source+".missing"); err == nil {
+								t.Fatal("expected update failure")
+							}
+							if err := checkInstalledImage(recorded); err != nil {
+								t.Fatal("lost evidence on a failed update retry", err)
+							}
+						}
+						f.in.retire = func(string) error { return errors.New("queue unavailable") }
+						if err := f.in.remove(t.Context(), recorded); !errors.Is(err, ErrLeftover) {
+							t.Fatal("expected failed retirement", err)
+						}
+						if err := checkInstalledImage(recorded); err != nil {
+							t.Fatal("lost evidence for retry", err)
+						}
+						f.in.retire = func(string) error { return nil }
+					}
 					if err := f.in.remove(t.Context(), recorded); err != nil {
 						t.Fatal(err)
 					}

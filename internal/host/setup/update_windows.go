@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -13,6 +14,7 @@ import (
 )
 
 var (
+	ErrApps     = errors.New("the installed service is running but Installed apps registration is incomplete")
 	ErrAbsent   = errors.New("no WinRei Host installation to update")
 	ErrCurrent  = errors.New("this version is already installed")
 	ErrRestored = errors.New("the update failed and the previous version is back")
@@ -93,7 +95,7 @@ func Update(ctx context.Context, approve func(old, next service.Installation, ac
 // Do not change startup until the new service is known to run. In
 // particular a failed update to a legacy installation stays manual.
 func (in installer) upgrade(ctx context.Context, old, next service.Installation, exe, account string) error {
-	if err := in.login.check(next.Path, account); err != nil {
+	if err := in.checkEntries(next.Path, account); err != nil {
 		return err
 	}
 	err := in.update(ctx, old, next, exe)
@@ -102,6 +104,9 @@ func (in installer) upgrade(ctx context.Context, old, next service.Installation,
 	}
 	if e := in.enableLogin(next, account); e != nil {
 		return errors.Join(ErrLogin, e)
+	}
+	if e := in.apps.register(next, in.owner); e != nil {
+		return errors.Join(ErrApps, e)
 	}
 	return err
 }
@@ -132,6 +137,18 @@ func (in installer) update(ctx context.Context, old, next service.Installation, 
 		leftovers = append(leftovers, old.Path+previous)
 	} else if kept, err := digest(old.Path + previous); err != nil || kept != old.Digest {
 		return at(service.StepRecords, errors.Join(ErrChanged, err))
+	} else if _, e := os.Lstat(receipt + incoming); !errors.Is(e, os.ErrNotExist) {
+		// A retry must not discard the only proof of the placed image
+		// when preparing its replacement, even if deployment fails.
+		pending, err := readRecord(machine, stageReceipt+incoming)
+		if err != nil {
+			return at(service.StepRecords, err)
+		}
+		if bytes.Equal(pending, present[:]) {
+			if err := replace(ctx, receipt+incoming, receipt+previous); err != nil {
+				return at(service.StepRecords, err)
+			}
+		}
 	}
 	for _, name := range leftovers {
 		if err = discard(ctx, name); err != nil {
@@ -190,6 +207,13 @@ func (in installer) resume(ctx context.Context, control controls, now service.In
 			if e != nil || kept == now.Digest {
 				return errors.Join(err, ErrIdle)
 			}
+			// Once this exact program ran and was published, a remaining
+			// .old is stale. A later start failure must not roll it back to
+			// a different version behind the registered removal command.
+			confirmed, e := in.apps.confirmed(now)
+			if e != nil || confirmed {
+				return errors.Join(err, ErrIdle, e)
+			}
 			return in.back(ctx, control, service.Installation{Path: now.Path, Digest: kept}, sid, err)
 		}
 	}
@@ -216,13 +240,23 @@ func (in installer) restore(ctx context.Context, control controls, old service.I
 	// The receipt goes first. From here on it names the copy, and the same
 	// command can continue if any later step fails.
 	if inspectReceipt(machine, old.Digest) != nil {
-		if err := discard(ctx, receipt+incoming); err != nil {
+		// Keep proof of the newer EXE until setAside succeeds. If it is
+		// locked, removal still needs to recognize both programs.
+		current, err := readRecord(machine, stageReceipt)
+		if err != nil || len(current) != len(old.Digest) {
+			return errors.Join(service.ErrPreserved, err)
+		}
+		if err := errors.Join(discard(ctx, receipt+incoming), discard(ctx, receipt+previous)); err != nil {
 			return err
 		}
-		if err := writeRecord(machine, stageReceipt+incoming, old.Digest[:], recordACL(in.owner, sid)); err != nil {
+		acl := recordACL(in.owner, sid)
+		if err := writeRecord(machine, stageReceipt+incoming, current, acl); err != nil {
 			return err
 		}
-		if err := replace(ctx, receipt+incoming, receipt); err != nil {
+		if err := writeRecord(machine, stageReceipt+previous, old.Digest[:], acl); err != nil {
+			return err
+		}
+		if err := replace(ctx, receipt+previous, receipt); err != nil {
 			return err
 		}
 	}
@@ -263,6 +297,7 @@ func setAside(ctx context.Context, path string) error {
 func cleanUp(ctx context.Context, path string) {
 	_, receipt := machinePaths(path)
 	discard(ctx, receipt+incoming)
+	discard(ctx, receipt+previous)
 	for _, name := range updateCopies(path) {
 		discard(ctx, name)
 	}

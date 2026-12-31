@@ -59,7 +59,7 @@
 | Q11 | 장기적으로 AI가 코드를 수정하고 실행과 시각 검증을 반복한다. | [UI-04](spec/desktop.md#ui-04) · [RUN-05](spec/execution.md#run-05) |
 | Q12 | 데이터 손실, 무단 실행, 잘못된 성공 판정을 허용하지 않는다. | [PRD-03](spec/product.md#prd-03) |
 | Q13 | 기존 검증된 기술을 활용하고 기능 중복을 줄인다. | [PRD-02](spec/product.md#prd-02) |
-| Q14 | 설치, 복구, 제거, 문서화가 가능한 독립 제품을 만든다. | [PKG-02](spec/distribution.md#pkg-02) · [PKG-05](spec/distribution.md#pkg-05) |
+| Q14 | 설치, 복구, 제거, 문서화가 가능한 독립 제품을 만든다. 받은 파일을 지운 뒤에도 Windows 설정의 설치된 앱에서 제거할 수 있게 한다. | [PKG-02](spec/distribution.md#pkg-02) · [PKG-05](spec/distribution.md#pkg-05) |
 | Q15 | 무료 오픈소스로 공개하는 것을 목표로 한다. | [PKG-05](spec/distribution.md#pkg-05) |
 
 ## 2. 제품 구성과 사용 경험

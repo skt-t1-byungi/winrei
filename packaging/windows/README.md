@@ -54,8 +54,9 @@ The installed Host uses the same file.
 
 ## Machine setup
 
-Follows [wire v1](../../docs/wire-v1.md). Use a setup EXE for these commands, never
-the installed program.
+Follows [wire v1](../../docs/wire-v1.md). Use the downloaded EXE for setup and updates.
+For removal, choose **Settings → Apps → Installed apps → WinRei Host → … →
+Uninstall**. Windows runs the installed program with `--machine-remove`.
 
 | Command | Effect |
 |---|---|
@@ -127,9 +128,31 @@ blocked, policy ignores local rules, a port is in use or the names exist.
 - Windows may keep the service account's empty profile folder. Workspaces
   under the signed-in user's profile stay.
 
-Quit WinRei Host from its tray icon before removal, because Windows keeps
-the file of a running program. After any failure, fix the cause and run
-`--machine-remove` again. The receipt goes last, so a second run can finish.
+### Removal from Settings
+
+Install and update, including the same version, register one machine entry
+under `HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall\WinReiHost`.
+The command quotes the installed path. Setup checks the registration against
+`Machine\installed-apps.dat` and preserves conflicting entries. A registration
+failure after an update leaves the new service in place. Run the same update
+to complete registration. Once the registered program has run, a leftover
+backup is for cleanup only. A later start failure does not roll back to it.
+
+Save work first. Setup checks for active commands before removal, warns if it
+cannot tell and defaults to Cancel. Stopping the service ends the tray session.
+Windows can rename a running image. Setup reserves a unique file under Program
+Files and schedules only that name for deletion at restart before moving the
+running image there. A new installation can use the original path immediately.
+No restart is forced.
+
+If removal is interrupted, address the reported cause and try again. If the
+entry is missing, quit the tray app and run a current setup EXE with
+`--machine-remove`. Do not use an older build that predates the registration.
+An external setup also handles an interrupted rollback from an older build
+that kept only its original receipt and matching backup. Setup shows the
+destination before approval and saves the unverified replacement as
+`WinReiHost-<random>.bak` under Program Files for review. The installed
+program always requires a matching receipt for the running image.
 
 ### Failures and error numbers
 
@@ -153,7 +176,7 @@ seconds. Steps from 20 are in setup.
 
 | Step | Setup | Step | Setup |
 |---|---|---|---|
-| 20 | administrator approval | 30 | another update in progress |
+| 20 | administrator approval | 30 | another setup operation in progress |
 | 21 | the elevated process ended without a result | 31 | not installed |
 | 22 | account and setup file | 32 | records or installed items that don't match |
 | 23 | network in use | 33 | program files |
@@ -162,12 +185,12 @@ seconds. Steps from 20 are in setup.
 | 26 | firewall blocks all incoming connections | 36 | account, network or setup file changed meanwhile |
 | 27 | policy ignores local firewall rules | 37 | per-user preview installed |
 | 28 | firewall rules | 38 | setup file opened as administrator |
-| 29 | startup entry `WinReiHost` | | |
+| 29 | startup entry `WinReiHost` | 39 | command running during removal |
 
 The exit code of `--machine-*` is `result × 16777216 + step × 65536 + Windows
 code`. Results are 0 unchanged or undone, 1 previous version back, 2 updated
 without automatic startup, 3 installed but not running, 4 unfinished, 5 items
-left for review and 6 unknown. 1223 means that a person declined.
+left for review, 6 unknown and 7 updated without registration in Installed apps. 1223 means that a person declined.
 
 On a normal start, step 3 can also mean that DPAPI could not read the ledger.
 
@@ -246,9 +269,11 @@ account identifiers, registry data and ledger contents private.
      uncertain, **stop**. Preserve the value, the service, the directory and
      all remaining records for review. Do not remove the directory to force
      another installation.
-3. With the owner's approval, quit the tray app and use the external setup
-   file with `--machine-remove`. Use a build that understands the sign-in
-   receipt. It checks the registration again, removes matching items and
+   - Check the Installed apps entry against the protected installation ID in
+     `Machine\installed-apps.dat` and the installed path. If a key lacks its
+     marker or contains an unfamiliar value, preserve it for review.
+3. With the owner's approval, quit the tray app and use a current external setup
+   file with `--machine-remove`. It checks the registration again, removes matching items and
    keeps the installation receipt until the end. This ends every Mac grant.
    If a service or rule has changed, resolve its ownership first and retry
    only after the cause has been addressed.
