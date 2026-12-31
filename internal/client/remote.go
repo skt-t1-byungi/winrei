@@ -255,6 +255,11 @@ func (l *wireLease) Close() error {
 	conn := l.conn
 	l.conn = nil
 	err := conn.Call(ctx, "close", &l.ref, &v1.Empty{})
+	// This deadline is local to closing the lease. A live watcher can
+	// discard the session and reconcile on a fresh connection.
+	if l.live && errors.Is(err, context.DeadlineExceeded) {
+		err = errors.Join(sshwire.ErrConnection, err)
+	}
 	if err == nil && l.reuse != nil {
 		l.reuse.idle = conn
 		l.reuse.until = time.Now().Add(90 * time.Second)

@@ -157,7 +157,16 @@ func (m Manifest) readyToStage(ctx context.Context, root *os.Root, opts Options,
 	if err != nil {
 		return err
 	}
-	return source.Close()
+	if err := source.Close(); err != nil {
+		return err
+	}
+	// Live inputs do not admit transient grants. Check the exact local
+	// marker again after the peer has opened its upload handle.
+	g := Grant{m.WorkspaceID, name}
+	if slices.Contains(opts.Grants, g) {
+		return CheckGrants(opts, m.WorkspaceID, []Grant{g})
+	}
+	return nil
 }
 
 // The project can be a subdirectory of a larger checkout. A new

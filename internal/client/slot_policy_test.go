@@ -30,7 +30,7 @@ func (c waitingForSlot) Call(ctx context.Context, op string, q, r any) error {
 
 func TestLiveSyncPolicyDuringSlotWait(t *testing.T) {
 	for _, kind := range []string{"launch", "sync"} {
-		for _, rule := range []string{"git", "yaml"} {
+		for _, rule := range []string{"git", "yaml", "forget"} {
 			t.Run(kind+"/"+rule, func(t *testing.T) {
 				c, pc := scripted(t)
 				if rule == "git" {
@@ -39,6 +39,13 @@ func TestLiveSyncPolicyDuringSlotWait(t *testing.T) {
 					}
 				}
 				ctx := t.Context()
+				if rule == "forget" {
+					c.Target = "lab"
+					workspacetest.Write(t, c.Root, "target", "token="+"dummy-old")
+					if e := c.Permission(ctx, "target", true); e != nil {
+						t.Fatal(e)
+					}
+				}
 				run := Options{Program: "serve", Dir: ".", Live: true, Background: true}
 				var id string
 				if kind == "sync" {
@@ -50,13 +57,20 @@ func TestLiveSyncPolicyDuringSlotWait(t *testing.T) {
 				}
 				commits, starts := pc.commits, pc.starts
 				contents := "excluded during slot reservation"
+				if rule == "forget" {
+					contents = "token=" + "dummy-new"
+				}
 				workspacetest.Write(t, c.Root, "target", contents)
 				changed := false
 				c.Host = &remote{open: func(ctx context.Context, k contract.Key, caps []string) (channel, error) {
 					ch, e := pc.open(ctx, k, caps)
 					return waitingForSlot{ch, func() {
 						changed = true
-						if rule == "git" {
+						if rule == "forget" {
+							if e := c.Permission(ctx, "target", false); e != nil {
+								t.Fatal(e)
+							}
+						} else if rule == "git" {
 							workspacetest.Write(t, c.Root, ".gitignore", "target\n")
 							if err := exec.Command("git", "-C", c.Root, "check-ignore", "-q", "target").Run(); err != nil {
 								t.Fatal(err)

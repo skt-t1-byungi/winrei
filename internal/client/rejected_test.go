@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/skt-t1-byungi/winrei/internal/contract"
 	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
@@ -72,5 +73,48 @@ func TestLiveSyncRejectedCommitReview(t *testing.T) {
 	}
 	if pc.starts != 1 || reject.commits != 1 || reject.diagnostics != 1 || len(pc.uploads) != before+1 {
 		t.Fatal("unexpected replay")
+	}
+}
+
+type stalledClose struct {
+	channel
+	once *bool
+}
+
+func (c stalledClose) Call(ctx context.Context, op string, q, r any) error {
+	if err := c.channel.Call(ctx, op, q, r); err != nil {
+		return err
+	}
+	if op == "close" && !*c.once {
+		*c.once = true
+		return context.DeadlineExceeded
+	}
+	return nil
+}
+
+func TestLiveSyncCloseDeadline(t *testing.T) {
+	c, pc := scripted(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+	o, err := c.Run(ctx, Options{Program: "serve", Dir: ".", Live: true, Background: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	workspacetest.Write(t, c.Root, "empty", "changed")
+	before := len(pc.uploads)
+	stalled := false
+	c.Host = &remote{open: func(ctx context.Context, k contract.Key, caps []string) (channel, error) {
+		ch, err := pc.open(ctx, k, caps)
+		return stalledClose{ch, &stalled}, err
+	}}
+	done := errors.New("confirmed on fresh inspection")
+	err = c.Watch(ctx, o.RunID, func(r SyncResult) error {
+		if !stalled || r.Sent != 0 || r.Scope != "" || r.InputID == "" {
+			t.Fatal("missing fresh inspection", r)
+		}
+		return done
+	})
+	if !errors.Is(err, done) || len(pc.uploads) != before+1 || pc.starts != 1 {
+		t.Fatal("watch did not reconcile once", err)
 	}
 }
