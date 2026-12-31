@@ -5,7 +5,26 @@
 The first public alpha is `v0.1.0-alpha.2`. Both apps work together on
 [real devices](first-pair.md). The owner released it with the
 [open checks](first-pair.md#open-checks) and without a security review by a person
-([D-020](changes.md#subsequent-decisions)). They are the next work.
+([D-020](changes.md#subsequent-decisions)). Those checks remain open.
+
+## Next release after v0.1.0-alpha.4
+
+The next release adds [Windows app QA](spec/desktop.md#ui-04) to the existing
+edit, run and capture loop. The agent chooses the scenario and checks the
+result in the app or its saved output. Browser automation is out of scope.
+
+| Launch options | What the agent can do |
+|---|---|
+| `--gui` | Launch and inspect the app. No grant to operate its controls or send input. |
+| `--gui --control` | Read UI Automation elements, set text or a checkbox, invoke a control and observe a change ([#107](https://github.com/skt-t1-byungi/winrei/pull/107)). |
+| `--gui --control --input` | Also use the mouse and keyboard in the foreground test window. Target a fresh element or a point in a window or region capture ([#109](https://github.com/skt-t1-byungi/winrei/pull/109)). |
+
+**Packaging still required.** Include `winrei_uia` in the builds of both the
+Mac CLI and Windows Host from the same revision. Verify the installed pair
+against [AT-22](acceptance.md#windows-app-qa) before describing coverage.
+Check that the [CLI](cli.md#qa-of-a-running-app) and Host negotiate
+`control-v2` for UI Automation and also `input-v1` for physical input.
+Keep the grants separate and off by default.
 
 ## The first public alpha
 
@@ -14,7 +33,7 @@ build a Windows app from local edits and return a screenshot of its actual
 window. The developer should not need to learn SSH or handle a Git push for
 this loop. Q96–Q99 define the cut.
 
-| Include for v0.1 | Keep for later |
+| First public alpha scope | Deferred at that release |
 |---|---|
 | DMG, EXE, UI and website in five languages (PKG-04), one user skill for both agents | Coordinated cross-device updater |
 | Automatic discovery, manual address, pairing code, device list, reconnect | Wake-on-LAN and parallel runs on multiple PCs |

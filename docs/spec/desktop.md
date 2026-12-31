@@ -63,7 +63,7 @@ itself invalidate a successful command and file transfer check.
 
 ## UI-04
 
-**Agent interaction** · Later
+**Agent interaction** · [Next release](../roadmap.md#next-release-after-v010-alpha4)
 
 Expose Windows UI Automation elements and actions where available. Prefer
 semantic state over imagery, then region or window capture as appropriate.
@@ -73,11 +73,12 @@ interact with unrelated windows, protected prompts or elevated apps outside
 the permitted context. No silent escalation. The agent selects actions,
 defines scenarios and evaluates the evidence.
 
-The [development build](../cli.md#qa-of-a-running-app-development-builds-only)
-tests semantic actions on a single explicitly controlled GUI run. Reuse
+Grant [semantic actions](../cli.md#qa-of-a-running-app) only at launch with
+`--gui --control` for a single run. Physical input also requires `--input`.
+Reject an unsupported request without changing the mode. Reuse
 the Host's Pause control to stop further actions. Do not infer successful
-QA from dispatch or an observed change. Physical input needs an additional grant at launch.
-Scope it to the foreground client of that run using a fresh element or
+QA from dispatch or an observed change. Scope physical input to the
+foreground client of that run using a fresh element or
 window image. Keep each gesture bounded. Require a new observation when
 a target changes. On interruption stop new actions, release only the
 inputs this gesture pressed and preserve uncertain delivery. Keep browser

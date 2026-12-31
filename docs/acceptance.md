@@ -43,12 +43,29 @@ window screenshot and safe handling of an unavailable desktop.
 | AT-19 | [PKG-02](spec/distribution.md#pkg-02) · [PKG-05](spec/distribution.md#pkg-05) | Uninstall from a PC with pre-existing SSH settings. Audit the Mac package and Windows release notices. | Restore only owned settings and protect user files. Verify Apple signing and notarization. Explain actual Windows trust status and bundled licenses. |
 | AT-20 | [PRD-01](spec/product.md#prd-01) · [RUN-01](spec/execution.md#run-01) · [UI-02](spec/desktop.md#ui-02) | Use WinRei to build a disposable candidate of its own Host. Build a separate native Windows sample. | The serving Host stays available. Retrieve real build and window evidence. Cross-stack success comes from the same general interface. |
 
+## Windows app QA
+
+| Check | Contract | Exercise | Required evidence |
+|---|---|---|---|
+| AT-22 | [UI-04](spec/desktop.md#ui-04) · [CON-05](spec/connection.md#con-05) | Exercise [semantic interaction](../testdata/uia/README.md), a false success, duplicate and stale selectors, a lost reply, human input and pause during control. Exercise [physical input](../testdata/uia/Canvas.md) in an isolated session. Compare original PNG pixels, received events, same-title decoy, file and reopened point. | Stop on conflict or pause. Respect scope and secure prompts. Keep private windows out of context. |
+
+For the [next release](roadmap.md#next-release-after-v010-alpha4), test the
+packaged CLI and Host together. Check that ordinary GUI runs reject control,
+that control alone rejects physical input and that a peer missing a capability
+refuses the request. Verify a saved result after reopening the app. Record
+which window received input and, separately, whether a person could identify
+that window during the test.
+
+**Open evidence.** In a development build at `5123b63`, the observer could not
+identify the target among two windows. The taskbar flash was unconfirmed. Track this
+as a visibility improvement. Wrong-target delivery remains a
+[release blocker](#release-gates). The installed pair check is still open.
+
 ## Later feature gates
 
 | Check | Contract | Exercise | Required evidence |
 |---|---|---|---|
 | AT-21 | [WS-07](spec/workspace.md#ws-07) · [CON-06](spec/connection.md#con-06) · [CON-07](spec/connection.md#con-07) | Exercise live edits, a Windows original, wake support and two parallel targets. | Preserve remote originals. Report unsupported wake clearly. Keep concurrent evidence distinct. |
-| AT-22 | [UI-04](spec/desktop.md#ui-04) · [CON-05](spec/connection.md#con-05) | Exercise [semantic interaction](../testdata/uia/README.md), a false success, duplicate and stale selectors, a lost reply, human input and pause during control. Exercise [physical input](../testdata/uia/Canvas.md) in an isolated session. Compare original PNG pixels, received events, same-title decoy, file and reopened point. | Stop on conflict or pause. Respect scope and secure prompts. Keep private windows out of context. |
 | AT-23 | [PKG-06](spec/distribution.md#pkg-06) | Offer an incompatible update, a tampered package and a recoverable installation failure during active work. | Reject untrusted updates, protect jobs and demonstrate rollback before enabling an updater. |
 
 ## Performance targets
