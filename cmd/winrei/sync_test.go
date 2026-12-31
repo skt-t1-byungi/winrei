@@ -469,3 +469,37 @@ func TestLiveSyncAccess(t *testing.T) {
 		}
 	}
 }
+
+func TestLiveSyncLocalKey(t *testing.T) {
+	r := newRig(t)
+	r.call(0, "run", "--live", "--background", "--", "serve")
+	r.cli.Host = refusedSync{r.f, fmt.Errorf("opening channel: %w", devices.ErrNoKey)}
+	out, _ := r.call(1, "sync", "--json", "job-1")
+	var msg struct{ Error, Message string }
+	if json.Unmarshal([]byte(out), &msg) != nil || msg.Error != "denied" || !strings.Contains(msg.Message, "cannot use its key") || strings.Contains(msg.Message, "denied the update") || len(r.f.starts) != 1 {
+		t.Fatal(out)
+	}
+}
+
+func TestLiveSyncWatchOutput(t *testing.T) {
+	r := newRig(t)
+	r.call(0, "run", "--live", "--background", "--", "serve")
+	log, err := os.CreateTemp(t.TempDir(), "watch")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	if err := os.Link(log.Name(), filepath.Join(r.root, "also-output")); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+	defer cancel()
+	code := execute(ctx, []string{"sync", "--watch", "--json", "job-1"}, strings.NewReader(""), log, io.Discard, r.cli)
+	data, err := os.ReadFile(log.Name())
+	if err != nil || code != 1 || !strings.Contains(string(data), `"error":"watch-output"`) || len(r.f.starts) != 1 {
+		t.Fatal(err, code, string(data))
+	}
+	if _, err := os.Stat(filepath.Join(r.copy(), "also-output")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+}

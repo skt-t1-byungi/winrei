@@ -12,6 +12,7 @@ import (
 	"github.com/skt-t1-byungi/winrei/internal/contract"
 	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
 	"github.com/skt-t1-byungi/winrei/internal/devices"
+	"github.com/skt-t1-byungi/winrei/internal/localfs"
 	"github.com/skt-t1-byungi/winrei/internal/transport/sshwire"
 	"github.com/skt-t1-byungi/winrei/internal/workspace"
 )
@@ -140,6 +141,7 @@ func (c Client) sync(ctx context.Context, job activity.Entry, previous *watchBas
 		return result, ErrNoSync
 	}
 	w.Live = true
+	w.WatchOutput = c.WatchOutput
 	if err := c.prepare(ctx, &w, k); err != nil {
 		return result, err
 	}
@@ -191,11 +193,11 @@ func (c Client) Watch(ctx context.Context, id string, emit func(SyncResult) erro
 		return err
 	}
 	c.Target = t.DeviceID
-	root, err := filepath.EvalSymlinks(c.Root)
+	root, err := filepath.Abs(c.Root)
 	if err != nil {
 		return err
 	}
-	root, err = filepath.Abs(root)
+	root, err = localfs.Resolve(root)
 	if err != nil {
 		return err
 	}

@@ -6,11 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"github.com/skt-t1-byungi/winrei/internal/client"
 	"github.com/skt-t1-byungi/winrei/internal/devices"
 	"github.com/skt-t1-byungi/winrei/internal/transport/sshwire"
+	"github.com/skt-t1-byungi/winrei/internal/workspace"
 )
 
 func (c *console) syncFiles(ctx context.Context, cli client.Client, id string, watch bool) int {
@@ -27,20 +27,15 @@ func (c *console) syncFiles(ctx context.Context, cli client.Client, id string, w
 	}
 	var err error
 	if watch {
-		// Redirecting receipts into the input would make every receipt
-		// trigger another transfer. Compare file identity for links, too.
+		// Check identity inside each retryable source scan. A separate
+		// preview can race editor saves and miss links added after attach.
 		if out, ok := c.out.(*os.File); ok {
-			if info, e := out.Stat(); e == nil && info.Mode().IsRegular() {
-				m, e := cli.Preview(ctx, nil)
-				if e != nil {
-					return c.fail("sync-failed", e)
-				}
-				for _, f := range m.Files {
-					src, e := os.Stat(filepath.Join(cli.Root, f.Path))
-					if e == nil && os.SameFile(info, src) {
-						return c.stop("watch-output", notice{text: "Write watch output outside the project or exclude the output file."})
-					}
-				}
+			info, e := out.Stat()
+			if e != nil {
+				return c.fail("sync-failed", e)
+			}
+			if info.Mode().IsRegular() {
+				cli.WatchOutput = info
 			}
 		}
 		err = cli.Watch(ctx, id, emit)
@@ -56,6 +51,9 @@ func (c *console) syncFiles(ctx context.Context, cli client.Client, id string, w
 	}
 	if ctx.Err() != nil {
 		return c.fail("sync-failed", ctx.Err())
+	}
+	if errors.Is(err, workspace.ErrWatchOutput) {
+		return c.stop("watch-output", notice{text: "Write watch output outside the project or exclude the output file."})
 	}
 	if errors.Is(err, client.ErrUnstableSource) {
 		return c.stop("source-busy", notice{text: "Source files kept changing. Pause writes or move generated output outside the project.", hints: []string{fmt.Sprintf("Recheck with winrei sync %s.", short(id))}})
@@ -77,6 +75,9 @@ func (c *console) syncFiles(ctx context.Context, cli client.Client, id string, w
 	// A paused Host invalidates existing live grants. Reconnecting
 	// or resuming access cannot revive the old writer.
 	switch {
+	case errors.Is(err, devices.ErrNoKey):
+		// The Mac may not have contacted the PC. Keep the local key advice.
+		return c.fail("sync-failed", err)
 	case errors.Is(err, sshwire.Fault("paused")), errors.Is(err, devices.ErrPaused):
 		return c.stop("paused", notice{text: "Access is paused on " + pcName(c.pc) + ". Resuming access will not restore this run's live writes.",
 			hints: []string{fmt.Sprintf("After access resumes, check winrei status %s. Finish the old job before using winrei run --live again.", short(id))}})

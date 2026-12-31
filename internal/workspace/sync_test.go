@@ -597,3 +597,32 @@ func TestLiveSyncIgnoredRememberedFile(t *testing.T) {
 	}
 	check(t, dir, ".env", "one")
 }
+
+func TestLiveSyncIgnoredParent(t *testing.T) {
+	workspacetest.Home(t)
+	opts, h, dir := pair(t)
+	opts.Live = true
+	git := func(args ...string) {
+		t.Helper()
+		if out, err := exec.Command("git", append([]string{"-C", opts.Root}, args...)...).CombinedOutput(); err != nil {
+			t.Fatal(err, string(out))
+		}
+	}
+	git("init", "-q")
+	put(t, opts.Root, ".gitignore", "sub\n")
+	put(t, opts.Root, "sub/f", "owned")
+	git("add", "-f", "sub/f")
+	syncOK(t, opts, h, 2, 0)
+	git("rm", "-q", "--cached", "sub/f")
+	for _, name := range []string{"sub/f", "sub"} {
+		if err := os.Remove(filepath.Join(opts.Root, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put(t, opts.Root, "sub", "ignored file")
+	syncOK(t, opts, h, 0, 1)
+	if _, err := os.Stat(filepath.Join(dir, "sub/f")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("missing child not retired", err)
+	}
+	check(t, opts.Root, "sub", "ignored file")
+}

@@ -68,6 +68,8 @@ type Client struct {
 	Trash func(dir string) (string, error)
 	// Progress, if set, hears each step of Run before it starts.
 	Progress func(devices.Device, Step)
+	// WatchOutput protects a redirected receipt stream from being uploaded.
+	WatchOutput os.FileInfo
 }
 
 // Step is what Run waits for.

@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"syscall"
 )
 
 // Peer is a client-side dependency, not a wire format. Acquire must verify
@@ -250,13 +251,23 @@ func checkRetired(ctx context.Context, root *os.Root, opts Options, m Manifest, 
 			// A save can hide a file during permission selection. A marker
 			// alone is insufficient: Git or a private key may now exclude
 			// the path. Only a currently eligible grant merits a fresh scan.
-			if reason == sensitive {
-				active, err := Remembered(ctx, opts)
+			if reason == sensitive && slices.Contains(m.markers, marker(m.WorkspaceID, name)) {
+				// Confirm only an independent exclusion. Disappearance or
+				// ordinary content during a second save requires a retry.
+				opts.Grants = append(slices.Clone(opts.Grants), Grant{m.WorkspaceID, name})
+				confirmed, err := scan(ctx, root, opts)
 				if err != nil {
 					return err
 				}
-				if slices.Contains(active, Grant{m.WorkspaceID, name}) {
+				if confirmed.WorkspaceID != m.WorkspaceID || confirmed.SelectionID != m.SelectionID {
+					return ErrSelectionChanged
+				}
+				reason = excluded(confirmed, name)
+				if reason == "" {
 					return ErrSourceChanged
+				}
+				if _, err := root.Lstat(name); err != nil {
+					return sourceReadError(err)
 				}
 			}
 			// An untracked file absent from ls-files may already have
@@ -265,16 +276,27 @@ func checkRetired(ctx context.Context, root *os.Root, opts Options, m Manifest, 
 			if reason == "Git ignored" {
 				// Git also prunes directories with no eligible files left.
 				// Confirm the exact path is gone before accepting a deletion.
-				if _, err := root.Lstat(name); errors.Is(err, os.ErrNotExist) {
+				before, err := root.Lstat(name)
+				if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+					// The exact path no longer exists, including when an
+					// ignored regular file now occupies its parent path.
 					continue
-				} else if err != nil {
-					return sourceReadError(err)
+				}
+				if err != nil {
+					return err
 				}
 				git, err := gitFiles(ctx, root.Name())
 				if err != nil {
 					return err
 				}
 				if git == nil || git.contains(root, name) {
+					return ErrSourceChanged
+				}
+				after, err := root.Lstat(name)
+				if err != nil {
+					return sourceReadError(err)
+				}
+				if !os.SameFile(before, after) {
 					return ErrSourceChanged
 				}
 			}

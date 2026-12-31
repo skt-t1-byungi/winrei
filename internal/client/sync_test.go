@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/skt-t1-byungi/winrei/internal/devices"
+	"github.com/skt-t1-byungi/winrei/internal/workspace"
 	"github.com/skt-t1-byungi/winrei/internal/workspace/workspacetest"
 )
 
@@ -187,5 +188,32 @@ func TestLiveSyncRememberedSave(t *testing.T) {
 	})
 	if err != nil || reservations != 2 || events != 1 || len(pc.uploads) != 4 || string(pc.uploads[3]) != "two" || pc.starts != 1 {
 		t.Fatal(err, reservations, events, len(pc.uploads), pc.starts)
+	}
+}
+
+func TestLiveSyncWatchOutputAddedAfterAttach(t *testing.T) {
+	c, pc := scripted(t)
+	log, err := os.CreateTemp(t.TempDir(), "receipts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	o, err := c.Run(t.Context(), Options{Program: "serve", Dir: ".", Live: true, Background: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.WatchOutput, err = log.Stat()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 6*time.Second)
+	defer cancel()
+	events := 0
+	err = c.Watch(ctx, o.RunID, func(r SyncResult) error {
+		events++
+		return os.Link(log.Name(), filepath.Join(c.Root, "linked"))
+	})
+	if !errors.Is(err, workspace.ErrWatchOutput) || events != 1 || len(pc.uploads) != 2 || pc.starts != 1 {
+		t.Fatal(err, events, len(pc.uploads), pc.starts)
 	}
 }

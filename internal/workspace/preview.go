@@ -25,6 +25,7 @@ import (
 // or saved by the caller in local user settings.
 type Options struct {
 	Root, MacID, DeviceID string
+	WatchOutput           fs.FileInfo // never send the file receiving watch receipts
 	Exclude               []string
 	Grants                []Grant
 	CheckAccess           func() error
@@ -55,6 +56,7 @@ type Manifest struct {
 	// new exclusions, a different repository mode or broader permissions.
 	SelectionID                        string `json:"-"`
 	exclude                            []string
+	markers                            []string
 	rules                              *liveRules
 	WorkspaceID, InputID, Architecture string
 	Files                              []File
@@ -205,7 +207,7 @@ func scan(ctx context.Context, root *os.Root, opts Options) (Manifest, error) {
 						return
 					}
 				}
-				file, err := fingerprint(ctx, parent, name, &check, buf)
+				file, err := fingerprintExcept(ctx, parent, name, &check, buf, opts.WatchOutput)
 				file.Path = item.file.Path
 				item.file, item.err = file, err
 				if item.err != nil {
@@ -248,7 +250,7 @@ func scan(ctx context.Context, root *os.Root, opts Options) (Manifest, error) {
 		if err != nil {
 			return Manifest{}, err
 		}
-		m.exclude = cfg.Exclude
+		m.exclude, m.markers = cfg.Exclude, markers
 		selection := sha256.New()
 		fmt.Fprintf(selection, "%t %q %q %q\n", git != nil, cfg.Architecture, cfg.Exclude, markers)
 		if m.rules != nil {
@@ -272,13 +274,22 @@ func InputID(files []File) string {
 	return fmt.Sprintf("%x", h.Sum(nil))
 }
 
+var ErrWatchOutput = errors.New("watch output is a selected input")
+
 func openRegular(root *os.Root, name string) (*os.File, error) {
+	return openExcept(root, name, nil)
+}
+
+func openExcept(root *os.Root, name string, output fs.FileInfo) (*os.File, error) {
 	before, err := root.Lstat(name)
 	if err != nil {
 		return nil, err
 	}
 	if !before.Mode().IsRegular() {
 		return nil, fmt.Errorf("%w %q", errNotRegular, name)
+	}
+	if output != nil && os.SameFile(output, before) {
+		return nil, ErrWatchOutput
 	}
 	f, err := root.Open(name)
 	if err != nil {
@@ -306,7 +317,11 @@ func (r cancellable) Read(b []byte) (int, error) {
 
 // A nil buf allocates one for this file.
 func fingerprint(ctx context.Context, root *os.Root, name string, copyTo io.Writer, buf []byte) (File, error) {
-	src, err := openRegular(root, name)
+	return fingerprintExcept(ctx, root, name, copyTo, buf, nil)
+}
+
+func fingerprintExcept(ctx context.Context, root *os.Root, name string, copyTo io.Writer, buf []byte, output fs.FileInfo) (File, error) {
+	src, err := openExcept(root, name, output)
 	if err != nil {
 		return File{}, err
 	}

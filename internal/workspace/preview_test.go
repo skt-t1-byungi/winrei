@@ -377,3 +377,38 @@ func TestLiveSyncTypeChange(t *testing.T) {
 		t.Fatal("permission failure must stay terminal")
 	}
 }
+
+func TestLiveSyncSecondSaveDuringConfirmation(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	opts := Options{Root: t.TempDir(), MacID: "mac", DeviceID: "pc", Live: true}
+	ctx := t.Context()
+	write(t, opts.Root, ".env", "first")
+	if err := Remember(ctx, opts, ".env", true); err != nil {
+		t.Fatal(err)
+	}
+	// The preparation missed a save. The leased scan withheld the file.
+	m, err := Preview(ctx, opts)
+	if err != nil || excluded(m, ".env") != sensitive {
+		t.Fatal(err, m.Excluded)
+	}
+	source, err := project(opts.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	if err := os.Remove(filepath.Join(opts.Root, ".env")); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkRetired(ctx, root, opts, m, []string{".env"}); !errors.Is(err, ErrSourceChanged) {
+		t.Fatal(err)
+	}
+	write(t, opts.Root, ".env", "-----BEGIN "+"PRIVATE KEY-----")
+	if err := checkRetired(ctx, root, opts, m, []string{".env"}); err == nil || errors.Is(err, ErrSourceChanged) {
+		t.Fatal("independent exclusion must stop", err)
+	}
+}
