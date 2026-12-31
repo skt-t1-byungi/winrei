@@ -182,7 +182,9 @@ func (w *watchBase) wait(ctx context.Context, c Client, job activity.Entry, root
 			default:
 			}
 		}
-		b := w.poll(false).withoutTransient(root, w.manifest)
+		// Drain coalesced source events while the disks are busy. Only the
+		// watch loop touches the stream, including this last tick of a scan.
+		b := w.poll(w.audit != nil || len(due.paths) != 0).withoutTransient(root, w.manifest)
 		if b.full {
 			return nil, nil
 		}
