@@ -321,22 +321,24 @@ func (tr *Transfer) resolve(check bool, admit func(func() error) error, approved
 	saved := false
 	err = verifyPublication(root, paths, changes, desired, live, func() error {
 		return admit(func() error {
-			// Absence cannot be pinned. Recheck deleted paths after
-			// waiting for authorization and before retiring ownership.
-			for _, c := range changes {
-				if c.After.Present {
-					continue
+			saveErr := t.saveChecked(committed, func() error {
+				// Absence cannot be pinned. Recheck deleted paths after
+				// waiting for authorization and before retiring ownership.
+				for _, c := range changes {
+					if c.After.Present {
+						continue
+					}
+					f, e := at(root, workPath(c.Name), read, false)
+					if e == nil {
+						f.Close()
+						return errStale
+					}
+					if !errors.Is(e, os.ErrNotExist) {
+						return e
+					}
 				}
-				f, e := at(root, workPath(c.Name), read, false)
-				if e == nil {
-					f.Close()
-					return errStale
-				}
-				if !errors.Is(e, os.ErrNotExist) {
-					return e
-				}
-			}
-			saveErr := t.save(committed)
+				return nil
+			})
 			saved = saveErr == nil
 			return saveErr
 		})

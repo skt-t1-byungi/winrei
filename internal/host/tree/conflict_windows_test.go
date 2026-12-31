@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/windows"
 
@@ -17,7 +18,7 @@ import (
 // The first 32 move handles are closed before the second batch is
 // admitted. Exercise the actual competing write at that boundary.
 func TestLiveSyncConflictBetweenBatches(t *testing.T) {
-	for _, mode := range []string{"scoped", "full", "read-only", "renamed", "deleted", "created", "retired", "late-retire", "publication", "refused", "ordinary"} {
+	for _, mode := range []string{"scoped", "full", "read-only", "renamed", "deleted", "created", "retired", "late-retire", "publication", "busy-reader", "busy-writer", "refused", "ordinary"} {
 		t.Run(mode, func(t *testing.T) {
 			tr, dir := workspace(t)
 			var old, next []File
@@ -79,6 +80,23 @@ func TestLiveSyncConflictBetweenBatches(t *testing.T) {
 				admits++
 				if admits == raceAt {
 					switch mode {
+					case "busy-reader", "busy-writer":
+						flags := os.O_RDONLY
+						if mode == "busy-writer" {
+							flags = os.O_WRONLY
+						}
+						f, e := os.OpenFile(path, flags, 0)
+						if e != nil {
+							t.Fatal(e)
+						}
+						if mode == "busy-writer" {
+							if _, e := f.WriteString("win"); e != nil {
+								f.Close()
+								t.Fatal(e)
+							}
+						}
+						time.AfterFunc(120*time.Millisecond, func() { f.Close() })
+						return io.ErrClosedPipe
 					case "publication":
 						if e := os.WriteFile(path, []byte("win"), 0600); !errors.Is(e, windows.ERROR_SHARING_VIOLATION) {
 							t.Fatalf("publication allowed a writer: %v", e)
@@ -135,7 +153,7 @@ func TestLiveSyncConflictBetweenBatches(t *testing.T) {
 			if current.owned.version(target) != view.owned.version(target) {
 				t.Fatal("changed ownership")
 			}
-			if mode == "publication" {
+			if mode == "publication" || mode == "busy-reader" {
 				check(t, tr, target, "old")
 				return
 			}

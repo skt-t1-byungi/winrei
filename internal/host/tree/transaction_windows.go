@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 	"unsafe"
 
 	"github.com/skt-t1-byungi/winrei/internal/host/local"
@@ -73,6 +74,12 @@ func loadJournal(f *os.File) (state, error) {
 }
 
 func (t *Tree) save(s state) error {
+	return t.saveChecked(s, nil)
+}
+
+// Flush the private record before the final absence check. An absent
+// path cannot be locked, so do not encode or flush in the remaining gap.
+func (t *Tree) saveChecked(s state, check func() error) error {
 	f, err := os.CreateTemp(t.base, ".ownership-*")
 	if err != nil {
 		return err
@@ -81,6 +88,11 @@ func (t *Tree) save(s state) error {
 	err = json.NewEncoder(f).Encode(s)
 	if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
 		return err
+	}
+	if check != nil {
+		if err := check(); err != nil {
+			return err
+		}
 	}
 	return os.Rename(f.Name(), filepath.Join(t.base, "ownership.json"))
 }
@@ -491,9 +503,34 @@ func (t *Tree) rollback(root *os.File, s state) error {
 	if s.Phase == "incoming" || s.Phase == "retired" {
 		return t.finishCleanup(root, s)
 	}
+	// A compiler may still be reading the first batch. Restore other
+	// paths immediately, then retry only sharing violations within one
+	// bounded window for the transaction. Never retry the commit.
+	var blocked []int
+	undo := func(i int) error {
+		err := t.undo(root, s, i)
+		if s.Phase == "apply" && (errors.Is(err, windows.STATUS_SHARING_VIOLATION) || errors.Is(err, windows.ERROR_SHARING_VIOLATION)) {
+			blocked = append(blocked, i)
+			return nil
+		}
+		return err
+	}
 	for i := range s.Pending {
-		if err := t.undo(root, s, i); err != nil {
+		if err := undo(i); err != nil {
 			return err
+		}
+	}
+	for attempt := 0; len(blocked) > 0; attempt++ {
+		if attempt == 5 {
+			return errPending
+		}
+		time.Sleep((20 * time.Millisecond) << attempt)
+		retry := blocked
+		blocked = nil
+		for _, i := range retry {
+			if err := undo(i); err != nil {
+				return err
+			}
 		}
 	}
 	if s.Phase == "" {
