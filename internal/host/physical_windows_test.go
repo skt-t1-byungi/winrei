@@ -54,7 +54,7 @@ func TestPhysicalDesktop(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("fixture SHA256=%x", sha256.Sum256(b))
-	for _, name := range strings.Fields("see0 see1 see2 denied observe scope stale invoke element visual drag0 typing pointer fake wrong obscure0 pause0 lost0 drag1 drag2 obscure1 obscure2 pause1 pause2 lost1 lost2") {
+	for _, name := range strings.Fields("see0 see1 see2 uifake uiwrong denied observe scope stale invoke element visual drag0 typing pointer fake wrong obscure0 pause0 lost0 drag1 drag2 obscure1 obscure2 pause1 pause2 lost1 lost2") {
 		if !t.Run(name, func(t *testing.T) { checkCanvas(t, exe, name) }) {
 			break
 		}
@@ -105,10 +105,10 @@ func checkCanvas(t *testing.T, exe, name string) {
 	if strings.ContainsAny(name, "012") {
 		layout = name[len(name)-1:]
 	}
-	if name == "fake" {
+	if name == "fake" || name == "uifake" {
 		mode = "false-success"
 	}
-	if name == "wrong" {
+	if name == "wrong" || name == "uiwrong" {
 		mode = "wrong"
 	}
 	if name == "denied" {
@@ -191,7 +191,22 @@ func checkCanvas(t *testing.T, exe, name string) {
 		t.Fatal("requires the calibrated 100% desktop")
 	}
 	pos := [][4]int32{{144, 198, 339, 260}, {341, 175, 182, 285}, {282, 274, 117, 204}}[index]
-	defer a.released()
+	// Do not attribute somebody else's pre-existing key state to
+	// a test that can only observe, reject or invoke a UIA pattern.
+	switch family {
+	case "scope", "stale", "obscure", "invoke", "uifake", "uiwrong":
+	default:
+		if !a.clear() {
+			t.Fatal("pre-existing held input; no gesture attempted")
+		}
+		defer func() {
+			if !a.clear() {
+				t.Error("held input")
+			} else {
+				t.Log("held clear")
+			}
+		}()
+	}
 	save := v1.Interaction{Selection: a.sel, Kind: "press", Value: "Ctrl+S", ActionID: "save"}
 	point := func(id string, r *v1.Shot, x, y int32) v1.Interaction {
 		return v1.Interaction{ActionID: id, Kind: "click", Value: "left", Input: v1.Input{CaptureID: r.CaptureID, X: x, Y: y}}
@@ -263,7 +278,7 @@ func checkCanvas(t *testing.T, exe, name string) {
 		a.act(draw, "dispatched")
 		a.wait("events", "drop")
 		a.shot("drop", v1.Rect{})
-	case "invoke":
+	case "invoke", "uifake", "uiwrong":
 		save = v1.Interaction{ActionID: "save", Kind: "invoke", Element: a.elements()["save"].ID}
 	case "element":
 		save = click("save", a.elements()["save"].ID)
@@ -316,11 +331,11 @@ func checkCanvas(t *testing.T, exe, name string) {
 	if (family == "element" || family == "visual") && countEvent(a.text("events"), "down") != 1 {
 		t.Fatal("physical click missing")
 	}
-	if family == "fake" || family == "wrong" {
+	if mode == "false-success" || mode == "wrong" {
 		if a.elements()["result"].Name != "저장 완료" {
 			t.Fatal("missing false positive display")
 		}
-		if family == "fake" && a.text("saved") != "" || family == "wrong" && !strings.HasPrefix(a.text("saved"), "doc=wrong-") {
+		if mode == "false-success" && a.text("saved") != "" || mode == "wrong" && !strings.HasPrefix(a.text("saved"), "doc=wrong-") {
 			t.Fatal("negative control ineffective")
 		}
 		return
@@ -420,16 +435,15 @@ func (a *canvasTest) noEffect() {
 		a.t.Fatal("unexpected input")
 	}
 }
-func (a *canvasTest) released() {
+func (a *canvasTest) clear() bool {
 	time.Sleep(60 * time.Millisecond)
 	get := windows.NewLazySystemDLL("user32.dll").NewProc("GetAsyncKeyState")
-	for _, vk := range []uintptr{1, 2, 0x11, 'S'} {
+	for vk := uintptr(1); vk < 255; vk++ {
 		if state, _, _ := get.Call(vk); state&0x8000 != 0 {
-			a.t.Error("held input")
-			return
+			return false
 		}
 	}
-	a.t.Log("held clear")
+	return true
 }
 func (a *canvasTest) elements() map[string]v1.Element {
 	out := map[string]v1.Element{}
