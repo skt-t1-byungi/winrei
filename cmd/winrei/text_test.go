@@ -470,9 +470,12 @@ func TestWindowText(t *testing.T) {
 		t.Fatal(out)
 	}
 	out, _ = r.call(0, "screenshot", "--window", "3f", "--out", "a.png", "job-1")
-	says(t, out, "winrei: Saved a.png · Settings · 460 × 252")
+	says(t, out, "winrei: Saved a.png · Settings · 2 × 2") // of the picture
 	_, stderr = r.call(1, "screenshot", "--window", "3f", "--out", "a.png", "job-1")
 	says(t, stderr, "winrei: a.png already exists on this Mac. Nothing was changed.", "  Choose another name for --out.")
+	r.f.blank = true
+	_, stderr = r.call(1, "screenshot", "--window", "3f", "--out", "b.png", "job-1")
+	says(t, stderr, "winrei: STUDIO-PC could not capture this window. The app is still running.", "  The window may be empty, minimized, protected or not responding, or the display of the PC is off.", "  Look at it on the PC and run this again.")
 	r.f.windows = r.f.windows[:0]
 	_, stderr = r.call(1, "screenshot", "--out", "b.png", "job-1")
 	says(t, stderr, "winrei: The app has no window now.", "  It may still be starting. Run this again in a moment.")
@@ -874,6 +877,7 @@ func TestProblems(t *testing.T) {
 		{devices.ErrPaused, "paused", "", []string{"Access is paused on studio. Nothing ran.", "Press ‘Resume access’ in WinRei Host on that PC."}},
 		{devices.ErrIdentity, "identity-changed", "", []string{"Another PC answered instead of studio. Nothing was sent.", "If you reinstalled that PC, reconnect it in the WinRei app."}},
 		{sshwire.Fault("busy"), "device", "", []string{"Another command still uses this project on studio. Nothing ran.", "Wait for it, or find and cancel it: winrei jobs", "If its result stays unknown, only a restart of the PC frees the project. Save open work there first."}},
+		{client.Leftover{RunID: "ABCDEFGH", Cause: sshwire.Fault("busy")}, "device", "", []string{"The last command has ended, but this project is still in use on studio. Nothing ran.", "Something it started may still run. End that: winrei cancel --force ABCDEF", "Unsaved work in it is lost."}},
 		{devices.ErrDenied, "denied", "", []string{"studio does not accept this Mac. Nothing ran.", "Connect it again in the WinRei app."}},
 		{devices.Choice{Reason: devices.ErrNoDefault, PCs: pcs}, "ambiguous", "", []string{"Several PCs are connected and none is the default. Nothing ran.", "STUDIO-PC   ready", "LAPTOP      offline", "Use one now: winrei run --target NAME --dir x -- dotnet test", "Always use one: winrei default NAME"}},
 		{devices.Choice{Reason: devices.ErrAmbiguous, PCs: same}, "ambiguous", "PC", []string{"Several PCs are named PC. Nothing ran.", "PC   ready     wr-1", "PC   offline   wr-2", "Use the ID instead, or give one another name in the WinRei app."}},

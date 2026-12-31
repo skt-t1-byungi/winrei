@@ -72,7 +72,7 @@ Use an unlocked Windows test session with a populated module cache. Run from
 the repository root after [building](README.md#build). Give each run a fresh
 evidence folder. Keep verbose logs outside Git and never point a test at
 personal SSH paths. The desktop and self-build cases open only their own
-sample windows.
+sample windows. `WINREI_TEST_DESKTOP` also turns the display off and on again.
 
 ```powershell
 go mod verify
@@ -126,4 +126,5 @@ if ($LASTEXITCODE) { throw "Inspect results in $qa" }
   works without a desktop.
 - Check that every intended subtest ran. Inspect both Go dialog images and all
   four WPF images for the right A or B marker, readable Korean text and only the
-  selected window. WPF placement should be (80, 80) at 640 × 360 pixels.
+  selected window without a black border. WPF placement should be (80, 80) at
+  640 × 360 pixels, and its images 624 × 352 at 100% display scale.

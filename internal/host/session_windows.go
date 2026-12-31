@@ -3,7 +3,9 @@ package host
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"sync"
+	"time"
 
 	"github.com/skt-t1-byungi/winrei/internal/contract"
 	"github.com/skt-t1-byungi/winrei/internal/host/access"
@@ -181,17 +183,38 @@ func (s *Session) selected(ref string, act func(windows.Handle, desktop.Window) 
 	})
 }
 
+// An app may need a moment to draw a new window.
+const drawLimit = 2 * time.Second
+
+// Capture turns on a sleeping display first, because apps such as WPF draw
+// nothing without one and would show an old image. Pausing access must not wait
+// for the display or the app, so each step checks access and the window anew.
 func (s *Session) Capture(ref string) ([]byte, error) {
-	var data []byte
-	err := s.selected(ref, func(h windows.Handle, w desktop.Window) error {
-		var e error
-		data, e = desktop.Capture(h, w)
-		return e
-	})
-	if err != nil {
-		return nil, err
+	if desktop.DisplayOff() {
+		if err := s.selected(ref, desktop.Check); err != nil {
+			return nil, err
+		}
+		if err := desktop.WakeDisplay(); err != nil {
+			return nil, err
+		}
 	}
-	return data, nil
+	for end := time.Now().Add(drawLimit); ; time.Sleep(100 * time.Millisecond) {
+		var data []byte
+		err := s.selected(ref, func(h windows.Handle, w desktop.Window) error {
+			var e error
+			data, e = desktop.Capture(h, w)
+			if errors.Is(e, desktop.ErrBlank) && time.Now().Before(end) {
+				return nil // keep the selection for another look
+			}
+			return e
+		})
+		if err != nil {
+			return nil, err
+		}
+		if data != nil {
+			return data, nil
+		}
+	}
 }
 
 func (s *Session) Move(ref string, x, y, width, height int) error {

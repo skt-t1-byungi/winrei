@@ -34,6 +34,9 @@ func TestProbe(t *testing.T) {
 		fmt.Printf("%q", os.Args[4:])
 		fmt.Fprint(os.Stderr, "실패")
 		os.Exit(7)
+	case "servers":
+		fmt.Printf("%q %q", os.Getenv("MSBUILDDISABLENODEREUSE"), os.Getenv("UseSharedCompilation"))
+		os.Exit(0)
 	case "large":
 		os.Stderr.Write(bytes.Repeat([]byte{0xfe}, 8*excerptLimit))
 		os.Stdout.Write(bytes.Repeat([]byte{0}, excerptLimit))
@@ -244,4 +247,23 @@ func TestRefusedResumeNeverRuns(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "launches")); !os.IsNotExist(err) {
 		t.Fatal("suspended child ran", err)
 	}
+}
+
+// A build server would outlive its command. The PC can still ask for one.
+func TestBuildServersAreOff(t *testing.T) {
+	names := []string{"MSBUILDDISABLENODEREUSE", "UseSharedCompilation"}
+	for _, name := range names {
+		t.Setenv(name, "") // restores it after the test
+		os.Unsetenv(name)
+	}
+	check := func(want string) {
+		t.Helper()
+		r, err := run(t.TempDir(), probePath(t), "-test.run=^TestProbe$", "--", "servers")
+		if err != nil || string(r.Stdout.Bytes) != want {
+			t.Fatal("environment of the command", r, err)
+		}
+	}
+	check(`"1" "false"`)
+	t.Setenv(names[1], "true")
+	check(`"1" "true"`)
 }

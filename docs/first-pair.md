@@ -73,6 +73,10 @@ skipped, without names, addresses, codes, keys or private logs.
 
 **Windows and desktop**
 
+- With the updated Host: `dotnet build`, `run --gui` and `screenshot` one after
+  another on a WPF project, after the display of the PC has gone to sleep by itself
+  (AT-15, AT-16). A test Host has passed this with a display turned off by the test.
+- The same on a laptop with a closed lid, whose display may not turn on.
 - Opening Windows App from the Mac app. Only the CLI path has been used.
 - Text size, mixed display scales, screen readers and VoiceOver, and the name of the
   tray icon while access is paused.
