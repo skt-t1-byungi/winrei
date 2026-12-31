@@ -327,6 +327,11 @@ func (l *Lease) Commit(ctx context.Context, q v1.Commit, uploads map[string]io.R
 	if l.replace != nil && l.lock != nil {
 		return empty, ErrStale
 	}
+	// An empty inspection is valid, but a live update must never retire
+	// every managed file, even if the client omitted its own check.
+	if l.live != nil && len(l.proposal.Files) == 0 && len(l.view.Owned) > 0 {
+		return empty, ErrConflict
+	}
 	// Only commits need room for a later verification. A postcommit
 	// inspect may itself include many retired paths that no longer exist.
 	if l.proposal.Preflight(l.view.Owned) != nil {

@@ -150,7 +150,7 @@ func TestLiveSyncHotReload(t *testing.T) {
 }
 
 func TestLiveSyncProtection(t *testing.T) {
-	for _, event := range []string{"not-enabled", "PC-edit", "foreign", "converged", "pause-resume", "disconnect", "locked", "exit", "exit-during-commit"} {
+	for _, event := range []string{"not-enabled", "empty", "PC-edit", "foreign", "converged", "pause-resume", "disconnect", "locked", "exit", "exit-during-commit"} {
 		t.Run(event, func(t *testing.T) {
 			h, who, r, in := fixture(t, "wait")
 			l := acquireLease(t, h, who, r)
@@ -173,6 +173,17 @@ func TestLiveSyncProtection(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer update.Close()
+			if event == "empty" {
+				_, q := proposed(t, update, nil)
+				if v, err := update.Commit(t.Context(), q, nil); !errors.Is(err, ErrConflict) || v.InputID != "" {
+					t.Fatal("accepted empty live input", v, err)
+				}
+				view, _ := proposed(t, update, in.Files)
+				if !slices.Equal(view.Current, in.Files) || !slices.Equal(view.Owned, in.Files) {
+					t.Fatal("empty proposal changed the execution copy or ownership")
+				}
+				return
+			}
 			next := []byte("next")
 			path := in.Files[0].Path
 			if event == "foreign" {
