@@ -353,3 +353,27 @@ func TestLiveSyncScanDirectory(t *testing.T) {
 		})
 	}
 }
+
+func TestLiveSyncTypeChange(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "was-folder", "file")
+	if err := os.Mkdir(filepath.Join(dir, "was-file"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	scan := scanDir{root: root}
+	defer scan.finish()
+	if _, _, err := scan.selectFile("was-folder/file"); !errors.Is(liveScanError(err), ErrSourceChanged) {
+		t.Fatalf("parent changed type: %v", err)
+	}
+	if _, err := openRegular(root, "was-file"); !errors.Is(liveScanError(err), ErrSourceChanged) {
+		t.Fatalf("file changed type: %v", err)
+	}
+	if !errors.Is(liveScanError(os.ErrPermission), os.ErrPermission) {
+		t.Fatal("permission failure must stay terminal")
+	}
+}

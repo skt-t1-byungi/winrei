@@ -55,6 +55,7 @@ type Manifest struct {
 	// new exclusions, a different repository mode or broader permissions.
 	SelectionID                        string `json:"-"`
 	exclude                            []string
+	markers                            []string
 	rules                              *liveRules
 	WorkspaceID, InputID, Architecture string
 	Files                              []File
@@ -131,8 +132,8 @@ func scan(ctx context.Context, root *os.Root, opts Options) (Manifest, error) {
 	seen := names{}
 	err = fs.WalkDir(root.FS(), ".", func(name string, d fs.DirEntry, err error) error {
 		if err != nil {
-			if opts.Live && name != "." && errors.Is(err, fs.ErrNotExist) {
-				return ErrSourceChanged
+			if opts.Live && name != "." {
+				return liveScanError(err)
 			}
 			return err
 		}
@@ -231,8 +232,8 @@ func scan(ctx context.Context, root *os.Root, opts Options) (Manifest, error) {
 	}
 	for _, item := range entries {
 		if item.err != nil {
-			if opts.Live && errors.Is(item.err, fs.ErrNotExist) {
-				return Manifest{}, ErrSourceChanged
+			if opts.Live {
+				return Manifest{}, liveScanError(item.err)
 			}
 			return Manifest{}, item.err
 		}
@@ -248,7 +249,7 @@ func scan(ctx context.Context, root *os.Root, opts Options) (Manifest, error) {
 		if err != nil {
 			return Manifest{}, err
 		}
-		m.exclude = cfg.Exclude
+		m.exclude, m.markers = cfg.Exclude, markers
 		selection := sha256.New()
 		fmt.Fprintf(selection, "%t %q %q %q\n", git != nil, cfg.Architecture, cfg.Exclude, markers)
 		if m.rules != nil {
@@ -278,7 +279,7 @@ func openRegular(root *os.Root, name string) (*os.File, error) {
 		return nil, err
 	}
 	if !before.Mode().IsRegular() {
-		return nil, fmt.Errorf("not a regular source file %q", name)
+		return nil, fmt.Errorf("%w %q", errNotRegular, name)
 	}
 	f, err := root.Open(name)
 	if err != nil {

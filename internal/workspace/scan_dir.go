@@ -4,7 +4,19 @@ import (
 	"errors"
 	"os"
 	"path"
+	"syscall"
 )
+
+var errNotRegular = errors.New("not a regular source file")
+
+// WalkDir already observed this entry as a directory or regular file.
+// A type change during a save invalidates the walk. Other failures stay fatal.
+func liveScanError(err error) error {
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) || errors.Is(err, errNotRegular) {
+		return ErrSourceChanged
+	}
+	return err
+}
 
 // Each scan worker may retain one parent handle. Opening the same parent
 // for every Lstat and Open dominates large projects on macOS. Still reopen,
@@ -26,6 +38,11 @@ func (s *scanDir) selectFile(name string) (*os.Root, string, error) {
 		}
 		d, err := s.root.OpenRoot(parent)
 		if err != nil {
+			// OpenRoot can return an opaque error for a final component
+			// that is no longer a directory. Confirm without parsing text.
+			if info, statErr := s.root.Lstat(parent); statErr == nil && !info.IsDir() {
+				return nil, "", ErrSourceChanged
+			}
 			return nil, "", err
 		}
 		s.dir, s.name = d, parent

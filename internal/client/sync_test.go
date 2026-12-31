@@ -5,6 +5,8 @@ package client
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -147,5 +149,43 @@ func TestLiveSyncDeltaAttachment(t *testing.T) {
 				t.Fatal("expected full fallback then compact verification", r, err, pc.deltas, pc.inspections)
 			}
 		})
+	}
+}
+
+func TestLiveSyncRememberedSave(t *testing.T) {
+	c, pc := scripted(t)
+	c.Target = "lab"
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	workspacetest.Write(t, c.Root, ".env", "one")
+	if err := c.Permission(ctx, ".env", true); err != nil {
+		t.Fatal(err)
+	}
+	o, err := c.Run(ctx, Options{Program: "serve", Dir: ".", Live: true, Background: true})
+	if err != nil || o.Sent != 3 {
+		t.Fatal(o, err)
+	}
+	if err := os.Remove(filepath.Join(c.Root, ".env")); err != nil {
+		t.Fatal(err)
+	}
+	// The first grant scan misses the file. Restore it before the leased scan.
+	reservations := 0
+	pc.onSync = func() {
+		reservations++
+		if reservations == 1 {
+			workspacetest.Write(t, c.Root, ".env", "two")
+		}
+	}
+	events := 0
+	err = c.Watch(ctx, o.RunID, func(r SyncResult) error {
+		events++
+		if r.Sent != 1 || r.Deleted != 0 || r.Bytes != 3 {
+			t.Fatal(r)
+		}
+		cancel()
+		return nil
+	})
+	if err != nil || reservations != 2 || events != 1 || len(pc.uploads) != 4 || string(pc.uploads[3]) != "two" || pc.starts != 1 {
+		t.Fatal(err, reservations, events, len(pc.uploads), pc.starts)
 	}
 }

@@ -250,6 +250,11 @@ func withLease(ctx context.Context, opts Options, peer Peer, work func(*os.Root,
 func checkRetired(ctx context.Context, root *os.Root, m Manifest, deleted []string) error {
 	for _, name := range deleted {
 		if reason := excluded(m, name); reason != "" {
+			// A save may have hidden a remembered file during the grant
+			// scan. Never grant it here. Retry from permission selection.
+			if reason == sensitive && slices.Contains(m.markers, marker(m.WorkspaceID, name)) {
+				return ErrSourceChanged
+			}
 			// An untracked file absent from ls-files may already have
 			// returned by the time we walk its directory. Distinguish
 			// that race from a stable exclusion before stopping a watch.
@@ -312,11 +317,11 @@ func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error
 			if m.InputID == opts.LastVerified && len(changes.Send)+len(changes.Delete)+len(changes.UseMac) == 0 {
 				return nil
 			}
-			if len(m.Files) == 0 && len(inv.Owned) > 0 {
-				return errors.New("refusing to empty a live workspace")
-			}
 			if err := checkRetired(ctx, root, m, changes.Delete); err != nil {
 				return err
+			}
+			if len(m.Files) == 0 && len(inv.Owned) > 0 {
+				return errors.New("refusing to empty a live workspace")
 			}
 		}
 		// Eligibility may have changed while waiting for the PC inventory.

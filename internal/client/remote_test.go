@@ -35,6 +35,7 @@ type scriptedPC struct {
 	lastDir, lastMode              string
 	liveSync                       bool
 	noDelta                        bool
+	onSync                         func()
 	deltas, inspections            int
 	deltaErr                       error
 	dropCommit                     bool
@@ -113,6 +114,9 @@ func (s *scriptedChannel) Call(_ context.Context, op string, req, res any) error
 	}
 	switch op {
 	case "sync":
+		if s.onSync != nil {
+			s.onSync()
+		}
 		target := req.(*v1.Sync).Target
 		if s.held || !s.liveSync || target.Key != s.result.Key || target.RunID != s.result.RunID {
 			s.t.Fatal("unscoped sync")
