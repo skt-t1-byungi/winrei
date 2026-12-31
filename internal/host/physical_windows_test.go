@@ -59,7 +59,7 @@ func TestPhysicalDesktop(t *testing.T) {
 	}
 	t.Logf("fixture SHA256=%x", sha256.Sum256(b))
 	testLauncher(t, exe)
-	for _, name := range strings.Fields("see0 see1 see2 uifake uiwrong denied observe scope stale invoke drag0 element visual typing pointer fake wrong obscure0 pause0 lost0 drag1 drag2 obscure1 obscure2 pause1 pause2 lost1 lost2") {
+	for _, name := range strings.Fields("see0 see1 see2 uifake uiwrong denied observe scope stale invoke drag0 element visual typing pointer fake wrong obscure0 pause0 lost0 drag1 drag2 obscure1 obscure2 pause1 pause2 lost1 lost2 cut0 cut1 cut2") {
 		if !t.Run(name, func(t *testing.T) { checkCanvas(t, exe, name) }) {
 			break
 		}
@@ -166,7 +166,7 @@ func checkCanvas(t *testing.T, exe, name string) {
 	}
 	index, _ := strconv.Atoi(layout)
 	family := strings.TrimRight(name, "012")
-	if family == "drag" || family == "obscure" || family == "pause" || family == "lost" {
+	if family == "drag" || family == "obscure" || family == "pause" || family == "lost" || family == "cut" {
 		d := a.startOther(exe, "decoy", "other-"+name, layout)
 		defer func() {
 			a.flag("close")
@@ -244,7 +244,7 @@ func checkCanvas(t *testing.T, exe, name string) {
 		a.act(point("covered", before, 610, 73), "unavailable")
 		a.noEffect()
 		return
-	case "drag", "pause":
+	case "drag", "pause", "cut":
 		r := before
 		if name == "drag1" {
 			area := v1.Rect{X: 20, Y: 100, Width: 440, Height: 280}
@@ -258,6 +258,37 @@ func checkCanvas(t *testing.T, exe, name string) {
 			pos[3] -= area.Y
 		}
 		draw := v1.Interaction{Selection: a.sel, ActionID: "draw", Kind: "drag", Input: v1.Input{CaptureID: r.CaptureID, X: pos[0], Y: pos[1], ToX: pos[2], ToY: pos[3]}}
+		if family == "cut" {
+			other := l.connect(caps...)
+			p.send("interact", &draw)
+			a.wait("events", "grab")
+			other.receive(other.send("interact", &save), "busy")
+			t.Log("competing action busy")
+			if err := p.conn.Close(); err != nil {
+				t.Fatal(err)
+			}
+			a.wait("events", "up")
+			a.peer = other
+			// Wait for the in-flight receipt to settle. Never infer cancellation
+			// from an unknown status observed before dispatch finishes.
+			for until := time.Now().Add(2 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+				j.control.mu.Lock()
+				busy := j.control.busy
+				j.control.mu.Unlock()
+				if !busy {
+					break
+				}
+				if time.Now().After(until) {
+					t.Fatal("unfinished drag")
+				}
+			}
+			a.receipt("draw", "unknown")
+			a.act(save, "conflict")
+			if a.text("saved") != "" {
+				t.Fatal("concurrent save escaped")
+			}
+			return
+		}
 		if family == "pause" {
 			p.send("interact", &draw)
 			a.wait("events", "grab")
