@@ -105,6 +105,9 @@ func (g *Gateway) serveControl(ctx context.Context, who access.Principal, rw, da
 		}
 		resume := idle.begin()
 		reply := c.answer(ctx, f)
+		if inline, ok := f.Body.(*v1.Inline); ok {
+			clear(inline.Data)
+		}
 		if !f.Match(reply) {
 			return v1.ErrFrame
 		}
@@ -180,6 +183,10 @@ func requestFault(f v1.Frame) string {
 			}
 			left -= file.Size
 		}
+	case *v1.Inline:
+		if len(q.Data) > v1.MaxInline || q.Transfer.File.Size > v1.MaxInline {
+			return "limit"
+		}
 	case *v1.Transfer:
 		if q.File.Size > v1.MaxFileSize {
 			return "limit"
@@ -219,8 +226,8 @@ func (c *control) answer(ctx context.Context, f v1.Frame) v1.Frame {
 		if v1.ControlEnabled {
 			full.Capabilities = append(full.Capabilities, v1.ControlCapability, v1.InputCapability)
 		}
-		if (f.Op == "sync" || f.Op == "audit" || f.Op == "inspect-delta" || f.Op == "inspect-changes") && v1.SyncEnabled {
-			full.Capabilities = append(full.Capabilities, v1.SyncCapability, v1.DeltaCapability, v1.ChangesCapability, v1.AuditCapability)
+		if (f.Op == "sync" || f.Op == "stage-inline" || f.Op == "audit" || f.Op == "inspect-delta" || f.Op == "inspect-changes") && v1.SyncEnabled {
+			full.Capabilities = append(full.Capabilities, v1.SyncCapability, v1.DeltaCapability, v1.ChangesCapability, v1.AuditCapability, v1.InlineCapability)
 		}
 		if full.CheckRequest(f, f.Seq) == nil {
 			return fail("unsupported")
@@ -396,6 +403,8 @@ func (c *control) dispatch(ctx context.Context, f v1.Frame) (any, error) {
 		id = q.LeaseID
 	case *v1.Inspect:
 		id = q.LeaseID
+	case *v1.Inline:
+		id = q.Transfer.LeaseID
 	case *v1.Transfer:
 		id = q.LeaseID
 	case *v1.Commit:
@@ -425,6 +434,21 @@ func (c *control) dispatch(ctx context.Context, f v1.Frame) (any, error) {
 			c.changed = workspace.Index(q.Updates)
 		}
 		return &r, err
+	case *v1.Inline:
+		slot := q.Transfer
+		if slot.SnapshotID != c.snapshot || l.live == nil || l.changes == nil {
+			return nil, ErrStale
+		}
+		if len(c.changed) != 1 || c.changed[slot.File.Path] != slot.File {
+			return nil, ErrTransfer
+		}
+		if err := l.Check(); err != nil {
+			return nil, err
+		}
+		if err := c.store.Inline(slot.File, q.Data); err != nil {
+			return nil, err
+		}
+		return &v1.Empty{}, l.Check()
 	case *v1.Transfer:
 		if q.SnapshotID != c.snapshot {
 			return nil, ErrStale
