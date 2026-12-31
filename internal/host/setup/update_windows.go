@@ -137,11 +137,17 @@ func (in installer) update(ctx context.Context, old, next service.Installation, 
 		leftovers = append(leftovers, old.Path+previous)
 	} else if kept, err := digest(old.Path + previous); err != nil || kept != old.Digest {
 		return at(service.StepRecords, errors.Join(ErrChanged, err))
-	} else if pending, e := readRecord(machine, stageReceipt+incoming); e == nil && bytes.Equal(pending, present[:]) {
+	} else if _, e := os.Lstat(receipt + incoming); !errors.Is(e, os.ErrNotExist) {
 		// A retry must not discard the only proof of the placed image
 		// when preparing its replacement, even if deployment fails.
-		if err := replace(ctx, receipt+incoming, receipt+previous); err != nil {
+		pending, err := readRecord(machine, stageReceipt+incoming)
+		if err != nil {
 			return at(service.StepRecords, err)
+		}
+		if bytes.Equal(pending, present[:]) {
+			if err := replace(ctx, receipt+incoming, receipt+previous); err != nil {
+				return at(service.StepRecords, err)
+			}
 		}
 	}
 	for _, name := range leftovers {

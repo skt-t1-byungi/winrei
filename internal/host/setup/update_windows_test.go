@@ -468,6 +468,16 @@ func TestUpdateInterrupted(t *testing.T) {
 						}
 					}
 					if step == "placed" {
+						// A scanner may deny reads but still allow deletion.
+						h, err := windows.CreateFile(windows.StringToUTF16Ptr(receipt+incoming), windows.GENERIC_READ, windows.FILE_SHARE_DELETE, nil, windows.OPEN_EXISTING, 0, 0)
+						if err != nil {
+							t.Fatal(err)
+						}
+						err = f.in.update(t.Context(), recorded, f.next, f.source+".missing")
+						windows.CloseHandle(h)
+						if !errors.Is(err, service.ErrPreserved) || checkInstalledImage(recorded) != nil {
+							t.Fatal("discarded unreadable evidence", err)
+						}
 						for range 2 {
 							if err := f.in.update(t.Context(), recorded, f.next, f.source+".missing"); err == nil {
 								t.Fatal("expected update failure")
