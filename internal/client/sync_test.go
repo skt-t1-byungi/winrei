@@ -84,3 +84,68 @@ func TestLiveSyncRemote(t *testing.T) {
 		})
 	}
 }
+
+func TestLiveSyncDelta(t *testing.T) {
+	for _, old := range []bool{false, true} {
+		t.Run(map[bool]string{true: "older-host", false: "compact"}[old], func(t *testing.T) {
+			c, pc := scripted(t)
+			pc.noDelta = old
+			o, err := c.Run(t.Context(), Options{Program: "serve", Dir: ".", Live: true, Background: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			before := pc.inspections
+			ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
+			defer cancel()
+			events := 0
+			err = c.Watch(ctx, o.RunID, func(r SyncResult) error {
+				events++
+				switch events {
+				case 1:
+					workspacetest.Write(t, c.Root, "한글.txt", "EDIT")
+				case 2:
+					if r.Bytes != 4 || r.Sent != 1 || (!old && pc.inspections != before) {
+						t.Fatal("changed bytes or extra full inventory", r, pc.inspections)
+					}
+					workspacetest.Write(t, c.Root, "new", "extra")
+				case 3:
+					if r.Bytes != 5 || r.Sent != 1 || pc.inspections <= before {
+						t.Fatal("addition did not inspect", r)
+					}
+					cancel()
+				}
+				return nil
+			})
+			if err != nil || events != 3 || pc.starts != 1 || old != (pc.deltas == 0) {
+				t.Fatal(err, events, pc.starts, pc.deltas)
+			}
+		})
+	}
+}
+
+func TestLiveSyncDeltaAttachment(t *testing.T) {
+	for _, mode := range []string{"stale", "fault"} {
+		t.Run(mode, func(t *testing.T) {
+			c, pc := scripted(t)
+			o, err := c.Run(t.Context(), Options{Program: "serve", Dir: ".", Live: true, Background: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			before := pc.inspections
+			// A first sync has no previous watch checkpoint. The Mac has
+			// already changed since launch, so the Host must request a full list.
+			workspacetest.Write(t, c.Root, "한글.txt", "EDIT")
+			if mode == "fault" {
+				pc.deltaErr = context.DeadlineExceeded
+			}
+			r, err := c.Sync(t.Context(), o.RunID)
+			if mode == "fault" {
+				if !errors.Is(err, pc.deltaErr) || pc.deltas != 1 || pc.inspections != before || len(pc.uploads) != 2 {
+					t.Fatal("replayed failed inspection", err, pc.deltas, pc.inspections, len(pc.uploads))
+				}
+			} else if err != nil || pc.inspections != before+1 || pc.deltas != 2 || r.Bytes != 4 || r.Sent != 1 {
+				t.Fatal("expected full fallback then compact verification", r, err, pc.deltas, pc.inspections)
+			}
+		})
+	}
+}

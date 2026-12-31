@@ -309,3 +309,47 @@ func TestLiveSyncGitCancellation(t *testing.T) {
 		t.Fatal("unavailable Git was reported as changed rules", err)
 	}
 }
+
+func TestLiveSyncScanDirectory(t *testing.T) {
+	for _, replacement := range []string{"directory", "symlink", "removed", "stable"} {
+		t.Run(replacement, func(t *testing.T) {
+			top := t.TempDir()
+			write(t, top, "dir/file", "initial")
+			root, err := os.OpenRoot(top)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer root.Close()
+			s := scanDir{root: root}
+			defer s.finish()
+			dir, name, err := s.selectFile("dir/file")
+			if err != nil || name != "file" || dir == root {
+				t.Fatal(name, err)
+			}
+			if d, _, err := s.selectFile("dir/next"); err != nil || d != dir {
+				t.Fatal("parent not reused", err)
+			}
+			if replacement == "stable" {
+				if d, n, err := s.selectFile("top"); err != nil || d != root || n != "top" {
+					t.Fatal(d, n, err)
+				}
+				return
+			}
+			old := filepath.Join(top, "dir")
+			if err := os.Rename(old, old+"-away"); err != nil {
+				t.Fatal(err)
+			}
+			switch replacement {
+			case "directory":
+				write(t, top, "dir/file", "initial")
+			case "symlink":
+				if err := os.Symlink("dir-away", old); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := s.finish(); !errors.Is(err, ErrSourceChanged) {
+				t.Fatal("accepted detached directory", err)
+			}
+		})
+	}
+}

@@ -34,7 +34,15 @@ type syncHost interface {
 	AcquireSync(context.Context, v1.Target) (workspace.Lease, error)
 }
 
+// Only a successful watch checkpoint can supply a dictionary to a later
+// poll. It is not a substitute for inspecting either side.
+type watchBase struct {
+	input string
+	files []workspace.File
+}
+
 type syncPeer struct {
+	base   []workspace.File
 	host   syncHost
 	target v1.Target
 }
@@ -43,11 +51,21 @@ func (p syncPeer) Acquire(ctx context.Context, device, workspaceID string) (work
 	if device != p.target.Key.DeviceID || workspaceID != p.target.Key.WorkspaceID {
 		return nil, ErrScope
 	}
-	return p.host.AcquireSync(ctx, p.target)
+	lease, err := p.host.AcquireSync(ctx, p.target)
+	if l, ok := lease.(*wireLease); ok && err == nil {
+		l.base = p.base
+	}
+	return lease, err
 }
 
 func (h *remote) AcquireSync(ctx context.Context, target v1.Target) (workspace.Lease, error) {
-	conn, err := h.open(ctx, target.Key, []string{"workspace", v1.SyncCapability})
+	caps := []string{"workspace", v1.SyncCapability}
+	conn, err := h.open(ctx, target.Key, append(caps, v1.DeltaCapability))
+	delta := err == nil
+	if errors.Is(err, sshwire.Fault("unsupported")) {
+		// Only retry the hello, before any lease or operation exists.
+		conn, err = h.open(ctx, target.Key, caps)
+	}
 	if errors.Is(err, sshwire.Fault("unsupported")) {
 		return nil, ErrNoSync
 	}
@@ -59,7 +77,7 @@ func (h *remote) AcquireSync(ctx context.Context, target v1.Target) (workspace.L
 		conn.Close()
 		return nil, err
 	}
-	h.lease = &wireLease{conn: conn, ref: ref}
+	h.lease = &wireLease{conn: conn, ref: ref, delta: delta}
 	return h.lease, nil
 }
 
@@ -88,7 +106,7 @@ func (c Client) Sync(ctx context.Context, id string) (SyncResult, error) {
 	if err != nil {
 		return SyncResult{}, err
 	}
-	return c.sync(ctx, t, "")
+	return c.sync(ctx, t, &watchBase{})
 }
 
 type SyncConflict struct {
@@ -99,7 +117,7 @@ type SyncConflict struct {
 func (e SyncConflict) Error() string { return e.Files.Error() }
 func (e SyncConflict) Unwrap() error { return e.Files }
 
-func (c Client) sync(ctx context.Context, job activity.Entry, lastVerified string) (SyncResult, error) {
+func (c Client) sync(ctx context.Context, job activity.Entry, previous *watchBase) (SyncResult, error) {
 	var result SyncResult
 	k := keyFor(job)
 	t := v1.Target{Key: k, RunID: job.RunID}
@@ -125,8 +143,10 @@ func (c Client) sync(ctx context.Context, job activity.Entry, lastVerified strin
 	if err := c.prepare(ctx, &w, k); err != nil {
 		return result, err
 	}
-	w.LastVerified = lastVerified
+	w.LastVerified = previous.input
+	var proposed []workspace.File
 	w.CheckInput = func(m workspace.Manifest) error {
+		proposed = m.Files
 		if m.SelectionID != job.LiveSelection {
 			return workspace.ErrSelectionChanged
 		}
@@ -135,7 +155,7 @@ func (c Client) sync(ctx context.Context, job activity.Entry, lastVerified strin
 		}
 		return nil
 	}
-	err = workspace.Sync(ctx, w, syncPeer{h, t}, func(v workspace.Verified) error {
+	err = workspace.Sync(ctx, w, syncPeer{host: h, target: t, base: previous.files}, func(v workspace.Verified) error {
 		result = SyncResult{RunID: t.RunID, InputID: v.InputID, Sent: v.Sent, Deleted: v.Deleted, Bytes: v.Bytes}
 		return nil
 	})
@@ -152,6 +172,9 @@ func (c Client) sync(ctx context.Context, job activity.Entry, lastVerified strin
 	}
 	if err != nil {
 		return SyncResult{}, err
+	}
+	if result.InputID != "" {
+		*previous = watchBase{input: result.InputID, files: proposed}
 	}
 	return result, nil
 }
@@ -182,15 +205,15 @@ func (c Client) Watch(ctx context.Context, id string, emit func(SyncResult) erro
 	if changed == nil {
 		interval = 2 * time.Second
 	}
-	var previous string
+	var previous watchBase
 	retries, sourceRetries := 0, 0
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		r, err := c.sync(ctx, t, previous)
+		r, err := c.sync(ctx, t, &previous)
 		if err != nil {
-			previous = "" // require a new confirmation even if the last reply was lost
+			previous = watchBase{} // require a new confirmation even if the last reply was lost
 			// Every retry starts with a new reservation and full inventory. Never
 			// replay a commit, resolve a conflict, or submit another command.
 			delay := 150 * time.Millisecond
@@ -219,7 +242,6 @@ func (c Client) Watch(ctx context.Context, id string, emit func(SyncResult) erro
 			if err := emit(r); err != nil {
 				return err
 			}
-			previous = r.InputID
 		}
 		next := time.Now().Add(interval)
 		for {
@@ -241,4 +263,33 @@ func (c Client) Watch(ctx context.Context, id string, emit func(SyncResult) erro
 			}
 		}
 	}
+}
+
+// inspectDelta sends only changes to an identical path list. On attachment,
+// ask if the entire proposal is already present. After a commit, check the
+// new proposal again. Retired paths force a full post-commit inspection.
+func (l *wireLease) inspectDelta(ctx context.Context, files []workspace.File) (v1.Inventory, error) {
+	base := l.base
+	if l.input != "" {
+		base = l.proposal
+	} else if base == nil {
+		base = files
+	}
+	q, ok := v1.NewDelta(l.ref.LeaseID, base, files)
+	if !ok {
+		return v1.Inventory{}, nil
+	}
+	if err := v1.CheckManifest(files, q.InputID); err != nil {
+		return v1.Inventory{}, err
+	}
+	var r v1.DeltaInventory
+	if err := l.conn.Call(ctx, "inspect-delta", &q, &r); err != nil {
+		return v1.Inventory{}, err
+	}
+	// The channel validates both IDs. Only the all-empty response permits
+	// another inspection. A fault is never a reason to replay an operation.
+	if r == (v1.DeltaInventory{}) {
+		return v1.Inventory{}, nil
+	}
+	return v1.Inventory{SnapshotID: r.SnapshotID, Owned: base, Current: base}, nil
 }

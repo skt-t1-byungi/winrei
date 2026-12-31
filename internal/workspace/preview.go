@@ -181,10 +181,13 @@ func scan(ctx context.Context, root *os.Root, opts Options) (Manifest, error) {
 	// Bound open descriptors and scratch memory even on large machines.
 	var wg sync.WaitGroup
 	var next atomic.Uint64
-	for range min(runtime.GOMAXPROCS(0), 8, len(entries)) {
+	workerErrors := make([]error, min(runtime.GOMAXPROCS(0), 8, len(entries)))
+	for worker := range workerErrors {
 		wg.Go(func() {
 			buf := make([]byte, 32<<10)
 			var check detector
+			dir := scanDir{root: root}
+			defer func() { workerErrors[worker] = dir.finish() }()
 			for ctx.Err() == nil {
 				i := next.Add(1) - 1
 				if i >= uint64(len(entries)) {
@@ -195,7 +198,16 @@ func scan(ctx context.Context, root *os.Root, opts Options) (Manifest, error) {
 					continue
 				}
 				check = detector{tail: check.tail[:0], folded: check.folded[:0]}
-				item.file, item.err = fingerprint(ctx, root, item.file.Path, &check, buf)
+				parent, name := root, item.file.Path
+				if opts.Live {
+					parent, name, item.err = dir.selectFile(item.file.Path)
+					if item.err != nil {
+						return
+					}
+				}
+				file, err := fingerprint(ctx, parent, name, &check, buf)
+				file.Path = item.file.Path
+				item.file, item.err = file, err
 				if item.err != nil {
 					return
 				}
@@ -211,6 +223,11 @@ func scan(ctx context.Context, root *os.Root, opts Options) (Manifest, error) {
 	wg.Wait()
 	if err := ctx.Err(); err != nil {
 		return Manifest{}, err
+	}
+	for _, err := range workerErrors {
+		if err != nil {
+			return Manifest{}, err
+		}
 	}
 	for _, item := range entries {
 		if item.err != nil {

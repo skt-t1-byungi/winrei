@@ -46,7 +46,10 @@ func NewDelta(lease string, base, next []workspace.File) (Delta, bool) {
 		}
 	}
 	d.BaseID = workspace.InputID(base)
-	d.InputID = workspace.InputID(next)
+	d.InputID = d.BaseID
+	if len(d.Updates) != 0 {
+		d.InputID = workspace.InputID(next)
+	}
 	return d, true
 }
 

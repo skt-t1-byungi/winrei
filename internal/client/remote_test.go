@@ -34,6 +34,9 @@ type scriptedPC struct {
 	stop                           func() (contract.State, error) // one forced stop
 	lastDir, lastMode              string
 	liveSync                       bool
+	noDelta                        bool
+	deltas, inspections            int
+	deltaErr                       error
 	dropCommit                     bool
 	interaction                    func(v1.Interaction) (v1.Observation, error)
 	snapshot                       func(v1.Snapshot) v1.Shot
@@ -62,6 +65,9 @@ type scriptedChannel struct {
 }
 
 func (pc *scriptedPC) open(_ context.Context, k contract.Key, caps []string) (channel, error) {
+	if pc.noDelta && slices.Contains(caps, v1.DeltaCapability) {
+		return nil, sshwire.Fault("unsupported")
+	}
 	if pc.old && slices.ContainsFunc(caps, func(c string) bool {
 		return c == v1.SyncCapability || c == "tail" || c == "adopt" || c == "name" || c == "console"
 	}) {
@@ -134,7 +140,18 @@ func (s *scriptedChannel) Call(_ context.Context, op string, req, res any) error
 			access = "paused"
 		}
 		*res.(*v1.Status) = v1.Status{Access: access, Desktop: "ready", RDP: "unknown"}
+	case "inspect-delta":
+		s.deltas++
+		if s.deltaErr != nil {
+			return s.deltaErr
+		}
+		d := req.(*v1.Delta)
+		if full, ok := d.Expand(s.input); ok {
+			s.proposal = full.Files
+			*res.(*v1.DeltaInventory) = v1.DeltaInventory{SnapshotID: token, BaseID: d.BaseID, InputID: d.InputID}
+		}
 	case "inspect":
+		s.inspections++
 		s.proposal = req.(*v1.Inspect).Files
 		reverse := slices.Clone(s.input)
 		slices.Reverse(reverse)

@@ -218,6 +218,8 @@ func (h *remote) Start(ctx context.Context, cmd Launch) (contract.Result, error)
 }
 
 type wireLease struct {
+	delta           bool
+	base            []workspace.File
 	conn            channel
 	ref             v1.Lease
 	snapshot, input string
@@ -258,8 +260,16 @@ func (l *wireLease) authorize(ctx context.Context, desktop bool) (v1.Status, err
 func (l *wireLease) Inspect(ctx context.Context, files []workspace.File) (workspace.Inventory, error) {
 	var inv v1.Inventory
 	l.snapshot = ""
-	if err := l.conn.Call(ctx, "inspect", &v1.Inspect{LeaseID: l.ref.LeaseID, Files: files}, &inv); err != nil {
-		return workspace.Inventory{}, err
+	if l.delta {
+		var err error
+		if inv, err = l.inspectDelta(ctx, files); err != nil {
+			return workspace.Inventory{}, err
+		}
+	}
+	if inv.SnapshotID == "" {
+		if err := l.conn.Call(ctx, "inspect", &v1.Inspect{LeaseID: l.ref.LeaseID, Files: files}, &inv); err != nil {
+			return workspace.Inventory{}, err
+		}
 	}
 	l.snapshot, l.proposal, l.owned = inv.SnapshotID, slices.Clone(files), inv.Owned
 	return workspace.Inventory{Owned: workspace.Index(inv.Owned), Current: workspace.Index(inv.Current)}, nil
