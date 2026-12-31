@@ -205,10 +205,12 @@ program returning a failure code need distinguishable outcomes. Empty stdout
 is valid. An interrupted connection does not prove cancellation. Long-running
 programs return an instance reference before completion.
 
-## QA of a running app (development builds only)
+## QA of a running app
 
-[UI-04](spec/desktop.md#ui-04) is outside the public alpha. Both peers must
-be built with `-tags winrei_uia`. Confirm `winrei help all` lists the feature.
+[UI-04](spec/desktop.md#ui-04) is planned for the [next release](roadmap.md#next-release-after-v010-alpha4).
+The published v0.1.0-alpha.4 packages lack these commands. For a development
+build, use `-tags winrei_uia` on both peers. Check `winrei help all` on the
+Mac. The Host must also support `control-v2` and, for physical input, `input-v1`.
 Only grant control for a requested test on a dedicated unlocked desktop.
 Keep an ordinary `run --gui` for inspection without interaction.
 

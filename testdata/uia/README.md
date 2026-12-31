@@ -2,7 +2,7 @@
 
 Use an unlocked Windows test session and a **fresh working directory for
 each run**. These fixtures exercise [UI-04](../../docs/spec/desktop.md#ui-04)
-and part of [AT-22](../../docs/acceptance.md#later-feature-gates). They do
+and part of [AT-22](../../docs/acceptance.md#windows-app-qa). They do
 not test user interference or pause by themselves.
 
 Build from the repository root in Windows PowerShell on x64.

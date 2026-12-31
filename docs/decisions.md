@@ -40,6 +40,8 @@
 
 **후속 결정 [D-022](changes.md#subsequent-decisions)** — 잠기지 않은 PC의 화면이 꺼져 있으면 [캡처하기 전에 켭니다](spec/desktop.md#ui-02). 화면이 꺼진 동안에는 WPF 같은 앱이 창을 그리지 않아 캡처가 거절되거나 옛 그림이 나왔습니다. 잠긴 PC는 깨우지 않습니다. 이 변경의 PR을 병합하면 승인한 것으로 봅니다.
 
+**후속 결정 [D-023](changes.md#subsequent-decisions)** — Q98에서 미룬 [Windows 앱 QA](roadmap.md#next-release-after-v010-alpha4)를 다음 출시에 포함합니다. 실행할 때 UI 요소 조작을 허용하고 마우스와 키보드 입력은 따로 허용합니다. 요소나 캡처 이미지의 좌표로 대상을 지정합니다. 브라우저 자동화는 제외합니다.
+
 ## 1. 제품의 목적과 원칙
 
 | 번호 | 결정 | 관련 사양 |
