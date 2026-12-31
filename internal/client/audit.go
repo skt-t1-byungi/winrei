@@ -131,6 +131,9 @@ func (w *watchBase) wait(ctx context.Context, c Client, job activity.Entry, root
 		if w.poll == nil {
 			return nil, nil
 		}
+		if s := w.session; s != nil && s.idle != nil && time.Now().After(s.until) {
+			s.close()
+		}
 		if w.audit == nil && !time.Now().Before(w.fullAfter) {
 			w.beginAudit(ctx, c, job)
 		}

@@ -44,6 +44,7 @@ type syncHost interface {
 // Only an attached watcher can reuse a successful in-memory checkpoint.
 // Never reset the full reconciliation deadline on incremental success.
 type watchBase struct {
+	session   *watchSession
 	audit     *watchAudit
 	poll      func(bool) watchEvents
 	manifest  workspace.Manifest
@@ -74,7 +75,19 @@ func (h *remote) AcquireSync(ctx context.Context, target v1.Target) (workspace.L
 	if h.watching {
 		want = append(want, v1.ChangesCapability)
 	}
-	conn, err := h.open(ctx, target.Key, want)
+	conn := h.session.take()
+	var err error
+	reuse := h.session
+	if conn == nil && reuse != nil {
+		conn, err = h.open(ctx, target.Key, append(want, v1.InlineCapability))
+		if errors.Is(err, sshwire.Fault("unsupported")) {
+			reuse = nil
+			err = nil
+		}
+	}
+	if conn == nil && err == nil {
+		conn, err = h.open(ctx, target.Key, want)
+	}
 	changes := h.watching && err == nil
 	if h.watching && errors.Is(err, sshwire.Fault("unsupported")) {
 		conn, err = h.open(ctx, target.Key, deltaCaps)
@@ -95,7 +108,7 @@ func (h *remote) AcquireSync(ctx context.Context, target v1.Target) (workspace.L
 		conn.Close()
 		return nil, err
 	}
-	h.lease = &wireLease{conn: conn, ref: ref, delta: delta, changes: changes}
+	h.lease = &wireLease{conn: conn, ref: ref, delta: delta, changes: changes, reuse: reuse}
 	return h.lease, nil
 }
 
@@ -146,12 +159,16 @@ func (c Client) sync(ctx context.Context, job activity.Entry, previous *watchBas
 	if current.DeviceID != k.DeviceID || current.WorkspaceID != k.WorkspaceID {
 		return result, ErrScope
 	}
-	d, err := c.ready(ctx, k, false)
+	var session *watchSession
+	if previous != nil {
+		session = previous.session
+	}
+	d, err := c.watchReady(ctx, k, session)
 	if err != nil {
 		return result, err
 	}
 	if base, ok := c.Host.(*remote); ok {
-		c.Host = &remote{open: base.open, watching: previous != nil}
+		c.Host = &remote{open: base.open, watching: previous != nil, session: session}
 	}
 	h, ok := c.Host.(syncHost)
 	if !ok {
@@ -236,7 +253,7 @@ func (c Client) sync(ctx context.Context, job activity.Entry, previous *watchBas
 		return SyncResult{}, err
 	}
 	if previous != nil {
-		*previous = watchBase{poll: previous.poll, manifest: proposed, fullAfter: time.Now().Add(auditInterval)}
+		*previous = watchBase{session: session, poll: previous.poll, manifest: proposed, fullAfter: time.Now().Add(auditInterval)}
 	}
 	return result, nil
 }
@@ -264,6 +281,8 @@ func (c Client) Watch(ctx context.Context, id string, emit func(SyncResult) erro
 	defer stop()
 	var paths []string
 	var previous watchBase
+	var session watchSession
+	defer session.close()
 	defer previous.stopAudit()
 	retries, sourceRetries := 0, 0
 	for {
@@ -271,10 +290,14 @@ func (c Client) Watch(ctx context.Context, id string, emit func(SyncResult) erro
 			return err
 		}
 		previous.poll = changed
+		if changed != nil {
+			previous.session = &session
+		}
 		r, err := c.sync(ctx, t, &previous, paths)
 		paths = nil
 		if err != nil {
 			previous.stopAudit()
+			session.close()
 			previous = watchBase{} // require a new confirmation even if the last reply was lost
 			// Every retry starts with a new reservation and full inventory. Never
 			// replay a commit, resolve a conflict, or submit another command.

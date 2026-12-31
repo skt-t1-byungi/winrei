@@ -42,7 +42,14 @@ func New(store *devices.Store, root, target string) Client {
 		if cfg.DeviceID != k.DeviceID {
 			return nil, devices.ErrIdentity
 		}
-		return sshwire.Dial(ctx, cfg, caps)
+		conn, err := sshwire.Dial(ctx, cfg, caps)
+		if err != nil {
+			return nil, err
+		}
+		if slices.Contains(caps, v1.InlineCapability) {
+			return &watchConnection{channel: conn, address: cfg.Address, user: cfg.User, device: cfg.DeviceID, enrollment: d.Enrollment, host: cfg.HostKey, mac: cfg.Signer.PublicKey().Marshal()}, nil
+		}
+		return conn, nil
 	}}
 	return c
 }
@@ -57,6 +64,7 @@ type channel interface {
 // Only a copy for one Run or Settle may hold a lease. Evidence and lookup
 // always open a fresh, independently scoped connection.
 type remote struct {
+	session  *watchSession
 	watching bool
 	open     func(context.Context, contract.Key, []string) (channel, error)
 	launch   *Launch
@@ -219,6 +227,7 @@ func (h *remote) Start(ctx context.Context, cmd Launch) (contract.Result, error)
 }
 
 type wireLease struct {
+	reuse           *watchSession
 	checkEvents     func() error
 	changes         bool
 	paths           []string
@@ -239,8 +248,14 @@ func (l *wireLease) Close() error {
 	defer cancel()
 	conn := l.conn
 	l.conn = nil
-	defer conn.Close()
-	return conn.Call(ctx, "close", &l.ref, &v1.Empty{})
+	err := conn.Call(ctx, "close", &l.ref, &v1.Empty{})
+	if err == nil && l.reuse != nil {
+		l.reuse.idle = conn
+		l.reuse.until = time.Now().Add(90 * time.Second)
+	} else {
+		conn.Close()
+	}
+	return err
 }
 
 func (l *wireLease) authorize(ctx context.Context, desktop bool) (v1.Status, error) {
@@ -286,6 +301,15 @@ func (l *wireLease) transfer(ctx context.Context, op string, f workspace.File) (
 }
 
 func (l *wireLease) Stage(ctx context.Context, f workspace.File, r io.Reader) error {
+	if l.reuse != nil && len(l.paths) == 1 && l.paths[0] == f.Path && f.Size <= v1.MaxInline {
+		data, err := io.ReadAll(io.LimitReader(r, v1.MaxInline+1))
+		if err != nil {
+			return err
+		}
+		defer clear(data)
+		q := v1.Inline{Transfer: v1.Transfer{LeaseID: l.ref.LeaseID, SnapshotID: l.snapshot, File: f}, Data: data}
+		return l.conn.Call(ctx, "stage-inline", &q, &v1.Empty{})
+	}
 	slot, err := l.transfer(ctx, "stage", f)
 	if err != nil {
 		return err

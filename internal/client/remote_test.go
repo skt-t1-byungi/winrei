@@ -28,6 +28,8 @@ import (
 // Exercise the production orchestration above the independently tested SSH
 // codec. Each connection gets a new sequence, lease and set of capabilities.
 type scriptedPC struct {
+	inlineStages                   int
+	noInline                       bool
 	conflictCommits                int
 	exitOnCancel                   bool
 	outlive                        bool // a foreground run loses its observer and keeps running
@@ -70,6 +72,9 @@ type scriptedChannel struct {
 }
 
 func (pc *scriptedPC) open(_ context.Context, k contract.Key, caps []string) (channel, error) {
+	if pc.noInline && slices.Contains(caps, v1.InlineCapability) {
+		return nil, sshwire.Fault("unsupported")
+	}
 	if pc.noChanges && slices.Contains(caps, v1.ChangesCapability) {
 		return nil, sshwire.Fault("unsupported")
 	}
@@ -177,6 +182,13 @@ func (s *scriptedChannel) Call(_ context.Context, op string, req, res any) error
 		reverse := slices.Clone(s.input)
 		slices.Reverse(reverse)
 		*res.(*v1.Inventory) = v1.Inventory{SnapshotID: token, Owned: reverse, Current: reverse}
+	case "stage-inline":
+		q := req.(*v1.Inline)
+		if !s.held || !slices.Contains(s.proposal, q.Transfer.File) {
+			s.t.Fatal("unexpected inline stage")
+		}
+		s.inlineStages++
+		s.uploads = append(s.uploads, slices.Clone(q.Data))
 	case "stage":
 		f := req.(*v1.Transfer).File
 		if !slices.Contains(s.proposal, f) {
