@@ -174,16 +174,7 @@ func (m Manifest) checkChanges(ctx context.Context, root *os.Root, opts Options,
 		return ErrSelectionChanged
 	}
 	if m.rules != nil {
-		cfg := config{Exclude: m.exclude}
-		check := func(name string) error {
-			if _, known := m.rules.marks[name]; !known {
-				if mark, err := ruleStamp(name); err != nil || mark != "" {
-					return ErrSelectionChanged
-				}
-			}
-			return nil
-		}
-		if err := visitIgnoreRules(ctx, root.Name(), cfg, check); err != nil {
+		if err := m.rules.checkIgnoreRules(ctx, root.Name(), config{Exclude: m.exclude}); err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}

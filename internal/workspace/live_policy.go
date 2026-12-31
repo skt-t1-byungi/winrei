@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/skt-t1-byungi/winrei/internal/localfs"
 )
@@ -99,10 +100,19 @@ func gitRules(ctx context.Context, root string, cfg config) (rules *liveRules, e
 		return nil, errGitRules
 	}
 	r.ignoreCase = string(ignore)
-	// Record Git's spelling as well as the disk spelling collected by
-	// WalkDir. A tracked directory can differ by case or Unicode composition.
-	// Never fold keys on a volume that can hold both names.
-	if err := visitIgnoreRules(ctx, root, cfg, r.remember); err != nil {
+	// WalkDir records visible rules by their actual directory names. Only
+	// hidden rules can be missing from that walk. An index spelling must
+	// never add a second entry to the selection fingerprint.
+	if err := listIgnoreRules(ctx, root, cfg, true, func(name string) error {
+		disk, err := diskRule(name)
+		if err != nil {
+			return errGitRules
+		}
+		if disk == "" {
+			return nil
+		}
+		return r.remember(disk)
+	}); err != nil {
 		return nil, err
 	}
 	for dir := root; dir != top; {
@@ -202,9 +212,47 @@ func gitConfigFiles(ctx context.Context, root, top string) ([]string, error) {
 	return paths, nil
 }
 
+// Git may retain an old case or report NFC for a decomposed directory.
+// Resolve the containing directory because hard links in different
+// directories govern different paths. The index may also retain a rule
+// below a directory that has since been replaced by a regular file.
+func diskRule(name string) (string, error) {
+	mark, err := ruleStamp(name)
+	if errors.Is(err, syscall.ENOTDIR) || err == nil && mark == "" {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Dir(name)
+	actual, err := localfs.Resolve(dir)
+	if err != nil {
+		return "", err
+	}
+	// An ancestor symlink can resolve to an existing rule in another
+	// subtree. Only accept spelling differences between real directories.
+	for a, b := dir, actual; a != b; a, b = filepath.Dir(a), filepath.Dir(b) {
+		info, err := os.Lstat(a)
+		if err != nil || !info.IsDir() || a == filepath.Dir(a) || b == filepath.Dir(b) {
+			return "", ErrSelectionChanged
+		}
+	}
+	return filepath.Join(actual, ".gitignore"), nil
+}
+
 // Query rule names separately from candidate files. A rule may exclude
 // itself or be introduced in a sibling with no other visible files.
-func visitIgnoreRules(ctx context.Context, root string, cfg config, visit func(string) error) error {
+func (r *liveRules) checkIgnoreRules(ctx context.Context, root string, cfg config) error {
+	visit := func(name string) error {
+		if _, known := r.marks[name]; known {
+			return nil
+		}
+		disk, err := diskRule(name)
+		if err != nil || disk != "" && r.marks[disk] == "" {
+			return ErrSelectionChanged
+		}
+		return nil
+	}
 	for _, hidden := range []bool{true, false} {
 		if err := listIgnoreRules(ctx, root, cfg, hidden, visit); err != nil {
 			return err

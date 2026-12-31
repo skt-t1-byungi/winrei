@@ -33,8 +33,10 @@ func (g gitSet) contains(root *os.Root, name string) bool {
 		if s == nfc {
 			return true
 		}
-		a, err := root.Lstat(s)
-		b, e := root.Lstat(name)
+		// Strip the directory lookup marker before Lstat so a symlink
+		// cannot turn into its target through a trailing slash.
+		a, err := root.Lstat(strings.TrimSuffix(s, "/"))
+		b, e := root.Lstat(strings.TrimSuffix(name, "/"))
 		if e == nil && err == nil && os.SameFile(a, b) {
 			return true
 		}
@@ -95,8 +97,10 @@ func gitFiles(ctx context.Context, root string, paths ...string) (gitSet, error)
 			return nil, errors.New("nested Git project requires an explicit project root")
 		}
 		files.add(name)
+		// A tracked descendant permits directory traversal only. If its
+		// parent is now an ignored regular file, never select that file.
 		for p := path.Dir(name); p != "."; p = path.Dir(p) {
-			files.add(p)
+			files.add(p + "/")
 		}
 	}
 	return files, nil

@@ -302,3 +302,103 @@ func TestLiveSyncIgnoreRuleSpelling(t *testing.T) {
 		})
 	}
 }
+
+func TestLiveSyncTrackedRuleUnderFile(t *testing.T) {
+	opts, _ := allowanceSetup(t)
+	opts.GrantLive = true
+	if err := gitCommand(t.Context(), opts.Root, "init", "-q").Run(); err != nil {
+		t.Fatal(err)
+	}
+	write(t, opts.Root, "a/.gitignore", "ignored\n")
+	if err := gitCommand(t.Context(), opts.Root, "add", "a/.gitignore").Run(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(filepath.Join(opts.Root, "a")); err != nil {
+		t.Fatal(err)
+	}
+	write(t, opts.Root, "a", "now a file")
+	write(t, opts.Root, "edit", "one")
+	base := preview(t, opts)
+	checkFiles(t, base, "a", "edit")
+	opts.GrantLive, opts.Live, opts.LastVerified = false, true, base.InputID
+	write(t, opts.Root, "edit", "two")
+	p := new(changeProbe)
+	if _, _, err := SyncChanges(t.Context(), opts, p, base, []string{"edit"}); err != nil || p.commits != 1 {
+		t.Fatalf("stale index rule blocked edit: %v, probe %+v", err, p)
+	}
+
+	// The stale index entry permits walking a directory only. It cannot
+	// make a newly ignored file at the same path eligible for transfer.
+	write(t, opts.Root, ".gitignore", "/a\n")
+	checkFiles(t, preview(t, opts), ".gitignore", "edit")
+}
+
+func TestLiveSyncIgnoreRuleIndexCase(t *testing.T) {
+	opts, _ := allowanceSetup(t)
+	opts.Live = true
+	git := func(args ...string) {
+		t.Helper()
+		if out, err := gitCommand(t.Context(), opts.Root, args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	git("init", "-q")
+	write(t, opts.Root, "Source/.gitignore", "ignored\n")
+	git("add", "--", "Source/.gitignore")
+	dir := filepath.Join(opts.Root, "source")
+	if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
+		t.Skip("case-sensitive volume")
+	}
+	if err := os.Rename(filepath.Join(opts.Root, "Source"), dir); err != nil {
+		t.Fatal(err)
+	}
+	write(t, opts.Root, "edit", "one")
+	base := preview(t, opts)
+	git("rm", "-q", "--cached", "--", "Source/.gitignore")
+	git("add", "--", "source/.gitignore")
+	next := preview(t, opts)
+	if base.InputID != next.InputID || base.SelectionID != next.SelectionID {
+		t.Fatal("index-only spelling change invalidated live grant")
+	}
+	opts.LastVerified = base.InputID
+	write(t, opts.Root, "edit", "two")
+	p := new(changeProbe)
+	if _, _, err := SyncChanges(t.Context(), opts, p, base, []string{"edit"}); !errors.Is(err, ErrSourceChanged) || len(p.staged) > 0 {
+		t.Fatalf("index change must trigger a fresh scan: %v, probe %+v", err, p)
+	}
+	if _, _, err := SyncChanges(t.Context(), opts, p, next, []string{"edit"}); err != nil || p.commits != 1 {
+		t.Fatalf("fresh scan blocked edit: %v, probe %+v", err, p)
+	}
+}
+
+func TestLiveSyncIgnoreRuleHardLinks(t *testing.T) {
+	opts, _ := allowanceSetup(t)
+	opts.Live = true
+	if err := gitCommand(t.Context(), opts.Root, "init", "-q").Run(); err != nil {
+		t.Fatal(err)
+	}
+	write(t, opts.Root, "edit", "one")
+	write(t, opts.Root, "first/.gitignore", "ignored\n")
+	second := filepath.Join(opts.Root, "second")
+	if err := os.Mkdir(second, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(filepath.Join(opts.Root, "first/.gitignore"), filepath.Join(second, ".gitignore")); err != nil {
+		t.Fatal(err)
+	}
+	base := preview(t, opts)
+	// Moving the containing directory preserves the shared file's stamp.
+	// Its rules now apply to a different part of the tree.
+	if err := os.Rename(second, filepath.Join(opts.Root, "third")); err != nil {
+		t.Fatal(err)
+	}
+	if base.SelectionID == preview(t, opts).SelectionID {
+		t.Fatal("lost the second rule's scope")
+	}
+	opts.LastVerified = base.InputID
+	write(t, opts.Root, "edit", "two")
+	p := new(changeProbe)
+	if _, _, err := SyncChanges(t.Context(), opts, p, base, []string{"edit"}); !errors.Is(err, ErrSelectionChanged) || len(p.staged) != 0 || p.commits != 0 {
+		t.Fatalf("missed hard-linked rule move: %v, probe %+v", err, p)
+	}
+}

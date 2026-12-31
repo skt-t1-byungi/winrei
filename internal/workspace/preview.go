@@ -157,7 +157,7 @@ func scan(ctx context.Context, root *os.Root, opts Options) (Manifest, error) {
 		}
 		permitted := m.WorkspaceID != "" && slices.Contains(opts.Grants, Grant{m.WorkspaceID, name})
 		reason := cfg.exclude(name, d.IsDir(), permitted)
-		if reason == "" && git != nil && !git.contains(root, name) {
+		if reason == "" && git != nil && !git.contains(root, name) && !(d.IsDir() && git.contains(root, name+"/")) {
 			reason = "Git ignored"
 		}
 		if reason == "" {
