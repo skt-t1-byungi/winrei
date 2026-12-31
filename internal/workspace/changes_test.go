@@ -439,3 +439,57 @@ func TestLiveSyncWatchCandidates(t *testing.T) {
 		t.Fatal("stale Git exclusion")
 	}
 }
+
+func TestLiveSyncTrackedEditIndexSpelling(t *testing.T) {
+	for _, tc := range []struct{ index, disk string }{
+		{"hello.cs", "Hello.cs"},
+		{"Source/Entry.cs", "source/Entry.cs"},
+		{"RÉ.cs", "ré.cs"},
+		{"DE\u0301.cs", "dé.cs"},
+	} {
+		t.Run(tc.disk, func(t *testing.T) {
+			opts, _ := allowanceSetup(t)
+			opts.Live = true
+			git := func(args ...string) {
+				t.Helper()
+				if out, err := gitCommand(t.Context(), opts.Root, args...).CombinedOutput(); err != nil {
+					t.Fatal(err, string(out))
+				}
+			}
+			git("init", "-q")
+			git("config", "core.precomposeUnicode", "false")
+			write(t, opts.Root, tc.index, "one")
+			write(t, opts.Root, ".git/info/exclude", "*.cs\n")
+			git("add", "-f", "--", tc.index)
+			old, current := filepath.Join(opts.Root, tc.index), filepath.Join(opts.Root, tc.disk)
+			if _, err := os.Stat(current); errors.Is(err, os.ErrNotExist) {
+				t.Skip("case-sensitive volume")
+			}
+			if filepath.Dir(old) != filepath.Dir(current) {
+				old, current = filepath.Dir(old), filepath.Dir(current)
+			}
+			if err := os.Rename(old, current); err != nil {
+				t.Fatal(err)
+			}
+			base := preview(t, opts)
+			checkFiles(t, base, tc.disk)
+			for _, text := range []string{"two", "three"} {
+				opts.LastVerified = base.InputID
+				write(t, opts.Root, tc.disk, text)
+				p := new(changeProbe)
+				next, v, err := SyncChanges(t.Context(), opts, p, base, []string{tc.disk})
+				if err != nil || v.Sent != 1 || p.commits != 1 || !slices.Equal(p.staged, []string{text}) || v.InputID != preview(t, opts).InputID {
+					t.Fatalf("scoped edit: %v, probe %+v", err, p)
+				}
+				base = next
+			}
+			git("update-index", "--force-remove", "--", tc.index)
+			opts.LastVerified = base.InputID
+			write(t, opts.Root, tc.disk, "now ignored")
+			p := new(changeProbe)
+			if _, _, err := SyncChanges(t.Context(), opts, p, base, []string{tc.disk}); err == nil || len(p.staged) != 0 || p.commits != 0 {
+				t.Fatal("index spelling bypassed exclusion", err, p)
+			}
+		})
+	}
+}

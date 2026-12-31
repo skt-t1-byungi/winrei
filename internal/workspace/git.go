@@ -20,44 +20,50 @@ import (
 type gitSet map[string][]string
 
 func (g gitSet) add(name string) {
-	key := strings.ToUpper(name)
+	// Normalize only the lookup key. Literal Git pathspecs need the
+	// original case and Unicode composition, even on a folding volume.
+	key := strings.ToUpper(norm.NFC.String(name))
 	if !slices.Contains(g[key], name) {
 		g[key] = append(g[key], name)
 	}
 }
 
 func (g gitSet) contains(root *os.Root, name string) bool {
+	return g.spelling(root, name) != ""
+}
+
+func (g gitSet) spelling(root *os.Root, name string) string {
 	nfc := norm.NFC.String(name)
 	choices := g[strings.ToUpper(nfc)]
 	for _, s := range choices {
-		if s == nfc {
-			return true
+		if s == name {
+			return s
 		}
 		// Strip the directory lookup marker before Lstat so a symlink
 		// cannot turn into its target through a trailing slash.
 		a, err := root.Lstat(strings.TrimSuffix(s, "/"))
 		b, e := root.Lstat(strings.TrimSuffix(name, "/"))
 		if e == nil && err == nil && os.SameFile(a, b) {
-			return true
+			return s
 		}
 	}
-	return false
+	return ""
 }
 
-func repository(root string) (bool, error) {
+func repository(root string) (string, error) {
 	for dir := root; ; dir = filepath.Dir(dir) {
 		info, err := os.Lstat(filepath.Join(dir, ".git"))
 		if err == nil {
 			if !info.IsDir() && !info.Mode().IsRegular() {
-				return false, errors.New("unsafe Git metadata path")
+				return "", errors.New("unsafe Git metadata path")
 			}
-			return true, nil
+			return dir, nil
 		}
 		if !errors.Is(err, fs.ErrNotExist) {
-			return false, err
+			return "", err
 		}
 		if dir == filepath.Dir(dir) {
-			return false, nil
+			return "", nil
 		}
 	}
 }
@@ -65,9 +71,13 @@ func repository(root string) (bool, error) {
 // gitFiles returns nil for a non-repository. Query the index without changing
 // it, invoking fsmonitor hooks or asking Git to read/convert working bytes.
 func gitFiles(ctx context.Context, root string, paths ...string) (gitSet, error) {
-	if yes, err := repository(root); err != nil || !yes {
+	if top, err := repository(root); err != nil || top == "" {
 		return nil, err
 	}
+	return listGitFiles(ctx, root, paths...)
+}
+
+func listGitFiles(ctx context.Context, root string, paths ...string) (gitSet, error) {
 	args := []string{"ls-files", "-t", "-z", "--cached", "--others", "--exclude-standard", "--"}
 	if len(paths) == 0 {
 		args = append(args, ".")
@@ -91,8 +101,7 @@ func gitFiles(ctx context.Context, root string, paths ...string) (gitSet, error)
 		if len(entry) < 3 || (entry[0] != '?' && entry[0] != 'H') {
 			return nil, errors.New("resolve sparse or unmerged Git entries before transfer")
 		}
-		// The Git index may use NFC even when readdir returns decomposed names.
-		name := norm.NFC.String(string(entry[2:]))
+		name := string(entry[2:])
 		if strings.HasSuffix(name, "/") {
 			return nil, errors.New("nested Git project requires an explicit project root")
 		}

@@ -5,6 +5,7 @@ package workspace_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -659,6 +660,81 @@ func TestLiveSyncOutputLinkedBeforeStage(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "a")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+}
+
+func TestLiveSyncNestedGitBetweenUploads(t *testing.T) {
+	for _, launch := range []bool{false, true} {
+		for _, outer := range []bool{false, true} {
+			for _, rule := range []string{".gitignore", ".git/info/exclude"} {
+				t.Run(fmt.Sprintf("launch=%t/outer=%t/%s", launch, outer, rule), func(t *testing.T) {
+					workspacetest.Home(t)
+					opts, h, dir := pair(t)
+					opts.GrantLive, opts.Live = launch, !launch
+					git := func(base string, args ...string) {
+						t.Helper()
+						if out, err := exec.Command("git", append([]string{"-C", base}, args...)...).CombinedOutput(); err != nil {
+							t.Fatal(err, string(out))
+						}
+					}
+					if outer {
+						git(opts.Root, "init", "-q")
+					}
+					put(t, opts.Root, "a", "first")
+					put(t, opts.Root, "src/sub/b", "must stay local")
+					staged := 0
+					peer := inject{h, func(l workspace.Lease) workspace.Lease {
+						return fault{Lease: l, stage: func(f workspace.File, r io.Reader) io.Reader {
+							staged++
+							if f.Path != "a" {
+								t.Fatal("staged nested repository input", f.Path)
+							}
+							nested := filepath.Join(opts.Root, "src")
+							git(nested, "init", "-q")
+							put(t, nested, rule, "sub/b\n")
+							git(nested, "check-ignore", "-q", "sub/b")
+							return r
+						}}
+					}}
+					err := blocked(t, opts, peer)
+					if !errors.Is(err, workspace.ErrSelectionChanged) || staged != 1 {
+						t.Fatal(err, staged)
+					}
+					if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+						t.Fatal("unexpected remote commit", err, entries)
+					}
+				})
+			}
+		}
+	}
+}
+
+// A selected subdirectory can acquire a closer repository without
+// changing any path in the outer repository's ignore configuration.
+func TestLiveSyncNewGitRootDuringUpload(t *testing.T) {
+	workspacetest.Home(t)
+	opts, h, _ := pair(t)
+	opts.Live = true
+	if err := exec.Command("git", "init", "-q", opts.Root).Run(); err != nil {
+		t.Fatal(err)
+	}
+	opts.Root = filepath.Join(opts.Root, "project")
+	put(t, opts.Root, "a", "first")
+	put(t, opts.Root, "b", "second")
+	peer := inject{h, func(l workspace.Lease) workspace.Lease {
+		return fault{Lease: l, stage: func(f workspace.File, r io.Reader) io.Reader {
+			if f.Path != "a" {
+				t.Fatal("staged after repository switch", f.Path)
+			}
+			if err := exec.Command("git", "init", "-q", opts.Root).Run(); err != nil {
+				t.Fatal(err)
+			}
+			put(t, opts.Root, ".git/info/exclude", "b\n")
+			return r
+		}}
+	}}
+	if err := blocked(t, opts, peer); !errors.Is(err, workspace.ErrSelectionChanged) {
 		t.Fatal(err)
 	}
 }

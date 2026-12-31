@@ -21,9 +21,11 @@ var errGitRules = errors.New("cannot check Git ignore rules; check Git installat
 // particular, .gitignore can itself be ignored or above the selected project.
 // Never copy rule contents or absolute paths into a receipt.
 type liveRules struct {
+	top        string
 	common     []string
 	marks      map[string]string
 	ignoreCase string
+	aliases    map[string]string
 	// The index and HEAD (includeIf.onbranch) can change Git eligibility
 	// during an upload. Reevaluate them on a fresh scan.
 	during map[string]string
@@ -77,13 +79,21 @@ func gitRules(ctx context.Context, root string, cfg config) (rules *liveRules, e
 	} else if global != "" && !filepath.IsAbs(global) {
 		global = filepath.Join(top, global)
 	}
-	r := &liveRules{common: []string{info}, marks: map[string]string{}, during: make(map[string]string)}
+	r := &liveRules{top: top, common: []string{info}, marks: map[string]string{}, during: make(map[string]string)}
 	if global != "" {
 		r.common = append(r.common, global)
 	}
 	extra, err := gitConfigFiles(ctx, root, top)
 	if err != nil {
 		return nil, err
+	}
+	// Linked worktrees resolve the index and config through a pointer.
+	// A change of that pointer invalidates the recorded file locations.
+	gitDir := filepath.Join(top, ".git")
+	if info, err := os.Lstat(gitDir); err != nil {
+		return nil, errGitRules
+	} else if info.Mode().IsRegular() {
+		extra = append(extra, gitDir)
 	}
 	for _, name := range append(parts[2:], extra...) {
 		if !filepath.IsAbs(name) {
@@ -131,8 +141,70 @@ func gitRules(ctx context.Context, root string, cfg config) (rules *liveRules, e
 	return r, nil
 }
 
-// Recheck immediately before each upload. Policy edits while transferring
-// another file must not grant permission to stage the next one.
+// The policy and path must still be valid after snapshotting the bytes.
+// A nested repository can appear between two uploads, even in a project
+// with no Git metadata at launch.
+func (m Manifest) readyToStage(root *os.Root, opts Options, name string) error {
+	if err := m.beforeUpload(root, opts, name); err != nil {
+		return err
+	}
+	source, err := openEdit(root, name, opts.WatchOutput)
+	if err != nil {
+		return err
+	}
+	return source.Close()
+}
+
+// The project can be a subdirectory of a larger checkout. A new
+// repository anywhere up to that checkout changes which rules apply.
+func (m Manifest) sameRepository(root string) bool {
+	var want string
+	if m.rules != nil {
+		want = m.rules.top
+	}
+	top, err := repository(root)
+	return err == nil && top == want
+}
+
+func (m Manifest) checkGit(ctx context.Context, root string, paths []string) (gitSet, error) {
+	if !m.sameRepository(root) {
+		return nil, ErrSelectionChanged
+	}
+	if m.rules == nil {
+		return nil, nil
+	}
+	query := paths
+	if len(m.rules.aliases) != 0 {
+		query = slices.Clone(paths)
+		for i, name := range query {
+			if alias := m.rules.aliases[name]; alias != "" {
+				query[i] = alias
+			}
+		}
+	}
+	// Literal path lookups and rule inventories are independent reads.
+	// Join both before accepting any bytes, including on cancellation.
+	rules := make(chan error, 1)
+	go func() { rules <- m.rules.checkIgnoreRules(ctx, root, config{Exclude: m.exclude}) }()
+	git, err := listGitFiles(ctx, root, query...)
+	ruleErr := <-rules
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if err != nil {
+		return nil, err
+	}
+	if ruleErr != nil {
+		return nil, ruleErr
+	}
+	for name, mark := range m.rules.marks {
+		if got, err := ruleStamp(name); err != nil || got != mark {
+			return nil, ErrSelectionChanged
+		}
+	}
+	return git, nil
+}
+
 func (m Manifest) beforeUpload(root *os.Root, opts Options, path string) error {
 	cfg, err := readConfig(root, opts.Exclude)
 	if err != nil {
@@ -141,10 +213,10 @@ func (m Manifest) beforeUpload(root *os.Root, opts Options, path string) error {
 	if !slices.Equal(cfg.Exclude, m.exclude) || cfg.Architecture != m.Architecture {
 		return ErrSelectionChanged
 	}
+	if !m.sameRepository(root.Name()) {
+		return ErrSelectionChanged
+	}
 	if m.rules == nil {
-		if yes, err := repository(root.Name()); err != nil || yes {
-			return ErrSelectionChanged
-		}
 		return nil
 	}
 	for name, previous := range m.rules.during {

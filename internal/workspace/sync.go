@@ -370,13 +370,13 @@ func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error
 		for _, file := range changes.Send {
 			sent += file.Size
 			check := func() error {
-				if opts.livePolicy() {
-					if err := m.beforeUpload(root, opts, file.Path); err != nil {
+				if slices.Contains(opts.Grants, Grant{m.WorkspaceID, file.Path}) {
+					if err := opts.checkAccess(); err != nil {
 						return err
 					}
 				}
-				if slices.Contains(opts.Grants, Grant{m.WorkspaceID, file.Path}) {
-					return opts.checkAccess()
+				if opts.livePolicy() {
+					return m.readyToStage(root, opts, file.Path)
 				}
 				return nil
 			}

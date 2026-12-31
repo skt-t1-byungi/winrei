@@ -158,8 +158,18 @@ func scan(ctx context.Context, root *os.Root, opts Options) (Manifest, error) {
 		}
 		permitted := m.WorkspaceID != "" && slices.Contains(opts.Grants, Grant{m.WorkspaceID, name})
 		reason := cfg.exclude(name, d.IsDir(), permitted)
-		if reason == "" && git != nil && !git.contains(root, name) && !(d.IsDir() && git.contains(root, name+"/")) {
-			reason = gitIgnored
+		if reason == "" && git != nil {
+			spelling := git.spelling(root, name)
+			if spelling == "" && !(d.IsDir() && git.contains(root, name+"/")) {
+				reason = gitIgnored
+			} else if m.rules != nil && !d.IsDir() && spelling != name {
+				// Preserve Git's spelling for literal path queries. A later
+				// scoped check still has to match the same file on disk.
+				if m.rules.aliases == nil {
+					m.rules.aliases = make(map[string]string)
+				}
+				m.rules.aliases[name] = spelling
+			}
 		}
 		if reason == "" {
 			if err := seen.add(name); err != nil {

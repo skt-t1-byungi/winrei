@@ -123,14 +123,7 @@ func SyncChanges(ctx context.Context, opts Options, lease ChangeLease, base Mani
 			if err := opts.checkAccess(); err != nil {
 				return err
 			}
-			if err := base.beforeUpload(root, opts, f.Path); err != nil {
-				return err
-			}
-			source, err := openEdit(root, f.Path, opts.WatchOutput)
-			if err != nil {
-				return err
-			}
-			return source.Close()
+			return base.readyToStage(root, opts, f.Path)
 		}
 		if err := stage(ctx, root, lease, f, opts.WatchOutput, check); err != nil {
 			return Manifest{}, Verified{}, err
@@ -168,25 +161,9 @@ func (m Manifest) checkChanges(ctx context.Context, root *os.Root, opts Options,
 	if err != nil || len(markers) != 0 {
 		return ErrSelectionChanged
 	}
-	git, err := gitFiles(ctx, root.Name(), paths...)
+	git, err := m.checkGit(ctx, root.Name(), paths)
 	if err != nil {
 		return err
-	}
-	if (git == nil) != (m.rules == nil) {
-		return ErrSelectionChanged
-	}
-	if m.rules != nil {
-		if err := m.rules.checkIgnoreRules(ctx, root.Name(), config{Exclude: m.exclude}); err != nil {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			return err
-		}
-		for name, mark := range m.rules.marks {
-			if got, err := ruleStamp(name); err != nil || got != mark {
-				return ErrSelectionChanged
-			}
-		}
 	}
 	for _, name := range paths {
 		if err := m.beforeUpload(root, opts, name); err != nil {
@@ -204,7 +181,7 @@ func (m Manifest) checkChanges(ctx context.Context, root *os.Root, opts Options,
 func openEdit(root *os.Root, name string, output os.FileInfo) (*os.File, error) {
 	for dir := path.Dir(name); dir != "."; dir = path.Dir(dir) {
 		if _, err := root.Lstat(dir + "/.git"); !errors.Is(err, os.ErrNotExist) {
-			return nil, ErrSourceChanged
+			return nil, ErrSelectionChanged
 		}
 	}
 	f, err := openExcept(root, name, output)
