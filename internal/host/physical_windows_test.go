@@ -13,7 +13,6 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
-
 	"testing"
 	"time"
 	"unsafe"
@@ -328,8 +327,9 @@ func checkCanvas(t *testing.T, exe, name string) {
 			q.Value = "double"
 		}
 		a.act(q, "dispatched")
-		time.Sleep(150 * time.Millisecond)
+		a.waitForEdit()
 		if family == "doubleedit" {
+			time.Sleep(150 * time.Millisecond)
 			events := a.text("events")
 			if countEvent(events, "down") != 2 || countEvent(events, "up") != 2 || !strings.Contains(events, "clicks=2") {
 				t.Fatal("edit did not receive two clicks")
@@ -358,6 +358,7 @@ func checkCanvas(t *testing.T, exe, name string) {
 		elements := a.elements()
 		label := elements["label"].ID
 		a.act(click("focus", label), "dispatched")
+		a.waitForEdit()
 		text := v1.Interaction{Kind: "type", Element: label, Value: "봄날 A7", ActionID: "type"}
 		a.act(text, "dispatched")
 		a.wait("events", "typed")
@@ -395,7 +396,7 @@ func checkCanvas(t *testing.T, exe, name string) {
 	if countEvent(a.text("events"), "save") != 1 {
 		t.Fatal("save count")
 	}
-	if family == "invoke" && countEvent(a.text("events"), "down") != 0 {
+	if save.Kind == "invoke" && countEvent(a.text("events"), "down") != 0 {
 		t.Fatal("UIA sent physical click")
 	}
 	if (family == "element" || family == "visual") && countEvent(a.text("events"), "down") != 1 {
@@ -530,6 +531,19 @@ func (a *canvasTest) clear() bool {
 	}
 	return true
 }
+
+// SendInput can return while WPF still has the click in its queue. Keep
+// the original element reference, and never submit text until the fixture
+// has observed both edit focus and the matching mouse release.
+func (a *canvasTest) waitForEdit() {
+	a.t.Helper()
+	a.wait("events", "up")
+	if !strings.Contains(a.text("events"), " id=label\n") {
+		a.t.Fatal("edit focus missing at click release")
+	}
+	a.t.Log("edit focused and click released")
+}
+
 func (a *canvasTest) elements() map[string]v1.Element {
 	out := map[string]v1.Element{}
 	for _, e := range a.call("interact", &v1.Interaction{Selection: a.sel, Kind: "elements"}).(*v1.Observation).Elements {
