@@ -8,11 +8,12 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 )
 
 const repo = "https://github.com/skt-t1-byungi/winrei"
 
-var alpha = regexp.MustCompile(`^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-alpha\.[1-9][0-9]*$`)
+var alpha = regexp.MustCompile(`^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-alpha\.([1-9][0-9]*)$`)
 
 func main() {
 	if len(os.Args) != 3 {
@@ -25,9 +26,24 @@ func main() {
 	}
 }
 
-func render(root fs.FS, dst, version string) error {
-	if !alpha.MatchString(version) {
+func checkVersion(version string) error {
+	parts := alpha.FindStringSubmatch(version)
+	if parts == nil {
 		return fmt.Errorf("expected vX.Y.Z-alpha.N")
+	}
+	// Reject versions that cannot fit Windows file properties before
+	// the release workflow starts either native build.
+	for _, part := range parts[1:] {
+		if _, err := strconv.ParseUint(part, 10, 16); err != nil {
+			return fmt.Errorf("Windows file version components cannot exceed 65535")
+		}
+	}
+	return nil
+}
+
+func render(root fs.FS, dst, version string) error {
+	if err := checkVersion(version); err != nil {
+		return err
 	}
 	// WalkDir follows its root. Reject a linked site before walking its entries.
 	info, err := fs.Lstat(root, "site")

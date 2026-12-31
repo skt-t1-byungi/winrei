@@ -198,7 +198,10 @@ func Button(label string, primary bool, base s.Attr) ui.Element {
 func CutCorner(behind s.Color) func(*ui.Painter, ui.Rect) {
 	return func(p *ui.Painter, r ui.Rect) {
 		var path ui.Path
-		path.MoveTo(r.X+r.W-7, r.Y).LineTo(r.X+r.W, r.Y).LineTo(r.X+r.W, r.Y+7).Close()
+		// Extend the cover one point past fractional bounds. Keeping the
+		// diagonal on the same line avoids a hairline at the outer edge.
+		x, y := r.X+r.W, r.Y
+		path.MoveTo(x-8, y-1).LineTo(x+1, y-1).LineTo(x+1, y+8).Close()
 		p.FillPath(&path, behind)
 	}
 }

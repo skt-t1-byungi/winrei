@@ -36,7 +36,8 @@ deploy from the alpha tags. Public downloads require a public repository.
 
 1. Choose **Actions → Release → Run workflow**, select `main` and enter a
    new version such as `v0.1.0-alpha.1`. The Mac version is `0.1.0`, build
-   `1`. Both downloads and the notices refer to that release.
+   `1`. Both downloads and the notices refer to that release, and the Windows file
+   properties show it. No number in it may exceed 65535.
 2. With **rehearse** enabled on the private repository, the workflow uses
    an ad hoc Mac preview. It exercises both native jobs and assembly without
    Apple credentials, upload to Apple, draft or tag. This still uses hosted

@@ -18,6 +18,21 @@ try {
     $exe = Join-Path $out 'WinRei-Setup.exe'
     go build -mod=readonly -buildvcs=true -trimpath -tags mygo_noinspector -ldflags '-H windowsgui -s -w' -o $exe ./cmd/winrei-host
     if ($LASTEXITCODE) { throw 'Build failed.' }
+    $product = '0.0.1-preview'
+    if ($env:WINREI_VERSION) {
+        # Keep the tracked preview object and Git provenance intact.
+        $preview = Join-Path $out 'preview.exe'
+        Move-Item -LiteralPath $exe -Destination $preview
+        go -C tools/mygo run -mod=readonly ./winres -exe $preview -out $exe
+        if ($LASTEXITCODE) { throw 'Embedding the release resources failed.' }
+        Remove-Item -LiteralPath $preview
+        $product = $env:WINREI_VERSION.Substring(1)
+    }
+    $version = (Get-Item -LiteralPath $exe).VersionInfo
+    if ($version.ProductName -ne 'WinRei' -or $version.FileDescription -ne 'WinRei Host' -or
+        $version.ProductVersion -ne $product -or !$version.FileVersion) {
+        throw 'Unexpected Windows file properties.'
+    }
     # The preview's two guides describe an unsigned executable. Check the
     # produced file before running it and keep the observation with the build.
     $signature = Get-AuthenticodeSignature -LiteralPath $exe -ErrorAction Stop

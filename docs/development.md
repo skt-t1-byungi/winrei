@@ -31,7 +31,8 @@ files out of the feature PR.
 
 ### Mac preview
 
-Use Apple Silicon, Go 1.27.5, Xcode command-line tools and Git. The app
+Use Apple Silicon, Go 1.27.5, Xcode command-line tools, Python 3.11 or newer
+and Git. The Python that comes with the tools is older. The app
 bundles the CLI and the [operational skill](../skills/winrei/SKILL.md).
 Build in a private directory outside your checkout.
 
@@ -181,7 +182,8 @@ merged build on real devices afterwards.** Keep pending device checks on
 the linked issue so they survive the merge.
 
 1. Review the implementation, dependencies and contract against current
-   `main`. Check the relevant automated results on each affected platform.
+   `main`. Check the relevant results on each affected platform. The
+   [Mac and Windows workflows](../packaging/README.md#run) run only on demand.
    For coupled changes, test the combined source in an independent checkout.
    Record the tested heads and revision. Retest affected behavior if the
    base, code or contract changes. For docs only, check links, IDs, templates

@@ -14,8 +14,8 @@ As of 2026-12-31:
 
 | | |
 |---|---|
-| Host on the PC | [`6cf0455`](https://github.com/skt-t1-byungi/winrei/commit/6cf0455), starts with Windows, TCP 49731 for the code and 49732 for SSH |
-| App, CLI and skills on the Mac | `6cf0455`, signed with a Developer ID, not notarized |
+| Host on the PC | `efe0580`, starts with Windows, TCP 49731 for the code and 49732 for SSH |
+| App, CLI and skills on the Mac | `432b011`, signed with a Developer ID, not notarized |
 | Contract | wire v1 / D-016 |
 | Paired | The original Mac only. The [second one](#two-macs-and-windows-app) was removed on the PC |
 | Installers | `v0.1.0-alpha.1`, built from `af59697` and saved as a draft pre-release. Not published and not installed on this pair |
@@ -29,8 +29,11 @@ As of 2026-12-31:
 - Keep the original binaries of any ad hoc pairing. A new signature
   [cannot read its key](../packaging/macos/README.md#existing-ad-hoc-pairings).
 
-Everything merged after `6cf0455` has not run on this pair yet: the help with the
-Windows App sign-in, Japanese and Chinese, and freeing a project after a restart.
+Both builds come from the branch of
+[winrei#99](https://github.com/skt-t1-byungi/winrei/pull/99) and contain `main` up to
+`67812db`. After this update only `inspect` has run. The help with the Windows App
+sign-in, Japanese and Chinese, and freeing a project after a restart are installed
+but have not been checked on this pair.
 
 ## Open checks
 
@@ -54,7 +57,7 @@ skipped, without names, addresses, codes, keys or private logs.
 **Connection**
 
 - A lost first acknowledgement of a background command, and an outage across a restart (AT-14).
-- With a Host newer than `6cf0455`, a restart of the PC in the middle of a command.
+- A restart of the PC in the middle of a command, with the installed Host.
   The next command must run at once, also after Shut down with fast startup on.
 - Pairing with discovery unavailable, with an expired or replayed code, on a locked
   PC and with a changed Host identity (AT-04, AT-05).
@@ -96,7 +99,7 @@ Files, names and windows in these checks were synthetic.
 | Commands · AT-13 to AT-15 | Exact output and exit codes. After a killed CLI, a Wi-Fi outage or a restart, a lookup by request found the one execution, without a replay. `cancel --force` ended a program with all it started and nothing else |
 | Windows · AT-16, AT-17, AT-20 | A Go dialog was built, opened, captured, moved, resized, replaced and closed. After an edit the new capture showed the new Korean text. A locked PC gave no picture and said why, and the same run could be captured after the unlock |
 | Agents · AT-18 | Claude Code 2.1.358 went from the build to the capture with the installed skill. Codex used the same CLI |
-| Host · PKG-02, AT-03 | Updates in place from `a16202a` to `6cf0455`, removal and a new installation. On `8042231`, the service started about 20 s after boot, the worker before the first unlock and only the tray icon after it |
+| Host · PKG-02, AT-03 | Updates in place from `a16202a` to `efe0580`, removal and a new installation. On `8042231`, the service started about 20 s after boot, the worker before the first unlock and only the tray icon after it |
 | Korean output and icon · D-016 | `ping` and `cmd` errors were readable and `--raw` kept the CP949 bytes. Both icons had the colors of the mark |
 
 The WPF sample was skipped, because the PC had no .NET 10 SDK.

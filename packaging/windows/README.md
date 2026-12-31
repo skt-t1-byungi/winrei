@@ -45,9 +45,12 @@ The build expects an unsigned EXE, records `Authenticode=NotSigned` in `BUILD.tx
 and stops at any other result. Windows therefore shows an unknown publisher and
 may block the file. A checksum shows that it is intact, not who made it.
 
-After a change of `cmd/winrei-host/app.manifest`, run `go run manifest_gen.go`
-in that folder and commit `rsrc_windows_amd64.syso` too. It needs only Go and
-always gives the same bytes. `TestManifest` fails until the two match.
+After changing `cmd/winrei-host/app.manifest` or the shared
+`internal/design/assets/mark-color.svg`, run `go -C tools/mygo run ./winres`
+from the repository root. Commit the regenerated `rsrc_windows_amd64.syso`.
+This keeps plain Go builds branded. The release workflow sets `WINREI_VERSION`
+to stamp the alpha version on the unsigned installer before verification.
+The installed Host uses the same file.
 
 ## Machine setup
 

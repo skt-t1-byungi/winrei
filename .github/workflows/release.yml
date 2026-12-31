@@ -68,6 +68,7 @@ jobs:
     uses: ./.github/workflows/contract.yml
     with:
       package: true
+      version: ${{ inputs.version }}
 
   mac:
     needs: prepare

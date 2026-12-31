@@ -3,6 +3,12 @@
 For a distributable DMG use the [release workflow](../README.md).
 Leave `WINREI_VERSION` unset for the private checks below.
 
+Building the disk image requires Python 3.11 or newer with `venv` and pip.
+The build installs hash-pinned wheels in its temporary directory. It needs
+access to PyPI on the first build. Finder and Apple Events are not used.
+The mounted volume carries the app icon and a drag-to-Applications layout.
+A downloaded DMG file can still show the system disk-image icon.
+
 [Build prerequisites](../../docs/development.md#mac-preview) · CON-02, CON-03, PKG-05 · AT-04, AT-06, AT-19
 
 For a private build that keeps new pairings across rebuilds, select one

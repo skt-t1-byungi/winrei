@@ -27,8 +27,14 @@ func read(t *testing.T, name string) []byte {
 }
 
 func TestAlpha(t *testing.T) {
-	for _, s := range []string{"v0.1.0", "v0.1.0-alpha.0", "v0.1.0-alpha.01", "v0.1.0-alpha.1\n", "v0.1.0-alpha.1/../", "v0.1.0-alpha.1;exit"} {
-		if alpha.MatchString(s) {
+	if err := checkVersion("v65535.65535.65535-alpha.65535"); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{
+		"v0.1.0", "v0.1.0-alpha.0", "v0.1.0-alpha.01", "v0.1.0-alpha.1\n", "v0.1.0-alpha.1/../", "v0.1.0-alpha.1;exit",
+		"v65536.1.0-alpha.1", "v0.65536.0-alpha.1", "v0.1.65536-alpha.1", "v0.1.0-alpha.65536",
+	} {
+		if checkVersion(s) == nil {
 			t.Errorf("accepted %q", s)
 		}
 	}
