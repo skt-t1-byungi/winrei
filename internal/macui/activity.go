@@ -249,6 +249,9 @@ func (a *app) menuPC(pc devices.Device, d snapshot) {
 func (a *app) flyoutHeight() int {
 	d := a.data.Peek()
 	if len(d.pcs) == 0 && len(d.jobs) == 0 {
+		if a.canPair() {
+			return 380 // the header already offers Connect a PC
+		}
 		return 410
 	}
 	pc := d.target()
@@ -342,10 +345,10 @@ func (a *app) menu() {
 					a.within(func() { a.handOff(pc, func() { a.show(); a.selected.Set(pc.ID); a.navigate(settings) }) })
 				}).Description(note).Disabled(a.working).Children(func() { mutedText(note) })
 			}
-			if a.canPair() {
-				link("plus", t("PC 연결…", "Connect a PC…"), "", func() { a.open(pick) }).Disabled(a.locked)
-			} else {
+			if !a.canPair() {
 				link("terminal", t("도구 설치…", "Install tools…"), "", func() { a.open(tools) }).Disabled(a.locked)
+			} else if len(d.pcs) > 0 {
+				link("plus", t("PC 연결…", "Connect a PC…"), "", func() { a.open(pick) }).Disabled(a.locked)
 			}
 			link("gear", t("설정…", "Settings…"), "⌘,", func() { a.open(settings) })
 			link("power", t("win:rei 종료", "Quit win:rei"), "⌘Q", a.quit)

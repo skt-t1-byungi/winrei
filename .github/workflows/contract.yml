@@ -3,6 +3,9 @@ on:
   workflow_dispatch:
   workflow_call:
     inputs:
+      version:
+        type: string
+        default: ''
       package:
         type: boolean
         default: false
@@ -38,11 +41,14 @@ jobs:
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           go mod verify
+          go -C tools/mygo test -mod=readonly ./winres
           $packages = @('./internal/contract/...', './internal/transport/...', './internal/design',
             './cmd/winrei-host', './internal/host/...', './internal/platform/windows/...')
           go vet -mod=readonly @packages
           go test -mod=readonly -p 1 -shuffle=on -count=1 @packages
       - name: Verify the unsigned installer and its embedded self-check
+        env:
+          WINREI_VERSION: ${{ inputs.version }}
         run: ./packaging/windows/build.ps1 "$env:RUNNER_TEMP/windows"
       - if: inputs.package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
