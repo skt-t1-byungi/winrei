@@ -386,8 +386,9 @@ func (a *app) footer(guard *ui.Signal[bool]) {
 				if label := d.toggle(); label != "" {
 					button(label, d.Paused, func() { a.pause(!d.Paused) })
 				}
-				if d.offers() {
-					button(m.ConnectMac, len(d.Macs) == 0 || d.ended() != "", a.connect)
+				// Otherwise the list has a row for it.
+				if d.offers() && d.urges() {
+					button(m.ConnectMac, true, a.connect)
 				}
 			}
 		})

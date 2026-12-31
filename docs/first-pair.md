@@ -18,7 +18,7 @@ As of 2026-12-31:
 | App, CLI and skills on the Mac | `432b011`, signed with a Developer ID, not notarized |
 | Contract | wire v1 / D-016 |
 | Paired | The original Mac only. The [second one](#two-macs-and-windows-app) was removed on the PC |
-| Release | `v0.1.0-alpha.2` is the first public one. Its installers have not run on this pair |
+| Release | `v0.1.0-alpha.2` was the first public one, `v0.1.0-alpha.3` moves **Connect a Mac** into the list of the Host. Their installers have not run on this pair |
 
 - The owner approves every install, update and removal and starts every pairing.
   Never ask for a code or an address.

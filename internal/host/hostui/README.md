@@ -37,6 +37,8 @@ starts: there is nothing to resume, and Connect a Mac ends it.
 - Keep a failed action's message until the next action. A failed pause says that
   Macs can still use this PC.
 - The strong button is the next step. Only one exists at a time.
+- Connect a Mac is the last row of the list, as Connect a PC is in the Mac app. It
+  becomes the strong button without a Mac or after a code that nobody used.
 - Show who a Mac is by the owner's name for it, then the name it sent, and always
   the generated name beside it, uncut. Two Macs can send the same name. The date
   tells two entries of one Mac apart. It has a time only if it must.
