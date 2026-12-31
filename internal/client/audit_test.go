@@ -201,3 +201,18 @@ func TestLiveSyncAuditCoverage(t *testing.T) {
 		}
 	}
 }
+
+func TestLiveSyncAuditRecheckedAfterPreview(t *testing.T) {
+	a := watchAudit{mac: workspace.Manifest{Files: []workspace.File{{Path: "changed"}, {Path: "missed"}}},
+		pc: v1.Audited{StartID: "base", EndID: "next"}, history: []string{"base"}, read: make(chan struct{})}
+	m := workspace.Manifest{InputID: "next", Files: []workspace.File{{Path: "changed", Size: 1}, {Path: "missed", Size: 2}}}
+	if a.afterRead() {
+		t.Fatal("preview still running")
+	}
+	a.advance("other", []string{"missed"}, a.afterRead())
+	close(a.read)
+	a.advance("next", []string{"changed"}, a.afterRead())
+	if b := a.compare(m); b.full || !slices.Equal(b.paths, []string{"missed"}) {
+		t.Fatal("stale observation or missed edit", b)
+	}
+}

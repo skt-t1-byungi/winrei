@@ -17,12 +17,14 @@ const auditInterval = 30 * time.Second
 // The worker reads both trees independently. Its results are hints, never
 // receipts or a replacement for a newer checkpoint.
 type watchAudit struct {
-	started time.Time
-	history []string
-	cancel  context.CancelFunc
-	done    chan struct{}
-	mac     workspace.Manifest
-	pc      v1.Audited
+	started   time.Time
+	history   []string
+	read      chan struct{}
+	rechecked map[string]bool
+	cancel    context.CancelFunc
+	done      chan struct{}
+	mac       workspace.Manifest
+	pc        v1.Audited
 }
 
 func (w *watchBase) stopAudit() {
@@ -35,18 +37,21 @@ func (w *watchBase) stopAudit() {
 
 func (w *watchBase) beginAudit(ctx context.Context, c Client, job activity.Entry) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	a := &watchAudit{started: time.Now(), history: []string{w.manifest.InputID}, cancel: cancel, done: make(chan struct{})}
+	a := &watchAudit{
+		started: time.Now(), history: []string{w.manifest.InputID}, cancel: cancel,
+		read: make(chan struct{}), done: make(chan struct{}),
+	}
 	w.audit = a
 	go func() {
 		defer close(a.done)
 		defer cancel()
-		a.mac, a.pc = c.audit(ctx, job)
+		a.mac, a.pc = c.audit(ctx, job, a.read)
 	}()
 }
 
 // Use a separate authenticated channel with no writer reservation. A timeout,
 // unsupported peer or ambiguous read requires the normal full reconciliation.
-func (c Client) audit(ctx context.Context, job activity.Entry) (workspace.Manifest, v1.Audited) {
+func (c Client) audit(ctx context.Context, job activity.Entry, read chan struct{}) (workspace.Manifest, v1.Audited) {
 	var miss v1.Audited
 	k := keyFor(job)
 	h, ok := c.Host.(*remote)
@@ -81,10 +86,37 @@ func (c Client) audit(ctx context.Context, job activity.Entry) (workspace.Manife
 		// An editor can move its temporary file during the directory walk.
 		m, err = workspace.Preview(ctx, opts)
 	}
+	close(read)
 	if <-remoteDone != nil || err != nil || ctx.Err() != nil || opts.CheckAccess() != nil {
 		return workspace.Manifest{}, miss
 	}
 	return m, reply
+}
+
+// Only suppress an old difference when the writer started a fresh read
+// after the local scan finished and successfully reverified that file.
+// Pending filesystem notifications are always processed independently.
+func (a *watchAudit) afterRead() bool {
+	if a != nil {
+		select {
+		case <-a.read:
+			return true
+		default:
+		}
+	}
+	return false
+}
+
+func (a *watchAudit) advance(id string, paths []string, afterRead bool) {
+	a.history = append(a.history, id)
+	if afterRead {
+		if a.rechecked == nil {
+			a.rechecked = make(map[string]bool)
+		}
+		for _, p := range paths {
+			a.rechecked[p] = true
+		}
+	}
 }
 
 // Both endpoints must have occurred in order on *this* watch. A full
@@ -103,7 +135,7 @@ func (a *watchAudit) compare(m workspace.Manifest) watchEvents {
 		if a.mac.Files[i].Path != f.Path {
 			return watchEvents{full: true}
 		}
-		if a.mac.Files[i] != f {
+		if a.mac.Files[i] != f && !a.rechecked[f.Path] {
 			if len(b.paths) == v1.MaxUpdates {
 				return watchEvents{full: true}
 			}

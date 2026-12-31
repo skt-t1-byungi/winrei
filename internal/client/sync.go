@@ -81,8 +81,7 @@ func (h *remote) AcquireSync(ctx context.Context, target v1.Target) (workspace.L
 	if conn == nil && reuse != nil {
 		conn, err = h.open(ctx, target.Key, append(want, v1.InlineCapability))
 		if errors.Is(err, sshwire.Fault("unsupported")) {
-			reuse = nil
-			err = nil
+			conn, reuse, err = nil, nil, nil
 		}
 	}
 	if conn == nil && err == nil {
@@ -203,6 +202,7 @@ func (c Client) sync(ctx context.Context, job activity.Entry, previous *watchBas
 		}
 		l := lease.(*wireLease)
 		next, verified, e := workspace.Manifest{}, workspace.Verified{}, workspace.ErrFullSync
+		afterRead := previous.audit.afterRead()
 		if l.changes {
 			l.checkEvents = func() error { return previous.checkPending(w.Root, paths) }
 			next, verified, e = workspace.SyncChanges(ctx, w, l, base, paths)
@@ -214,7 +214,7 @@ func (c Client) sync(ctx context.Context, job activity.Entry, previous *watchBas
 			if verified.InputID != "" {
 				previous.manifest = next
 				if a := previous.audit; a != nil {
-					a.history = append(a.history, next.InputID)
+					a.advance(next.InputID, l.paths, afterRead)
 				}
 				result = SyncResult{RunID: t.RunID, InputID: verified.InputID, Sent: verified.Sent, Bytes: verified.Bytes, Scope: "changes", Paths: l.paths}
 			}

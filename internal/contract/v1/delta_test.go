@@ -2,6 +2,8 @@ package v1_test
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -156,6 +158,45 @@ func TestLiveSyncAudit(t *testing.T) {
 		got, err := v1.Read(bytes.NewReader(data))
 		if err != nil || f.Reply && !q.Match(got) || !f.Reply && !got.Match(r) {
 			t.Fatal(got, err)
+		}
+	}
+}
+
+func TestLiveSyncInline(t *testing.T) {
+	h := v1.Hello{DeviceID: "pc", Capabilities: []string{"workspace", v1.SyncCapability, v1.ChangesCapability, v1.InlineCapability}}
+	for _, n := range []int{0, 1, v1.MaxInline, v1.MaxInline + 1} {
+		data := bytes.Repeat([]byte{0xff}, n)
+		f := workspace.File{Path: "x", Size: int64(n), SHA256: fmt.Sprintf("%x", sha256.Sum256(data))}
+		r := v1.Inline{Transfer: v1.Transfer{LeaseID: "l", SnapshotID: strings.Repeat("A", 22), File: f}, Data: data}
+		q := v1.Frame{Version: 1, Seq: 2, Op: "stage-inline", Body: &r}
+		b, err := v1.Encode(q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := v1.Read(bytes.NewReader(b))
+		if err != nil || (h.CheckRequest(got, 2) == nil) != (v1.SyncEnabled && n <= v1.MaxInline) {
+			t.Fatal(n, err)
+		}
+		for i := range h.Capabilities {
+			other := h
+			other.Capabilities = slices.Delete(slices.Clone(h.Capabilities), i, i+1)
+			if other.CheckRequest(q, 2) == nil {
+				t.Fatal("missing prerequisite", other)
+			}
+		}
+		for _, damage := range []func(*v1.Inline){
+			func(r *v1.Inline) { r.Transfer.LeaseID = "" },
+			func(r *v1.Inline) { r.Transfer.SnapshotID = "bad" },
+			func(r *v1.Inline) { r.Transfer.File.Path = "../x" },
+			func(r *v1.Inline) { r.Transfer.File.SHA256 = strings.Repeat("f", 64) },
+			func(r *v1.Inline) { r.Transfer.File.Size++ },
+		} {
+			bad := r
+			damage(&bad)
+			q.Body = &bad
+			if h.CheckRequest(q, 2) == nil {
+				t.Fatal("accepted malformed small stage")
+			}
 		}
 	}
 }

@@ -47,7 +47,11 @@ func New(store *devices.Store, root, target string) Client {
 			return nil, err
 		}
 		if slices.Contains(caps, v1.InlineCapability) {
-			return &watchConnection{channel: conn, address: cfg.Address, user: cfg.User, device: cfg.DeviceID, enrollment: d.Enrollment, host: cfg.HostKey, mac: cfg.Signer.PublicKey().Marshal()}, nil
+			return &watchConnection{
+				channel: conn, selector: target, address: cfg.Address, user: cfg.User,
+				device: cfg.DeviceID, enrollment: d.Enrollment,
+				host: cfg.HostKey, mac: cfg.Signer.PublicKey().Marshal(),
+			}, nil
 		}
 		return conn, nil
 	}}
