@@ -494,7 +494,7 @@ func (a *canvasTest) pointer(r *v1.Shot, pos [4]int32) {
 func testLauncher(t *testing.T) {
 	t.Helper()
 	u := windows.NewLazySystemDLL("user32.dll")
-	ready := make(chan windows.HWND, 1)
+	ready := make(chan [2]windows.HWND, 1)
 	stop, closed := make(chan struct{}), make(chan struct{})
 	go func() {
 		runtime.LockOSThread()
@@ -503,11 +503,14 @@ func testLauncher(t *testing.T) {
 		name, _ := windows.UTF16PtrFromString("WinRei   |   Drawing QA   |   Input test")
 		h, _, _ := u.NewProc("CreateWindowExW").Call(0, dialogClass, uintptr(unsafe.Pointer(name)), 0x90c00000, 16, 18, 360, 64, 0, 0, 0, 0)
 		if h == 0 {
-			ready <- 0
+			ready <- [2]windows.HWND{}
 			return
 		}
 		defer u.NewProc("DestroyWindow").Call(h)
-		ready <- windows.HWND(h)
+		class, _ := windows.UTF16PtrFromString("BUTTON")
+		label, _ := windows.UTF16PtrFromString("Testing the drawing fixture")
+		button, _, _ := u.NewProc("CreateWindowExW").Call(0, uintptr(unsafe.Pointer(class)), uintptr(unsafe.Pointer(label)), 0x50010000, 8, 2, 330, 25, h, 0, 0, 0)
+		ready <- [2]windows.HWND{windows.HWND(h), windows.HWND(button)}
 		peek, dispatch := u.NewProc("PeekMessageW"), u.NewProc("DispatchMessageW")
 		for {
 			select {
@@ -524,13 +527,14 @@ func testLauncher(t *testing.T) {
 		}
 	}()
 	t.Cleanup(func() { close(stop); <-closed })
-	h := <-ready
-	if h == 0 {
+	pair := <-ready
+	h := pair[0]
+	if h == 0 || pair[1] == 0 {
 		t.Fatal("cannot create test launcher")
 	}
 	if windows.GetForegroundWindow() != h {
 		cmd := exec.Command(filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe"), "-NoProfile", "-NonInteractive", "-Command", fmt.Sprintf(
-			"$ErrorActionPreference='Stop'; try { Add-Type -AssemblyName UIAutomationClient; $w=[System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]::new([long]%d)); if($w.Current.ProcessId -ne %d){exit 2}; $w.SetFocus() } catch {Write-Output $_.Exception.GetBaseException().Message;exit 3}", h, os.Getpid()))
+			"$ErrorActionPreference='Stop'; try { Add-Type -AssemblyName UIAutomationClient; $w=[System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]::new([long]%d)); if($w.Current.ProcessId -ne %d){exit 2}; $w.SetFocus() } catch {Write-Output $_.Exception.GetBaseException().Message;exit 3}", pair[1], os.Getpid()))
 		cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW}
 		if b, err := cmd.CombinedOutput(); err != nil {
 			t.Log("launcher focus request", err, string(b))
