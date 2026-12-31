@@ -174,7 +174,7 @@ func plan(m Manifest, inv Inventory) (ChangeSet, error) {
 
 // Use a private, unlinked snapshot for each changed file. Re-reading directly
 // into a network writer could transmit a new secret before noticing a change.
-func stage(ctx context.Context, root *os.Root, lease Lease, want File, check func() error) error {
+func stage(ctx context.Context, root *os.Root, lease Lease, want File, output os.FileInfo, check func() error) error {
 	tmp, err := os.CreateTemp("", "winrei-stage-*")
 	if err != nil {
 		return err
@@ -183,7 +183,7 @@ func stage(ctx context.Context, root *os.Root, lease Lease, want File, check fun
 	if err := os.Remove(tmp.Name()); err != nil {
 		return err
 	}
-	got, err := fingerprint(ctx, root, want.Path, tmp, nil)
+	got, err := fingerprintExcept(ctx, root, want.Path, tmp, nil, output)
 	if err != nil {
 		return sourceReadError(err)
 	}
@@ -376,7 +376,7 @@ func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error
 				}
 				return nil
 			}
-			if err := stage(ctx, root, lease, file, check); err != nil {
+			if err := stage(ctx, root, lease, file, opts.WatchOutput, check); err != nil {
 				return err
 			}
 		}

@@ -626,3 +626,39 @@ func TestLiveSyncIgnoredParent(t *testing.T) {
 	}
 	check(t, opts.Root, "sub", "ignored file")
 }
+
+func TestLiveSyncOutputLinkedBeforeStage(t *testing.T) {
+	opts, h, dir := pair(t)
+	opts.Live = true
+	// Identical bytes alone would pass the staged fingerprint check.
+	log := filepath.Join(t.TempDir(), "output")
+	if err := os.WriteFile(log, []byte("same"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var err error
+	opts.WatchOutput, err = os.Stat(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(t, opts.Root, "a", "same")
+	peer := inject{h, func(l workspace.Lease) workspace.Lease {
+		return changedConfig{fault{Lease: l, stage: func(f workspace.File, r io.Reader) io.Reader {
+			t.Fatal("staged an alias of the watch output")
+			return r
+		}}, func() {
+			name := filepath.Join(opts.Root, "a")
+			if err := os.Remove(name); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Link(log, name); err != nil {
+				t.Fatal(err)
+			}
+		}}
+	}}
+	if err := blocked(t, opts, peer); !errors.Is(err, workspace.ErrWatchOutput) {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "a")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+}
