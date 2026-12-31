@@ -78,7 +78,7 @@ func TestUIABoundaries(t *testing.T) {
 func checkForm(t *testing.T, mode string) {
 	l := newLoopback(t, "ui-"+mode)
 	l.req.Program, l.req.Args = buildForm(t, mode), nil
-	caps := []string{"workspace", "foreground", "live", "desktop", "control"}
+	caps := []string{"workspace", "foreground", "live", "desktop", v1.ControlCapability}
 	p := l.connect(caps...)
 	lease := p.syncInput()
 	launch := "control"

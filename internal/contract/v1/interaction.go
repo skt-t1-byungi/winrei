@@ -5,6 +5,9 @@ import (
 	"unicode/utf8"
 )
 
+// Never negotiate a pre-verification provider for a checked action.
+const ControlCapability = "control-v2"
+
 // Interaction addresses one run. A status lookup deliberately needs no
 // live window. ActionID identifies a single submission, not a retry token.
 type Interaction struct {

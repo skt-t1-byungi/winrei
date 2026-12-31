@@ -501,7 +501,7 @@ func TestControlNegotiation(t *testing.T) {
 	}
 	host := c.Host.(*remote)
 	host.open = func(_ context.Context, _ contract.Key, caps []string) (channel, error) {
-		if !slices.Contains(caps, "control") {
+		if !slices.Contains(caps, v1.ControlCapability) {
 			t.Fatal("downgraded control", caps)
 		}
 		return nil, sshwire.Fault("unsupported")

@@ -126,7 +126,7 @@ func (h *remote) Acquire(ctx context.Context, device, id string) (workspace.Leas
 		caps = append(caps, "desktop")
 	}
 	if cmd.Control {
-		caps = append(caps, "control")
+		caps = append(caps, v1.ControlCapability)
 	}
 	var replace *v1.Replacement
 	if cmd.ReplaceRun != "" {

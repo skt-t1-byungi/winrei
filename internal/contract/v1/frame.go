@@ -171,7 +171,7 @@ var operations = map[string]operation{
 	"windows":  op[Target, List]("desktop"),
 	"place":    op[Placement, Empty]("desktop"),
 	"capture":  op[Selection, Image]("desktop"),
-	"interact": op[Interaction, Observation]("control"),
+	"interact": op[Interaction, Observation](ControlCapability),
 }
 
 // Keep Go durations as signed integer nanoseconds on both platforms.

@@ -210,7 +210,7 @@ func (c *control) answer(ctx context.Context, f v1.Frame) v1.Frame {
 	if c.hello.CheckRequest(f, f.Seq) != nil {
 		full := v1.Hello{DeviceID: c.hello.DeviceID, Capabilities: []string{"workspace", "foreground", "live", "desktop", "replace", "pull", "logs", "force", "label", "tail", "adopt", "name", "console", "account"}}
 		if v1.ControlEnabled {
-			full.Capabilities = append(full.Capabilities, "control")
+			full.Capabilities = append(full.Capabilities, v1.ControlCapability)
 		}
 		if full.CheckRequest(f, f.Seq) == nil {
 			return fail("unsupported")

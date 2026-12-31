@@ -548,8 +548,9 @@ desktop and the approved interactive session. Wire modes are lowercase
 
 ## Experimental interaction (UIA-2)
 
-The `winrei_uia` build tag gates capability `control`, which requires
-`desktop`. The ordinary v1 records and golden transcript stay unchanged.
+The `winrei_uia` build tag gates capability `control-v2`, which requires
+`desktop`. Reject the earlier experimental `control` capability to avoid
+missing toggle verification or misreading omitted fields. The ordinary v1 records and golden transcript stay unchanged.
 Only `Start.Mode = "control"` grants a managed GUI run this capability.
 Do not downgrade the mode or attach to an existing app on refusal.
 

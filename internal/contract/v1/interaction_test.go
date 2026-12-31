@@ -6,9 +6,13 @@ import (
 )
 
 func TestControlContract(t *testing.T) {
-	h := Hello{"device", []string{"foreground", "live", "desktop", "control"}}
+	h := Hello{"device", []string{"foreground", "live", "desktop", ControlCapability}}
 	if (h.Accept(h) == nil) != ControlEnabled {
 		t.Fatal("wrong build capability")
+	}
+	old := Hello{"device", []string{"foreground", "live", "desktop", "control"}}
+	if old.Accept(old) == nil || h.Accept(old) == nil || old.Accept(h) == nil {
+		t.Fatal("incompatible experimental control revision")
 	}
 	if !ControlEnabled {
 		return

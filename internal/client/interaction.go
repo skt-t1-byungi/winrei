@@ -25,7 +25,7 @@ func (e beforeAction) Unwrap() error { return e.error }
 
 func (h *remote) Interact(ctx context.Context, q v1.Interaction) (v1.Observation, error) {
 	var r v1.Observation
-	conn, err := h.open(ctx, q.Selection.Target.Key, append(desktopCaps(), "control"))
+	conn, err := h.open(ctx, q.Selection.Target.Key, append(desktopCaps(), v1.ControlCapability))
 	if err != nil {
 		return r, beforeAction{err}
 	}

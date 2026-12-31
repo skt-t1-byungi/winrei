@@ -102,7 +102,7 @@ func (h Hello) Accept(peer Hello) error {
 			if !h.has("live") {
 				return ErrFrame
 			}
-		case "control":
+		case ControlCapability:
 			if !ControlEnabled || !h.has("desktop") {
 				return ErrFrame
 			}
@@ -205,7 +205,7 @@ func (h Hello) CheckRequest(f Frame, next uint32) error {
 	case *Interaction:
 		ok = h.validTarget(b.Selection.Target) && b.Valid()
 	case *Start:
-		mode := b.Mode == "foreground" || b.Mode == "background" && h.has("live") || b.Mode == "gui" && h.has("desktop") || b.Mode == "control" && h.has("control")
+		mode := b.Mode == "foreground" || b.Mode == "background" && h.has("live") || b.Mode == "gui" && h.has("desktop") || b.Mode == "control" && h.has(ControlCapability)
 		ok = mode && h.has("workspace") && b.LeaseID != "" && h.validKey(b.Request.Key) && validLaunch(b.Request, b.Architecture)
 	case *Lookup:
 		ok = h.validKey(b.Key) && digest(b.InputID) && (b.RunID == "" || ValidRun(b.RunID))
