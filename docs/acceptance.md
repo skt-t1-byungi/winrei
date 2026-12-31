@@ -81,6 +81,13 @@ targets and Windows originals. Use matching development builds with
   targets, direct exit with a surviving child, pause and changed approval.
   Interrupt upload and lose a commit reply. Prove convergence or an explicit
   stop, with zero additional launches. Preserve both versions on conflict.
+- After the first upload, create a nested Git repository that excludes
+  the next file. Test both ignore files and both Git and non-Git parents
+  on launch and update. Verify no payload for that file reaches staging.
+- Change a just-installed Windows file between batches of a 33-file update.
+  Verify the app's edit, the displaced original, rollback of the other
+  paths, conflict review and explicit resolution. Interrupt rollback and
+  check that a retry never replaces an existing recovery copy.
 - On a 10,000-file input record ten single-file saves after attachment.
   Report time to the scoped receipt, p50, p95, maximum and count within
   one second. Separate cold setup, full checkpoints and UI latency.
@@ -89,7 +96,10 @@ targets and Windows originals. Use matching development builds with
 - Keep writing under an already excluded build directory while saving
   an existing source file. Check that excluded output neither enters the
   input nor repeatedly triggers full reconciliation. Check that a newly
-  eligible Git file still reaches inspection. After a managed rename or
+  eligible Git file still reaches inspection. Repeat with 300 excluded
+  outputs, a Git status refresh, a tracked spelling differing in case on
+  disk and 128 unmanaged Windows outputs. Count uploads as well as commits.
+  After a managed rename or
   deletion, verify the next ordinary save can use the scoped path.
 - Separately save while the scheduled 30-second verification is running.
   Record start and finish on one monotonic clock and prove that the Host

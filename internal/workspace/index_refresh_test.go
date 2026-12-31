@@ -14,6 +14,7 @@ import (
 // git status is allowed to replace the index when only its stat cache
 // changes. This is distinct from staging, forgetting or renaming a path.
 func TestLiveSyncGitStatusRefresh(t *testing.T) {
+	t.Setenv("GIT_OPTIONAL_LOCKS", "1")
 	opts, _ := allowanceSetup(t)
 	opts.Live = true
 	run := func(args ...string) {

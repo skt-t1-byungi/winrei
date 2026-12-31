@@ -520,6 +520,14 @@ an old grant. A lost commit response can mean files already moved. Start
 a new transaction on the same target, inspect both sides and reconcile.
 Do not replay a commit or infer that an application observed the update.
 
+On an explicit full live commit conflict the Mac can issue one more
+`inspect` on the same lease to obtain a conflict review. If inspection
+cannot establish a conflict, keep the original failure. This never
+authorizes a second commit. During rollback, a Windows edit can displace
+a private backup. Preserve the visible edit and retain the verified
+pre-update file outside the working directory without replacing a
+previous recovery copy. Keep the previous ownership record.
+
 ### Compact live inspections
 
 On a sync channel a client may also request `sync-delta-v1` with

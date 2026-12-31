@@ -291,7 +291,11 @@ The watcher can defer activity in known excluded outputs to that
 periodic scan. For example, writes under an existing `.build` directory
 need not interrupt a source edit. Check Git again for events in
 previously ignored paths, since an empty directory can gain a new input.
-Policy changes and ambiguous events still require a full check.
+A temporary Git index lock does not change selection. When Git refreshes
+the index, WinRei can keep checking just the edit if the staged entries
+and tracking flags still match. Changed membership, lost events and
+ambiguous paths require a full check. Before each upload, WinRei also
+checks the file's ancestors for a new nested repository.
 
 With matching builds, [background verification](wire-v1.md#background-verification)
 uses another authenticated connection for the periodic check. A waiting
@@ -310,6 +314,14 @@ each periodic check would delay a save behind the entire scan. On loss
 of coverage or with an older peer, the full writer still takes precedence.
 Cold starts, conflicts, heavy disk load and structural changes can take
 several seconds.
+
+If the running app changes a file that WinRei just moved and the update
+fails, WinRei leaves the app's version in place. During rollback it keeps
+any displaced original under `recovered/<token>/<relative path>` in the
+private Windows workspace, outside `work`. Check that copy before removing
+the workspace. Use the conflict review ID to inspect the current versions.
+If a lock prevents rollback, stop the job, release the lock and inspect
+the workspace again.
 
 Locked binaries and applications that cannot tolerate transient
 missing files or multiple rename events should use a stopped copy and `run`.
