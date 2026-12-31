@@ -59,7 +59,7 @@ func TestPhysicalDesktop(t *testing.T) {
 	}
 	t.Logf("fixture SHA256=%x", sha256.Sum256(b))
 	testLauncher(t, exe)
-	for _, name := range strings.Fields("see0 see1 see2 uifake uiwrong denied observe scope stale invoke drag0 element visual typing pointer fake wrong obscure0 pause0 lost0 drag1 drag2 obscure1 obscure2 pause1 pause2 lost1 lost2 cut0 cut1 cut2") {
+	for _, name := range strings.Fields("see0 see1 see2 uifake uiwrong denied observe scope stale invoke drag0 element visual typing pointer fake wrong obscure0 pause0 lost0 drag1 drag2 obscure1 obscure2 pause1 pause2 lost1 lost2 cut0 cut1 cut2 doubleedit limit shift blank") {
 		if !t.Run(name, func(t *testing.T) { checkCanvas(t, exe, name) }) {
 			break
 		}
@@ -116,6 +116,9 @@ func checkCanvas(t *testing.T, exe, name string) {
 	}
 	if name == "wrong" || name == "uiwrong" {
 		mode = "wrong"
+	}
+	if name == "shift" || name == "blank" {
+		mode = name
 	}
 	if name == "denied" {
 		launch = "gui"
@@ -321,6 +324,40 @@ func checkCanvas(t *testing.T, exe, name string) {
 		save = click("save", a.elements()["save"].ID)
 	case "visual":
 		save = point("save", before, 610, 73)
+	case "blank":
+		if !strings.Contains(a.text("events"), "paint ") {
+			t.Fatal("blank frame escaped")
+		}
+		return
+	case "doubleedit", "limit":
+		ref := a.elements()["label"].ID
+		q := click("focus", ref)
+		if family == "doubleedit" {
+			q.Value = "double"
+		}
+		a.act(q, "dispatched")
+		time.Sleep(150 * time.Millisecond)
+		if family == "doubleedit" {
+			events := a.text("events")
+			if countEvent(events, "down") != 2 || countEvent(events, "up") != 2 || !strings.Contains(events, "clicks=2") {
+				t.Fatal("edit did not receive two clicks")
+			}
+			return
+		}
+		text := strings.Repeat("abcdefgh", 32)
+		a.act(v1.Interaction{ActionID: "long", Kind: "type", Element: ref, Value: text}, "dispatched")
+		time.Sleep(200 * time.Millisecond)
+		if a.elements()["label"].Value != text {
+			t.Fatal("truncated text")
+		}
+		t.Log("verified 256 bytes in edit")
+		return
+	case "shift":
+		a.act(click("shift", a.elements()["save"].ID), "unknown")
+		a.wait("events", "shifted")
+		a.noEffect()
+		a.receipt("shift", "unknown")
+		return
 	case "typing":
 		elements := a.elements()
 		label := elements["label"].ID

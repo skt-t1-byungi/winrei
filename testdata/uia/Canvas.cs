@@ -138,7 +138,7 @@ class DrawingBoard : FrameworkElement
         int layout = 0;
         string mode = args.Length > 1 ? args[1] : "normal";
         if (args.Length < 1 || args.Length > 3 || !Regex.IsMatch(args[0], @"\A[A-Za-z0-9_-]{1,64}\z") ||
-            !Regex.IsMatch(mode, @"\A(normal|false-success|reopen|decoy|fail|wrong)\z") ||
+            !Regex.IsMatch(mode, @"\A(normal|false-success|reopen|decoy|fail|wrong|shift|blank)\z") ||
             (args.Length == 3 && (!int.TryParse(args[2], out layout) || layout < 0 || layout > 2)))
             return 2;
         string path = mode == "decoy" || mode == "reopen" ? mode + ".txt" : "events.txt";
@@ -185,6 +185,26 @@ class DrawingBoard : FrameworkElement
                 Update("저장 안 됨");
                 Record("reset");
             };
+            if (mode == "shift")
+            {
+                var save = (Button)window.FindName("save");
+                save.MouseEnter += delegate {
+                    save.RenderTransform = new TranslateTransform(-60, 100);
+                    Record("shifted");
+                };
+            }
+            if (mode == "blank")
+            {
+                var body = (UIElement)window.Content;
+                body.Opacity = 0;
+                var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1300) };
+                timer.Tick += delegate {
+                    timer.Stop();
+                    body.Opacity = 1;
+                    Record("paint");
+                };
+                timer.Start();
+            }
             var field = (TextBox)window.FindName("label");
             field.TextChanged += delegate { if (field.Text == "봄날 A7") Record("typed"); };
             if (mode == "reopen") loaded = Reload();

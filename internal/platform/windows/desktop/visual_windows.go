@@ -181,14 +181,16 @@ func (s *automationSession) inputScope(w Window, pt image.Point, focus bool, exp
 	return false
 }
 
-// A framework may move keyboard focus between controls sharing one HWND.
-func (a *Automation) VerifyEdit(w Window, ref string) error {
+// Controls sharing one HWND can exchange focus or move under a stationary
+// cursor, including in response to the gesture's own initial pointer move.
+func (a *Automation) VerifyElement(w Window, q v1.Interaction, pt image.Point) error {
 	done := make(chan struct{})
 	ok := false
 	a.work <- func(s *automationSession) {
 		defer close(done)
-		e, found := s.refs[ref]
-		ok = found && e.role == "edit" && s.window == w.stamp && s.inputScope(w, image.Point{}, true, e.node)
+		e, found := s.refs[q.Element]
+		focus := q.Kind == "type"
+		ok = found && (!focus || e.role == "edit") && s.window == w.stamp && s.inputScope(w, pt, focus, e.node)
 	}
 	<-done
 	if !ok {

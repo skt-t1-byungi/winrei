@@ -74,11 +74,25 @@ func (c *control) visualSnapshot(ctx context.Context, q v1.Snapshot) (*v1.Shot, 
 	var data []byte
 	var captureErr error
 	f := &visualFrame{request: q, id: rand.Text()}
-	if err := job.child.Process().WithHandle(func(raw uintptr) {
-		f.scale = desktop.MonitorScale(w)
-		data, f.bounds, f.digest, captureErr = desktop.CaptureRegion(windows.Handle(raw), w, q.Region)
-	}); err != nil {
-		return nil, ErrInstance
+	for end := time.Now().Add(drawLimit); ; {
+		if err := check(); err != nil {
+			return nil, err
+		}
+		if err := job.child.Process().WithHandle(func(raw uintptr) {
+			f.scale = desktop.MonitorScale(w)
+			data, f.bounds, f.digest, captureErr = desktop.CaptureRegion(windows.Handle(raw), w, q.Region)
+		}); err != nil {
+			return nil, ErrInstance
+		}
+
+		if !errors.Is(captureErr, desktop.ErrBlank) || !time.Now().Before(end) {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
 	}
 	if f.scale == 0 {
 		return nil, ErrStale
@@ -134,10 +148,10 @@ func (r *controlRun) dispatch(h windows.Handle, w desktop.Window, q v1.Interacti
 			return before()
 		}
 	}
-	if q.Kind == "type" {
+	if q.Element != "" {
 		guard := check
 		check = func() error {
-			if err := r.engine.VerifyEdit(w, q.Element); err != nil {
+			if err := r.engine.VerifyElement(w, q, from); err != nil {
 				return err
 			}
 			return guard()

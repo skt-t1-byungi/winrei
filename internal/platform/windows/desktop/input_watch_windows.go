@@ -31,7 +31,7 @@ type inputWatch struct {
 	stop, done chan struct{}
 }
 
-func watchInput() *inputWatch {
+func watchInput(limit time.Duration) *inputWatch {
 	var id [4]byte
 	rand.Read(id[:])
 	w := &inputWatch{marker: uintptr(binary.LittleEndian.Uint32(id[:]) | 1), stop: make(chan struct{}), done: make(chan struct{})}
@@ -39,7 +39,7 @@ func watchInput() *inputWatch {
 		return nil
 	}
 	ready := make(chan struct{})
-	go w.listen(ready)
+	go w.listen(ready, limit)
 	select {
 	case <-ready:
 		return w
@@ -62,7 +62,7 @@ func (w *inputWatch) finish() bool {
 
 // Windows delivers both low-level callbacks on the installing thread.
 // Keep its message loop independent of admission checks and target latency.
-func (w *inputWatch) listen(ready chan struct{}) {
+func (w *inputWatch) listen(ready chan struct{}, limit time.Duration) {
 	runtime.LockOSThread()
 	detached := true
 	defer func() {
@@ -91,7 +91,7 @@ func (w *inputWatch) listen(ready chan struct{}) {
 		}()
 	}
 	close(ready)
-	for end := time.Now().Add(3 * time.Second); time.Now().Before(end); {
+	for end := time.Now().Add(limit); time.Now().Before(end); {
 		var message [8]uintptr
 		peekMessage.Call(uintptr(unsafe.Pointer(&message)), 0, 0, 0, 1)
 		select {

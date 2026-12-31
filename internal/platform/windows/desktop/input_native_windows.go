@@ -26,6 +26,7 @@ type nativeInput struct {
 	h         windows.Handle
 	w         Window
 	screen    image.Rectangle
+	swapped   bool
 	needFocus bool
 	focus     windows.HWND
 	watch     *inputWatch
@@ -59,11 +60,12 @@ func Dispatch(h windows.Handle, w Window, q v1.Interaction, from, to image.Point
 		}{target: w.Handle, flags: 2, count: 2, interval: 250} // FLASHW_TRAY
 		cue.size = uint32(unsafe.Sizeof(cue))
 		flashTaskbar.Call(uintptr(unsafe.Pointer(&cue)))
-		d.watch = watchInput()
+		d.swapped = swappedButtons()
+		d.watch = watchInput(3*time.Second + InputAllowance(q))
 		if d.watch == nil {
 			return ErrInputConflict
 		}
-		g := gesture{device: d, screen: d.screen, check: check, before: before}
+		g := gesture{device: d, swapped: d.swapped, screen: d.screen, check: check, before: before}
 		err := g.run(q, from, to)
 		if !d.watch.finish() || err == nil && d.watch.seen.Load() != g.total {
 			return ErrInputConflict
@@ -156,7 +158,15 @@ func cursorAt(p image.Point) bool {
 	return ok != 0 && pos == [2]int32{int32(p.X), int32(p.Y)}
 }
 
+func swappedButtons() bool {
+	swapped, _, _ := inputMetrics.Call(23) // SM_SWAPBUTTON
+	return swapped != 0
+}
+
 func (d *nativeInput) ready(dragging bool, cursor *image.Point) error {
+	if swappedButtons() != d.swapped {
+		return ErrInputConflict
+	}
 	if err := d.target(dragging); err != nil {
 		return err
 	}
@@ -164,7 +174,7 @@ func (d *nativeInput) ready(dragging bool, cursor *image.Point) error {
 		return errStale
 	}
 	// Test for any held input once, with both hooks already attached.
-	// During a drag verify only our left button. Ignore key history.
+	// During a drag verify only our physical primary button. Ignore key history.
 	if d.watch.seen.Load() == 0 {
 		for vk := uintptr(1); vk < 255; vk++ {
 			if state, _, _ := inputState.Call(vk); state&0x8000 != 0 {
@@ -172,7 +182,11 @@ func (d *nativeInput) ready(dragging bool, cursor *image.Point) error {
 			}
 		}
 	} else if dragging {
-		if state, _, _ := inputState.Call(1); state&0x8000 == 0 {
+		primary := uintptr(1)
+		if d.swapped {
+			primary = 2
+		}
+		if state, _, _ := inputState.Call(primary); state&0x8000 == 0 {
 			return ErrInputConflict
 		}
 	}

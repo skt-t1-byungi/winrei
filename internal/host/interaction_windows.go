@@ -145,7 +145,7 @@ func (c *control) interact(ctx context.Context, q v1.Interaction) (*v1.Observati
 		<-interactionSlot
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second+time.Duration(q.WaitMS)*time.Millisecond)
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second+desktop.InputAllowance(q)+time.Duration(q.WaitMS)*time.Millisecond)
 	defer cancel()
 	type result struct {
 		obs v1.Observation

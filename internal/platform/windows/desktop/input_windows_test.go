@@ -229,3 +229,49 @@ func TestInputMovedDuringAdmission(t *testing.T) {
 		t.Fatal("moved during admission")
 	}
 }
+
+func TestInputPrimaryAndDouble(t *testing.T) {
+	for _, tc := range []struct {
+		kind, value string
+		want        []uint32
+	}{
+		{"click", "left", []uint32{mouseMove, rightDown, rightUp}},
+		{"click", "right", []uint32{mouseMove, leftDown, leftUp}},
+		{"click", "double", []uint32{mouseMove, rightDown, rightUp, rightDown, rightUp}},
+		{"drag", "", []uint32{mouseMove, rightDown, mouseMove, rightUp}},
+	} {
+		g, f := simulateInput()
+		g.swapped = true
+		if err := g.run(v1.Interaction{Kind: tc.kind, Value: tc.value}, image.Pt(40, 40), image.Pt(41, 40)); err != nil {
+			t.Fatal(err)
+		}
+		var flags []uint32
+		for _, event := range f.sent {
+			flags = append(flags, event.mouse.flags)
+		}
+		if !slices.Equal(flags, tc.want) || tc.value == "double" && !slices.Equal(f.batches, []int{1, 4}) {
+			t.Fatal(flags, f.batches)
+		}
+	}
+	g, f := simulateInput()
+	g.swapped = true
+	f.refuseAt = 2
+	if g.run(v1.Interaction{Kind: "drag"}, image.Pt(50, 40), image.Pt(50, 60)) == nil || !slices.Equal(f.sent[1:], []packet{button(rightDown), button(rightUp)}) {
+		t.Fatal("wrong cleanup on swapped desktop")
+	}
+}
+
+func TestInputElementChangedOnHover(t *testing.T) {
+	for _, kind := range []string{"click", "scroll"} {
+		g, f := simulateInput()
+		g.check = func() error {
+			if len(f.sent) > 0 {
+				return errStale
+			}
+			return nil
+		}
+		if g.run(v1.Interaction{Kind: kind, Element: "save"}, image.Pt(4, 5), image.Point{}) == nil || len(f.sent) != 1 || f.sent[0].mouse.flags != mouseMove {
+			t.Fatal("sent to replacement", kind)
+		}
+	}
+}

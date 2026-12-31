@@ -69,6 +69,7 @@ type inputDevice interface {
 
 type gesture struct {
 	device        inputDevice
+	swapped       bool
 	screen        image.Rectangle
 	check, before func() error
 	cursor        *image.Point
@@ -175,24 +176,27 @@ func (g *gesture) run(q v1.Interaction, from, to image.Point) (err error) {
 	if err := g.move(from); err != nil {
 		return err
 	}
+	// SendInput takes physical button flags. Keep the requested primary
+	// and secondary semantics, including the exact release on interruption.
+	down, up := uint32(leftDown), uint32(leftUp)
+	if (q.Kind == "click" && q.Value == "right") != g.swapped {
+		down, up = rightDown, rightUp
+	}
 	switch q.Kind {
 	case "hover":
 		return nil
 	case "scroll":
-		n, _ := strconv.Atoi(q.Value) // already checked by Interaction.Valid
+		n, _ := strconv.Atoi(q.Value)
 		return g.batch(nil, packet{mouse: mouseInput{flags: wheel, data: int32(n * 120)}})
 	case "click":
-		if q.Value == "right" {
-			return g.batch(nil, button(rightDown), button(rightUp))
-		}
 		if q.Value == "double" {
-			if err := g.batch(nil, button(leftDown), button(leftUp)); err != nil {
-				return err
-			}
+			// A control may briefly capture the mouse on the first click.
+			// Enqueue the two balanced pairs together as one gesture.
+			return g.batch(nil, button(down), button(up), button(down), button(up))
 		}
-		return g.batch(nil, button(leftDown), button(leftUp))
+		return g.batch(nil, button(down), button(up))
 	case "drag":
-		if err := g.batch(nil, button(leftDown)); err != nil {
+		if err := g.batch(nil, button(down)); err != nil {
 			return err
 		}
 		for _, p := range path {
@@ -201,7 +205,7 @@ func (g *gesture) run(q v1.Interaction, from, to image.Point) (err error) {
 				return err
 			}
 		}
-		return g.batch(nil, button(leftUp))
+		return g.batch(nil, button(up))
 	}
 	return errStale
 }
@@ -234,4 +238,13 @@ func (g *gesture) press(name string) error {
 		return g.batch(nil, keystroke(ctrl, 0, 0), down, up, keystroke(ctrl, 0, keyUp))
 	}
 	return g.batch(nil, down, up)
+}
+
+// InputAllowance bounds extra time spent checking focus for every rune.
+// All input, including the short-lived witness, remains time limited.
+func InputAllowance(q v1.Interaction) time.Duration {
+	if q.Kind != "type" {
+		return 0
+	}
+	return time.Duration(len(q.Value)) * 60 * time.Millisecond
 }
