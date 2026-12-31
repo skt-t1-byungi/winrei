@@ -124,6 +124,11 @@
     "zh-Hans": "WinReiHost 服务随 Windows 启动。登录时，启动项会检查账户，仅为所选账户启动工作进程并显示系统托盘图标。暂停状态会保留。",
     "zh-Hant": "WinReiHost 服務會隨 Windows 啟動。登入時，啟動項目會檢查帳戶，只為選定的帳戶開啟背景程式和通知區域圖示。暫停狀態會保留。"
   },
+  "Setup lists WinRei Host in Installed apps for all users on this PC.": {
+    "ja": "この PC のすべてのユーザーの「インストールされているアプリ」に WinRei Host を登録します。",
+    "zh-Hans": "在此电脑所有用户的“已安装的应用”中列出 WinRei Host。",
+    "zh-Hant": "在這部電腦所有使用者的「已安裝的應用程式」中列出 WinRei Host。"
+  },
   "Setup couldn’t check for running commands": {
     "ja": "実行中のコマンドがあるか確認できませんでした",
     "zh-Hans": "无法确认是否有命令正在运行",

@@ -35,17 +35,27 @@ func removalBackup(image service.Installation, external bool) (string, error) {
 		return "", at(service.StepRecords, errors.Join(service.ErrPreserved, err))
 	}
 	root, receipt := machinePaths(image.Path)
+	// A blocked retry may have staged a third version. Its receipt is
+	// valid but proves nothing about the file we would have to preserve.
+	validRecords := true
 	for _, suffix := range []string{incoming, previous} {
+		if _, e := os.Lstat(receipt + suffix); errors.Is(e, os.ErrNotExist) {
+			continue
+		}
 		next, err := readRecord(root, stageReceipt+suffix)
-		if err == nil && bytes.Equal(next, got[:]) {
+		if err != nil || len(next) != len(got) {
+			validRecords = false
+			continue
+		}
+		if bytes.Equal(next, got[:]) {
 			return "", nil
 		}
 	}
 	// Legacy rollback could consume the pending receipt before moving the
 	// failed image aside. Preserve the old external repair path only when
-	// the backup is verified and no modern records or pending evidence exist.
-	if external {
-		for _, path := range []string{filepath.Join(root, appsReceipt), filepath.Join(root, appsReceipt+incoming), receipt + incoming, receipt + previous} {
+	// the backup is verified and no Installed apps receipt exists.
+	if external && validRecords {
+		for _, path := range []string{filepath.Join(root, appsReceipt), filepath.Join(root, appsReceipt+incoming)} {
 			if _, e := os.Lstat(path); !errors.Is(e, os.ErrNotExist) {
 				return "", at(service.StepRecords, service.ErrPreserved)
 			}

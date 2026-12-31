@@ -199,7 +199,7 @@ func TestRemovalNeedsBothImages(t *testing.T) {
 // Older rollback code consumed the pending receipt before trying to move
 // the newer EXE aside. Only an external setup may recover that exact state.
 func TestLegacyRollbackRemoval(t *testing.T) {
-	for _, mode := range []string{"legacy", "edited", "collision", "bad-backup", "new-install", "pending", "extra-stream"} {
+	for _, mode := range []string{"legacy", "failed-retry", "edited", "collision", "bad-backup", "new-install", "pending", "extra-stream"} {
 		t.Run(mode, func(t *testing.T) {
 			f := newUpdateFixture(t)
 			root, receipt := machinePaths(f.old.Path)
@@ -214,6 +214,24 @@ func TestLegacyRollbackRemoval(t *testing.T) {
 			}
 			if err := deploy(f.source, f.next, imageFileACL(f.in.owner)); err != nil {
 				t.Fatal(err)
+			}
+			if mode == "failed-retry" {
+				// A legacy rollback left the old receipt and backup but no
+				// record of the replacement. Retry with a third version.
+				src, hash := syntheticImage(t, "third version")
+				held, err := os.Open(f.old.Path) // withhold delete sharing
+				if err != nil {
+					t.Fatal(err)
+				}
+				err = f.in.update(t.Context(), f.old, service.Installation{Path: f.old.Path, Digest: hash}, src)
+				held.Close()
+				if !errors.Is(err, ErrHalfway) {
+					t.Fatal("expected a blocked retry", err)
+				}
+				have, e := readRecord(root, stageReceipt+incoming)
+				if e != nil || len(have) != len(hash) || [32]byte(have) != hash {
+					t.Fatal("missing retry receipt", e)
+				}
 			}
 			special := map[string]string{"bad-backup": f.old.Path + previous, "pending": receipt + incoming, "extra-stream": f.old.Path + ":notes"}
 			if path := special[mode]; path != "" {
@@ -234,7 +252,7 @@ func TestLegacyRollbackRemoval(t *testing.T) {
 				t.Fatal(err)
 			}
 			dest, err := removalBackup(f.old, true)
-			if mode != "legacy" && mode != "edited" && mode != "collision" {
+			if mode == "bad-backup" || mode == "new-install" || mode == "pending" || mode == "extra-stream" {
 				if !errors.Is(err, service.ErrPreserved) {
 					t.Fatal("unverified removal", err)
 				}

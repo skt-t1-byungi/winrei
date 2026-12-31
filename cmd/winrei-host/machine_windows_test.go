@@ -41,6 +41,9 @@ func TestPlanText(t *testing.T) {
 		if !strings.Contains(text, loginText(lang)) {
 			t.Error("automatic startup omitted from install consent")
 		}
+		if !strings.Contains(text, appsText(lang)) {
+			t.Error(lang, "Installed apps omitted from install consent")
+		}
 		for _, want := range append(consent[lang], "synthetic", "Office", "Wi-Fi", "Public", p.Dir, "WinReiHost-Enrollment", "49731", "WinReiHost-SSH", "49732", "SHA-256", "--machine-remove") {
 			if !strings.Contains(text, want) {
 				t.Error(lang, "missing", want)
@@ -63,6 +66,9 @@ func TestUpdateText(t *testing.T) {
 		text := updateText(old, next, lang)
 		if !strings.Contains(text, loginText(lang)) {
 			t.Error("automatic startup omitted from update consent")
+		}
+		if !strings.Contains(text, appsText(lang)) {
+			t.Error(lang, "Installed apps omitted from update consent")
 		}
 		for _, want := range append(kept[lang], old.Path, "AB00", "CD00", "WinReiHost") {
 			if !strings.Contains(text, want) {

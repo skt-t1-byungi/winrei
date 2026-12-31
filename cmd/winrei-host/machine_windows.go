@@ -242,6 +242,7 @@ func planText(p setup.Plan, lang string) string {
 	line("- Program folder %s", "- 프로그램 폴더 %s", p.Dir)
 	line("- Windows service WinReiHost with its own limited account and profile folder", "- Windows 서비스 WinReiHost (전용 제한 계정과 프로필 폴더 사용)")
 	b.WriteString("- " + loginText(lang) + "\r\n")
+	b.WriteString("- " + appsText(lang) + "\r\n")
 	for _, r := range p.Rules {
 		line("- Firewall rule %s: inbound TCP %d, this service, %s, %s profile, local subnet only", "- 방화벽 규칙 %s: 인바운드 TCP %d, 이 서비스만, %s, %s 프로필, 같은 로컬 네트워크만", r.ID, r.Port, r.Interface, r.Profile)
 	}
@@ -252,6 +253,10 @@ func planText(p setup.Plan, lang string) string {
 	line("Unsigned preview. Program SHA-256: %X", "서명되지 않은 미리보기입니다. 프로그램 SHA-256: %X", p.Digest)
 	line("Remove WinRei Host from Installed apps in Windows Settings or run this program with --machine-remove.", "Windows 설정의 설치된 앱에서 WinRei Host를 제거하거나 이 프로그램을 --machine-remove 옵션으로 실행하세요.")
 	return b.String()
+}
+
+func appsText(lang string) string {
+	return pick(lang, "Setup lists WinRei Host in Installed apps for all users on this PC.", "이 PC의 모든 사용자가 ‘설치된 앱’에서 WinRei Host를 볼 수 있도록 등록합니다.")
 }
 
 func loginText(lang string) string {
@@ -298,7 +303,7 @@ func approveUpdate(old, next service.Installation, activity setup.Activity, revi
 
 func updateText(old, next service.Installation, lang string) string {
 	return fmt.Sprintf(pick(lang, "Update WinRei Host?\r\n\r\nThis replaces %s and restarts the WinReiHost service. Approved Macs, the pause state, firewall rules and workspaces stay. Finish running commands first. One that is still running continues, but Macs can’t connect until it ends and you open WinRei Host again.\r\n\r\nIf the new version doesn’t start, the previous one is put back.\r\n\r\nUnsigned preview.\r\nInstalled SHA-256: %X\r\nNew SHA-256: %X",
-		"WinRei Host를 업데이트할까요?\r\n\r\n%s 파일을 바꾸고 WinReiHost 서비스를 다시 시작합니다. 승인한 Mac, 일시 중지 상태, 방화벽 규칙, 작업 폴더는 그대로 유지됩니다. 실행 중인 명령이 없을 때 진행하세요. 남은 명령은 계속 실행되지만, 끝난 뒤 WinRei Host를 다시 열어야 Mac이 연결할 수 있습니다.\r\n\r\n새 버전이 시작되지 않으면 이전 버전으로 되돌립니다.\r\n\r\n서명되지 않은 미리보기입니다.\r\n설치된 SHA-256: %X\r\n새 SHA-256: %X"), old.Path, old.Digest, next.Digest) + "\r\n\r\n" + loginText(lang)
+		"WinRei Host를 업데이트할까요?\r\n\r\n%s 파일을 바꾸고 WinReiHost 서비스를 다시 시작합니다. 승인한 Mac, 일시 중지 상태, 방화벽 규칙, 작업 폴더는 그대로 유지됩니다. 실행 중인 명령이 없을 때 진행하세요. 남은 명령은 계속 실행되지만, 끝난 뒤 WinRei Host를 다시 열어야 Mac이 연결할 수 있습니다.\r\n\r\n새 버전이 시작되지 않으면 이전 버전으로 되돌립니다.\r\n\r\n서명되지 않은 미리보기입니다.\r\n설치된 SHA-256: %X\r\n새 SHA-256: %X"), old.Path, old.Digest, next.Digest) + "\r\n\r\n" + loginText(lang) + "\r\n" + appsText(lang)
 }
 
 type shellExecuteInfo struct {
