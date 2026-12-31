@@ -96,6 +96,9 @@ func gitRules(ctx context.Context, root string, cfg config) (rules *liveRules, e
 	} else if info.Mode().IsRegular() {
 		extra = append(extra, gitDir)
 	}
+	// Linked worktrees can redirect info/exclude and shared config
+	// without changing the project .git pointer or the per-worktree HEAD.
+	extra = append(extra, filepath.Join(filepath.Dir(parts[5]), "commondir"))
 	for _, name := range append(parts[2:], extra...) {
 		if !filepath.IsAbs(name) {
 			return nil, errGitRules

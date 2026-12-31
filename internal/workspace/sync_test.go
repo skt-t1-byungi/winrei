@@ -738,3 +738,45 @@ func TestLiveSyncNewGitRootDuringUpload(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestLiveSyncWorktreeRedirect(t *testing.T) {
+	workspacetest.Home(t)
+	for _, launch := range []bool{true, false} {
+		opts, h, _ := pair(t)
+		opts.GrantLive = launch
+		opts.Live = !launch
+		main, other := t.TempDir(), t.TempDir()
+		git := func(root string, args ...string) string {
+			c := exec.Command("git", args...)
+			c.Dir = root
+			b, e := c.CombinedOutput()
+			if e != nil {
+				t.Fatal(args, e, string(b))
+			}
+			return strings.TrimSpace(string(b))
+		}
+		git(main, "init", "-q")
+		git(main, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "test", "--allow-empty")
+		git(main, "worktree", "add", "-q", "--detach", opts.Root)
+		git(other, "init", "-q")
+		put(t, other, ".git/info/exclude", "b\n")
+		dir := git(opts.Root, "rev-parse", "--absolute-git-dir")
+		put(t, opts.Root, "a", "one")
+		put(t, opts.Root, "b", "two")
+		var sent []string
+		peer := inject{h, func(l workspace.Lease) workspace.Lease {
+			return fault{Lease: l, stage: func(f workspace.File, r io.Reader) io.Reader {
+				sent = append(sent, f.Path)
+				if f.Path == "a" {
+					put(t, dir, "commondir", filepath.Join(other, ".git")+"\n")
+					git(opts.Root, "check-ignore", "-q", "b")
+				}
+				return r
+			}}
+		}}
+		e := workspace.Sync(t.Context(), opts, peer, nil)
+		if len(sent) != 1 || sent[0] != "a" || e == nil {
+			t.Fatalf("launch=%v sent=%v err=%v", launch, sent, e)
+		}
+	}
+}
