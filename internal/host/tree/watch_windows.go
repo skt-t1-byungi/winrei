@@ -25,7 +25,7 @@ type Watch struct {
 	dir     *directoryWatch
 	input   string
 	armed   time.Time
-	managed map[string]bool
+	managed map[string]bool // true for a file, false for a managed directory
 }
 
 type directoryWatch struct {
@@ -93,8 +93,13 @@ func (w *Watch) Confirm(input string, files []ws.File) {
 	w.input = input
 	w.managed = make(map[string]bool, len(files))
 	for _, f := range files {
-		for p := strings.ToUpper(norm.NFC.String(f.Path)); p != "." && !w.managed[p]; p = path.Dir(p) {
-			w.managed[p] = true
+		name := strings.ToUpper(norm.NFC.String(f.Path))
+		w.managed[name] = true
+		for p := path.Dir(name); p != "."; p = path.Dir(p) {
+			if _, seen := w.managed[p]; seen {
+				break
+			}
+			w.managed[p] = false
 		}
 	}
 }
@@ -173,7 +178,7 @@ func (w *Watch) clean(t *Tree, writes map[string]ws.File) bool {
 	if !d.same(work) {
 		return false
 	}
-	outputs := make(map[string]bool)
+	checks := make(map[string]mode)
 	for range 8 {
 		var n uint32
 		err := windows.GetOverlappedResult(d.handle, &d.io, &n, false)
@@ -181,15 +186,15 @@ func (w *Watch) clean(t *Tree, writes map[string]ws.File) bool {
 			// Even a name without "~" can be a custom DOS alias. Ignore
 			// output activity only after checking the long name on a
 			// real, non-reparsed handle. Missing or moved means rescan.
-			for name := range outputs {
-				f, err := at(root, workPath(name), outputIdentity, false)
+			for name, kind := range checks {
+				f, err := at(root, workPath(name), kind, false)
 				if err != nil || f.Close() != nil {
 					return false
 				}
 			}
 			return true
 		}
-		if err != nil || n > uint32(len(d.buffer)) || !w.expected(d.buffer[:n], writes, outputs) || !d.listen() {
+		if err != nil || n > uint32(len(d.buffer)) || !w.expected(d.buffer[:n], writes, checks) || !d.listen() {
 			return false
 		}
 	}
@@ -198,7 +203,7 @@ func (w *Watch) clean(t *Tree, writes map[string]ws.File) bool {
 
 // Ignore only exact paths being independently rehashed and unrelated output
 // files. Short names, streams, malformed records and aliases require a scan.
-func (w *Watch) expected(b []byte, writes map[string]ws.File, outputs map[string]bool) bool {
+func (w *Watch) expected(b []byte, writes map[string]ws.File, checks map[string]mode) bool {
 	for len(b) >= 12 {
 		next, action, n := binary.LittleEndian.Uint32(b), binary.LittleEndian.Uint32(b[4:]), binary.LittleEndian.Uint32(b[8:])
 		if n == 0 || n%2 != 0 || n > uint32(len(b)-12) || action < 1 || action > 5 {
@@ -213,11 +218,18 @@ func (w *Watch) expected(b []byte, writes map[string]ws.File, outputs map[string
 			return false
 		}
 		if _, ok := writes[name]; !ok {
-			if w.managed[strings.ToUpper(norm.NFC.String(name))] {
-				return false
+			kind := outputIdentity
+			if file, managed := w.managed[strings.ToUpper(norm.NFC.String(name))]; managed {
+				// NTFS can notify the parent's last write when a child is
+				// replaced. Reopen that exact directory without reparsing.
+				// Renamed, removed or replaced ancestors always invalidate.
+				if file || action != windows.FILE_ACTION_MODIFIED {
+					return false
+				}
+				kind = directory
 			}
-			outputs[name] = true
-			if len(outputs) > 64 {
+			checks[name] = kind
+			if len(checks) > 64 {
 				return false
 			}
 		}

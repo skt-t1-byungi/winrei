@@ -9,6 +9,7 @@ import (
 	"unicode/utf16"
 
 	ws "github.com/skt-t1-byungi/winrei/internal/workspace"
+	"golang.org/x/sys/windows"
 )
 
 func TestLiveSyncWatch(t *testing.T) {
@@ -74,7 +75,7 @@ func TestLiveSyncWatch(t *testing.T) {
 
 func TestLiveSyncWatchRecords(t *testing.T) {
 	w := Watch{managed: map[string]bool{"SRC": true, "SRC/INPUT": true}}
-	expected := func(b []byte, writes map[string]ws.File) bool { return w.expected(b, writes, map[string]bool{}) }
+	expected := func(b []byte, writes map[string]ws.File) bool { return w.expected(b, writes, map[string]mode{}) }
 	writes := map[string]ws.File{"src/input": {}}
 	record := func(name string) []byte {
 		u := utf16.Encode([]rune(name))
@@ -86,10 +87,20 @@ func TestLiveSyncWatchRecords(t *testing.T) {
 		}
 		return b
 	}
+	w.managed["SRC"] = false
+	checks := map[string]mode{}
+	if !w.expected(record("src"), nil, checks) || checks["src"] != directory {
+		t.Fatal("unchecked parent modification")
+	}
+	rename := record("src")
+	binary.LittleEndian.PutUint32(rename[4:], 4)
+	if expected(rename, nil) {
+		t.Fatal("ignored parent rename")
+	}
 	if !expected(record("src/input"), writes) || !expected(record("app.log"), nil) {
 		t.Fatal("rechecked update or unmanaged output")
 	}
-	for _, name := range []string{"src", "SRC/Input", "src/inpu~1", "..", "src/input:other", "src/../other", "a\x00b", ""} {
+	for _, name := range []string{"SRC/Input", "src/inpu~1", "..", "src/input:other", "src/../other", "a\x00b", ""} {
 		if expected(record(name), writes) {
 			t.Fatalf("ignored %q", name)
 		}
@@ -113,4 +124,49 @@ func TestLiveSyncWatchRecords(t *testing.T) {
 	if expected(append(b, record("src/input")...), nil) {
 		t.Fatal("ignored second record")
 	}
+}
+
+// Keep synthetic native event names in CI diagnostics. A directory can
+// also be reported modified when a file moves in or out of that directory.
+func TestLiveSyncWatchNestedMoves(t *testing.T) {
+	tr, dir := workspace(t)
+	const parent = "한글 작업 공간"
+	const name = parent + "/둘.txt"
+	if err := os.Mkdir(filepath.Join(dir, parent), 0700); err != nil {
+		t.Fatal(err)
+	}
+	put(t, dir, name, []byte("old"))
+	put(t, tr.base, "incoming", []byte("new"))
+	var w Watch
+	defer w.Close()
+	w.Begin(tr)
+	w.Confirm("base", []ws.File{{Path: name}})
+	if !w.Check(tr, "base", nil) {
+		t.Fatal("arm")
+	}
+	target := filepath.Join(dir, name)
+	if err := os.Rename(target, filepath.Join(tr.base, "backup")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(tr.base, "incoming"), target); err != nil {
+		t.Fatal(err)
+	}
+	d := w.dir
+	writes := map[string]ws.File{name: {}}
+	for i := range 8 {
+		var n uint32
+		err := windows.GetOverlappedResult(d.handle, &d.io, &n, false)
+		if err == windows.ERROR_IO_INCOMPLETE && i > 0 {
+			return
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		b := d.buffer[:n]
+		t.Logf("native nested records %x", b)
+		if !w.expected(b, writes, map[string]mode{}) || !d.listen() {
+			t.Fatal("invalidated on own move")
+		}
+	}
+	t.Fatal("too many notifications")
 }
