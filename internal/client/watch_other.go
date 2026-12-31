@@ -2,4 +2,4 @@
 
 package client
 
-func watchChanges(string) (func() bool, func()) { return nil, func() {} }
+func watchChanges(string) (func() watchEvents, func()) { return nil, func() {} }

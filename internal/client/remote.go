@@ -57,6 +57,7 @@ type channel interface {
 // Only a copy for one Run or Settle may hold a lease. Evidence and lookup
 // always open a fresh, independently scoped connection.
 type remote struct {
+	watching bool
 	open     func(context.Context, contract.Key, []string) (channel, error)
 	launch   *Launch
 	settling bool
@@ -218,6 +219,8 @@ func (h *remote) Start(ctx context.Context, cmd Launch) (contract.Result, error)
 }
 
 type wireLease struct {
+	changes         bool
+	paths           []string
 	delta           bool
 	base            []workspace.File
 	conn            channel

@@ -22,7 +22,11 @@ func (c *console) syncFiles(ctx context.Context, cli client.Client, id string, w
 				client.SyncResult
 			}{"verified", c.name(), r})
 		}
-		_, err := fmt.Fprintf(c.out, "winrei: %s · %s · files verified · %d sent (%d bytes), %d removed\n", pcName(c.pc), short(r.RunID), r.Sent, r.Bytes, r.Deleted)
+		scope := "files verified"
+		if r.Scope == "changes" {
+			scope = "changed files verified"
+		}
+		_, err := fmt.Fprintf(c.out, "winrei: %s · %s · %s · %d sent (%d bytes), %d removed\n", pcName(c.pc), short(r.RunID), scope, r.Sent, r.Bytes, r.Deleted)
 		return err
 	}
 	var err error

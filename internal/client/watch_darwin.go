@@ -6,25 +6,63 @@ package client
 #cgo LDFLAGS: -framework CoreServices -framework CoreFoundation
 #include <CoreServices/CoreServices.h>
 #include <dispatch/dispatch.h>
-#include <stdatomic.h>
 #include <stdlib.h>
+#include <string.h>
 
-// A single recursive stream, regardless of the number of files. Even a
-// coalesced or dropped event is enough to request a complete scan.
+// Only the serial dispatch queue accesses pending. Bound both copying and
+// retained memory even when a checkout invalidates the entire project.
+typedef struct {
+    bool full;
+    size_t used;
+    char paths[65536];
+} batch;
 typedef struct {
     FSEventStreamRef stream;
     dispatch_queue_t queue;
-    atomic_bool dirty;
+    batch pending;
 } changes;
 
 static void markChanged(ConstFSEventStreamRef stream, void *info, size_t count,
     void *paths, const FSEventStreamEventFlags flags[], const FSEventStreamEventId ids[]) {
-    atomic_store(&((changes *)info)->dirty, true);
+    batch *p = &((changes *)info)->pending;
+    const uint32_t invalid =
+        kFSEventStreamEventFlagMustScanSubDirs | kFSEventStreamEventFlagUserDropped |
+        kFSEventStreamEventFlagKernelDropped | kFSEventStreamEventFlagEventIdsWrapped |
+        kFSEventStreamEventFlagRootChanged | kFSEventStreamEventFlagMount |
+        kFSEventStreamEventFlagUnmount | kFSEventStreamEventFlagItemIsDir |
+        kFSEventStreamEventFlagItemIsSymlink | kFSEventStreamEventFlagItemIsHardlink |
+        kFSEventStreamEventFlagItemIsLastHardlink;
+    for (size_t i = 0; i < count && !p->full; i++) {
+        if ((flags[i] & invalid) || !(flags[i] & kFSEventStreamEventFlagItemIsFile)) {
+            p->full = true;
+            return;
+        }
+        const char *path = ((char **)paths)[i];
+        size_t n = strlen(path) + 1;
+        if (n > sizeof(p->paths) - p->used) {
+            p->full = true;
+            return;
+        }
+        memcpy(p->paths+p->used, path, n);
+        p->used += n;
+    }
 }
 
-static bool takeChanges(changes *w) { return atomic_exchange(&w->dirty, false); }
+typedef struct { changes *w; batch *out; } request;
+static void collect(void *info) {
+    request *r = info;
+    batch *p = &r->w->pending;
+    r->out->full = p->full;
+    r->out->used = p->used;
+    memcpy(r->out->paths, p->paths, p->used);
+    p->used = 0;
+    p->full = false;
+}
+static void takeChanges(changes *w, batch *out) {
+    request r = { w, out };
+    dispatch_sync_f(w->queue, &r, collect);
+}
 static void drained(void *info) {}
-
 static void stopChanges(changes *w) {
     if (w->stream) {
         FSEventStreamInvalidate(w->stream);
@@ -43,11 +81,10 @@ static changes *startChanges(const char *root) {
     CFRelease(path);
     changes *w = calloc(1, sizeof(*w));
     if (!w) { CFRelease(paths); return NULL; }
-    atomic_init(&w->dirty, false);
     w->queue = dispatch_queue_create("winrei.files", DISPATCH_QUEUE_SERIAL);
     FSEventStreamContext ctx = { .info = w };
     w->stream = FSEventStreamCreate(NULL, markChanged, &ctx, paths, kFSEventStreamEventIdSinceNow,
-        0.08, kFSEventStreamCreateFlagWatchRoot | kFSEventStreamCreateFlagFileEvents);
+        0.025, kFSEventStreamCreateFlagWatchRoot | kFSEventStreamCreateFlagFileEvents);
     CFRelease(paths);
     if (w->stream) {
         FSEventStreamSetDispatchQueue(w->stream, w->queue);
@@ -60,12 +97,22 @@ static changes *startChanges(const char *root) {
 import "C"
 import "unsafe"
 
-func watchChanges(root string) (func() bool, func()) {
+func watchChanges(root string) (func() watchEvents, func()) {
 	path := C.CString(root)
 	defer C.free(unsafe.Pointer(path))
 	w := C.startChanges(path)
 	if w == nil {
 		return nil, func() {}
 	}
-	return func() bool { return bool(C.takeChanges(w)) }, func() { C.FSEventStreamStop(w.stream); C.stopChanges(w) }
+	var b C.batch
+	return func() watchEvents {
+		C.takeChanges(w, &b)
+		if bool(b.full) {
+			return watchEvents{full: true}
+		}
+		if b.used == 0 {
+			return watchEvents{}
+		}
+		return watchPaths(root, C.GoStringN(&b.paths[0], C.int(b.used)))
+	}, func() { C.FSEventStreamStop(w.stream); C.stopChanges(w) }
 }

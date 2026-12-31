@@ -29,17 +29,21 @@ type SyncResult struct {
 	Sent    int    `json:"sent"`
 	Deleted int    `json:"deleted"`
 	Bytes   int64  `json:"bytes"`
+	// When Scope is "changes", only Paths were verified against both disks.
+	// InputID identifies the resulting ordered input, not a fresh tree audit.
+	Scope string   `json:"scope,omitempty"`
+	Paths []string `json:"paths,omitempty"`
 }
 
 type syncHost interface {
 	AcquireSync(context.Context, v1.Target) (workspace.Lease, error)
 }
 
-// Only a successful watch checkpoint can supply a dictionary to a later
-// poll. It is not a substitute for inspecting either side.
+// Only an attached watcher can reuse a successful in-memory checkpoint.
+// Never reset the full reconciliation deadline on incremental success.
 type watchBase struct {
-	input string
-	files []workspace.File
+	manifest  workspace.Manifest
+	fullAfter time.Time
 }
 
 type syncPeer struct {
@@ -61,7 +65,16 @@ func (p syncPeer) Acquire(ctx context.Context, device, workspaceID string) (work
 
 func (h *remote) AcquireSync(ctx context.Context, target v1.Target) (workspace.Lease, error) {
 	caps := []string{"workspace", v1.SyncCapability}
-	conn, err := h.open(ctx, target.Key, append(caps, v1.DeltaCapability))
+	deltaCaps := append(caps, v1.DeltaCapability)
+	want := deltaCaps
+	if h.watching {
+		want = append(want, v1.ChangesCapability)
+	}
+	conn, err := h.open(ctx, target.Key, want)
+	changes := h.watching && err == nil
+	if h.watching && errors.Is(err, sshwire.Fault("unsupported")) {
+		conn, err = h.open(ctx, target.Key, deltaCaps)
+	}
 	delta := err == nil
 	if errors.Is(err, sshwire.Fault("unsupported")) {
 		// Only retry the hello, before any lease or operation exists.
@@ -78,7 +91,7 @@ func (h *remote) AcquireSync(ctx context.Context, target v1.Target) (workspace.L
 		conn.Close()
 		return nil, err
 	}
-	h.lease = &wireLease{conn: conn, ref: ref, delta: delta}
+	h.lease = &wireLease{conn: conn, ref: ref, delta: delta, changes: changes}
 	return h.lease, nil
 }
 
@@ -107,7 +120,7 @@ func (c Client) Sync(ctx context.Context, id string) (SyncResult, error) {
 	if err != nil {
 		return SyncResult{}, err
 	}
-	return c.sync(ctx, t, &watchBase{})
+	return c.sync(ctx, t, nil, nil)
 }
 
 type SyncConflict struct {
@@ -118,7 +131,7 @@ type SyncConflict struct {
 func (e SyncConflict) Error() string { return e.Files.Error() }
 func (e SyncConflict) Unwrap() error { return e.Files }
 
-func (c Client) sync(ctx context.Context, job activity.Entry, previous *watchBase) (SyncResult, error) {
+func (c Client) sync(ctx context.Context, job activity.Entry, previous *watchBase, paths []string) (SyncResult, error) {
 	var result SyncResult
 	k := keyFor(job)
 	t := v1.Target{Key: k, RunID: job.RunID}
@@ -134,7 +147,7 @@ func (c Client) sync(ctx context.Context, job activity.Entry, previous *watchBas
 		return result, err
 	}
 	if base, ok := c.Host.(*remote); ok {
-		c.Host = &remote{open: base.open}
+		c.Host = &remote{open: base.open, watching: previous != nil}
 	}
 	h, ok := c.Host.(syncHost)
 	if !ok {
@@ -145,10 +158,14 @@ func (c Client) sync(ctx context.Context, job activity.Entry, previous *watchBas
 	if err := c.prepare(ctx, &w, k); err != nil {
 		return result, err
 	}
-	w.LastVerified = previous.input
-	var proposed []workspace.File
+	var base workspace.Manifest
+	if previous != nil {
+		base = previous.manifest
+		w.LastVerified = base.InputID
+	}
+	var proposed workspace.Manifest
 	w.CheckInput = func(m workspace.Manifest) error {
-		proposed = m.Files
+		proposed = m
 		if m.SelectionID != job.LiveSelection {
 			return workspace.ErrSelectionChanged
 		}
@@ -157,7 +174,33 @@ func (c Client) sync(ctx context.Context, job activity.Entry, previous *watchBas
 		}
 		return nil
 	}
-	err = workspace.Sync(ctx, w, syncPeer{host: h, target: t, base: previous.files}, func(v workspace.Verified) error {
+	peer := syncPeer{host: h, target: t, base: base.Files}
+	if _, remoteHost := h.(*remote); remoteHost && len(paths) != 0 && base.InputID != "" && time.Now().Before(previous.fullAfter) {
+		lease, e := peer.Acquire(ctx, k.DeviceID, k.WorkspaceID)
+		if e != nil {
+			return result, e
+		}
+		l := lease.(*wireLease)
+		next, verified, e := workspace.Manifest{}, workspace.Verified{}, workspace.ErrFullSync
+		if l.changes {
+			next, verified, e = workspace.SyncChanges(ctx, w, l, base, paths)
+		}
+		if closeErr := l.Close(); closeErr != nil {
+			return result, errors.Join(e, closeErr)
+		}
+		if e == nil {
+			if verified.InputID != "" {
+				previous.manifest = next
+				result = SyncResult{RunID: t.RunID, InputID: verified.InputID, Sent: verified.Sent, Bytes: verified.Bytes, Scope: "changes", Paths: l.paths}
+			}
+			return result, nil
+		}
+		// Only a pre-stage decline permits a new, normal reconciliation.
+		if e != workspace.ErrFullSync {
+			return result, e
+		}
+	}
+	err = workspace.Sync(ctx, w, peer, func(v workspace.Verified) error {
 		result = SyncResult{RunID: t.RunID, InputID: v.InputID, Sent: v.Sent, Deleted: v.Deleted, Bytes: v.Bytes}
 		return nil
 	})
@@ -175,15 +218,14 @@ func (c Client) sync(ctx context.Context, job activity.Entry, previous *watchBas
 	if err != nil {
 		return SyncResult{}, err
 	}
-	if result.InputID != "" {
-		*previous = watchBase{input: result.InputID, files: proposed}
+	if previous != nil {
+		*previous = watchBase{manifest: proposed, fullAfter: time.Now().Add(30 * time.Second)}
 	}
 	return result, nil
 }
 
-// Watch subscribes before the first reconciliation. One dirty bit coalesces
-// bursts, including saves during a transfer. Notifications never supply paths
-// or bytes. Periodic reconciliation catches lost events and remote-only edits.
+// Watch subscribes before the first full inspection. A lost event cannot
+// authorize a deletion. The fixed full-scan deadline also covers PC-only edits.
 func (c Client) Watch(ctx context.Context, id string, emit func(SyncResult) error) error {
 	if emit == nil {
 		return errors.New("missing sync observer")
@@ -203,17 +245,15 @@ func (c Client) Watch(ctx context.Context, id string, emit func(SyncResult) erro
 	}
 	changed, stop := watchChanges(root)
 	defer stop()
-	interval := 30 * time.Second
-	if changed == nil {
-		interval = 2 * time.Second
-	}
+	var paths []string
 	var previous watchBase
 	retries, sourceRetries := 0, 0
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		r, err := c.sync(ctx, t, &previous)
+		r, err := c.sync(ctx, t, &previous, paths)
+		paths = nil
 		if err != nil {
 			previous = watchBase{} // require a new confirmation even if the last reply was lost
 			// Every retry starts with a new reservation and full inventory. Never
@@ -245,11 +285,10 @@ func (c Client) Watch(ctx context.Context, id string, emit func(SyncResult) erro
 				return err
 			}
 		}
-		next := time.Now().Add(interval)
 		for {
-			delay := interval
+			delay := 2 * time.Second
 			if changed != nil {
-				delay = 100 * time.Millisecond
+				delay = 25 * time.Millisecond
 			}
 			select {
 			case <-ctx.Done():
@@ -260,7 +299,12 @@ func (c Client) Watch(ctx context.Context, id string, emit func(SyncResult) erro
 				return ctx.Err()
 			case <-time.After(delay):
 			}
-			if changed == nil || changed() || !time.Now().Before(next) {
+			if changed == nil || !time.Now().Before(previous.fullAfter) {
+				break
+			}
+			batch := changed()
+			if batch.full || len(batch.paths) != 0 {
+				paths = batch.paths
 				break
 			}
 		}
@@ -294,4 +338,26 @@ func (l *wireLease) inspectDelta(ctx context.Context, files []workspace.File) (v
 		return v1.Inventory{}, nil
 	}
 	return v1.Inventory{SnapshotID: r.SnapshotID, Owned: base, Current: base}, nil
+}
+
+// InspectChanges uses a separate capability because the existing delta reply
+// attests to every managed path. Only the all-empty reply requests a full scan.
+func (l *wireLease) InspectChanges(ctx context.Context, base, files []workspace.File) (bool, error) {
+	d, ok := v1.NewDelta(l.ref.LeaseID, base, files)
+	if !l.changes || !ok || len(d.Updates) == 0 {
+		return false, nil
+	}
+	q := v1.Changes(d)
+	var r v1.ChangesInventory
+	if err := l.conn.Call(ctx, "inspect-changes", &q, &r); err != nil {
+		return false, err
+	}
+	if r == (v1.ChangesInventory{}) {
+		return false, nil
+	}
+	l.snapshot, l.proposal, l.owned = r.SnapshotID, files, base
+	for _, update := range q.Updates {
+		l.paths = append(l.paths, update.Path)
+	}
+	return true, nil
 }
