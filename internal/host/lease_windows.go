@@ -105,7 +105,7 @@ func (h *Host) Acquire(who access.Principal, q v1.Acquire) (*Lease, error) {
 	return l, nil
 }
 
-// acquireSync cannot create a project, recover a pending journal, start a
+// acquireSync cannot create a project, roll back an interrupted move, start a
 // command or replace a job. Serialize writes with every other lease while
 // the original job keeps its workspace lock, receipt and execution fence.
 func (h *Host) acquireSync(who access.Principal, target v1.Target) (*Lease, error) {
@@ -216,7 +216,12 @@ func (l *Lease) Inspect(q v1.Inspect) (v1.Inventory, error) {
 	if err != nil {
 		return empty, v1.ErrFrame
 	}
-	v, err := l.tree.Observe(files, l.lock != nil)
+	var v *tree.View
+	if l.live != nil {
+		v, err = l.tree.ObserveLive(files)
+	} else {
+		v, err = l.tree.Observe(files, l.lock != nil)
+	}
 	if errors.Is(err, tree.ErrLimit) {
 		return empty, ErrCapacity
 	}

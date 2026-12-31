@@ -31,8 +31,19 @@ func describe(name string, d digest, size int64) ws.File {
 }
 
 // Observe requires the workspace lock or a writer reservation for a
-// replacement or live update. Only an exclusive owner may recover a journal.
+// replacement. Only an exclusive owner may recover an interrupted move.
 func (t *Tree) Observe(files []File, recoverPending bool) (*View, error) {
+	return t.observe(files, recoverPending, false)
+}
+
+// ObserveLive requires a writer reservation for the running job. A retired
+// journal already records the committed ownership. Its only remaining work
+// is verified private backup cleanup, which may have hit a sharing violation.
+func (t *Tree) ObserveLive(files []File) (*View, error) {
+	return t.observe(files, false, true)
+}
+
+func (t *Tree) observe(files []File, recoverPending, live bool) (*View, error) {
 	root, err := t.root()
 	if err != nil {
 		return nil, err
@@ -43,9 +54,11 @@ func (t *Tree) Observe(files []File, recoverPending bool) (*View, error) {
 		return nil, err
 	}
 	if len(s.Pending) > 0 {
-		if !recoverPending {
+		if !recoverPending && !(live && s.Phase == "retired") {
 			return nil, errPending
 		}
+		// For retired records rollback only validates IDs and calls
+		// finishCleanup. It never moves files in the execution copy.
 		if err := t.rollback(root, s); err != nil {
 			return nil, err
 		}

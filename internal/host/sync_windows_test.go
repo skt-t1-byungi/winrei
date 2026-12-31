@@ -288,3 +288,71 @@ func TestLiveSyncAfterDirectExit(t *testing.T) {
 		t.Fatal("updated a descendant", err)
 	}
 }
+
+// A transient lock may outlive the move and ownership commit. Inspect the
+// same job again once the private backup can be verified and removed.
+func TestLiveSyncRetiredCleanup(t *testing.T) {
+	h, who, r, in := fixture(t, "wait")
+	l := acquireLease(t, h, who, r)
+	l.allowSync = true
+	commitLease(t, l, in)
+	job, _, err := l.Start(t.Context(), v1.Start{LeaseID: l.ID, Request: r, Mode: "background"})
+	if err != nil || job == nil {
+		t.Fatal("start", err)
+	}
+	defer killLive(job)
+	target := v1.Target{Key: r.Key, RunID: job.ID()}
+	update, err := h.acquireSync(who, target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer update.Close()
+	path := in.Files[0].Path
+	next := []byte("edited")
+	in.Files[0] = fileOf(path, next)
+	in.Payload = map[string][]byte{path: next}
+	_, commit := proposed(t, update, in.Files)
+	var held *os.File
+	defer func() {
+		if held != nil {
+			held.Close()
+		}
+	}()
+	h.authority = betweenMoves{h.Policy, func() {
+		// At the end of ownership publication the move handles have
+		// closed. Simulate a reader that denies deletion of the backup.
+		names, _ := filepath.Glob(filepath.Join(l.base, "*.old"))
+		if len(names) == 1 && held == nil {
+			held, _ = os.Open(names[0])
+		}
+	}}
+	v, err := update.Commit(t.Context(), commit, streamsFor(in))
+	h.authority = nil
+	if held == nil || !errors.Is(err, ErrConflict) || v.InputID != "" {
+		t.Fatal("expected blocked cleanup", v, err)
+	}
+	if b, err := os.ReadFile(filepath.Join(l.base, "work", path)); err != nil || !bytes.Equal(b, next) {
+		t.Fatal("lost committed edit", err)
+	}
+	if err := update.Close(); err != nil {
+		t.Fatal(err)
+	}
+	retry, err := h.acquireSync(who, target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer retry.Close()
+	if _, err := retry.Inspect(v1.Inspect{LeaseID: retry.ID, Files: in.Files}); !errors.Is(err, ErrConflict) {
+		t.Fatal("ignored held backup", err)
+	}
+	if err := held.Close(); err != nil {
+		t.Fatal(err)
+	}
+	held = nil
+	in.Payload = nil
+	commitLease(t, retry, in)
+	assertNoStaging(t, l.base)
+	if !job.running() {
+		t.Fatal("lost running job")
+	}
+}

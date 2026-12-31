@@ -168,3 +168,34 @@ func TestLostLeaveAfterOwnershipSave(t *testing.T) {
 	syncFiles(t, tr, file("a", "last"))
 	check(t, tr, "a", "last")
 }
+
+func TestLiveSyncCleanupBoundaries(t *testing.T) {
+	for _, phase := range []string{"", "incoming", "apply", "retired"} {
+		t.Run(phase, func(t *testing.T) {
+			tr, root, s := pendingChange(t)
+			s.Phase = phase
+			name, live, private := s.Pending[0].incoming(), "old", "new"
+			if phase == "retired" {
+				if err := apply(root, s.Pending); err != nil {
+					t.Fatal(err)
+				}
+				s.Owned["a"] = s.Pending[0].After.Digest
+				name, live, private = s.Pending[0].backup(), "new", "foreign"
+				put(t, tr.base, name, []byte(private))
+			}
+			if err := tr.save(s); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := tr.ObserveLive(nil); err == nil {
+				t.Fatal("unsafe live journal recovery")
+			}
+			check(t, tr, "a", live)
+			if b, err := os.ReadFile(filepath.Join(tr.base, name)); err != nil || string(b) != private {
+				t.Fatal("changed private file", err)
+			}
+			if _, err := tr.Dir("."); err == nil {
+				t.Fatal("dropped pending journal")
+			}
+		})
+	}
+}
