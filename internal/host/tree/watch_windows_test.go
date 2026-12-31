@@ -187,3 +187,11 @@ func TestLiveSyncWatchAmbiguousEdits(t *testing.T) {
 		t.Fatal("allowed ambiguous short name")
 	}
 }
+
+func TestLiveSyncWatchImmediateError(t *testing.T) {
+	// A failed rearm must clear the previous request's completion state.
+	d := directoryWatch{handle: windows.InvalidHandle, issued: true}
+	if d.listen() || d.issued {
+		t.Fatal("an immediate registration failure left a pending read")
+	}
+}

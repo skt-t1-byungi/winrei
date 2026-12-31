@@ -34,6 +34,7 @@ type directoryWatch struct {
 	io     windows.Overlapped
 	buffer [64 << 10]byte
 	pin    runtime.Pinner
+	issued bool
 }
 
 // Begin before a full observation. A failed registration only disables the
@@ -119,9 +120,12 @@ func (w *Watch) Close() {
 
 func (w *Watch) reset() {
 	if d := w.dir; d != nil {
-		windows.CancelIoEx(d.handle, &d.io)
-		var n uint32
-		windows.GetOverlappedResult(d.handle, &d.io, &n, true)
+		// An immediately rejected request has no completion to wait for.
+		if d.issued {
+			windows.CancelIoEx(d.handle, &d.io)
+			var n uint32
+			windows.GetOverlappedResult(d.handle, &d.io, &n, true)
+		}
 		windows.CloseHandle(d.handle)
 		d.pin.Unpin()
 		w.dir = nil
@@ -144,7 +148,8 @@ func (d *directoryWatch) listen() bool {
 		windows.FILE_NOTIFY_CHANGE_SECURITY
 	d.io = windows.Overlapped{}
 	err := windows.ReadDirectoryChanges(d.handle, &d.buffer[0], uint32(len(d.buffer)), true, mask, nil, &d.io, 0)
-	return err == nil || err == windows.ERROR_IO_PENDING
+	d.issued = err == nil || err == windows.ERROR_IO_PENDING
+	return d.issued
 }
 
 // Check drains a bounded number of completed buffers without waiting for a
