@@ -45,6 +45,24 @@ Use MyGo Native UI for both WinRei apps. For UI work, load `mygo-skills`
 from the path above even if skill discovery is unavailable and read the
 guide that [development](docs/development.md#mygo-tooling) names for the task.
 
+## Feature and interface design
+
+When designing or reviewing a feature or interface, start with the user's
+task and [PRD-03](docs/spec/product.md#prd-03). Scale the research to the decision.
+
+- Study how competing products and related tools solve the same problem.
+  Check primary documentation and, where available, source code or actual
+  behavior. Cite the evidence, note limitations and explain what fits WinRei.
+- Compare composing or extending existing operations with adding a new one.
+  Give each operation one responsibility. Keep independent choices separate
+  so people and agents can combine them across workflows.
+- Follow existing names, defaults and interaction patterns. For the CLI,
+  preserve argument order, ID scope, output formats, exit codes and recovery
+  guidance. Explain any necessary departure and its compatibility impact.
+- Test alternatives against the same everyday task, a more demanding
+  multi-step workflow and a failure or recovery case. Show concrete examples
+  and summarize the trade-offs, recommendation and unverified assumptions.
+
 ## Rules for decisions
 
 - Use stable requirement IDs. The English specs define behavior. The roadmap
