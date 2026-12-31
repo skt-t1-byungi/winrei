@@ -102,6 +102,10 @@ func (h Hello) Accept(peer Hello) error {
 			if !h.has("live") {
 				return ErrFrame
 			}
+		case "control":
+			if !ControlEnabled || !h.has("desktop") {
+				return ErrFrame
+			}
 		case "replace":
 			if !h.has("desktop") || !h.has("workspace") {
 				return ErrFrame
@@ -198,8 +202,10 @@ func (h Hello) CheckRequest(f Frame, next uint32) error {
 		ok = b.LeaseID != "" && validToken(b.SnapshotID) && digest(b.InputID) && workspace.CheckFilePaths(paths) == nil
 	case *Pull:
 		ok = b.LeaseID != "" && withinPathLimit(b.Path) && workspace.CheckFilePaths([]workspace.File{{Path: b.Path}}) == nil
+	case *Interaction:
+		ok = h.validTarget(b.Selection.Target) && b.Valid()
 	case *Start:
-		mode := b.Mode == "foreground" || b.Mode == "background" && h.has("live") || b.Mode == "gui" && h.has("desktop")
+		mode := b.Mode == "foreground" || b.Mode == "background" && h.has("live") || b.Mode == "gui" && h.has("desktop") || b.Mode == "control" && h.has("control")
 		ok = mode && h.has("workspace") && b.LeaseID != "" && h.validKey(b.Request.Key) && validLaunch(b.Request, b.Architecture)
 	case *Lookup:
 		ok = h.validKey(b.Key) && digest(b.InputID) && (b.RunID == "" || ValidRun(b.RunID))
@@ -326,6 +332,8 @@ func (f Frame) Match(response Frame) bool {
 			}
 			seen[w.ID] = true
 		}
+	case *Observation:
+		return f.Body.(*Interaction).accepts(r)
 	case *Image:
 		return r.Selection == *f.Body.(*Selection) && r.PNG.valid() && r.PNG.Size > 0
 	case *contract.Result:
