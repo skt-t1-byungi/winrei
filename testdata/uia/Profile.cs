@@ -47,6 +47,14 @@ class Profile
         var result = (TextBlock)window.FindName("result");
         var save = (Button)window.FindName("save");
         field.Child = NameField();
+#if MIXED
+        notify.IsThreeState = true;
+        notify.IsChecked = true;
+#endif
+#if LONG
+        ((TextBox)field.Child).Text = new string('봄', 1600);
+        AutomationProperties.SetAutomationId((Button)window.FindName("disabled"), new string('a', 300));
+#endif
 #if DUPLICATE
         var second = (Button)window.FindName("disabled");
         second.IsEnabled = true;
@@ -61,6 +69,9 @@ class Profile
         save.Click += delegate {
             File.AppendAllText("calls.txt", "save\n");
             save.IsEnabled = false;
+#if SLOW
+            System.Threading.Thread.Sleep(2600);
+#endif
             timer.Start();
         };
         timer.Tick += delegate {

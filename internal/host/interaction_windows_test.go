@@ -66,6 +66,15 @@ func TestUIAProfile(t *testing.T) {
 	}
 }
 
+func TestUIABoundaries(t *testing.T) {
+	if os.Getenv("WINREI_TEST_UIA") != "1" {
+		t.Skip("requires an unlocked Windows test desktop")
+	}
+	for _, mode := range []string{"long", "mixed", "slow"} {
+		t.Run(mode, func(t *testing.T) { checkForm(t, mode) })
+	}
+}
+
 func checkForm(t *testing.T, mode string) {
 	l := newLoopback(t, "ui-"+mode)
 	l.req.Program, l.req.Args = buildForm(t, mode), nil
@@ -169,6 +178,20 @@ func checkForm(t *testing.T, mode string) {
 		t.Fatal("edit")
 	}
 	toggle := v1.Interaction{Kind: "checked", Element: notify, Value: "on", ActionID: "toggle"}
+	if mode == "mixed" {
+		toggle.Value = "off"
+		got := call(toggle)
+		if got.State != "dispatched" || got.Change != "mismatch" {
+			t.Fatal("unchecked result unverified", got.State, got.Change)
+		}
+		for _, e := range call(read).Elements {
+			if e.AutomationID == "notify" && e.Checked == "mixed" {
+				t.Log("oracle mixed toggle-count=1 mismatch")
+				return
+			}
+		}
+		t.Fatal("unexpected second toggle")
+	}
 	if call(toggle).State != "dispatched" {
 		t.Fatal("toggle")
 	}
@@ -226,6 +249,9 @@ func checkForm(t *testing.T, mode string) {
 		t.Log("oracle", mode, "receipt=dispatched save-count=1")
 		return
 	}
+	if mode == "slow" {
+		saveOnce.WaitMS = 5000
+	}
 	obs := call(saveOnce)
 	t.Log("save", obs.State, obs.Change, obs.Elements)
 	if obs.State != "dispatched" || obs.Change != "changed" || len(obs.Elements) != 1 {
@@ -241,7 +267,9 @@ func checkForm(t *testing.T, mode string) {
 	if obs.Elements[0].Name != want {
 		t.Fatal("wrong UI result")
 	}
-	capture(strings.ReplaceAll(mode, "_", "-"))
+	if mode != "long" && mode != "slow" {
+		capture(strings.ReplaceAll(mode, "_", "-"))
+	}
 	p.conn.Close()
 	p = l.connect(caps...)
 	status := v1.Interaction{Kind: "status", Selection: v1.Selection{Target: target}, ActionID: "save"}
@@ -255,7 +283,7 @@ func checkForm(t *testing.T, mode string) {
 			t.Fatal("wrong call count")
 		}
 		data, e := os.ReadFile(filepath.Join(dir, "saved.txt"))
-		if mode == "fixed" {
+		if mode == "fixed" || mode == "long" || mode == "slow" {
 			if e != nil || string(data) != "봄날\non\n" {
 				t.Fatal("wrong saved file")
 			}
