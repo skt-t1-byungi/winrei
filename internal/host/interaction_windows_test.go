@@ -1,0 +1,227 @@
+//go:build winrei_uia
+
+package host
+
+import (
+	"bytes"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/skt-t1-byungi/winrei/internal/contract"
+	v1 "github.com/skt-t1-byungi/winrei/internal/contract/v1"
+)
+
+func TestControlStops(t *testing.T) {
+	r := &controlRun{tick: 100, actions: map[string]string{}}
+	if r.reserve("a") != nil || r.actions["a"] != "unknown" || !errors.Is(r.reserve("a"), ErrLookup) || !errors.Is(r.reserve("b"), ErrBusy) {
+		t.Fatal("concurrent dispatch")
+	}
+	r.finish("a", "dispatched")
+	if !errors.Is(r.reserve("a"), ErrLookup) || r.actions["a"] != "dispatched" {
+		t.Fatal("duplicate delivery")
+	}
+	if r.checkInput(101, nil) == nil || r.checkInput(100, nil) == nil || r.reserve("b") == nil {
+		t.Fatal("input conflict must latch")
+	}
+	r = &controlRun{actions: map[string]string{}}
+	if r.reserve("c") != nil {
+		t.Fatal("first dispatch")
+	}
+	r.finish("c", "unknown")
+	if r.reserve("d") == nil {
+		t.Fatal("uncertain dispatch must stop writes")
+	}
+}
+
+func buildForm(t *testing.T, mode string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "Form.exe")
+	if mode == "mygo" {
+		if b, e := exec.Command("go", "build", "-mod=readonly", "-ldflags=-H=windowsgui", "-o", path, "../../testdata/uia").CombinedOutput(); e != nil {
+			t.Fatalf("%s %v", b, e)
+		}
+	} else {
+		fx := filepath.Join(os.Getenv("SystemRoot"), "Microsoft.NET", "Framework64", "v4.0.30319")
+		cmd := exec.Command(filepath.Join(fx, "csc.exe"), "/nologo", "/target:winexe", "/codepage:65001", "/out:"+path, "/lib:"+filepath.Join(fx, "WPF"), "/r:WindowsBase.dll,PresentationCore.dll,PresentationFramework.dll,System.Xaml.dll", "/define:"+strings.ToUpper(mode), "../../testdata/uia/Profile.cs")
+		if b, e := cmd.CombinedOutput(); e != nil {
+			t.Fatalf("%s %v", b, e)
+		}
+	}
+	return path
+}
+
+// Exercises a real local SSH/Host pair with throwaway grants and synthetic
+// windows. A saved file and the number of calls are independent oracles.
+func TestUIAProfile(t *testing.T) {
+	if os.Getenv("WINREI_TEST_UIA") != "1" {
+		t.Skip("requires an unlocked Windows test desktop")
+	}
+	for _, mode := range []string{"fail", "false_success", "fixed", "duplicate", "replace", "mygo", "ordinary"} {
+		t.Run(mode, func(t *testing.T) { checkForm(t, mode) })
+	}
+}
+
+func checkForm(t *testing.T, mode string) {
+	l := newLoopback(t, "ui-"+mode)
+	l.req.Program, l.req.Args = buildForm(t, mode), nil
+	caps := []string{"workspace", "foreground", "live", "desktop", "control"}
+	p := l.connect(caps...)
+	lease := p.syncInput()
+	launch := "control"
+	if mode == "ordinary" {
+		launch = "gui"
+	}
+	r := p.call("start", &v1.Start{Request: l.req, Mode: launch, LeaseID: lease.LeaseID}).(*contract.Result)
+	if r.State != contract.Running {
+		t.Fatal(r.State)
+	}
+	j := l.admitted()
+	t.Cleanup(func() { killLive(j) })
+	p.call("close", lease)
+	target := v1.Target{Key: r.Key, RunID: r.RunID}
+	s := v1.Selection{Target: target}
+	for until := time.Now().Add(8 * time.Second); time.Now().Before(until); time.Sleep(75 * time.Millisecond) {
+		list := p.call("windows", &target).(*v1.List)
+		if len(list.Windows) == 1 && strings.HasPrefix(list.Windows[0].Title, "프로필 설정") {
+			s.WindowID = list.Windows[0].ID
+			break
+		}
+	}
+	if s.WindowID == "" {
+		t.Fatal("no test window")
+	}
+	read := v1.Interaction{Selection: s, Kind: "elements"}
+	if mode == "ordinary" {
+		p.receive(p.send("interact", &read), "denied")
+		return
+	}
+	capture := func(name string) {
+		time.Sleep(180 * time.Millisecond)
+		slot := p.call("capture", &s).(*v1.Image).PNG
+		data := p.objects().Download(slot.Token)
+		if slot.Verify(bytes.NewReader(data)) != nil {
+			t.Fatal("image integrity")
+		}
+		checkPNG(t, data, "uia-"+name)
+	}
+	if mode == "fixed" {
+		capture("before")
+	}
+	call := func(q v1.Interaction) *v1.Observation {
+		t.Helper()
+		q.Selection = s
+		t.Log("interact", q.Kind, q.ActionID)
+		return p.call("interact", &q).(*v1.Observation)
+	}
+	var name, notify, save, result string
+	for _, e := range call(read).Elements {
+		t.Log(e.Role, e.AutomationID, e.Name, e.CanSet, e.CanToggle, e.CanInvoke)
+		if e.AutomationID == "password" || e.Value == "sample" || e.Name == "sample" {
+			t.Fatal("password exposed")
+		}
+		switch {
+		case e.Role == "edit" && e.CanSet:
+			name = e.ID
+		case e.Role == "checkbox" && e.CanToggle:
+			notify = e.ID
+		case e.Role == "button" && e.CanInvoke && (e.Name == "저장" || e.Name == "적용"):
+			save = e.ID
+		case e.Name == "변경 전":
+			result = e.ID
+		}
+	}
+	if name == "" || notify == "" || save == "" || result == "" {
+		t.Fatal("incomplete accessibility tree")
+	}
+	dir := filepath.Join(l.h.base(l.who, l.req.Key), "work", l.req.Dir)
+	reject := func(q v1.Interaction) {
+		t.Helper()
+		q.Selection = s
+		f := p.send("interact", &q)
+		reply, err := v1.Read(p.ch)
+		if err != nil || !f.Match(reply) || reply.Fault == "" || reply.Fault == "unknown" {
+			t.Fatal("should refuse before dispatch", q.ActionID, reply.Fault, err)
+		}
+	}
+	if mode == "duplicate" {
+		reject(v1.Interaction{Kind: "invoke", ActionID: "ambiguous", AutomationID: "save"})
+		if _, err := os.Stat(filepath.Join(dir, "calls.txt")); !os.IsNotExist(err) {
+			t.Fatal("ambiguous button invoked")
+		}
+		return
+	}
+	if mode == "fixed" {
+		reject(v1.Interaction{Kind: "value", ActionID: "secret", AutomationID: "password", Value: "blocked"})
+		reject(v1.Interaction{Kind: "invoke", ActionID: "disabled", AutomationID: "disabled"})
+	}
+	p.conn.Close()
+	p = l.connect(caps...)
+	edit := v1.Interaction{Kind: "value", Element: name, Value: "봄날", ActionID: "edit"}
+	if call(edit).State != "dispatched" {
+		t.Fatal("edit")
+	}
+	toggle := v1.Interaction{Kind: "checked", Element: notify, Value: "on", ActionID: "toggle"}
+	if call(toggle).State != "dispatched" {
+		t.Fatal("toggle")
+	}
+	if mode == "replace" {
+		edit.ActionID = "stale"
+		reject(edit)
+		return
+	}
+	toggle.ActionID = "already"
+	if call(toggle).State != "unchanged" {
+		t.Fatal("double toggle")
+	}
+	saveOnce := v1.Interaction{Selection: s, Kind: "invoke", Element: save, Watch: result, WaitMS: 3000, ActionID: "save"}
+	obs := call(saveOnce)
+	t.Log("save", obs.State, obs.Change, obs.Elements)
+	if obs.State != "dispatched" || obs.Change != "changed" || len(obs.Elements) != 1 {
+		t.Fatal("missing change")
+	}
+	want := "저장 완료"
+	if mode == "fail" {
+		want = "저장 실패"
+	}
+	if mode == "mygo" {
+		want = "봄날 · 알림 켬"
+	}
+	if obs.Elements[0].Name != want {
+		t.Fatal("wrong UI result")
+	}
+	capture(strings.ReplaceAll(mode, "_", "-"))
+	p.conn.Close()
+	p = l.connect(caps...)
+	status := v1.Interaction{Kind: "status", Selection: v1.Selection{Target: target}, ActionID: "save"}
+	if p.call("interact", &status).(*v1.Observation).State != "dispatched" {
+		t.Fatal("lost receipt")
+	}
+	p.receive(p.send("interact", &saveOnce), "unknown")
+	if mode != "mygo" {
+		calls, e := os.ReadFile(filepath.Join(dir, "calls.txt"))
+		if e != nil || string(calls) != "save\n" {
+			t.Fatal("wrong call count")
+		}
+		data, e := os.ReadFile(filepath.Join(dir, "saved.txt"))
+		if mode == "fixed" {
+			if e != nil || string(data) != "봄날\non\n" {
+				t.Fatal("wrong saved file")
+			}
+		} else if !os.IsNotExist(e) {
+			t.Fatal("expected missing file")
+		}
+		t.Logf("oracle calls=%q saved=%q missing=%t", calls, data, os.IsNotExist(e))
+	}
+	if mode == "fixed" {
+		if l.ledger.Pause(true) != nil || l.ledger.Pause(false) != nil {
+			t.Fatal("pause")
+		}
+		edit.ActionID = "after-pause"
+		reject(edit)
+	}
+}

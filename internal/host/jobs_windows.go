@@ -63,6 +63,7 @@ type Input struct {
 }
 
 type Options struct {
+	control       *controlRun
 	GUI, NoRetain bool
 	Tail          bool // the result keeps the end of long output, not its start
 	// Existing verifies the last accepted input without changing the workspace.
@@ -71,6 +72,7 @@ type Options struct {
 }
 
 type Job struct {
+	control    *controlRun
 	targets    *windowSet
 	child      *process.Child
 	key        contract.Key
@@ -345,7 +347,7 @@ func (h *Host) launch(ctx context.Context, who access.Principal, req contract.Re
 			res.State, res.Reason = contract.LaunchFailed, launchReason(err)
 			return errors.Join(err, h.write(path, pendingReceipt{res, id}), os.Remove(fence))
 		}
-		job = &Job{child: child, key: req.Key, id: id, who: who, gui: opts.GUI, done: make(chan struct{}), directDone: make(chan struct{})}
+		job = &Job{control: opts.control, child: child, key: req.Key, id: id, who: who, gui: opts.GUI, done: make(chan struct{}), directDone: make(chan struct{})}
 		if job.gui {
 			job.targets = &windowSet{}
 		}
@@ -421,6 +423,9 @@ func (h *Host) finish(j *Job, base string, lease *os.File, r contract.Result, op
 	p, err := j.child.Wait()
 	if j.targets != nil {
 		j.targets.close()
+		if j.control != nil {
+			j.control.close()
+		}
 	}
 	j.err = errors.Join(j.err, err)
 
