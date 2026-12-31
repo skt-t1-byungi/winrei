@@ -27,6 +27,11 @@ Nobody waits for a background or GUI job, so the menu bar app asks the PC
 whether it has ended. It soon stops asking a PC that is paused or does not
 answer, and calls the job unknown until it hears from that PC again. A job that
 the PC no longer has is unknown, never running or succeeded.
+A command uses its project until everything it started has ended, because that
+could still change files. The build servers of .NET would stay for minutes, so
+WinRei turns them off for each command unless the PC or the project turns them
+on. It never ends another leftover by itself. If the last command has ended and
+its project is still in use, say so and name the command that clears it.
 Support the same lifecycle on each paired PC.
 
 ## RUN-03

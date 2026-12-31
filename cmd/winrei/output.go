@@ -206,7 +206,7 @@ func caption(v client.Window) string {
 	return label(v.Title)
 }
 
-func size(v client.Window) string { return fmt.Sprintf("%d × %d", v.Bounds.Width, v.Bounds.Height) }
+func size(width, height int) string { return fmt.Sprintf("%d × %d", width, height) }
 
 // table lists PCs by name. Equal names need the ID.
 func table(list []devices.Device, main string) (rows [][]string) {
@@ -374,10 +374,19 @@ func (c *console) explain(code string, e error) (string, notice) {
 	case starts && errors.Is(e, client.ErrReceipt):
 		say("This Mac could not save the job record.")
 		n.hint("Check write access to ~/Library/Application Support/WinRei/activity.")
+	case errors.As(e, new(client.Leftover)):
+		left, _ := errors.AsType[client.Leftover](e)
+		say("The last command has ended, but this project is still in use on %s.", name)
+		n.hint("Something it started may still run. End that: winrei cancel --force %s", short(left.RunID))
+		n.hint("Unsaved work in it is lost.")
 	case errors.Is(e, sshwire.Fault("busy")):
 		say("Another command still uses this project on %s.", name)
 		n.hint("Wait for it, or find and cancel it: winrei jobs")
 		n.hint("If its result stays unknown, only a restart of the PC frees the project. Save open work there first.")
+	case errors.Is(e, sshwire.Fault("unavailable")) && c.cmd == "screenshot":
+		say("%s could not capture this window. The app is still running.", start)
+		n.hint("The window may be empty, minimized, protected or not responding, or the display of the PC is off.")
+		n.hint("Look at it on the PC and run this again.")
 	case errors.Is(e, sshwire.Fault("limit")):
 		say("This is more than WinRei transfers at once.")
 	case errors.Is(e, sshwire.Fault("unsupported")):

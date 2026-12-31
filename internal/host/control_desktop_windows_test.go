@@ -79,7 +79,7 @@ func TestV1DesktopLoopback(t *testing.T) {
 		if shot.PNG.Verify(bytes.NewReader(data)) != nil {
 			t.Fatal("PNG digest mismatch")
 		}
-		if size := checkPNG(t, data, "v1-"+lang).Bounds().Size(); size.X != 624 || size.Y != 504 {
+		if size := checkPNG(t, data, "v1-"+lang).Bounds().Size(); !fits(size, Target{Width: 624, Height: 504}) {
 			t.Fatal("unexpected image size", size)
 		}
 	}

@@ -99,7 +99,7 @@ func Start(dir, program string, retain bool, beforeResume func() error, args ...
 		return nil, fmt.Errorf("resolve executable: %w", err)
 	}
 	cmd := exec.Command(path, args...)
-	cmd.Dir = dir
+	cmd.Dir, cmd.Env = dir, environment()
 	// The worker has no console. A new one would open a terminal window,
 	// which can also outlive the command. Windows of the program itself
 	// are not affected.
@@ -148,6 +148,20 @@ func Start(dir, program string, retain bool, beforeResume func() error, args ...
 	}
 	return &Child{family: group, cmd: cmd, program: program, image: image, cwd: cwd,
 		start: start, out: out, errOut: errOut, stdout: capture(out, limit), stderr: capture(errOut, limit)}, nil
+}
+
+// environment is that of the Host, with the build servers of .NET turned off.
+// They stay after a build to speed up the next one, and here that keeps the job
+// and its workspace busy. Other builds of the same account share them, so they
+// must neither run in this job nor be ended with it. A value set on the PC wins.
+func environment() []string {
+	env := os.Environ()
+	for _, v := range [][2]string{{"MSBUILDDISABLENODEREUSE", "1"}, {"UseSharedCompilation", "false"}} {
+		if _, set := os.LookupEnv(v[0]); !set {
+			env = append(env, v[0]+"="+v[1])
+		}
+	}
+	return env
 }
 
 // Wait returns the direct exit. Wait and capture errors accompany the available

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image"
 	"image/png"
 	"os"
 	"os/exec"
@@ -253,10 +254,22 @@ func TestInteractiveWindows(t *testing.T) {
 			t.Fatal(err)
 		}
 		img, err := png.Decode(bytes.NewReader(data))
-		if err != nil || img.Bounds().Dx() != width || img.Bounds().Dy() != height {
-			t.Fatalf("invalid frame %v", err)
+		if err != nil {
+			t.Fatal(err)
 		}
-		t.Logf("%s: %dx%d, %d PNG bytes", name, width, height, len(data))
+		// The invisible border counts for the bounds but is not in the image.
+		var now Window
+		var want image.Point
+		err = withPixels(func() (err error) {
+			now, err = w.current(a.h)
+			want = now.visible().Size()
+			return
+		})
+		size := img.Bounds().Size()
+		if err != nil || now.Width != width || now.Height != height || size != want || width-size.X > 32 || height-size.Y > 16 {
+			t.Fatal("invalid frame", size, want, now.Width, now.Height, err)
+		}
+		t.Logf("%s: %v of %dx%d, %d PNG bytes", name, size, width, height, len(data))
 		if dir := os.Getenv("WINREI_TEST_EVIDENCE"); dir != "" {
 			f, err := os.OpenFile(filepath.Join(dir, name+".png"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 			if err != nil {

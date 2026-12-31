@@ -32,16 +32,16 @@ import (
 // Only linked into tests. Never execute submitted user programs locally.
 type fake struct {
 	*workspacetest.Host
-	cases                                                       map[string]contract.Result
-	device                                                      devices.Device
-	starts                                                      []client.Launch
-	disconnected, lost, wrong, cancelled, forced, placed, stale bool
-	lookups                                                     int
-	reply                                                       func(*contract.Result) // changes what Start returns
-	windows                                                     []client.Window
-	log                                                         func() (v1.Logs, error)
-	cancel                                                      func(*contract.Result) // one cancel without force
-	page, asked                                                 uint32                 // code page of the console, 0 for an older Host
+	cases                                                              map[string]contract.Result
+	device                                                             devices.Device
+	starts                                                             []client.Launch
+	disconnected, lost, wrong, cancelled, forced, placed, stale, blank bool
+	lookups                                                            int
+	reply                                                              func(*contract.Result) // changes what Start returns
+	windows                                                            []client.Window
+	log                                                                func() (v1.Logs, error)
+	cancel                                                             func(*contract.Result) // one cancel without force
+	page, asked                                                        uint32                 // code page of the console, 0 for an older Host
 }
 
 func (f *fake) Resolve(target, project string) (devices.Device, error) {
@@ -135,6 +135,9 @@ func (f *fake) Capture(_ context.Context, k contract.Key, id, window string) (cl
 	png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 2, 2)))
 	if f.stale {
 		window = "different"
+	}
+	if f.blank {
+		return client.Image{}, sshwire.Fault("unavailable")
 	}
 	return client.Image{Key: k, RunID: id, WindowID: window, PNG: buf.Bytes()}, nil
 }

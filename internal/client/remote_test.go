@@ -417,6 +417,27 @@ func TestForcedCancelAfterLostForegroundRun(t *testing.T) {
 	}
 }
 
+// A daemon of a finished command can keep the project busy. Name that command,
+// because the list of jobs shows nothing that still runs.
+func TestLeftoverOfFinishedCommand(t *testing.T) {
+	c, pc := scripted(t)
+	run := func() (Outcome, error) { return c.Run(t.Context(), Options{Program: "app", Dir: "."}) }
+	pc.busy = true
+	if _, err := run(); !errors.Is(err, sshwire.Fault("busy")) || errors.As(err, new(Leftover)) {
+		t.Fatal("blamed a command that this Mac did not send", err)
+	}
+	pc.busy = false
+	done, err := run()
+	if err != nil || done.State != contract.Exited {
+		t.Fatal(done, err)
+	}
+	pc.busy = true
+	var left Leftover
+	if _, err := run(); !errors.As(err, &left) || left.RunID != done.RunID || !errors.Is(err, sshwire.Fault("busy")) || pc.starts != 1 {
+		t.Fatal("finished command not named", err)
+	}
+}
+
 // The PC lost a command and later restarted. Until then nothing may start, and
 // a forced stop can't confirm anything. Afterwards only the next command runs.
 func TestNextCommandAfterRestart(t *testing.T) {
@@ -431,7 +452,7 @@ func TestNextCommandAfterRestart(t *testing.T) {
 	if r, err := c.Cancel(ctx, lost.RunID, true); !errors.Is(err, ErrUnknown) || r.State != contract.Unknown {
 		t.Fatal("claimed to end a lost command", r, err)
 	}
-	if _, err := c.Run(ctx, Options{Program: "app", Dir: "."}); !errors.Is(err, sshwire.Fault("busy")) || pc.starts != 1 {
+	if _, err := c.Run(ctx, Options{Program: "app", Dir: "."}); !errors.Is(err, sshwire.Fault("busy")) || errors.As(err, new(Leftover)) || pc.starts != 1 {
 		t.Fatal("started next to a lost command", pc.starts, err)
 	}
 	pc.busy = false // the PC knows that Windows has restarted
