@@ -1,7 +1,9 @@
 package tree
 
 import (
+	"bytes"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"maps"
@@ -22,6 +24,8 @@ var ErrLimit = errors.New("workspace exceeds v1 limits")
 type View struct {
 	Owned, Current []ws.File
 	owned, current inventory
+	sizes          map[string]int64
+	ledger         []byte
 	source         *Tree
 	guard          *os.File
 	live           bool
@@ -134,6 +138,42 @@ func (s state) matches(base []ws.File) bool {
 	return true
 }
 
+// Scoped updates already know the exact expected ownership state. Compare
+// the entire file against the writer's deterministic JSON instead of
+// decoding tens of thousands of byte arrays at every boundary. Only
+// the expected bytes live for one lease. Always open a new validated
+// handle. An older encoding or a pending record requires full inspection.
+func (s state) encoded() []byte {
+	var b bytes.Buffer
+	if err := json.NewEncoder(&b).Encode(s); err != nil {
+		return nil
+	}
+	return b.Bytes()
+}
+
+func sameLedger(root *os.File, expected []byte) bool {
+	var size int64
+	f, err := atSize(root, "ownership.json", read, false, &size)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	if len(expected) == 0 || size != int64(len(expected)) {
+		return false
+	}
+	buf := scratch.Get().(*copyBuffer)
+	defer buf.release()
+	for len(expected) > 0 {
+		n := min(len(expected), len(buf))
+		if _, err := io.ReadFull(f, buf[:n]); err != nil || !bytes.Equal(buf[:n], expected[:n]) {
+			return false
+		}
+		expected = expected[n:]
+	}
+	_, err = f.Read(buf[:1])
+	return err == io.EOF
+}
+
 // ObserveChanges checks the entire ownership record against the accepted
 // input and reads just the replacement preimages. A discrepancy asks the
 // caller for a full scan so an ordinary conflict can be reported.
@@ -143,11 +183,26 @@ func (t *Tree) ObserveChanges(base, updates []ws.File) *View {
 		return nil
 	}
 	defer root.Close()
-	s, err := load(root)
-	if err != nil || len(updates) == 0 || !s.matches(base) {
+	if len(updates) == 0 {
 		return nil
 	}
-	v := &View{source: t, live: true, owned: s.Owned, current: make(inventory, len(updates)), changes: make([]string, 0, len(updates))}
+	s := state{Owned: make(inventory, len(base)), Sizes: make(map[string]int64, len(base))}
+	for _, f := range base {
+		var d digest
+		if len(f.SHA256) != 64 || f.Size < 0 {
+			return nil
+		}
+		if _, err := hex.Decode(d[:], []byte(f.SHA256)); err != nil || hex.EncodeToString(d[:]) != f.SHA256 {
+			return nil
+		}
+		s.Owned[f.Path] = d
+		s.Sizes[f.Path] = f.Size
+	}
+	ledger := s.encoded()
+	if len(s.Owned) != len(base) || !sameLedger(root, ledger) {
+		return nil
+	}
+	v := &View{source: t, live: true, owned: s.Owned, sizes: s.Sizes, ledger: ledger, current: make(inventory, len(updates)), changes: make([]string, 0, len(updates))}
 	for _, f := range updates {
 		if !unambiguous(f.Path) || !s.Owned.version(f.Path).Present {
 			return nil

@@ -37,25 +37,28 @@ func (t *Tree) pin(files []File, sizes map[string]int64, changed []string) (rele
 			closeAll()
 		}
 	}()
-	s, err := load(root)
-	if err != nil {
-		return nil, err
-	}
-	if len(s.Pending) > 0 {
-		return nil, errPending
+	var s state
+	if changed == nil {
+		s, err = load(root)
+		if err != nil {
+			return nil, err
+		}
+		if len(s.Pending) > 0 {
+			return nil, errPending
+		}
 	}
 	desired, _, names, err := manifest(files, s.Owned)
 	if err != nil {
 		return nil, err
 	}
-	if !maps.Equal(desired, s.Owned) {
-		return nil, errStale
-	}
 	if changed != nil {
-		if !maps.Equal(s.Sizes, sizes) {
+		expected := state{Owned: desired, Sizes: sizes}
+		if !sameLedger(root, expected.encoded()) {
 			return nil, errStale
 		}
 		names = changed
+	} else if !maps.Equal(desired, s.Owned) {
+		return nil, errStale
 	}
 	for _, name := range names {
 		f, err := at(root, workPath(name), read, false)

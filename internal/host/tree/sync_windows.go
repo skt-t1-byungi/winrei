@@ -206,8 +206,13 @@ func (tr *Transfer) resolve(check bool, admit func(func() error) error, approved
 		return err
 	}
 	defer root.Close()
-	s, err := load(root)
-	if err != nil {
+	var s state
+	if v := tr.before; v != nil && v.changes != nil {
+		if v.source != t || !sameLedger(root, v.ledger) {
+			return errStale
+		}
+		s = state{Owned: v.owned, Sizes: v.sizes}
+	} else if s, err = load(root); err != nil {
 		return err
 	}
 	if len(s.Pending) > 0 {

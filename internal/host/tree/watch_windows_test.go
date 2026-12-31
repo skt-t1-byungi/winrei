@@ -220,3 +220,44 @@ func TestLiveSyncWindowsOutputBurst(t *testing.T) {
 		t.Fatal("missed managed edit after output burst")
 	}
 }
+
+// No metadata shortcut may hide changes to an unrelated owned entry.
+func TestLiveSyncExactOwnership(t *testing.T) {
+	tr, _ := workspace(t)
+	old := []File{file("a", "old"), file("z", "end")}
+	if err := settle(tr, old, nil, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	root, err := tr.root()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	s, err := load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := []ws.File{describe("a", old[0].Digest, 3), describe("z", old[1].Digest, 3)}
+	edits := []ws.File{describe("a", file("a", "new").Digest, 3)}
+	v := tr.ObserveChanges(base, edits)
+	if v == nil {
+		t.Fatal("missing scoped inventory")
+	}
+	sizes := map[string]int64{"a": 3, "z": 3}
+	release, err := tr.PinChanges(v, old, sizes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release()
+	s.Sizes["z"] = 4
+	if err := tr.save(s); err != nil {
+		t.Fatal(err)
+	}
+	if sameLedger(root, v.ledger) || tr.ObserveChanges(base, edits) != nil {
+		t.Fatal("missed equal-length journal mutation")
+	}
+	if release, err := tr.PinChanges(v, old, sizes); err == nil {
+		release()
+		t.Fatal("published after ownership drift")
+	}
+}
