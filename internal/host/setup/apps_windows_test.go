@@ -68,7 +68,7 @@ func TestAppsUpgrade(t *testing.T) {
 			case "new-version":
 				key := openApps(t, a)
 				id, e := readRecord(machine, appsReceipt)
-				err = errors.Join(e, key.SetStringValue(appsOwner, string(id)+" 0.0.0-alpha.1"), key.SetStringValue("DisplayVersion", "0.0.0-alpha.1"))
+				err = errors.Join(e, key.SetStringValue(appsOwner, appsMarker(string(id), "0.0.0-alpha.1", f.old)), key.SetStringValue("DisplayVersion", "0.0.0-alpha.1"))
 			case "interrupted":
 				key := openApps(t, a)
 				err = errors.Join(key.DeleteValue("DisplayVersion"), key.DeleteValue("UninstallString"))
@@ -164,13 +164,13 @@ func TestAppsInterruptedKeyCreation(t *testing.T) {
 			defer registry.DeleteKey(a.root, path)
 			switch mode {
 			case "public-empty":
-				if !errors.Is(a.register(f.old.Path, f.in.owner), service.ErrPreserved) || !errors.Is(a.remove(f.old.Path), service.ErrPreserved) {
+				if !errors.Is(a.register(f.old, f.in.owner), service.ErrPreserved) || !errors.Is(a.remove(f.old.Path), service.ErrPreserved) {
 					t.Fatal("adopted empty public key")
 				}
 				openApps(t, a)
 				return
 			case "resume":
-				if err := a.register(f.old.Path, f.in.owner); err != nil {
+				if err := a.register(f.old, f.in.owner); err != nil {
 					t.Fatal(err)
 				}
 				openApps(t, a)
@@ -184,5 +184,44 @@ func TestAppsInterruptedKeyCreation(t *testing.T) {
 				t.Fatal("staging key still present", err)
 			}
 		})
+	}
+}
+
+// Best-effort cleanup may leave a mapped backup even after a completed
+// upgrade. It must never downgrade a confirmed installation on a later start.
+func TestResumeWithStaleBackup(t *testing.T) {
+	f := newUpdateFixture(t)
+	a := f.in.apps
+	machine, _ := machinePaths(f.old.Path)
+	if err := errors.Join(registry.DeleteKey(a.root, a.path), os.Remove(filepath.Join(machine, appsReceipt))); err != nil {
+		t.Fatal(err)
+	}
+	legacy, err := os.ReadFile(f.old.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.in.upgrade(t.Context(), f.old, f.next, f.source, synthetic().Account); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(f.old.Path+previous, legacy, 0600); err != nil {
+		t.Fatal(err)
+	}
+	f.alive = false
+	starts := 0
+	f.before = func(op string) error {
+		if op == "start" {
+			starts++
+			if starts == 1 {
+				return service.ErrStart
+			}
+		}
+		return nil
+	}
+	err = f.in.upgrade(t.Context(), f.next, f.next, f.source, synthetic().Account)
+	if !errors.Is(err, ErrIdle) || f.state(t) != f.next || starts != 1 {
+		t.Fatal("reverted an already published version", err)
+	}
+	if ok, err := registration(openApps(t, a), "UninstallString", `"`+f.next.Path+`" --machine-remove`); err != nil || !ok {
+		t.Fatal("lost removal command", err)
 	}
 }

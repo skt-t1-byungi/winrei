@@ -2,6 +2,7 @@ package setup
 
 import (
 	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
@@ -40,6 +41,30 @@ func appsStrings(image, version string) map[string]string {
 	}
 }
 
+func appsMarker(id, version string, image service.Installation) string {
+	return id + " " + hex.EncodeToString(image.Digest[:]) + " " + version
+}
+
+// A successful update may leave a mapped backup for later cleanup.
+// Distinguish it from an interrupted update that has not run yet.
+func (a appsEntry) confirmed(image service.Installation) (bool, error) {
+	key, err := registry.OpenKey(a.root, a.path, registry.READ)
+	if errors.Is(err, registry.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	defer key.Close()
+	dir, _ := machinePaths(image.Path)
+	id, err := appsID(dir)
+	if err != nil {
+		return false, err
+	}
+	marker, _, err := key.GetStringValue(appsOwner)
+	return marker == appsMarker(id, displayVersion, image), err
+}
+
 // The first value binds the key to a random ID in the protected installation
 // directory and records the version we wrote. Allow missing fields after an
 // interruption, but never adopt another key or replace an edited field.
@@ -54,8 +79,10 @@ func appsVersion(key registry.Key, image, id string, staged bool) (string, error
 		return "", nil
 	}
 	marker, _, err := key.GetStringValue(appsOwner)
-	version, ok := strings.CutPrefix(marker, id+" ")
-	if err != nil || id == "" || !ok || version == "" {
+	tail, ok := strings.CutPrefix(marker, id+" ")
+	hash, version, _ := strings.Cut(tail, " ")
+	digest, decodeErr := hex.DecodeString(hash)
+	if err != nil || id == "" || !ok || version == "" || decodeErr != nil || len(digest) != 32 {
 		return "", errors.Join(service.ErrPreserved, err)
 	}
 	fields := appsStrings(image, version)
@@ -128,8 +155,9 @@ func (a appsEntry) inspect(image string, remove bool) (err error) {
 	return err
 }
 
-func (a appsEntry) register(image, owner string) (err error) {
+func (a appsEntry) register(installed service.Installation, owner string) (err error) {
 	defer func() { err = at(service.StepRecords, err) }()
+	image := installed.Path
 	dir, _ := machinePaths(image)
 	id, err := appsID(dir)
 	if err != nil {
@@ -172,7 +200,7 @@ func (a appsEntry) register(image, owner string) (err error) {
 			return err
 		}
 	}
-	if err := key.SetStringValue(appsOwner, id+" "+displayVersion); err != nil {
+	if err := key.SetStringValue(appsOwner, appsMarker(id, displayVersion, installed)); err != nil {
 		return err
 	}
 	if staged {

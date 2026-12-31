@@ -135,7 +135,8 @@ under `HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall\WinReiHost`.
 The command quotes the installed path. Setup checks the registration against
 `Machine\installed-apps.dat` and preserves conflicting entries. A registration
 failure after an update leaves the new service in place. Run the same update
-to complete registration.
+to complete registration. Once the registered program has run, a leftover
+backup is for cleanup only. A later start failure does not roll back to it.
 
 Save work first. Setup checks for active commands before removal, warns if it
 cannot tell and defaults to Cancel. Stopping the service ends the tray session.
@@ -147,6 +148,9 @@ No restart is forced.
 If removal is interrupted, address the reported cause and try again. If the
 entry is missing, quit the tray app and run a current setup EXE with
 `--machine-remove`. Do not use an older build that predates the registration.
+An external setup also handles an interrupted rollback from an older build
+that kept only its original receipt and matching backup. The installed
+program always requires a matching receipt for the running image.
 
 ### Failures and error numbers
 

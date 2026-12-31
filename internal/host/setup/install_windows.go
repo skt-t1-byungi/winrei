@@ -216,7 +216,7 @@ func (in installer) install(ctx context.Context, p Plan, source string) (err err
 	if err := in.enableLogin(image, p.Account); err != nil {
 		return err
 	}
-	return in.apps.register(image.Path, in.owner)
+	return in.apps.register(image, in.owner)
 }
 
 func (in installer) checkEntries(image, account string) error {
@@ -276,13 +276,15 @@ func Remove(ctx context.Context, approve func(dir string, activity Activity) boo
 		return at(service.StepPlan, err)
 	}
 	installed := strings.EqualFold(exe, image.Path)
-	if _, e := os.Lstat(image.Path); installed || !errors.Is(e, os.ErrNotExist) {
+	if installed {
 		if err := checkInstalledImage(image); err != nil {
 			return err
 		}
-	}
-	if installed {
 		in.retire = deleteOnRestart
+	} else if _, e := os.Lstat(image.Path); !errors.Is(e, os.ErrNotExist) {
+		if err := checkExternalImage(image); err != nil {
+			return err
+		}
 	}
 	machine, _ := loadMachine(root)
 	// An absent selection (e.g. final cleanup on a retry) has no usable SID.

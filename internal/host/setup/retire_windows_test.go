@@ -195,3 +195,51 @@ func TestRemovalNeedsBothImages(t *testing.T) {
 		})
 	}
 }
+
+// Older rollback code consumed the pending receipt before trying to move
+// the newer EXE aside. Only an external setup may recover that exact state.
+func TestLegacyRollbackRemoval(t *testing.T) {
+	for _, mode := range []string{"legacy", "bad-backup", "new-install", "pending", "extra-stream"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newUpdateFixture(t)
+			root, receipt := machinePaths(f.old.Path)
+			a := f.in.apps
+			if mode != "new-install" {
+				if err := errors.Join(registry.DeleteKey(a.root, a.path), os.Remove(filepath.Join(root, appsReceipt))); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.Rename(f.old.Path, f.old.Path+previous); err != nil {
+				t.Fatal(err)
+			}
+			if err := deploy(f.source, f.next, imageFileACL(f.in.owner)); err != nil {
+				t.Fatal(err)
+			}
+			special := map[string]string{"bad-backup": f.old.Path + previous, "pending": receipt + incoming, "extra-stream": f.old.Path + ":notes"}
+			if path := special[mode]; path != "" {
+				if err := os.WriteFile(path, []byte("keep"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if !errors.Is(checkInstalledImage(f.old), service.ErrPreserved) {
+				t.Fatal("unverified self-removal")
+			}
+			err := checkExternalImage(f.old)
+			if mode != "legacy" {
+				if !errors.Is(err, service.ErrPreserved) {
+					t.Fatal("unverified removal", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal("legacy uninstall blocked", err)
+			}
+			if err := f.in.remove(t.Context(), f.old); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Lstat(f.dir); !errors.Is(err, os.ErrNotExist) {
+				t.Fatal("files remain", err)
+			}
+		})
+	}
+}

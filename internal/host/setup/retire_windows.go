@@ -13,7 +13,11 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-func checkInstalledImage(image service.Installation) error {
+func checkInstalledImage(image service.Installation) error { return checkImage(image, false) }
+
+func checkExternalImage(image service.Installation) error { return checkImage(image, true) }
+
+func checkImage(image service.Installation, external bool) error {
 	got, err := installedDigest(image.Path)
 	if err != nil {
 		return at(service.StepRecords, errors.Join(service.ErrPreserved, err))
@@ -23,15 +27,27 @@ func checkInstalledImage(image service.Installation) error {
 	}
 	// An update may have placed the new EXE but not committed its receipt.
 	// Only recognize this state if BOTH programs match their own records.
-	root, _ := machinePaths(image.Path)
+	old, err := installedDigest(image.Path + previous)
+	if err != nil || old != image.Digest {
+		return at(service.StepRecords, errors.Join(service.ErrPreserved, err))
+	}
+	root, receipt := machinePaths(image.Path)
 	for _, suffix := range []string{incoming, previous} {
 		next, err := readRecord(root, stageReceipt+suffix)
 		if err == nil && bytes.Equal(next, got[:]) {
-			if old, err := installedDigest(image.Path + previous); err == nil && old == image.Digest {
-				return nil
-			}
-			break
+			return nil
 		}
+	}
+	// Legacy rollback could consume the pending receipt before moving the
+	// failed image aside. Preserve the old external repair path only when
+	// the backup is verified and no modern records or pending evidence exist.
+	if external {
+		for _, path := range []string{filepath.Join(root, appsReceipt), filepath.Join(root, appsReceipt+incoming), receipt + incoming, receipt + previous} {
+			if _, e := os.Lstat(path); !errors.Is(e, os.ErrNotExist) {
+				return at(service.StepRecords, service.ErrPreserved)
+			}
+		}
+		return nil
 	}
 	return at(service.StepRecords, service.ErrPreserved)
 }
@@ -82,7 +98,7 @@ func (in installer) removeProgram(ctx context.Context, image service.Installatio
 	}
 	if err = replace(ctx, image.Path, tmp); err != nil {
 		// Keep the command usable on a sharing violation.
-		return errors.Join(err, in.apps.register(image.Path, in.owner))
+		return errors.Join(err, in.apps.register(image, in.owner))
 	}
 	return nil
 }

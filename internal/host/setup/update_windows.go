@@ -105,7 +105,7 @@ func (in installer) upgrade(ctx context.Context, old, next service.Installation,
 	if e := in.enableLogin(next, account); e != nil {
 		return errors.Join(ErrLogin, e)
 	}
-	if e := in.apps.register(next.Path, in.owner); e != nil {
+	if e := in.apps.register(next, in.owner); e != nil {
 		return errors.Join(ErrApps, e)
 	}
 	return err
@@ -206,6 +206,13 @@ func (in installer) resume(ctx context.Context, control controls, now service.In
 			kept, e := digest(now.Path + previous)
 			if e != nil || kept == now.Digest {
 				return errors.Join(err, ErrIdle)
+			}
+			// Once this exact program ran and was published, a remaining
+			// .old is stale. A later start failure must not roll it back to
+			// a different version behind the registered removal command.
+			confirmed, e := in.apps.confirmed(now)
+			if e != nil || confirmed {
+				return errors.Join(err, ErrIdle, e)
 			}
 			return in.back(ctx, control, service.Installation{Path: now.Path, Digest: kept}, sid, err)
 		}
