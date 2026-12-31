@@ -25,6 +25,9 @@ func (h *uiHost) Interact(_ context.Context, q v1.Interaction) (v1.Observation, 
 	r := v1.Observation{Selection: q.Selection, ActionID: q.ActionID, State: "dispatched"}
 	switch q.Kind {
 	case "elements":
+		if h.change == "busy" {
+			return v1.Observation{}, sshwire.Fault("busy")
+		}
 		if h.change == "human" {
 			return v1.Observation{}, sshwire.Fault("conflict")
 		}
@@ -180,6 +183,11 @@ func TestControlFeedback(t *testing.T) {
 	}
 	out, _ = r.call(1, "invoke", "--element", "expired", "--json", "job-1")
 	if !strings.Contains(out, "winrei elements") {
+		t.Fatal(out)
+	}
+	h.change = "busy"
+	out, _ = r.call(1, "elements", "--json", "job-1")
+	if strings.Contains(out, "restart") || strings.Contains(out, "cancel") || !strings.Contains(out, "Wait") {
 		t.Fatal(out)
 	}
 	h.change = "human"

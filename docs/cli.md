@@ -245,4 +245,5 @@ winrei screenshot --out result.png R
   `status --action A R` to check delivery while the run remains live.
   Never repeat an uncertain action. If the receipt is gone, inspect other
   evidence and report the gap. A paused Host, user input or a changed
-  window can end control. Stop and leave the user's app open.
+  window can end control. Taking a screenshot that wakes a sleeping
+  display may also register as input. Stop and leave the user's app open.

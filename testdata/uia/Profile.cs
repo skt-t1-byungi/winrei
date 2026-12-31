@@ -65,6 +65,18 @@ class Profile
 #if REPLACE
         notify.Checked += delegate { field.Child = NameField(); };
 #endif
+#if TWIN
+        notify.Checked += delegate {
+            var other = new Button { Content = "저장" };
+            AutomationProperties.SetAutomationId(other, "save");
+            other.Click += delegate { File.AppendAllText("calls.txt", "wrong window\n"); };
+            new Window {
+                Owner = window, Title = window.Title, Content = other,
+                Width = 190, Height = 100, ShowActivated = false,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner
+            }.Show();
+        };
+#endif
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
         save.Click += delegate {
             File.AppendAllText("calls.txt", "save\n");
@@ -88,6 +100,9 @@ class Profile
             result.Foreground = Brushes.SeaGreen;
 #endif
             save.IsEnabled = true;
+#if EXIT
+            window.Close();
+#endif
         };
         new Application().Run(window);
     }

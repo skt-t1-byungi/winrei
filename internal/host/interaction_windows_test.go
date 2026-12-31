@@ -70,7 +70,7 @@ func TestUIABoundaries(t *testing.T) {
 	if os.Getenv("WINREI_TEST_UIA") != "1" {
 		t.Skip("requires an unlocked Windows test desktop")
 	}
-	for _, mode := range []string{"long", "mixed", "slow"} {
+	for _, mode := range []string{"long", "mixed", "slow", "twin", "exit"} {
 		t.Run(mode, func(t *testing.T) { checkForm(t, mode) })
 	}
 }
@@ -220,6 +220,55 @@ func checkForm(t *testing.T, mode string) {
 		t.Fatal("double toggle")
 	}
 	saveOnce := v1.Interaction{Selection: s, Kind: "invoke", Element: save, Watch: result, WaitMS: 3000, ActionID: "save"}
+	if mode == "exit" {
+		// The watched name cannot change, and the window closes on save.
+		// Delivery must survive the loss of the observation.
+		saveOnce.Watch = name
+		got := call(saveOnce)
+		if got.State != "dispatched" || got.Change != "unavailable" {
+			t.Fatal("lost delivery or false observation", got.State, got.Change)
+		}
+		select {
+		case <-j.Done():
+		case <-time.After(5 * time.Second):
+			t.Fatal("expected exit")
+		}
+		status := v1.Interaction{Kind: "status", Selection: v1.Selection{Target: target}, ActionID: "save"}
+		p.receive(p.send("interact", &status), "stale")
+		checkSaveFiles(t, dir, true)
+		t.Log("oracle exit dispatched observation=unavailable receipt=stale")
+		return
+	}
+	if mode == "twin" {
+		var sibling string
+		for until := time.Now().Add(4 * time.Second); time.Now().Before(until); time.Sleep(50 * time.Millisecond) {
+			list := p.call("windows", &target).(*v1.List)
+			if len(list.Windows) == 2 && list.Windows[0].Title == list.Windows[1].Title {
+				for _, w := range list.Windows {
+					if w.ID != s.WindowID {
+						sibling = w.ID
+					}
+				}
+				break
+			}
+		}
+		if sibling == "" {
+			t.Fatal("missing same-title dialog")
+		}
+		// Both windows have Save. The parent's opaque ID must not work
+		// in the dialog, even though name, role and AutomationId match.
+		parent := s.WindowID
+		s.WindowID = sibling
+		reject(v1.Interaction{Kind: "invoke", ActionID: "wrong-window", Element: save})
+		s.WindowID = parent
+		// Returning to the parent requires fresh references.
+		reject(v1.Interaction{Kind: "invoke", ActionID: "old-parent", Element: save})
+		if _, err := os.Stat(filepath.Join(dir, "calls.txt")); !os.IsNotExist(err) {
+			t.Fatal("save escaped its window")
+		}
+		t.Log("oracle twin identical titles, distinct windows, save-count=0")
+		return
+	}
 	if mode == "pause" || mode == "disconnect" {
 		// Watch an unchanged element so that the app receives Save before the
 		// response. Reconcile over a fresh connection without resubmitting.
@@ -293,19 +342,7 @@ func checkForm(t *testing.T, mode string) {
 	}
 	p.receive(p.send("interact", &saveOnce), "unknown")
 	if mode != "mygo" {
-		calls, e := os.ReadFile(filepath.Join(dir, "calls.txt"))
-		if e != nil || string(calls) != "save\n" {
-			t.Fatal("wrong call count")
-		}
-		data, e := os.ReadFile(filepath.Join(dir, "saved.txt"))
-		if mode == "fixed" || mode == "long" || mode == "slow" {
-			if e != nil || string(data) != "봄날\non\n" {
-				t.Fatal("wrong saved file")
-			}
-		} else if !os.IsNotExist(e) {
-			t.Fatal("expected missing file")
-		}
-		t.Logf("oracle calls=%q saved=%q missing=%t", calls, data, os.IsNotExist(e))
+		checkSaveFiles(t, dir, mode == "fixed" || mode == "long" || mode == "slow")
 	}
 	if mode == "fixed" {
 		if l.ledger.Pause(true) != nil || l.ledger.Pause(false) != nil {
@@ -314,4 +351,21 @@ func checkForm(t *testing.T, mode string) {
 		edit.ActionID = "after-pause"
 		reject(edit)
 	}
+}
+
+func checkSaveFiles(t *testing.T, dir string, saved bool) {
+	t.Helper()
+	calls, e := os.ReadFile(filepath.Join(dir, "calls.txt"))
+	if e != nil || string(calls) != "save\n" {
+		t.Fatal("wrong call count")
+	}
+	data, e := os.ReadFile(filepath.Join(dir, "saved.txt"))
+	if saved {
+		if e != nil || string(data) != "봄날\non\n" {
+			t.Fatal("wrong saved file")
+		}
+	} else if !os.IsNotExist(e) {
+		t.Fatal("expected missing file")
+	}
+	t.Logf("oracle calls=%q saved=%q missing=%t", calls, data, os.IsNotExist(e))
 }

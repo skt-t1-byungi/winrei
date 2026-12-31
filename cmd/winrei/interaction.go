@@ -147,6 +147,8 @@ func (u *interactionOptions) check(ctx context.Context, in io.Reader, given map[
 func controlHint(err error) string {
 	fault, _ := errors.AsType[sshwire.Fault](err)
 	switch fault {
+	case "busy":
+		return "Another UI Automation request is in progress. Wait for it to finish, then inspect the window with winrei elements."
 	case "conflict":
 		return "Control stopped. Input on the PC may have changed. Leave the app open for its user."
 	case "unavailable", "stale":
