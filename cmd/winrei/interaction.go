@@ -8,6 +8,7 @@ import (
 	"image"
 	"io"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -439,7 +440,13 @@ func (c *console) mark(fs *flag.FlagSet, args []string) int {
 	at := &onceFlag{Value: fs.Lookup("at").Value}
 	fs.Lookup("at").Value = at
 	fs.Lookup("out").Value = &onceFlag{Value: fs.Lookup("out").Value}
-	if fs.Parse(args) != nil || !at.set || dest == "" || fs.NArg() != 1 {
+	c.json = slices.Contains(args, "--json")
+	err := fs.Parse(args)
+	if errors.Is(err, flag.ErrHelp) {
+		fmt.Fprint(c.out, fullHelp())
+		return 0
+	}
+	if err != nil || !at.set || dest == "" || fs.NArg() != 1 {
 		return c.usage("Choose a pixel, an original PNG and a new file.")
 	}
 	if err := client.Mark(fs.Arg(0), dest, image.Pt(int(x), int(y))); err != nil {

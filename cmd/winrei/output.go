@@ -23,16 +23,17 @@ import (
 )
 
 type console struct {
-	out, err  io.Writer
-	width     func() int // of the terminal behind err, 0 without one
-	json, raw bool
-	cmd       string
-	options   []string       // as typed, for a command to run next
-	argv      []string       // the program and its arguments
-	target    string         // the PC as named by the user
-	ran       bool           // the PC comes from the record of a command
-	pc        devices.Device // empty until it is known
-	page      func() uint32  // asks the PC for the code page of its console
+	out, err     io.Writer
+	width        func() int // of the terminal behind err, 0 without one
+	json, raw    bool
+	plainCapture bool
+	cmd          string
+	options      []string       // as typed, for a command to run next
+	argv         []string       // the program and its arguments
+	target       string         // the PC as named by the user
+	ran          bool           // the PC comes from the record of a command
+	pc           devices.Device // empty until it is known
+	page         func() uint32  // asks the PC for the code page of its console
 }
 
 // A notice is what WinRei itself says. Its first line starts with winrei: and

@@ -30,6 +30,9 @@ func Mark(source, dest string, at image.Point) error {
 	if err != nil || int64(cfg.Width)*int64(cfg.Height) > 36000000 || !at.In(image.Rect(0, 0, cfg.Width, cfg.Height)) {
 		return errors.New("choose a pixel inside the original PNG")
 	}
+	if cfg.Width < 7 || cfg.Height < 7 {
+		return errors.New("choose an image at least 7 by 7 pixels for a visible marker")
+	}
 	if _, err = f.Seek(0, io.SeekStart); err != nil {
 		return err
 	}

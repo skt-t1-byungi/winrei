@@ -437,6 +437,7 @@ func execute(ctx context.Context, args []string, in io.Reader, out, stderr io.Wr
 		if v1.ControlEnabled && !plain && (job.Input || given["region"]) {
 			return c.snapshot(ctx, cli, id, window, dest, region)
 		}
+		c.plainCapture = plain
 		return c.screenshot(ctx, cli, id, window, dest)
 	}
 	return 1

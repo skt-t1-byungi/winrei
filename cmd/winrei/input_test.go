@@ -206,6 +206,11 @@ func TestScreenshotScope(t *testing.T) {
 		t.Fatal("unsafe full-window example for ambiguous crop", hint)
 	}
 	out, _ := r.call(0, append(region, "job-2")...)
+	_, hint = r.call(1, "screenshot", "--plain", "--out", filepath.Join(dir, "plain-new"), "job-3")
+	if !strings.Contains(hint, "--plain") {
+		t.Fatal("lost inspection mode", hint)
+	}
+	r.call(1, "mark", "--at", "0,0", "--out", filepath.Join(dir, "tiny"), dest)
 	h.windows = h.windows[:1]
 	if len(h.requestsShot) != 1 || h.requestsShot[0].Region != (v1.Rect{X: 1, Y: 2, Width: 2, Height: 2}) || !strings.Contains(out, `"captureId":"shot"`) || !strings.Contains(out, `"x":-45`) || strings.Contains(out, "Token") {
 		t.Fatal(out)
@@ -251,6 +256,11 @@ func TestInputMark(t *testing.T) {
 	}
 	if err := os.WriteFile(src, b.Bytes(), 0600); err != nil {
 		t.Fatal(err)
+	}
+	r.call(0, "mark", "--help")
+	response, _ := r.call(2, "mark", "--at", "-3,3", "--json", src)
+	if !json.Valid([]byte(response)) {
+		t.Fatal(response)
 	}
 	r.call(2, "mark", "--at", "4,3", "--at", "5,6", "--out", dst, src)
 	r.call(1, "mark", "--at", "42,1", "--out", dst, src)
