@@ -88,6 +88,15 @@ func TestPages(t *testing.T) {
 			}
 		}
 	}
+	// Only the address without a language chooses one, and every menu keeps the choice.
+	for name, text := range pages {
+		if strings.Contains(text, "navigator.languages") != (name == "") {
+			t.Errorf("wrong language choice in %q", name)
+		}
+		if !strings.Contains(text, "localStorage.lang = event.target.lang") {
+			t.Errorf("the menu of %q forgets the choice", name)
+		}
+	}
 	// Every page names its language, itself and the same page in the others.
 	for _, lang := range languages {
 		check := func(at string, in func(lang string) string, more ...string) {

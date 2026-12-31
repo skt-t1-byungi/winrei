@@ -28,7 +28,7 @@ A real run submits the signed image to Apple. Keep private vulnerability
 reporting on, because [SECURITY.md](../SECURITY.md) points to it. GitHub Pages uses
 **GitHub Actions** as source and `winrei.byungi.dev` as the verified custom
 domain, with HTTPS enforced and a `CNAME` record that points to
-`skt-t1-byungi.github.io`. The `github-pages` environment deploys from the tags `v*`.
+`skt-t1-byungi.github.io`. The `github-pages` environment deploys from the tags `v*` and the branch `main`.
 
 ## Run
 
@@ -53,9 +53,10 @@ domain, with HTTPS enforced and a `CNAME` record that points to
    Publishing a draft triggers Pages without rebuilding either installer.
    Verify the live domain and both downloads while signed out.
 
-The website is built from the tagged commit. A change of its text on `main` reaches
-readers with the next release, and a draft keeps the text of the commit it was
-built from.
+Publishing builds the website from the tagged commit. To put a later change of its
+text online without a release, choose **Actions → Release checks and Pages → Run
+workflow** on `main` as the owner. The downloads stay those of the newest public
+release, so leave out what that release can't do yet.
 
 A failed check leaves the site untouched. A published release remains visible
 even if Pages fails. For a transient Pages problem fix the configuration and

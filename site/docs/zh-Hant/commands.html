@@ -2,11 +2,11 @@
 <p class="intro">這些指令平常由 Agent 執行。你也可以在 Mac 的終端機裡，從專案資料夾直接使用。</p>
 
 <h2 id="agent-loop">Agent 在做什麼</h2>
-<p>一輪通常只需要三個指令。每次的結果都會寫明是哪台 PC。如果有下一步，WinRei 會附上帶有 <code>ID</code> 的指令。最近 20 個指令的 ID 都可以用 <code>winrei jobs</code> 查到。</p>
+<p>一輪通常只需要三個指令。如果有下一步，WinRei 會附上帶有 <code>ID</code> 的指令。</p>
 <pre><code>winrei run -- dotnet build                     <i># 傳送修改並建置</i>
 winrei run --gui -- '.\out\App.exe'            <i># 在 PC 上開啟 App</i>
 winrei screenshot --out window.png ID          <i># 擷取 App 視窗</i></code></pre>
-<p>Agent 看過截圖，如果發現問題，就用 <code>winrei cancel ID</code> 要求關閉 App，在 Mac 上改好程式碼，再來一輪。每次截圖都要換一個新檔名。App 或背景指令還在執行時，同一個專案裡不能再執行別的指令。<code>winrei pull</code> 和 <code>winrei resolve</code> 也要等它結束。</p>
+<p>Agent 看過截圖，如果發現問題，就用 <code>winrei cancel ID</code> 要求關閉 App，在 Mac 上改好程式碼，再來一輪。App 或背景指令還在執行時，同一個專案裡不能再執行別的指令。</p>
 
 <h2 id="run">執行</h2>
 <table>
@@ -29,7 +29,7 @@ winrei screenshot --out window.png ID          <i># 擷取 App 視窗</i></code>
 
 <h2 id="files">檔案</h2>
 <table>
-  <tr><th scope="row"><code>winrei preview</code></th><td>查看會傳送多少個檔案、哪些不會傳送。被 Git 忽略的檔案大多只顯示數量，加上 <code>--json</code> 可以列出所有檔案。</td></tr>
+  <tr><th scope="row"><code>winrei preview</code></th><td>查看會傳送多少個檔案、哪些不會傳送。加上 <code>--json</code> 可以列出所有檔案。</td></tr>
   <tr><th scope="row"><code>winrei pull --out FILE PATH</code></th><td>從 PC 取回一個檔案</td></tr>
   <tr><th scope="row"><code>winrei conflict ID</code></th><td>列出在 PC 上被改過的檔案</td></tr>
   <tr><th scope="row"><code>winrei resolve --mac PATH --pc PATH ID</code></th><td>為每個檔案決定保留哪個版本。<code>all</code> 代表所有檔案。</td></tr>
@@ -53,7 +53,7 @@ winrei screenshot --out window.png ID          <i># 擷取 App 視窗</i></code>
 <pre><code>winrei run -- cmd /c npm test</code></pre></li>
   <li><code>ID</code> 通常只寫前六個字元就夠了。如果和其他指令重複，請多寫幾個字元。</li>
   <li>加上 <code>--target NAME</code>，可以只讓這一個指令在指定的 PC 上執行。</li>
-  <li><code>winrei run</code> 傳回的就是程式本身的結束代碼，大於 255 時傳回 1。加上 <code>--gui</code> 或 <code>--background</code> 時，程式一啟動就傳回 0。WinRei 自己的訊息都以 <code>winrei:</code> 開頭。</li>
+  <li><code>winrei run</code> 傳回的就是程式本身的結束代碼。</li>
   <li>如果有些檔案永遠不想傳送，就在專案裡放一個 <code>winrei.yaml</code>。路徑從專案資料夾寫起，<code>*</code> 不包含子資料夾裡的內容。
 <pre><code>exclude:
   - docs

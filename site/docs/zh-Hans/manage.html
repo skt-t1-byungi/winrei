@@ -5,7 +5,7 @@
 <div class="with">
 <div>
 <p>点击 PC 系统托盘中的 WinRei 图标，选择<b>暂停访问</b>。在你选择<b>恢复访问</b>之前，已连接的 Mac 不能再运行命令、发送文件或截图，重启 PC 之后也一样。</p>
-<p>已经在运行的程序不受影响。恢复访问之前，也不能从 Mac 上查看或停止它们。</p>
+<p>已经在运行的程序不受影响。</p>
 </div>
 <figure>{{shot "pc-macs" "WinRei Host 状态为可用，下面是两台已连接的 Mac，每台都可以重命名或断开连接。"}}<figcaption>连接了两台 Mac 的 WinRei Host</figcaption></figure>
 </div>
@@ -13,19 +13,18 @@
 <h2 id="disconnect">断开连接</h2>
 <ul>
   <li><strong>在 PC 上</strong>：在<b>已连接的 Mac</b> 中找到那台 Mac，点击<b>断开连接…</b>，再点击<b>断开连接</b>。它已经启动的程序可能会继续运行。</li>
-  <li><strong>在 Mac 上</strong>：在<b>设备</b>中选择 PC，点击<b>断开连接…</b>，再点击<b>断开连接</b>。如果 PC 没有开机，等它恢复连接后，WinRei 会清除 PC 上残留的访问权限。</li>
+  <li><strong>在 Mac 上</strong>：在<b>设备</b>中选择 PC，点击<b>断开连接…</b>，再点击<b>断开连接</b>。</li>
 </ul>
-<p>想再次连接，需要新的连接码。重新连接后，项目会发送到 PC 上的新文件夹，依赖需要重新安装。你在 PC 上创建的文件（例如 <code>.env</code>）仍留在旧文件夹里。</p>
+<p>想再次连接，需要新的连接码。重新连接后，项目会发送到 PC 上的新文件夹，你在 PC 上创建的文件仍留在旧文件夹里。</p>
 
 <h2 id="change">更换账户或网络</h2>
 <p>WinRei Host 绑定的是安装时的 Windows 账户和网络。要更换其中任何一个，只需完成<a href="#remove">卸载</a>中的最后一步，再重新安装，然后用新的连接码连接 Mac。</p>
-<p>如果 Mac 里已有一台 PC 使用同一个地址，输入连接码的页面会显示那台 PC 的名称。如果就是刚重装的这台，直接继续即可，默认 PC 和项目指定的 PC 都会保留。如果是另一台 PC，请点击<b>取消</b>，先用新的连接码重新连接那台，再回来连接这台。</p>
-<p>连接之后，如果同一台 PC 出现了两次，请断开较早的一个，重新选择默认 PC，并在单独指定过 PC 的项目里再运行一次 <code>winrei map</code>。和每次重新连接一样，项目会发送到 PC 上的新文件夹。</p>
+<p>如果输入连接码的页面显示的是另一台 PC 的名称，请点击<b>取消</b>，先用新的连接码重新连接那台 PC。连接之后，如果同一台 PC 出现了两次，请断开较早的一个。</p>
 
 <h2 id="update">更新</h2>
 <p>两台电脑请一起更新。新的安装文件可以在<a href="{{page "install"}}#need">安装与连接</a>中下载。</p>
 <ol class="steps">
-  <li><strong>PC</strong>：双击新的 <code>WinRei-Setup.exe</code>，在 Windows 弹出提示时点击“是”。已连接的 Mac、暂停状态和 PC 上的项目副本都会保留。如果还有命令在运行，安装程序会先询问你。如果选择继续，请在命令结束后重新打开 WinRei Host。在那之前，Mac 无法使用这台 PC。</li>
+  <li><strong>PC</strong>：双击新的 <code>WinRei-Setup.exe</code>，在 Windows 弹出提示时点击“是”。已连接的 Mac、暂停状态和 PC 上的项目副本都会保留。</li>
   <li><strong>Mac</strong>：用新版本替换“应用程序”中的 WinRei 并打开，然后在<b>安装工具</b>中更新命令和技能。</li>
 </ol>
 
@@ -39,4 +38,4 @@
 <pre><code>.\WinRei-Setup.exe --machine-remove</code></pre></li>
 </ol>
 <p>这会移除程序、服务、启动项和防火墙规则，所有 Mac 都不能再连接。项目副本仍保留在 <code>%LOCALAPPDATA%\WinReiWorker</code>。请先确认里面有没有还需要的结果，再删除这个文件夹。Mac 上的设置和运行记录保存在 <code>~/Library/Application Support/WinRei</code>，请先断开所有 PC，再删除这个文件夹。</p>
-<p>请用安装文件来移除 <code>C:\Program Files\WinRei</code>，不要手动删除。清理其余部分时，要用到里面的记录。</p>
+<p>不要手动删除 <code>C:\Program Files\WinRei</code>，上面的命令会移除它。</p>

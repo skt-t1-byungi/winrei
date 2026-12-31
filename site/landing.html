@@ -2,7 +2,25 @@
 <html lang="{{lang}}">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+{{if not .Path}}<script>
+{
+  // Open the reader's language before anything is drawn. A choice in the menu
+  // comes first, and a link from another page of the site is a choice too.
+  const tags = [{{range .Languages}}{{.Tag}}, {{end}}];
+  const match = (tag) => {
+    const { language, script } = new Intl.Locale(tag).maximize();
+    return tags.find((t) => t === language || t === language + "-" + script);
+  };
+  let chosen;
+  try { chosen = localStorage.lang; } catch {}
+  const tag = [chosen, ...navigator.languages].filter(Boolean).map(match).find(Boolean) ?? tags[0];
+  if (tag !== tags[0] && !document.referrer.startsWith(location.origin + "/")) {
+    document.documentElement.hidden = true;
+    location.replace(tag.toLowerCase() + "/" + location.search + location.hash);
+  }
+}
+</script>
+{{end}}<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{word "title"}}</title>
 <meta name="description" content="{{word "description"}}">
 <meta property="og:title" content="{{word "title"}}">
@@ -236,6 +254,6 @@ https://winrei.byungi.dev/install.md</textarea>
 {{end}}
 
 {{define "languages"}}<button type="button" popovertarget="langs" aria-label="{{word "language"}}: {{word "name"}}">{{word "name"}}</button>
-    <ul id="langs" popover>
+    <ul id="langs" popover onclick="if (event.target.lang) localStorage.lang = event.target.lang">
 {{range .Languages}}      <li><a href="{{root}}{{.Path}}" lang="{{.Tag}}" hreflang="{{.Tag}}"{{if .Here}} aria-current="true"{{end}}>{{.Name}}</a></li>
 {{end}}    </ul>{{end}}

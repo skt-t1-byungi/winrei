@@ -17,20 +17,23 @@ on:
       - 'internal/host/locale/**'
   release:
     types: [published]
+  # Put the texts on main online for the newest public release.
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: pages-${{ github.event_name }}-${{ github.event_name == 'release' && 'production' || github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'release' }}
+  group: pages-${{ (github.event_name == 'release' || github.event_name == 'workflow_dispatch') && 'production' || format('{0}-{1}', github.event_name, github.ref) }}
+  cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
 
 jobs:
   check:
     if: >-
-      github.event_name != 'release' ||
+      github.event_name == 'push' || github.event_name == 'pull_request' ||
       (github.repository == 'skt-t1-byungi/winrei' && !github.event.repository.private &&
-       github.event.release.prerelease && github.event.sender.login == github.repository_owner)
+       (github.event.release.prerelease || github.ref == 'refs/heads/main') &&
+       github.event.sender.login == github.repository_owner)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -42,12 +45,19 @@ jobs:
           go-version-file: go.mod
           cache: false
       - run: packaging/release/test.sh
-      - name: Render the release and verify public downloads without credentials
+      - name: Render the site for the newest public release
+        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WINREI_VERSION: ${{ github.event.release.tag_name }}
+        run: |
+          : "${WINREI_VERSION:=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq 'map(select(.draft | not))[0].tag_name')}"
+          go run ./packaging/release "$WINREI_VERSION" public
+      - name: Verify the public downloads without credentials
         if: github.event_name == 'release'
         env:
           WINREI_VERSION: ${{ github.event.release.tag_name }}
         run: |
-          go run ./packaging/release "$WINREI_VERSION" public
           mkdir assets
           for name in WinRei.dmg WinRei-Setup.exe NOTICES.txt SHA256SUMS; do
             curl --proto '=https' --fail --silent --show-error --location --retry 3 \
@@ -58,13 +68,13 @@ jobs:
           jq -er '.release.body' "$GITHUB_EVENT_PATH" | tr -d '\r' > body.md
           grep -Fx "SHA256SUMS digest $digest" body.md
           grep -Fx "Source commit $GITHUB_SHA" body.md
-      - if: github.event_name == 'release'
+      - if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: public
   deploy:
     needs: check
-    if: github.event_name == 'release' && !github.event.repository.private
+    if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
     permissions:
       pages: write
       id-token: write

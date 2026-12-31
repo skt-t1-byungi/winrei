@@ -11,7 +11,7 @@
   <tr><th scope="row">36</th><td>安装期间，账户、网络或安装文件发生了变化。请重新开始安装。</td></tr>
   <tr><th scope="row">38</th><td>请直接双击打开安装文件，不要使用“以管理员身份运行”。</td></tr>
 </table>
-<p>如果是其他编号，请按提示操作。如果仍未解决，请重启 PC，用同一个账户登录，再重新打开安装文件。如果提示中提到 README.txt，请暂时不要重新安装，先阅读 <a href="{{file "NOTICES.txt"}}">NOTICES.txt</a> 中的“无法继续安装时”。不要手动删除残留文件，请用安装文件<a href="{{page "manage"}}#remove">卸载 WinRei Host</a>。</p>
+<p>如果是其他编号，请按提示操作。如果仍未解决，请重启 PC，用同一个账户登录，再重新打开安装文件。如果提示中提到 README.txt，请先重启 PC 并<a href="{{page "manage"}}#remove">卸载 WinRei Host</a>，再重新安装。</p>
 <p>如果 Windows 阻止了安装文件本身，请先<a href="{{page "install"}}#pc">核对下载的文件</a>。如果是公司的电脑，请向 IT 管理员确认能否运行。</p>
 
 <h2 id="not-found">Mac 找不到 PC</h2>
@@ -33,7 +33,7 @@
   <tr><th scope="row">PC 不接受这台 Mac<br><code>does not accept this Mac</code></th><td>PC 上已断开这台 Mac。请<a href="{{page "install"}}#connect">重新连接</a>。</td></tr>
   <tr><th scope="row">响应的是另一台 PC<br><code>Another PC answered</code></th><td>没有发送任何内容。如果你重装过 WinRei Host，请用新的连接码连接；如果没有，请查一下现在是哪台 PC 在用这个地址。</td></tr>
   <tr><th scope="row">PC 上的 WinRei 版本太旧<br><code>is too old</code></th><td>把 <a href="{{page "manage"}}#update">PC 更新</a>到与 Mac 相同的版本。</td></tr>
-  <tr><th scope="row">另一条命令正在使用这个项目<br><code>Another command still uses this project</code></th><td>应用、后台命令或它们启动的程序还在运行。请关闭它，或用 <code>winrei cancel ID</code> 让它退出。如果没有反应，或者命令本身已经结束，请加上 <code>--force</code>，但未保存的内容会丢失。如果命令运行到一半时 PC 重启过，直接运行下一条命令即可。如果某条命令结果未知，项目又一直被占用，请先保存 PC 上的工作，再重启 PC。要选“重启”，不要选“关机”。</td></tr>
+  <tr><th scope="row">另一条命令正在使用这个项目<br><code>Another command still uses this project</code></th><td>应用或后台命令还在运行。请关闭它，或用 <code>winrei cancel ID</code> 让它退出。如果没有反应，请加上 <code>--force</code>，但未保存的内容会丢失。如果项目仍被占用，请先保存 PC 上的工作，再重启 PC。要选“重启”，不要选“关机”。</td></tr>
 </table>
 <p>如果锁定 PC 之后 WinRei Host 的窗口不见了，点击系统托盘中的图标即可。如果图标也不见了，请打开 <code>C:\Program Files\WinRei\WinReiHost.exe</code>。没有窗口时，已连接的 Mac 仍然可以使用。</p>
 
