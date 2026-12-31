@@ -251,3 +251,54 @@ func TestLiveSyncNewIgnoreRuleInSibling(t *testing.T) {
 		})
 	}
 }
+
+func TestLiveSyncIgnoreRuleSpelling(t *testing.T) {
+	for _, tc := range []struct{ name, index, disk string }{
+		{"case-only", "Source", "source"},
+		{"NFD", "한", "\u1112\u1161\u11ab"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			opts, _ := allowanceSetup(t)
+			opts.Live = true
+			git := func(args ...string) {
+				t.Helper()
+				if out, err := gitCommand(t.Context(), opts.Root, args...).CombinedOutput(); err != nil {
+					t.Fatalf("git %v: %v %s", args, err, out)
+				}
+			}
+			git("init", "-q")
+			write(t, opts.Root, tc.index+"/.gitignore", "ignored\n")
+			git("add", "--", tc.index+"/.gitignore")
+			old, current := filepath.Join(opts.Root, tc.index), filepath.Join(opts.Root, tc.disk)
+			if _, err := os.Stat(current); errors.Is(err, os.ErrNotExist) {
+				t.Skip("filesystem treats these spellings as distinct")
+			}
+			if err := os.Rename(old, current); err != nil {
+				t.Fatal(err)
+			}
+			write(t, opts.Root, "edit", "one")
+			base := preview(t, opts)
+			checkFiles(t, base, "edit", tc.disk+"/.gitignore")
+			opts.LastVerified = base.InputID
+			write(t, opts.Root, "edit", "two")
+			p := new(changeProbe)
+			next, result, err := SyncChanges(t.Context(), opts, p, base, []string{"edit"})
+			if err != nil || p.commits != 1 || result.Sent != 1 || !slices.Equal(p.staged, []string{"two"}) {
+				t.Fatalf("unchanged rule blocked edit: %v, probe %+v", err, p)
+			}
+
+			// The alias must not hide a real rule change during inspection.
+			opts.LastVerified = next.InputID
+			write(t, opts.Root, "edit", "three")
+			p = &changeProbe{hook: func(step string) {
+				if step == "inspect" {
+					write(t, opts.Root, tc.disk+"/.gitignore", "other\n")
+				}
+			}}
+			_, _, err = SyncChanges(t.Context(), opts, p, next, []string{"edit"})
+			if !errors.Is(err, ErrSelectionChanged) || len(p.staged) != 0 || p.commits != 0 {
+				t.Fatalf("missed rule change: %v, probe %+v", err, p)
+			}
+		})
+	}
+}

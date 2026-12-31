@@ -183,13 +183,11 @@ func (m Manifest) checkChanges(ctx context.Context, root *os.Root, opts Options,
 			}
 			return nil
 		}
-		for _, hidden := range []bool{true, false} {
-			if err := visitIgnoreRules(ctx, root.Name(), cfg, hidden, check); err != nil {
-				if ctx.Err() != nil {
-					return ctx.Err()
-				}
-				return err
+		if err := visitIgnoreRules(ctx, root.Name(), cfg, check); err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
 			}
+			return err
 		}
 		for name, mark := range m.rules.marks {
 			if got, err := ruleStamp(name); err != nil || got != mark {

@@ -99,10 +99,10 @@ func gitRules(ctx context.Context, root string, cfg config) (rules *liveRules, e
 		return nil, errGitRules
 	}
 	r.ignoreCase = string(ignore)
-	// A directory with no eligible files is pruned from the normal walk.
-	// Git may still be using an ignored .gitignore inside that directory.
-	// --directory collapses ignored subtrees, whose own rules are inert.
-	if err := visitIgnoreRules(ctx, root, cfg, true, r.remember); err != nil {
+	// Record Git's spelling as well as the disk spelling collected by
+	// WalkDir. A tracked directory can differ by case or Unicode composition.
+	// Never fold keys on a volume that can hold both names.
+	if err := visitIgnoreRules(ctx, root, cfg, r.remember); err != nil {
 		return nil, err
 	}
 	for dir := root; dir != top; {
@@ -204,9 +204,19 @@ func gitConfigFiles(ctx context.Context, root, top string) ([]string, error) {
 
 // Query rule names separately from candidate files. A rule may exclude
 // itself or be introduced in a sibling with no other visible files.
-func visitIgnoreRules(ctx context.Context, root string, cfg config, hidden bool, visit func(string) error) error {
+func visitIgnoreRules(ctx context.Context, root string, cfg config, visit func(string) error) error {
+	for _, hidden := range []bool{true, false} {
+		if err := listIgnoreRules(ctx, root, cfg, hidden, visit); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func listIgnoreRules(ctx context.Context, root string, cfg config, hidden bool, visit func(string) error) error {
 	args := []string{"ls-files", "-z", "--others", "--exclude-standard"}
 	if hidden {
+		// Collapse ignored subtrees, whose own rules are inert.
 		args = append(args, "--ignored", "--directory")
 	} else {
 		args = append(args, "--cached")
