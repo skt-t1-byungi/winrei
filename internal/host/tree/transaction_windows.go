@@ -372,6 +372,95 @@ func publishStages(changes []change) (err error) {
 	return err
 }
 
+// Keep the old file outside work/ when the application edited a replacement
+// between move batches. Its random journal token makes the recovery path
+// stable across crashes and unique even after several edits to the same name.
+// This is a preserved original, never staging or a candidate for cleanup.
+func (c change) recovered() string { return "recovered/" + c.Token + "/" + c.Name }
+
+// A failed rename alone proves nothing. Reopen with ordinary read
+// sharing to distinguish a PC mutation from a denied move (for example
+// a compiler holding an unchanged file open without delete sharing).
+func (c change) edited(root *os.File) bool {
+	f, err := at(root, workPath(c.Name), read, false)
+	if err != nil {
+		return errors.Is(err, fs.ErrNotExist)
+	}
+	defer f.Close()
+	id, err := fileID(f)
+	if err != nil || id == 0 {
+		return false
+	}
+	if id != c.StagedID {
+		return true
+	}
+	d, _, err := hash(f)
+	return err == nil && d != c.After.Digest
+}
+
+// Roll back only WinRei's own moves. The original ownership stays unchanged
+// so a subsequent inspection reports a PC edit, deletion or unowned arrival
+// through the ordinary conflict workflow. A legacy journal cannot establish
+// the apply phase and must keep failing closed on any divergence.
+func (t *Tree) undo(root *os.File, c change, applying bool) error {
+	name := workPath(c.Name)
+	backup := false
+	if c.Before.Present {
+		_, err := os.Lstat(filepath.Join(t.base, c.backup()))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		backup = err == nil
+	}
+	preserve := false
+	if c.After.Present {
+		_, err := os.Lstat(filepath.Join(t.base, c.incoming()))
+		if errors.Is(err, fs.ErrNotExist) {
+			if applying && c.Before.Present && !backup {
+				// A previous rollback already archived this preimage, then stopped
+				// on another path. Never move the user's file on a second attempt.
+				f, err := at(root, c.recovered(), read, false)
+				if err != nil {
+					return err
+				}
+				defer f.Close()
+				return verifySource(f, c.Before.Digest, c.BeforeID)
+			}
+			if err := relocate(root, name, c.incoming(), c.After.Digest, c.StagedID); err != nil {
+				if !applying || !c.edited(root) {
+					return err
+				}
+				// The formerly installed file was edited, replaced or deleted.
+				// Leave the visible path alone, including an intentional absence.
+				preserve = true
+			}
+		} else if err != nil {
+			return err
+		}
+	}
+	if !backup {
+		return nil
+	}
+	if applying && !preserve {
+		// A deletion or a gap between moves can admit a new PC file. Use
+		// the same path and stream checks as inspection. Both destinations
+		// still reject replacement if a writer wins the remaining race.
+		f, err := at(root, name, read, false)
+		if err == nil {
+			if err := f.Close(); err != nil {
+				return err
+			}
+			preserve = true
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	if preserve {
+		name = c.recovered()
+	}
+	return relocate(root, c.backup(), name, c.Before.Digest, c.BeforeID)
+}
+
 func (t *Tree) rollback(root *os.File, s state) error {
 	// A legacy or partial journal cannot prove ownership. Refuse before
 	// moving any live inputs or removing any recovery material.
@@ -384,26 +473,8 @@ func (t *Tree) rollback(root *os.File, s state) error {
 		return t.finishCleanup(s)
 	}
 	for _, c := range s.Pending {
-		name := workPath(c.Name)
-		if c.After.Present {
-			_, err := os.Lstat(filepath.Join(t.base, c.incoming()))
-			if errors.Is(err, fs.ErrNotExist) {
-				if err := relocate(root, name, c.incoming(), c.After.Digest, c.StagedID); err != nil {
-					return err
-				}
-			} else if err != nil {
-				return err
-			}
-		}
-		if c.Before.Present {
-			_, err := os.Lstat(filepath.Join(t.base, c.backup()))
-			if err == nil {
-				if err := relocate(root, c.backup(), name, c.Before.Digest, c.BeforeID); err != nil {
-					return err
-				}
-			} else if !errors.Is(err, fs.ErrNotExist) {
-				return err
-			}
+		if err := t.undo(root, c, s.Phase == "apply"); err != nil {
+			return err
 		}
 	}
 	if s.Phase == "" {
