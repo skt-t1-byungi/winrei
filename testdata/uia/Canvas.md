@@ -5,7 +5,7 @@ the [Profile.cs build](README.md), replacing both occurrences of `Profile`
 in the compiler command with `Canvas`. Use synthetic IDs and text only.
 
 ```text
-Canvas.exe <document> [normal|reopen|decoy|fail|false-success|wrong] [0|1|2]
+Canvas.exe <document> [normal|reopen|decoy|fail|false-success|wrong|shift|blank] [0|1|2]
 ```
 
 Each ID accepts 1–64 ASCII letters, digits, underscores or hyphens. The
@@ -27,6 +27,8 @@ in the editor. The point is drawn directly and has no UIA peer.
 | fail | 저장 실패 | absent |
 | false-success | 저장 완료 | absent |
 | wrong | 저장 완료 | mismatched document ID |
+| shift | Save moves away on hover | no click expected |
+| blank | the first paint is delayed | no save requested |
 
 The `label` edit records `typed` when it equals `봄날 A7`. Verify its final
 value separately. The field and the `password` control are never persisted.

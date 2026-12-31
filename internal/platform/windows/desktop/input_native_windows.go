@@ -35,7 +35,7 @@ type nativeInput struct {
 // Dispatch accepts only a freshly resolved target on the current interactive
 // desktop. The caller binds UIA identity (including password and focus checks)
 // or validates the captured pixels. No activation, focus change or retry.
-func Dispatch(h windows.Handle, w Window, q v1.Interaction, from, to image.Point, check, before func() error) (uint32, error) {
+func (a *Automation) Dispatch(h windows.Handle, w Window, q v1.Interaction, from, to image.Point, check, before func() error) (uint32, error) {
 	if DisplayOff() {
 		return 0, errDisplay
 	}
@@ -65,7 +65,7 @@ func Dispatch(h windows.Handle, w Window, q v1.Interaction, from, to image.Point
 		if d.watch == nil {
 			return ErrInputConflict
 		}
-		g := gesture{device: d, swapped: d.swapped, screen: d.screen, check: check, before: before}
+		g := gesture{device: d, swapped: d.swapped, screen: d.screen, check: check, before: before, verify: func() error { return a.verifyTarget(w, q, from, to) }}
 		err := g.run(q, from, to)
 		if !d.watch.finish() || err == nil && d.watch.seen.Load() != g.total {
 			return ErrInputConflict

@@ -264,7 +264,7 @@ func TestInputPrimaryAndDouble(t *testing.T) {
 func TestInputElementChangedOnHover(t *testing.T) {
 	for _, kind := range []string{"click", "scroll"} {
 		g, f := simulateInput()
-		g.check = func() error {
+		g.verify = func() error {
 			if len(f.sent) > 0 {
 				return errStale
 			}
@@ -273,5 +273,17 @@ func TestInputElementChangedOnHover(t *testing.T) {
 		if g.run(v1.Interaction{Kind: kind, Element: "save"}, image.Pt(4, 5), image.Point{}) == nil || len(f.sent) != 1 || f.sent[0].mouse.flags != mouseMove {
 			t.Fatal("sent to replacement", kind)
 		}
+	}
+}
+
+func TestInputHitChecksStopBeforeHold(t *testing.T) {
+	g, f := simulateInput()
+	var checked []int
+	g.verify = func() error {
+		checked = append(checked, len(f.sent))
+		return nil
+	}
+	if err := g.run(v1.Interaction{Kind: "drag"}, image.Pt(90, 90), image.Pt(94, 90)); err != nil || !slices.Equal(checked, []int{0, 1}) {
+		t.Fatal("provider lookup while dragging", checked, err)
 	}
 }

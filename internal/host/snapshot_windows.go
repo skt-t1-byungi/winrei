@@ -135,6 +135,7 @@ func (r *controlRun) dispatch(h windows.Handle, w desktop.Window, q v1.Interacti
 	if err != nil {
 		return err
 	}
+	defer r.engine.EndGesture()
 	if q.Input.CaptureID != "" {
 		_, b, digest, err := desktop.CaptureRegion(h, w, f.request.Region)
 		if err != nil || b != f.bounds || desktop.MonitorScale(w) != f.scale || digest != f.digest {
@@ -148,16 +149,7 @@ func (r *controlRun) dispatch(h windows.Handle, w desktop.Window, q v1.Interacti
 			return before()
 		}
 	}
-	if q.Element != "" {
-		guard := check
-		check = func() error {
-			if err := r.engine.VerifyElement(w, q, from); err != nil {
-				return err
-			}
-			return guard()
-		}
-	}
-	tick, err := desktop.Dispatch(h, w, q, from, to, check, admit)
+	tick, err := r.engine.Dispatch(h, w, q, from, to, check, admit)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if errors.Is(err, desktop.ErrInputConflict) {

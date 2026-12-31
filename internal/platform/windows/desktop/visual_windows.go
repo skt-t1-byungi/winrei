@@ -98,7 +98,11 @@ func (a *Automation) PhysicalTarget(h windows.Handle, w Window, q v1.Interaction
 			err = errAutomation
 			return
 		}
+		s.clearHits()
 		from, err = s.physicalTarget(w, q, from, to)
+		if err != nil {
+			s.clearHits()
+		}
 	}
 	<-done
 	return from, err
@@ -134,13 +138,13 @@ func (s *automationSession) physicalTarget(w Window, q v1.Interaction, pt, to im
 			pt = image.Pt((int(b.Left)+int(b.Right))/2, (int(b.Top)+int(b.Bottom))/2)
 		}
 	}
-	if !s.inputScope(w, pt, q.Kind == "type" || q.Kind == "press", expected) || q.Kind == "drag" && !s.inputScope(w, to, false, nil) {
+	if !s.inputScope(w, pt, q.Kind == "type" || q.Kind == "press", expected, &s.hits[0]) || q.Kind == "drag" && !s.inputScope(w, to, false, nil, &s.hits[1]) {
 		return pt, errStale
 	}
 	return pt, nil
 }
 
-func (s *automationSession) inputScope(w Window, pt image.Point, focus bool, expected *automationObject) bool {
+func (s *automationSession) inputScope(w Window, pt image.Point, focus bool, expected *automationObject, pin **automationObject) bool {
 	var node *automationObject
 
 	if focus {
@@ -152,6 +156,18 @@ func (s *automationSession) inputScope(w Window, pt image.Point, focus bool, exp
 		if !s.client.call(7, point, uintptr(unsafe.Pointer(&node))) {
 			return false
 		} // ElementFromPoint
+	}
+	// Pin the actual leaf, even if the caller identified only pixels.
+	// Checking just the root HWND misses popovers and replaced WPF controls.
+	if node == nil {
+		return false
+	}
+	if *pin == nil {
+		node.call(1) // AddRef until this gesture ends
+		*pin = node
+	} else if !s.client.same(*pin, node) {
+		node.release()
+		return false
 	}
 	matched := expected == nil
 	for depth := 0; node != nil && depth < 64; depth++ {
@@ -183,14 +199,22 @@ func (s *automationSession) inputScope(w Window, pt image.Point, focus bool, exp
 
 // Controls sharing one HWND can exchange focus or move under a stationary
 // cursor, including in response to the gesture's own initial pointer move.
-func (a *Automation) VerifyElement(w Window, q v1.Interaction, pt image.Point) error {
+func (a *Automation) verifyTarget(w Window, q v1.Interaction, pt, to image.Point) error {
 	done := make(chan struct{})
 	ok := false
 	a.work <- func(s *automationSession) {
 		defer close(done)
-		e, found := s.refs[q.Element]
-		focus := q.Kind == "type"
-		ok = found && (!focus || e.role == "edit") && s.window == w.stamp && s.inputScope(w, pt, focus, e.node)
+		var expected *automationObject
+		if q.Element != "" {
+			e, found := s.refs[q.Element]
+			if !found || s.window != w.stamp || q.Kind == "type" && e.role != "edit" {
+				return
+			}
+			expected = e.node
+		}
+		focus := q.Kind == "type" || q.Kind == "press"
+		ok = s.hits[0] != nil && s.inputScope(w, pt, focus, expected, &s.hits[0]) &&
+			(q.Kind != "drag" || s.hits[1] != nil && s.inputScope(w, to, false, nil, &s.hits[1]))
 	}
 	<-done
 	if !ok {
@@ -217,4 +241,18 @@ func MonitorScale(w Window) uint32 {
 		return 0
 	}
 	return percent
+}
+
+func (s *automationSession) clearHits() {
+	for i, node := range s.hits {
+		node.release()
+		s.hits[i] = nil
+	}
+}
+
+// EndGesture runs after the final native release, including on interruption.
+func (a *Automation) EndGesture() {
+	done := make(chan struct{})
+	a.work <- func(s *automationSession) { s.clearHits(); close(done) }
+	<-done
 }

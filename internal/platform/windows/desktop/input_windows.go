@@ -72,6 +72,7 @@ type gesture struct {
 	swapped       bool
 	screen        image.Rectangle
 	check, before func() error
+	verify        func() error
 	cursor        *image.Point
 	held          []packet
 	total, tick   uint32
@@ -85,6 +86,13 @@ func (g *gesture) batch(move *image.Point, events ...packet) error {
 	}
 	if move != nil && !g.device.hit(*move) {
 		return errStale
+	}
+	// UIA may block. Recheck the actual hit after moving, before a
+	// press or wheel event, but never wait for a provider while holding down.
+	if len(g.held) == 0 && g.verify != nil {
+		if err := g.verify(); err != nil {
+			return err
+		}
 	}
 	if err := g.check(); err != nil {
 		return err

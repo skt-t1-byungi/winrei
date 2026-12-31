@@ -59,7 +59,7 @@ func TestPhysicalDesktop(t *testing.T) {
 	}
 	t.Logf("fixture SHA256=%x", sha256.Sum256(b))
 	testLauncher(t, exe)
-	for _, name := range strings.Fields("see0 see1 see2 uifake uiwrong denied observe scope stale invoke drag0 element visual typing pointer fake wrong obscure0 pause0 lost0 drag1 drag2 obscure1 obscure2 pause1 pause2 lost1 lost2 cut0 cut1 cut2 doubleedit limit shift blank") {
+	for _, name := range strings.Fields("see0 see1 see2 uifake uiwrong denied observe scope stale invoke drag0 element visual typing pointer fake wrong obscure0 pause0 lost0 drag1 drag2 obscure1 obscure2 pause1 pause2 lost1 lost2 cut0 cut1 cut2 doubleedit shift limit shiftpoint blank") {
 		if !t.Run(name, func(t *testing.T) { checkCanvas(t, exe, name) }) {
 			break
 		}
@@ -116,6 +116,9 @@ func checkCanvas(t *testing.T, exe, name string) {
 	}
 	if name == "wrong" || name == "uiwrong" {
 		mode = "wrong"
+	}
+	if name == "shiftpoint" {
+		mode = "shift"
 	}
 	if name == "shift" || name == "blank" {
 		mode = name
@@ -352,8 +355,12 @@ func checkCanvas(t *testing.T, exe, name string) {
 		}
 		t.Log("verified 256 bytes in edit")
 		return
-	case "shift":
-		a.act(click("shift", a.elements()["save"].ID), "unknown")
+	case "shift", "shiftpoint":
+		q := point("shift", before, 610, 73)
+		if family == "shift" {
+			q = click("shift", a.elements()["save"].ID)
+		}
+		a.act(q, "unknown")
 		a.wait("events", "shifted")
 		a.noEffect()
 		a.receipt("shift", "unknown")
