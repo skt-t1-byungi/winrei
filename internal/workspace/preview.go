@@ -29,9 +29,12 @@ type Options struct {
 	CheckAccess           func() error
 	CheckInput            func(Manifest) error
 	Replacing             bool
+	GrantLive             bool   // initial launch under a normal exclusive lease
 	Live                  bool   // protect the running copy during automatic updates
 	LastVerified          string // only the watch that verified this exact live input can skip a no-op
 }
+
+func (opts Options) livePolicy() bool { return opts.Live || opts.GrantLive }
 
 func (opts Options) checkAccess() error {
 	if opts.CheckAccess == nil {
@@ -109,7 +112,7 @@ func scan(ctx context.Context, root *os.Root, opts Options) (Manifest, error) {
 	if err != nil {
 		return Manifest{}, err
 	}
-	if opts.Live && git != nil {
+	if opts.livePolicy() && git != nil {
 		m.rules, err = gitRules(ctx, root.Name())
 		if err != nil {
 			return Manifest{}, err
@@ -219,12 +222,16 @@ func scan(ctx context.Context, root *os.Root, opts Options) (Manifest, error) {
 		}
 	}
 	m.InputID = InputID(m.Files)
-	if opts.Live {
+	if opts.livePolicy() {
+		markers, err := permissionMarkers(opts, m.WorkspaceID)
+		if err != nil {
+			return Manifest{}, err
+		}
 		m.exclude = cfg.Exclude
 		selection := sha256.New()
-		fmt.Fprintf(selection, "%t %q %q %q\n", git != nil, cfg.Architecture, cfg.Exclude, opts.Grants)
+		fmt.Fprintf(selection, "%t %q %q %q\n", git != nil, cfg.Architecture, cfg.Exclude, markers)
 		if m.rules != nil {
-			fmt.Fprintf(selection, "%q %q", m.rules.common, m.rules.marks)
+			fmt.Fprintf(selection, "%q %q %q", m.rules.common, m.rules.marks, m.rules.ignoreCase)
 		}
 		m.SelectionID = fmt.Sprintf("%x", selection.Sum(nil))
 	}

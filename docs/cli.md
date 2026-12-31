@@ -215,6 +215,8 @@ are in scope. A child of a development server may have a different PID.
   after a source race and backs off for 1, 2 and 4 seconds on a lost
   connection or busy writer. It never starts the command again.
 - On a conflict follow the new review ID with `winrei conflict REVIEW_ID`.
+  If no review ID is available, check for locked files or concurrent writes
+  and inspect both copies before syncing again.
   Let the running job finish before resolving. Ask the user before choosing
   versions. Pause on the PC invalidates the grant for this job, including
   after resume. Do not switch to another PC or automatically restart.

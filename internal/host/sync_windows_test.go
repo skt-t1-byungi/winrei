@@ -150,7 +150,7 @@ func TestLiveSyncHotReload(t *testing.T) {
 }
 
 func TestLiveSyncProtection(t *testing.T) {
-	for _, event := range []string{"not-enabled", "PC-edit", "foreign", "converged", "pause-resume", "disconnect", "exit", "exit-during-commit"} {
+	for _, event := range []string{"not-enabled", "PC-edit", "foreign", "converged", "pause-resume", "disconnect", "locked", "exit", "exit-during-commit"} {
 		t.Run(event, func(t *testing.T) {
 			h, who, r, in := fixture(t, "wait")
 			l := acquireLease(t, h, who, r)
@@ -211,6 +211,15 @@ func TestLiveSyncProtection(t *testing.T) {
 					t.Fatal("pause")
 				}
 				want = access.ErrDenied
+			case "locked":
+				// A reader that denies delete sharing must keep its original
+				// bytes even if inspection finished before the file was opened.
+				handle, err := windows.CreateFile(windows.StringToUTF16Ptr(source), windows.GENERIC_READ,
+					windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, nil, windows.OPEN_EXISTING, 0, 0)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer windows.CloseHandle(handle)
 			case "disconnect":
 				cancel()
 				want = context.Canceled

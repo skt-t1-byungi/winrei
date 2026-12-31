@@ -271,6 +271,9 @@ func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error
 			selected := Index(m.Files)
 			for _, g := range opts.Grants {
 				if _, ok := selected[g.Path]; !ok || g.WorkspaceID != m.WorkspaceID {
+					if opts.Live && g.WorkspaceID == m.WorkspaceID {
+						return ErrSourceChanged
+					}
 					return errors.New("permitted input missing or excluded; review preview and the exact path")
 				}
 			}
@@ -297,11 +300,23 @@ func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error
 				return err
 			}
 		}
+		// Eligibility may have changed while waiting for the PC inventory.
+		if opts.livePolicy() && len(changes.Send) > 0 && m.rules != nil {
+			git, err := gitFiles(ctx, root.Name())
+			if err != nil {
+				return err
+			}
+			for _, file := range changes.Send {
+				if !git.contains(root, file.Path) {
+					return ErrSelectionChanged
+				}
+			}
+		}
 		var sent int64
 		for _, file := range changes.Send {
 			sent += file.Size
 			check := func() error {
-				if opts.Live {
+				if opts.livePolicy() {
 					if err := m.beforeUpload(root, opts, file.Path); err != nil {
 						return err
 					}
@@ -326,7 +341,7 @@ func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error
 			if err != nil {
 				return err
 			}
-			if latest.WorkspaceID != m.WorkspaceID || latest.InputID != m.InputID || latest.Architecture != m.Architecture || opts.Live && latest.SelectionID != m.SelectionID {
+			if latest.WorkspaceID != m.WorkspaceID || latest.InputID != m.InputID || latest.Architecture != m.Architecture || opts.livePolicy() && latest.SelectionID != m.SelectionID {
 				return ErrSourceChanged
 			}
 			if opts.Live {
@@ -336,7 +351,7 @@ func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error
 			}
 			return ctx.Err()
 		}
-		if opts.Replacing || opts.Live {
+		if opts.Replacing || opts.livePolicy() {
 			if err := verifySource(); err != nil {
 				return err
 			}

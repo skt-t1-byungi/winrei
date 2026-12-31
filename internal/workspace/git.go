@@ -42,23 +42,29 @@ func (g gitSet) contains(root *os.Root, name string) bool {
 	return false
 }
 
-// gitFiles returns nil for a non-repository. Query the index without changing
-// it, invoking fsmonitor hooks or asking Git to read/convert working bytes.
-func gitFiles(ctx context.Context, root string) (gitSet, error) {
+func repository(root string) (bool, error) {
 	for dir := root; ; dir = filepath.Dir(dir) {
 		info, err := os.Lstat(filepath.Join(dir, ".git"))
 		if err == nil {
 			if !info.IsDir() && !info.Mode().IsRegular() {
-				return nil, errors.New("unsafe Git metadata path")
+				return false, errors.New("unsafe Git metadata path")
 			}
-			break
+			return true, nil
 		}
 		if !errors.Is(err, fs.ErrNotExist) {
-			return nil, err
+			return false, err
 		}
 		if dir == filepath.Dir(dir) {
-			return nil, nil
+			return false, nil
 		}
+	}
+}
+
+// gitFiles returns nil for a non-repository. Query the index without changing
+// it, invoking fsmonitor hooks or asking Git to read/convert working bytes.
+func gitFiles(ctx context.Context, root string) (gitSet, error) {
+	if yes, err := repository(root); err != nil || !yes {
+		return nil, err
 	}
 	cmd := gitCommand(ctx, root, "ls-files", "-t", "-z", "--cached", "--others", "--exclude-standard", "--", ".")
 	data, err := cmd.Output()

@@ -412,3 +412,47 @@ func TestLiveSyncExclusionBetweenUploads(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestLiveSyncRepositoryChangeDuringInspect(t *testing.T) {
+	for _, change := range []string{"init", "config", "index"} {
+		t.Run(change, func(t *testing.T) {
+			opts, h, _ := pair(t)
+			opts.Live = true
+			git := func(args ...string) {
+				t.Helper()
+				if err := exec.Command("git", append([]string{"-C", opts.Root}, args...)...).Run(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			put(t, opts.Root, "a", "private")
+			if change != "init" {
+				git("init", "-q")
+			}
+			if change == "index" {
+				put(t, opts.Root, ".git/info/exclude", "a\n")
+				git("add", "-f", "a")
+			}
+			global := t.TempDir()
+			put(t, global, "ignored", "a\n")
+			peer := inject{h, func(l workspace.Lease) workspace.Lease {
+				return changedConfig{fault{Lease: l, stage: func(f workspace.File, r io.Reader) io.Reader {
+					t.Fatal("uploaded after Git changed", f.Path)
+					return r
+				}}, func() {
+					switch change {
+					case "init":
+						git("init", "-q")
+						put(t, opts.Root, ".gitignore", "a\n")
+					case "config":
+						git("config", "core.excludesFile", filepath.Join(global, "ignored"))
+					case "index":
+						git("rm", "-q", "--cached", "a")
+					}
+				}}
+			}}
+			if err := blocked(t, opts, peer); !errors.Is(err, workspace.ErrSelectionChanged) && !errors.Is(err, workspace.ErrSourceChanged) {
+				t.Fatal(err)
+			}
+		})
+	}
+}

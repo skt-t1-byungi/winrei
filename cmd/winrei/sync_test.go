@@ -153,7 +153,7 @@ func TestLiveSyncSelection(t *testing.T) {
 }
 
 func TestLiveSyncExternalIgnores(t *testing.T) {
-	for _, mode := range []string{"parent", "info", "excluded", "global"} {
+	for _, mode := range []string{"parent", "info", "excluded", "global", "hidden", "case"} {
 		t.Run(mode, func(t *testing.T) {
 			r := newRig(t)
 			top := r.root
@@ -169,19 +169,37 @@ func TestLiveSyncExternalIgnores(t *testing.T) {
 				name = filepath.Join(top, ".git", "info", "exclude")
 			case "excluded":
 				r.source("winrei.yaml", "exclude: [.gitignore]\n")
+			case "hidden":
+				r.source(".git/info/exclude", ".gitignore\n")
+				name = filepath.Join(top, "sub", ".gitignore")
+				r.source("sub/local-only.txt", "private")
+			case "case":
+				if err := exec.Command("git", "-C", top, "config", "core.ignoreCase", "true").Run(); err != nil {
+					t.Fatal(err)
+				}
 			case "global":
 				name = filepath.Join(t.TempDir(), "global")
 				if err := exec.Command("git", "-C", top, "config", "core.excludesFile", name).Run(); err != nil {
 					t.Fatal(err)
 				}
 			}
-			r.source("local-only.txt", "private")
+			if mode != "hidden" {
+				r.source("local-only.txt", "private")
+			}
 			r.source("keep.txt", "keep")
-			if err := os.WriteFile(name, []byte("local-only.txt\n"), 0600); err != nil {
+			pattern := "local-only.txt\n"
+			if mode == "case" {
+				pattern = "LOCAL-ONLY.TXT\n"
+			}
+			if err := os.WriteFile(name, []byte(pattern), 0600); err != nil {
 				t.Fatal(err)
 			}
 			r.call(0, "run", "--live", "--background", "--", "serve")
-			if err := os.Remove(name); err != nil {
+			if mode == "case" {
+				if err := exec.Command("git", "-C", top, "config", "core.ignoreCase", "false").Run(); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := os.Remove(name); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := r.cli.Sync(t.Context(), "job-1"); !errors.Is(err, workspace.ErrSelectionChanged) {
@@ -189,6 +207,9 @@ func TestLiveSyncExternalIgnores(t *testing.T) {
 			}
 			if _, err := os.Stat(filepath.Join(r.copy(), "local-only.txt")); !errors.Is(err, os.ErrNotExist) {
 				t.Fatal("previously ignored file sent", err)
+			}
+			if _, err := os.Stat(filepath.Join(r.copy(), "sub/local-only.txt")); !errors.Is(err, os.ErrNotExist) {
+				t.Fatal("nested ignored file sent", err)
 			}
 		})
 	}
@@ -216,4 +237,96 @@ func TestLiveSyncOutput(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(r.copy(), "watch.jsonl")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("sent watcher output", err)
 	}
+}
+
+func TestLiveSyncFreshLaunchAfterExclusion(t *testing.T) {
+	r := newRig(t)
+	r.call(7, "run", "--", "serve")
+	r.source("winrei.yaml", "exclude: [source.txt]\n")
+	r.call(0, "run", "--live", "--background", "--", "serve")
+	if _, err := os.Stat(filepath.Join(r.copy(), "source.txt")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+}
+
+func TestLiveSyncRemembered(t *testing.T) {
+	r := newRig(t)
+	r.source("local.txt", "password"+"=synthetic")
+	r.call(0, "allow", "--target", "lab", "local.txt")
+	r.call(0, "run", "--live", "--background", "--", "serve")
+	r.source("local.txt", "public")
+	r.call(0, "sync", "job-1")
+	workspacetest.Check(t, r.copy(), "local.txt", "public")
+	r.source("local.txt", "password"+"=updated")
+	r.call(0, "sync", "job-1")
+	if err := os.Remove(filepath.Join(r.root, "local.txt")); err != nil {
+		t.Fatal(err)
+	}
+	r.call(0, "sync", "job-1")
+	if _, err := os.Stat(filepath.Join(r.copy(), "local.txt")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	r.call(0, "forget", "--target", "lab", "local.txt")
+	if _, err := r.cli.Sync(t.Context(), "job-1"); !errors.Is(err, workspace.ErrSelectionChanged) {
+		t.Fatal(err)
+	}
+}
+
+func TestLiveSyncEmptyGlobalExclusion(t *testing.T) {
+	r := newRig(t)
+	for _, args := range [][]string{{"init", "-q"}, {"config", "core.excludesFile", ""}} {
+		if err := exec.Command("git", append([]string{"-C", r.root}, args...)...).Run(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.call(0, "run", "--live", "--background", "--", "serve")
+	r.source("new.txt", "edited")
+	r.call(0, "sync", "job-1")
+	workspacetest.Check(t, r.copy(), "new.txt", "edited")
+}
+
+func TestLiveSyncWatchRenameWithAllowance(t *testing.T) {
+	r := newRig(t)
+	r.source(".env", "synthetic")
+	r.call(0, "allow", "--target", "lab", ".env")
+	r.call(0, "run", "--live", "--background", "--", "serve")
+	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	events := 0
+	err := r.cli.Watch(ctx, "job-1", func(result client.SyncResult) error {
+		events++
+		if events == 1 {
+			go func() {
+				tmp := filepath.Join(r.root, "save.tmp")
+				dst := filepath.Join(r.root, "source.txt")
+				end := time.Now().Add(400 * time.Millisecond)
+				for time.Now().Before(end) && ctx.Err() == nil {
+					if err := os.WriteFile(tmp, []byte("saving"), 0600); err != nil {
+						done <- err
+						return
+					}
+					if err := os.Rename(tmp, dst); err != nil {
+						done <- err
+						return
+					}
+					time.Sleep(time.Millisecond)
+				}
+				done <- os.WriteFile(dst, []byte("finished"), 0600)
+			}()
+		} else if data, e := os.ReadFile(filepath.Join(r.copy(), "source.txt")); e == nil && string(data) == "finished" {
+			cancel()
+		}
+		return nil
+	})
+	if events > 0 {
+		if writeErr := <-done; writeErr != nil {
+			t.Fatal(writeErr)
+		}
+	}
+	if err != nil || events < 2 {
+		t.Fatal(err, events)
+	}
+	workspacetest.Check(t, r.copy(), "source.txt", "finished")
+	workspacetest.Check(t, r.copy(), ".env", "synthetic")
 }

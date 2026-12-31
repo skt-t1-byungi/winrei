@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -14,8 +15,11 @@ import (
 // particular, .gitignore can itself be ignored or above the selected project.
 // Never copy rule contents or absolute paths into a receipt.
 type liveRules struct {
-	common []string
-	marks  map[string]string
+	common     []string
+	marks      map[string]string
+	ignoreCase string
+	// A new index is allowed on the next scan, but invalidates this upload.
+	during map[string]string
 }
 
 func (r *liveRules) remember(name string) error {
@@ -33,9 +37,9 @@ func (r *liveRules) remember(name string) error {
 }
 
 func gitRules(ctx context.Context, root string) (*liveRules, error) {
-	out, err := gitCommand(ctx, root, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-path", "info/exclude").Output()
+	out, err := gitCommand(ctx, root, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-path", "info/exclude", "--git-path", "config", "--git-path", "config.worktree", "--git-path", "index").Output()
 	parts := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
-	if err != nil || len(parts) != 2 || !filepath.IsAbs(parts[0]) || !filepath.IsAbs(parts[1]) {
+	if err != nil || len(parts) != 5 || !filepath.IsAbs(parts[0]) || !filepath.IsAbs(parts[1]) {
 		return nil, ErrSelectionChanged
 	}
 	top, info := parts[0], parts[1]
@@ -54,10 +58,41 @@ func gitRules(ctx context.Context, root string) (*liveRules, error) {
 			config = filepath.Join(home, ".config")
 		}
 		global = filepath.Join(config, "git", "ignore")
-	} else if !filepath.IsAbs(global) {
+	} else if global != "" && !filepath.IsAbs(global) {
 		global = filepath.Join(top, global)
 	}
-	r := &liveRules{common: []string{info, global}, marks: map[string]string{}}
+	r := &liveRules{common: []string{info}, marks: map[string]string{}, during: make(map[string]string)}
+	if global != "" {
+		r.common = append(r.common, global)
+	}
+	for _, name := range parts[2:] {
+		if !filepath.IsAbs(name) {
+			return nil, ErrSelectionChanged
+		}
+		mark, err := ruleStamp(name)
+		if err != nil {
+			return nil, ErrSelectionChanged
+		}
+		r.during[name] = mark
+	}
+	ignore, err := gitCommand(ctx, root, "config", "--bool", "--default=false", "--get", "core.ignoreCase").Output()
+	if err != nil {
+		return nil, ErrSelectionChanged
+	}
+	r.ignoreCase = string(ignore)
+	// A directory with no eligible files is pruned from the normal walk.
+	// Git may still be using an ignored .gitignore inside that directory.
+	hidden, err := gitCommand(ctx, root, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--", ":(glob)**/.gitignore").Output()
+	if err != nil {
+		return nil, ErrSelectionChanged
+	}
+	for name := range bytes.SplitSeq(hidden, []byte{0}) {
+		if len(name) > 0 {
+			if err := r.remember(filepath.Join(root, string(name))); err != nil {
+				return nil, err
+			}
+		}
+	}
 	for dir := root; dir != top; {
 		parent := filepath.Dir(dir)
 		if parent == dir {
@@ -85,7 +120,15 @@ func (m Manifest) beforeUpload(root *os.Root, opts Options, path string) error {
 		return ErrSelectionChanged
 	}
 	if m.rules == nil {
+		if yes, err := repository(root.Name()); err != nil || yes {
+			return ErrSelectionChanged
+		}
 		return nil
+	}
+	for name, previous := range m.rules.during {
+		if mark, err := ruleStamp(name); err != nil || mark != previous {
+			return ErrSourceChanged
+		}
 	}
 	check := func(name string) bool {
 		mark, err := ruleStamp(name)

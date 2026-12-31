@@ -120,10 +120,10 @@ func (c Client) sync(ctx context.Context, job activity.Entry, lastVerified strin
 	if !ok {
 		return result, ErrNoSync
 	}
+	w.Live = true
 	if err := c.prepare(ctx, &w, k); err != nil {
 		return result, err
 	}
-	w.Live = true
 	w.LastVerified = lastVerified
 	w.CheckInput = func(m workspace.Manifest) error {
 		if m.SelectionID != job.LiveSelection {
