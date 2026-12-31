@@ -271,6 +271,7 @@ func (a *app) setup(data snapshot) func() {
 		plate(a.steps()[0], title, sub, "01 / 04", "")
 	}
 	var cli, codex, claude *ui.Signal[bool]
+	var hasOptions bool
 	option := func(ic, name, path, state string, found bool) *ui.Signal[bool] {
 		description := path
 		pick := ui.NewSignal(state == setup.Missing && found)
@@ -304,6 +305,7 @@ func (a *app) setup(data snapshot) func() {
 					}
 				}).Label(name + " · " + label).Disabled(a.working)
 			default:
+				hasOptions = true
 				ui.Checkbox(pick, label).Label(name + " " + label).Disabled(a.working)
 			}
 		})
@@ -343,21 +345,30 @@ func (a *app) setup(data snapshot) func() {
 						}
 						a.navigate(settings)
 					}).Disabled(a.working)
-					if !selected {
-						return
-					}
-				} else if !selected {
+				} else if !hasOptions {
 					button(t("나중에", "Later"), false, a.hide).Disabled(a.working)
 					button(t("계속", "Continue"), true, func() { a.navigate(pick) }).Disabled(a.working)
-					return
 				} else {
-					button(t("건너뛰기", "Skip"), false, func() { a.navigate(pick) }).Disabled(a.working)
+					next := t("계속", "Continue")
+					if selected {
+						next = t("건너뛰기", "Skip")
+					}
+					button(next, !selected, func() { a.navigate(pick) }).Style(s.Width(104)).Disabled(a.working)
+				}
+				if !hasOptions {
+					return
+				}
+				// Reserve the same two slots for every selection, including
+				// the longer Japanese install label.
+				installWidth := float32(136)
+				if a.lang == "ja" {
+					installWidth = 210
 				}
 				label := t("선택 항목 설치", "Install selected")
 				if cli.Get() && d.CLIState != setup.Missing || codex.Get() && d.CodexState != setup.Missing || claude.Get() && d.ClaudeState != setup.Missing {
 					label = t("선택 항목 적용", "Apply changes")
 				}
-				button(label, true, func() {
+				button(label, selected, func() {
 					x, y, z := cli.Peek(), codex.Peek(), claude.Peek()
 					a.run(t("설치 중…", "Installing…"), func(context.Context) (func(), error) {
 						_, err := a.install(x, y, z)
@@ -369,7 +380,7 @@ func (a *app) setup(data snapshot) func() {
 						// The refreshed installation state supplies the success message.
 						return nil, nil
 					})
-				}).Disabled(a.working)
+				}).Style(s.Width(installWidth)).Disabled(func() bool { return !selected || a.working() })
 			})
 		})
 	}

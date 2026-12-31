@@ -1429,3 +1429,38 @@ func TestStalePairingResult(t *testing.T) {
 		})
 	}
 }
+
+func TestFirstConnectionActions(t *testing.T) {
+	for _, lang := range languages {
+		t.Run(lang, func(t *testing.T) {
+			a := newApp(lang, snapshot{setup: setup.Status{
+				CLIState: setup.Installed, ClaudeState: setup.Installed,
+				CodexState: setup.Missing, CodexDetected: true,
+			}})
+			a.store = testStore{}
+			menu := renderAt(t, a.menu, menuWidth, float32(a.flyoutHeight()))
+			if !menu.HasText(a.t("PC 연결", "Connect a PC")) || menu.HasText(a.t("PC 연결…", "Connect a PC…")) {
+				t.Fatal(menu.Texts())
+			}
+			tt := render(t, a.window)
+			install := a.t("선택 항목 설치", "Install selected")
+			next, ok := tt.AccessNamed(a.t("건너뛰기", "Skip"))
+			before, found := tt.AccessNamed(install)
+			if !ok || !found || before.Disabled {
+				t.Fatal(tt.Texts())
+			}
+			click(t, tt, "Codex "+a.t("설치", "Install"))
+			tt.Frame()
+			after, found := tt.AccessNamed(install)
+			cont, ok := tt.AccessNamed(a.t("계속", "Continue"))
+			if !ok || !found || !after.Disabled || cont.Disabled || cont.Bounds != next.Bounds || before.Bounds != after.Bounds {
+				t.Fatalf("before %v %v, after %v %v", next, before, cont, after)
+			}
+			a.data.Set(snapshot{pcs: []devices.Device{{ID: "demo", Alias: "lab", State: "ready"}}, defaultID: "demo"})
+			menu.Frame()
+			if !menu.HasText(a.t("PC 연결…", "Connect a PC…")) {
+				t.Fatal(menu.Texts())
+			}
+		})
+	}
+}

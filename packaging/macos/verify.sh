@@ -27,6 +27,9 @@ attached=true
 app="$mount/WinRei.app"
 resources="$app/Contents/Resources"
 [[ $(readlink "$mount/Applications") == /Applications ]] || exit 1
+[[ -s "$mount/.DS_Store" && -s "$mount/.background.tiff" ]] || exit 1
+cmp "$mount/.VolumeIcon.icns" "$resources/WinRei.icns"
+[[ $(plutil -extract CFBundleIconFile raw "$app/Contents/Info.plist") == WinRei.icns ]] || exit 1
 plutil -lint "$app/Contents/Info.plist" "$resources"/{ko,ja,zh-Hans,zh-Hant}.lproj/InfoPlist.strings
 if [[ -n ${WINREI_VERSION:-} ]]; then
   [[ $(plutil -extract WinReiVersion raw "$app/Contents/Info.plist") == "$WINREI_VERSION" ]] || exit 1

@@ -43,7 +43,9 @@ for size in 16 32 128 256 512; do
   for scale in 1 2; do
     suffix=""
     if [[ $scale == 2 ]]; then suffix=@2x; fi
-    sips -s format png -Z "$((size * scale))" docs/design/assets/logo/app-icon-macos.svg \
+    artwork=docs/design/assets/logo/app-icon-macos.svg
+    if ((size * scale <= 32)); then artwork=packaging/macos/small.svg; fi
+    sips -s format png -Z "$((size * scale))" "$artwork" \
       --out "$icons/icon_${size}x${size}${suffix}.png" >/dev/null
   done
 done
@@ -69,8 +71,18 @@ if [[ -n ${WINREI_VERSION:-} ]]; then build+=(-buildvcs=true); fi
 cp "$resources/Notices.txt" "$out/NOTICES.txt"
 sign_component "$resources/winrei" "$app_id.cli"
 sign_component "$app" "$app_id"
-ln -s /Applications "$stage/image/Applications"
-hdiutil create -quiet -format UDZO -volname "$volume" -srcfolder "$stage/image" "$out/WinRei.dmg"
+# Finder layout without launching Finder or requesting Automation permission.
+python3 -m venv "$stage/dmg"
+"$stage/dmg/bin/python" -m pip --isolated --disable-pip-version-check install -q \
+  --only-binary=:all: --require-hashes -r packaging/macos/dmg-requirements.txt
+for width in 540 1080; do
+  suffix=""
+  if [[ $width == 1080 ]]; then suffix=@2x; fi
+  sips -s format png -Z "$width" packaging/macos/background.svg \
+    --out "$stage/background$suffix.png" >/dev/null
+done
+"$stage/dmg/bin/python" -m dmgbuild -s packaging/macos/dmg.py \
+  -D "app=$app" -D "background=$stage/background.png" "$volume" "$out/WinRei.dmg"
 if [[ -n ${WINREI_VERSION:-} && $signer != - ]]; then
   codesign --sign "$signer" --timestamp "$out/WinRei.dmg"
 fi
