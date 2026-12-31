@@ -119,13 +119,8 @@ func SyncChanges(ctx context.Context, opts Options, lease ChangeLease, base Mani
 		return Manifest{}, Verified{}, err
 	}
 	for _, f := range changes.Send {
-		check := func() error {
-			if err := opts.checkAccess(); err != nil {
-				return err
-			}
-			return base.readyToStage(ctx, root, opts, f.Path)
-		}
-		if err := stage(ctx, root, lease, f, opts.WatchOutput, check); err != nil {
+		local := func() error { return base.readyToStage(ctx, root, opts, f.Path) }
+		if err := stage(ctx, root, lease, f, opts.WatchOutput, opts.CheckAccess, local); err != nil {
 			return Manifest{}, Verified{}, err
 		}
 	}

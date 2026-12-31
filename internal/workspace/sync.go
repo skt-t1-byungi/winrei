@@ -172,9 +172,29 @@ func plan(m Manifest, inv Inventory) (ChangeSet, error) {
 	return changes, nil
 }
 
+// The peer can take time to allocate a slot and open its SFTP handle.
+// Recheck local eligibility at first use, before releasing any payload.
+// Never issue an access RPC from a reader on the same connection.
+type stageReader struct {
+	source io.Reader
+	local  func() error
+	err    error
+}
+
+func (r *stageReader) Read(p []byte) (int, error) {
+	if r.local != nil {
+		r.err = r.local()
+		r.local = nil
+	}
+	if r.err != nil {
+		return 0, r.err
+	}
+	return r.source.Read(p)
+}
+
 // Use a private, unlinked snapshot for each changed file. Re-reading directly
 // into a network writer could transmit a new secret before noticing a change.
-func stage(ctx context.Context, root *os.Root, lease Lease, want File, output os.FileInfo, check func() error) error {
+func stage(ctx context.Context, root *os.Root, lease Lease, want File, output os.FileInfo, access, local func() error) error {
 	tmp, err := os.CreateTemp("", "winrei-stage-*")
 	if err != nil {
 		return err
@@ -193,12 +213,23 @@ func stage(ctx context.Context, root *os.Root, lease Lease, want File, output os
 	if _, err = tmp.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
-	if check != nil {
-		if err = check(); err != nil {
+	if access != nil {
+		if err = access(); err != nil {
 			return err
 		}
 	}
-	return lease.Stage(ctx, want, cancellable{ctx, tmp})
+	if local != nil {
+		if err = local(); err != nil {
+			return err
+		}
+	}
+	r := &stageReader{source: cancellable{ctx, tmp}, local: local}
+	err = lease.Stage(ctx, want, r)
+	// The transport may map a failed read to a framing error.
+	if r.err != nil {
+		return r.err
+	}
+	return err
 }
 
 // ErrCommitConflict marks an explicit refusal, never a transport error.
@@ -369,18 +400,14 @@ func Sync(ctx context.Context, opts Options, peer Peer, run func(Verified) error
 		var sent int64
 		for _, file := range changes.Send {
 			sent += file.Size
-			check := func() error {
-				if slices.Contains(opts.Grants, Grant{m.WorkspaceID, file.Path}) {
-					if err := opts.checkAccess(); err != nil {
-						return err
-					}
-				}
-				if opts.livePolicy() {
-					return m.readyToStage(ctx, root, opts, file.Path)
-				}
-				return nil
+			var access, local func() error
+			if slices.Contains(opts.Grants, Grant{m.WorkspaceID, file.Path}) {
+				access = opts.CheckAccess
 			}
-			if err := stage(ctx, root, lease, file, opts.WatchOutput, check); err != nil {
+			if opts.livePolicy() {
+				local = func() error { return m.readyToStage(ctx, root, opts, file.Path) }
+			}
+			if err := stage(ctx, root, lease, file, opts.WatchOutput, access, local); err != nil {
 				return err
 			}
 		}
