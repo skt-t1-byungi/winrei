@@ -21,7 +21,7 @@ try {
         if ($env:WINREI_VERSION -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+$') { throw 'Invalid release version.' }
         $link += " -X github.com/skt-t1-byungi/winrei/internal/host/setup.displayVersion=$($env:WINREI_VERSION.Substring(1))"
     }
-    go build -mod=readonly -buildvcs=true -trimpath -tags mygo_noinspector -ldflags $link -o $exe ./cmd/winrei-host
+    go build -mod=readonly -buildvcs=true -trimpath -tags 'mygo_noinspector,winrei_sync,winrei_uia' -ldflags $link -o $exe ./cmd/winrei-host
     if ($LASTEXITCODE) { throw 'Build failed.' }
     $product = '0.0.1-preview'
     if ($env:WINREI_VERSION) {
@@ -54,7 +54,7 @@ try {
         'Go' = "$(go env GOROOT)/LICENSE"
         'WinRei Display' = "$repo/internal/design/assets/OFL.txt"
     }
-    $modules = go list -mod=readonly -tags mygo_noinspector -deps -f '{{if .Module}}{{if not .Module.Main}}{{.Module.Path}} {{.Module.Version}}|{{.Module.Dir}}{{end}}{{end}}' ./cmd/winrei-host
+    $modules = go list -mod=readonly -tags 'mygo_noinspector,winrei_sync,winrei_uia' -deps -f '{{if .Module}}{{if not .Module.Main}}{{.Module.Path}} {{.Module.Version}}|{{.Module.Dir}}{{end}}{{end}}' ./cmd/winrei-host
     if ($LASTEXITCODE) { throw 'Dependency enumeration failed.' }
     foreach ($line in ($modules | Sort-Object -Unique)) {
         if (!$line) { continue }

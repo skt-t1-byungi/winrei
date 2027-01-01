@@ -100,7 +100,7 @@ var english = Text{
 	AdminTitle: "This Mac will be able to control the whole PC", PublicTitle: "This is a public network",
 	PublicDetail: "Don’t let anyone else see this code.", Unread: "New Macs you haven’t checked yet: %d",
 	MacRights: "What a Mac with this code can do", RunCommand: "Commands", Authority: "As this Windows user, also outside the project",
-	Transfer: "File transfer", FileScope: "The project and its results", Capture: "Window capture", WindowScope: "Only windows of apps this Mac started",
+	Transfer: "File transfer", FileScope: "The project and its results", Capture: "Window capture and control", WindowScope: "Only windows of apps this Mac started",
 
 	SettingUp: "Installing WinRei Host…", Updating: "Updating WinRei Host…", SettingUpNote: "WinRei Host opens when this is done.",
 
@@ -157,7 +157,7 @@ var korean = Text{
 	AdminTitle: "이 Mac이 PC 전체를 제어할 수 있습니다", PublicTitle: "공용 네트워크입니다",
 	PublicDetail: "이 코드를 다른 사람에게 보이지 마세요.", Unread: "아직 확인하지 않은 새 Mac: %d대",
 	MacRights: "이 코드를 입력한 Mac이 할 수 있는 일", RunCommand: "명령 실행", Authority: "Windows 계정 권한으로, 프로젝트 폴더 밖에서도",
-	Transfer: "파일 전송", FileScope: "프로젝트와 결과 파일", Capture: "화면 캡처", WindowScope: "이 Mac이 실행한 앱의 창만",
+	Transfer: "파일 전송", FileScope: "프로젝트와 결과 파일", Capture: "창 캡처와 조작", WindowScope: "이 Mac이 실행한 앱의 창만",
 
 	SettingUp: "WinRei Host 설치하는 중…", Updating: "WinRei Host 업데이트하는 중…", SettingUpNote: "끝나면 WinRei Host가 열립니다.",
 
@@ -214,7 +214,7 @@ var japanese = Text{
 	AdminTitle: "接続したMacはPC全体を操作できます", PublicTitle: "パブリックネットワークです",
 	PublicDetail: "このコードをほかの人に見せないでください。", Unread: "未確認の新しいMac: %d台",
 	MacRights: "このコードを入力したMacにできること", RunCommand: "コマンド実行", Authority: "このユーザーの権限（プロジェクト外も可）",
-	Transfer: "ファイル転送", FileScope: "プロジェクトとその成果物", Capture: "スクリーンショット", WindowScope: "そのMacから起動したアプリのウィンドウのみ",
+	Transfer: "ファイル転送", FileScope: "プロジェクトとその成果物", Capture: "撮影と操作", WindowScope: "そのMacから起動したアプリのウィンドウのみ",
 
 	SettingUp: "WinRei Hostをインストール中…", Updating: "WinRei Hostを更新中…", SettingUpNote: "完了するとWinRei Hostが開きます。",
 
@@ -271,7 +271,7 @@ var simplified = Text{
 	AdminTitle: "这台 Mac 将能控制整台 PC", PublicTitle: "当前是公用网络",
 	PublicDetail: "请勿让他人看到此连接码。", Unread: "尚未查看的新 Mac：%d 台",
 	MacRights: "输入此连接码的 Mac 可以", RunCommand: "运行命令", Authority: "以此 Windows 账户的身份，不限于项目文件夹",
-	Transfer: "传输文件", FileScope: "项目文件和构建产物", Capture: "截取窗口", WindowScope: "仅限这台 Mac 启动的应用",
+	Transfer: "传输文件", FileScope: "项目文件和构建产物", Capture: "截取和操作窗口", WindowScope: "仅限这台 Mac 启动的应用",
 
 	SettingUp: "正在安装 WinRei Host…", Updating: "正在更新 WinRei Host…", SettingUpNote: "完成后会自动打开 WinRei Host。",
 
@@ -328,7 +328,7 @@ var traditional = Text{
 	AdminTitle: "這台 Mac 將能控制整台 PC", PublicTitle: "目前使用的是公用網路",
 	PublicDetail: "別讓其他人看到這組連線碼。", Unread: "尚未查看的新 Mac：%d 台",
 	MacRights: "輸入這組連線碼的 Mac 可以", RunCommand: "執行指令", Authority: "以這個 Windows 帳戶執行，不限專案資料夾",
-	Transfer: "傳輸檔案", FileScope: "專案檔案和建置結果", Capture: "擷取視窗", WindowScope: "僅限這台 Mac 啟動的 App",
+	Transfer: "傳輸檔案", FileScope: "專案檔案和建置結果", Capture: "擷取和操作視窗", WindowScope: "僅限這台 Mac 啟動的 App",
 
 	SettingUp: "正在安裝 WinRei Host…", Updating: "正在更新 WinRei Host…", SettingUpNote: "完成後會自動開啟 WinRei Host。",
 

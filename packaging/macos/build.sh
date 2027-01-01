@@ -51,13 +51,13 @@ for size in 16 32 128 256 512; do
 done
 iconutil -c icns -o "$resources/WinRei.icns" "$icons"
 export MACOSX_DEPLOYMENT_TARGET=14.0 CGO_ENABLED=1 GOOS=darwin GOARCH=arm64
-build=(go build -mod=readonly -tags mygo_noinspector -trimpath -ldflags '-s -w')
+build=(go build -mod=readonly -tags mygo_noinspector,winrei_sync,winrei_uia -trimpath -ldflags '-s -w')
 if [[ -n ${WINREI_VERSION:-} ]]; then build+=(-buildvcs=true); fi
 "${build[@]}" -o "$resources/winrei" ./cmd/winrei
 "${build[@]}" -o "$app/Contents/MacOS/WinRei" ./cmd/winrei-app
 {
   cat LICENSE internal/design/assets/OFL.txt "$(go env GOROOT)/LICENSE"
-  go list -mod=readonly -tags mygo_noinspector -deps \
+  go list -mod=readonly -tags mygo_noinspector,winrei_sync,winrei_uia -deps \
     -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}} {{.Dir}}{{end}}{{end}}' ./cmd/winrei ./cmd/winrei-app |
     sort -u |
   while read -r name ver dir; do

@@ -60,8 +60,11 @@ jobs:
           go -C tools/mygo test -mod=readonly ./winres
           $packages = @('./internal/contract/...', './internal/transport/...', './internal/design',
             './cmd/winrei-host', './internal/host/...', './internal/platform/windows/...')
+          # The installer contains live sync and app control, so test that build.
+          $tags = 'winrei_sync,winrei_uia'
           go vet -mod=readonly @packages
-          go test -mod=readonly -p 1 -shuffle=on -count=1 @packages
+          go vet -mod=readonly -tags $tags @packages
+          go test -mod=readonly -p 1 -shuffle=on -count=1 -tags $tags @packages
       - name: Verify the unsigned installer and its embedded self-check
         env:
           WINREI_VERSION: ${{ inputs.version }}

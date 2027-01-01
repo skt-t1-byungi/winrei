@@ -36,15 +36,15 @@ func fullHelp() string {
 		"screenshot [--window W] --out FILE ID           Capture one", "screenshot [--window W] [--region X,Y,W,H | --plain] --out FILE ID",
 		"The first six characters of an ID are enough.", "You can shorten a run ID. Give full window, element, capture and action IDs.",
 		"\nFiles\n", `
-UI Automation (development builds)
-  --gui --control                                 Allow UI Automation for this run or exec
+Controls of an app
+  --gui --control                                 Allow this for one run or exec
   elements [--window W] [--role ROLE] [--name TEXT] [--automation-id KEY] ID
   set TARGET (--value-stdin | --checked on|off) [WATCH] ID
   invoke TARGET [WATCH] ID
     TARGET   [--window W] --element E    or    --window W --automation-id KEY
     WATCH    --watch E --wait D          Observe a change for 1ms to 5s
 
-Physical input (development builds)
+Mouse and keyboard
   --gui --control --input                         Also allow mouse and keyboard input
   mark --at X,Y --out COPY FILE                  Preview a point on a local PNG
   click [--window W] POINT [--button left|right|double] ID

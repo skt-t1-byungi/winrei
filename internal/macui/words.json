@@ -314,6 +314,11 @@
     "zh-Hans": "截取窗口",
     "zh-Hant": "擷取視窗"
   },
+  "Capture and control": {
+    "ja": "撮影と操作",
+    "zh-Hans": "截取和操作窗口",
+    "zh-Hant": "擷取和操作視窗"
+  },
   "Only windows of apps that this Mac started": {
     "ja": "このMacから起動したアプリのウィンドウのみ",
     "zh-Hans": "仅限这台 Mac 启动的应用",
