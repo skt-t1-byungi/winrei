@@ -21,6 +21,7 @@ var errGitRules = errors.New("cannot check Git ignore rules; check Git installat
 // particular, .gitignore can itself be ignored or above the selected project.
 // Never copy rule contents or absolute paths into a receipt.
 type liveRules struct {
+	dirs       ruleDirs
 	index      *liveIndex
 	top        string
 	common     []string
@@ -336,6 +337,9 @@ func diskRule(name string) (string, error) {
 // Query rule names separately from candidate files. A rule may exclude
 // itself or be introduced in a sibling with no other visible files.
 func (r *liveRules) checkIgnoreRules(ctx context.Context, root string, cfg config) error {
+	if r.directoriesUnchanged(ctx, root, cfg) {
+		return nil
+	}
 	visit := func(name string) error {
 		if _, known := r.marks[name]; known {
 			return nil
@@ -346,7 +350,7 @@ func (r *liveRules) checkIgnoreRules(ctx context.Context, root string, cfg confi
 		}
 		return nil
 	}
-	// Both Git views are required at every boundary. Neither updates
+	// Without a complete directory checkpoint, use both Git views. Neither updates
 	// the index or the immutable rule snapshot. Join both before
 	// proceeding, including on failure or cancellation.
 	ignored := make(chan error, 1)

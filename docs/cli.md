@@ -297,6 +297,14 @@ and tracking flags still match. Changed membership, lost events and
 ambiguous paths require a full check. Before each upload, WinRei also
 checks the file's ancestors for a new nested repository.
 
+On large APFS trees the watcher checks directory identities and change
+times from the last walk to locate new Git rules. An editor's rename
+can require listing the affected directory. The watcher still checks
+existing rules and each candidate, and asks Git which output directories
+are ignored. Uncertain directory coverage requires the ordinary Git
+search for both visible and hidden rules. The periodic full scan does
+not depend on the directory checkpoint.
+
 With matching builds, [background verification](wire-v1.md#background-verification)
 uses another authenticated connection for the periodic check. A waiting
 save can proceed between read batches. No extra CLI call is needed.

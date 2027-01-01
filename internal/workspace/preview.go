@@ -158,6 +158,9 @@ func scan(ctx context.Context, root *os.Root, opts Options) (Manifest, error) {
 			return ctx.Err()
 		}
 		if name == "." {
+			if m.rules != nil {
+				m.rules.dirs.remember(root, name, false)
+			}
 			return nil
 		}
 		if path.Base(name) == ".git" && name != ".git" {
@@ -185,6 +188,9 @@ func scan(ctx context.Context, root *os.Root, opts Options) (Manifest, error) {
 				}
 				m.rules.aliases[name] = spelling
 			}
+		}
+		if m.rules != nil && d.IsDir() && (reason == "" || reason == gitIgnored) {
+			m.rules.dirs.remember(root, name, reason == gitIgnored)
 		}
 		if reason == "" {
 			if err := seen.add(name); err != nil {

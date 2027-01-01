@@ -14,7 +14,7 @@ package client
 typedef struct {
     bool full;
     size_t used;
-    char paths[256 << 10];
+    char paths[1 << 20]; // room for 4096 typical absolute paths before filtering
 } batch;
 typedef struct {
     FSEventStreamRef stream;
@@ -88,7 +88,8 @@ static changes *startChanges(const char *root) {
     w->queue = dispatch_queue_create("winrei.files", DISPATCH_QUEUE_SERIAL);
     FSEventStreamContext ctx = { .info = w };
     w->stream = FSEventStreamCreate(NULL, markChanged, &ctx, paths, kFSEventStreamEventIdSinceNow,
-        0.025, kFSEventStreamCreateFlagWatchRoot | kFSEventStreamCreateFlagFileEvents);
+        0.025, kFSEventStreamCreateFlagWatchRoot | kFSEventStreamCreateFlagFileEvents |
+        kFSEventStreamCreateFlagNoDefer);
     CFRelease(paths);
     if (w->stream) {
         FSEventStreamSetDispatchQueue(w->stream, w->queue);
