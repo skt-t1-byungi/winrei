@@ -513,6 +513,9 @@ func (t *Tree) undo(root *os.File, s state, i int) error {
 	}
 	s.Pending[i].Recover = true
 	if err := t.save(s); err != nil {
+		// Pending is shared with later undo calls. A retry must
+		// publish its intent before it can move the original.
+		s.Pending[i].Recover = false
 		return err
 	}
 	// An archive collision is a hard refusal. Never replace either

@@ -298,7 +298,7 @@ func TestLiveSyncRollbackReopenedWriter(t *testing.T) {
 func TestLiveSyncInterruptedRollback(t *testing.T) {
 	for _, retire := range []bool{false, true} {
 		t.Run(fmt.Sprintf("retire=%v", retire), func(t *testing.T) {
-			for _, mode := range []string{"resume", "collision", "edited-archive", "replaced-archive", "missing-archive", "replaced-backup"} {
+			for _, mode := range []string{"resume", "collision", "edited-archive", "replaced-archive", "missing-archive", "blocked-journal", "replaced-backup"} {
 				t.Run(mode, func(t *testing.T) {
 					tr, dir := workspace(t)
 					must := func(err error) {
@@ -329,6 +329,26 @@ func TestLiveSyncInterruptedRollback(t *testing.T) {
 					saved := filepath.Join(tr.base, s.Pending[0].recovered())
 					original := filepath.Join(tr.base, s.Pending[0].backup())
 					other := filepath.Join(tr.base, s.Pending[1].backup())
+					if mode == "blocked-journal" {
+						// Deny replacement of the ownership file during the
+						// first undo, then retry with the same in-memory state.
+						held, e := at(root, "ownership.json", read, false)
+						must(e)
+						e = tr.undo(root, s, 0)
+						must(held.Close())
+						if e == nil || s.Pending[0].Recover {
+							t.Fatal("accepted unpublished recovery intent", e)
+						}
+						if got, e := os.ReadFile(original); e != nil || string(got) != "old" {
+							t.Fatal("moved original before journal publication", e)
+						}
+						must(tr.undo(root, s, 0))
+						disk, e := load(root)
+						must(e)
+						if !disk.Pending[0].Recover {
+							t.Fatal("retry moved original without publishing recovery intent")
+						}
+					}
 					if mode == "collision" {
 						must(os.MkdirAll(filepath.Dir(saved), 0700))
 						put(t, "", saved, []byte("foreign"))
@@ -369,7 +389,7 @@ func TestLiveSyncInterruptedRollback(t *testing.T) {
 					case "replaced-archive":
 						must(os.Rename(saved, saved+".keep"))
 						put(t, "", saved, []byte("old"))
-					case "missing-archive":
+					case "missing-archive", "blocked-journal":
 						must(os.Rename(saved, saved+".keep"))
 					}
 					reopened, err := Open(tr.base)
