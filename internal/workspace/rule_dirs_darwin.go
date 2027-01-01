@@ -116,6 +116,14 @@ func (r *liveRules) directoriesUnchanged(ctx context.Context, base string, cfg c
 	var wg sync.WaitGroup
 	for range min(8, runtime.GOMAXPROCS(0)) {
 		wg.Go(func() {
+			// Adjacent entries often share a deep parent. Reuse its
+			// handle only within this check and revalidate the binding.
+			parent := scanDir{root: root}
+			defer func() {
+				if parent.finish() != nil {
+					uncertain.Store(true)
+				}
+			}()
 			for !uncertain.Load() {
 				i := next.Add(1) - 1
 				if i >= uint64(len(d.entries)) {
@@ -125,7 +133,7 @@ func (r *liveRules) directoriesUnchanged(ctx context.Context, base string, cfg c
 				if entry.stamp == nil && ignored[entry.name] {
 					continue
 				}
-				if ctx.Err() != nil || !r.coversDir(ctx, root, entry, cfg) {
+				if ctx.Err() != nil || !r.coversDir(ctx, &parent, entry, cfg) {
 					uncertain.Store(true)
 					return
 				}
@@ -136,8 +144,13 @@ func (r *liveRules) directoriesUnchanged(ctx context.Context, base string, cfg c
 	return !uncertain.Load()
 }
 
-func (r *liveRules) coversDir(ctx context.Context, root *os.Root, d ruleDir, cfg config) bool {
-	info, err := root.Lstat(d.name)
+func (r *liveRules) coversDir(ctx context.Context, parent *scanDir, d ruleDir, cfg config) bool {
+	root := parent.root
+	dir, leaf, err := parent.selectFile(d.name)
+	if err != nil {
+		return false
+	}
+	info, err := dir.Lstat(leaf)
 	if err != nil || !info.IsDir() {
 		return false
 	}

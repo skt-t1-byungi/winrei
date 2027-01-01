@@ -30,13 +30,13 @@ func TestLiveSyncDirectoryRules(t *testing.T) {
 	}
 	must(gitCommand(ctx, opts.Root, "init", "-q").Run())
 	for i := range 72 {
-		write(t, opts.Root, fmt.Sprintf("d%03d/src", i), "old")
+		write(t, opts.Root, fmt.Sprintf("deep/sub/d%03d/src", i), "old")
 	}
 	write(t, opts.Root, ".gitignore", "out/\npartial/*\n!partial/key\n")
 	write(t, opts.Root, "partial/other", "ignored")
 	write(t, opts.Root, "partial/child/data", "ignored")
 	write(t, opts.Root, "out/nested/a", "build")
-	write(t, opts.Root, "d003/.gitignore", "x\n")
+	write(t, opts.Root, "deep/sub/d003/.gitignore", "x\n")
 	write(t, opts.Root, "root", "old")
 	dir := func(n string) string { return filepath.Join(opts.Root, n) }
 	must(os.Mkdir(dir("empty"), 0700))
@@ -52,7 +52,7 @@ func TestLiveSyncDirectoryRules(t *testing.T) {
 		return p, e
 	}
 	t.Run("ordinary and atomic", func(t *testing.T) {
-		for _, name := range []string{"d012/src", "root", "d003/src"} {
+		for _, name := range []string{"deep/sub/d012/src", "root", "deep/sub/d003/src"} {
 			m := preview(t, opts)
 			write(t, opts.Root, "out/nested/b", "more")
 			tmp := filepath.Join(filepath.Dir(name), "temp")
@@ -68,13 +68,13 @@ func TestLiveSyncDirectoryRules(t *testing.T) {
 		}
 	})
 	for _, tc := range []struct{ name, rule string }{
-		{"sibling", "d010/.gitignore"},
-		{"self ignored", "d011/.gitignore"},
+		{"sibling", "deep/sub/d010/.gitignore"},
+		{"self ignored", "deep/sub/d011/.gitignore"},
 		{"empty", "empty/.gitignore"},
 		{"ignored contents", "partial/.gitignore"},
-		{"new subtree", "d015/new/.gitignore"},
-		{"existing", "d003/.gitignore"},
-		{"candidate", "d000/.gitignore"},
+		{"new subtree", "deep/sub/d015/new/.gitignore"},
+		{"existing", "deep/sub/d003/.gitignore"},
+		{"candidate", "deep/sub/d000/.gitignore"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := preview(t, opts)
@@ -84,8 +84,8 @@ func TestLiveSyncDirectoryRules(t *testing.T) {
 			if !m.rules.directoriesUnchanged(ctx, opts.Root, config{}) {
 				t.Fatal("missing checkpoint")
 			}
-			write(t, opts.Root, "d000/src", "edit")
-			p, err := run(t, m, "d000/src", func() {
+			write(t, opts.Root, "deep/sub/d000/src", "edit")
+			p, err := run(t, m, "deep/sub/d000/src", func() {
 				data := "src\n"
 				if tc.name == "ignored contents" {
 					data = "key\n"
@@ -105,7 +105,7 @@ func TestLiveSyncDirectoryRules(t *testing.T) {
 			if tc.name == "new subtree" {
 				must(os.Remove(parent))
 			}
-			write(t, opts.Root, "d000/src", "old")
+			write(t, opts.Root, "deep/sub/d000/src", "old")
 		})
 	}
 }
