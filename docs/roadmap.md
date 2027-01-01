@@ -7,9 +7,9 @@ The first public alpha is `v0.1.0-alpha.2`. Both apps work together on
 [open checks](first-pair.md#open-checks) and without a security review by a person
 ([D-020](changes.md#subsequent-decisions)). Those checks remain open.
 
-## Next release after v0.1.0-alpha.4
+## v0.1.0-alpha.5
 
-The next release adds [Windows app QA](spec/desktop.md#ui-04) and
+Released on 2027-01-01. It adds [Windows app QA](spec/desktop.md#ui-04) and
 [live sync](spec/workspace.md#ws-07) to the existing edit, run and capture loop.
 The agent chooses the scenario and checks the result in the app or its saved
 output. Browser automation is out of scope.
@@ -23,10 +23,10 @@ output. Browser automation is out of scope.
 
 Both installers contain these features from the same revision
 ([D-023 and D-024](changes.md#subsequent-decisions)). The grants are separate and
-off by default. Verify the installed pair against [AT-22](acceptance.md#windows-app-qa)
-and the [live edit checks](acceptance.md#live-edits) before describing coverage.
+off by default. The installed pair has passed [part of both checks](first-pair.md#evidence).
+The [rest](first-pair.md#open-checks) of AT-22 and the live edit checks is open.
 
-The release also lists WinRei Host under **Installed apps** in the Windows settings
+It also lists WinRei Host under **Installed apps** in the Windows settings
 ([#113](https://github.com/skt-t1-byungi/winrei/pull/113)). Windows-original projects
 remain deferred.
 
