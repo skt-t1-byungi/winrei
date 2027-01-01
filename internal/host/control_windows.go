@@ -105,6 +105,9 @@ func (g *Gateway) serveControl(ctx context.Context, who access.Principal, rw, da
 		}
 		resume := idle.begin()
 		reply := c.answer(ctx, f)
+		if inline, ok := f.Body.(*v1.Inline); ok {
+			clear(inline.Data)
+		}
 		if !f.Match(reply) {
 			return v1.ErrFrame
 		}
@@ -159,6 +162,13 @@ func fault(err error) string {
 // from malformed input without granting any unnegotiated capability.
 func requestFault(f v1.Frame) string {
 	switch q := f.Body.(type) {
+	case *v1.Changes:
+		return requestFault(v1.Frame{Body: (*v1.Delta)(q)})
+	case *v1.Delta:
+		if len(q.Updates) > v1.MaxUpdates {
+			return "limit"
+		}
+		return requestFault(v1.Frame{Body: &v1.Inspect{Files: q.Updates}})
 	case *v1.Inspect:
 		if len(q.Files) > v1.MaxFiles {
 			return "limit"
@@ -172,6 +182,10 @@ func requestFault(f v1.Frame) string {
 				return "limit"
 			}
 			left -= file.Size
+		}
+	case *v1.Inline:
+		if len(q.Data) > v1.MaxInline || q.Transfer.File.Size > v1.MaxInline {
+			return "limit"
 		}
 	case *v1.Transfer:
 		if q.File.Size > v1.MaxFileSize {
@@ -212,6 +226,9 @@ func (c *control) answer(ctx context.Context, f v1.Frame) v1.Frame {
 		if v1.ControlEnabled {
 			full.Capabilities = append(full.Capabilities, v1.ControlCapability, v1.InputCapability)
 		}
+		if (f.Op == "sync" || f.Op == "stage-inline" || f.Op == "audit" || f.Op == "inspect-delta" || f.Op == "inspect-changes") && v1.SyncEnabled {
+			full.Capabilities = append(full.Capabilities, v1.SyncCapability, v1.DeltaCapability, v1.ChangesCapability, v1.AuditCapability, v1.InlineCapability)
+		}
 		if full.CheckRequest(f, f.Seq) == nil {
 			return fail("unsupported")
 		}
@@ -223,9 +240,16 @@ func (c *control) answer(ctx context.Context, f v1.Frame) v1.Frame {
 		}
 		return rep
 	}
+	// A small inline stage carries bytes in the next request. Once this
+	// channel has reserved a live job, its pre-upload status must still
+	// name a usable grant. A new, allowed device epoch is insufficient.
+	liveStatus := f.Op == "status" && !paused && c.has(v1.InlineCapability) && c.lease != nil && c.lease.live != nil
 	if prev := c.epoch.Load(); prev != nil && (*prev != epoch || paused) {
 		if err := c.release(); err != nil {
 			return fail("unavailable")
+		}
+		if liveStatus {
+			return fail("stale")
 		}
 	}
 	if pending != nil {
@@ -243,6 +267,11 @@ func (c *control) answer(ctx context.Context, f v1.Frame) v1.Frame {
 				s.Desktop = "ready"
 			case "locked-or-secure":
 				s.Desktop = "locked"
+			}
+		}
+		if liveStatus {
+			if err := c.lease.Check(); err != nil {
+				return fail(fault(errors.Join(err, c.release())))
 			}
 		}
 		rep.Body = &s
@@ -277,6 +306,38 @@ func (c *control) answer(ctx context.Context, f v1.Frame) v1.Frame {
 	return rep
 }
 
+func (c *control) inspect(q v1.Inspect, delta *v1.Delta) (any, error) {
+	if err := c.reset(); err != nil {
+		return nil, err
+	}
+	r, err := c.lease.inspect(q, delta, c.gate.budget)
+	if err != nil {
+		return nil, err
+	}
+	files := q.Files
+	if delta != nil {
+		if r.SnapshotID == "" {
+			return &v1.DeltaInventory{}, nil
+		}
+		// All other files were just observed at their accepted versions.
+		files = delta.Updates
+	}
+	c.snapshot = r.SnapshotID
+	c.changed = workspace.Index(files)
+	for _, file := range r.Current {
+		if len(c.changed) == 0 {
+			break
+		}
+		if c.changed[file.Path] == file {
+			delete(c.changed, file.Path)
+		}
+	}
+	if delta != nil {
+		return &v1.DeltaInventory{SnapshotID: r.SnapshotID, BaseID: delta.BaseID, InputID: delta.InputID}, nil
+	}
+	return &r, nil
+}
+
 func (c *control) dispatch(ctx context.Context, f v1.Frame) (any, error) {
 	switch q := f.Body.(type) {
 	case *v1.Acquire:
@@ -288,6 +349,23 @@ func (c *control) dispatch(ctx context.Context, f v1.Frame) (any, error) {
 			return nil, err
 		}
 		l.adopt, l.tail = c.has("adopt"), c.has("tail")
+		l.allowSync = c.has(v1.SyncCapability)
+		c.lease = l
+		return &v1.Lease{LeaseID: l.ID}, nil
+	case *v1.Audit:
+		if c.lease != nil {
+			return nil, ErrBusy
+		}
+		return c.gate.host.audit(ctx, c.who, q.Target, c.gate.budget)
+	case *v1.Sync:
+		if c.lease != nil {
+			return nil, ErrBusy
+		}
+		l, err := c.gate.host.acquireSync(c.who, q.Target)
+		if err != nil {
+			return nil, err
+		}
+		l.watchChanges = c.has(v1.ChangesCapability)
 		c.lease = l
 		return &v1.Lease{LeaseID: l.ID}, nil
 	case *v1.Lookup:
@@ -331,8 +409,14 @@ func (c *control) dispatch(ctx context.Context, f v1.Frame) (any, error) {
 	}
 	var id string
 	switch q := f.Body.(type) {
+	case *v1.Changes:
+		id = q.LeaseID
+	case *v1.Delta:
+		id = q.LeaseID
 	case *v1.Inspect:
 		id = q.LeaseID
+	case *v1.Inline:
+		id = q.Transfer.LeaseID
 	case *v1.Transfer:
 		id = q.LeaseID
 	case *v1.Commit:
@@ -349,39 +433,44 @@ func (c *control) dispatch(ctx context.Context, f v1.Frame) (any, error) {
 	}
 	switch q := f.Body.(type) {
 	case *v1.Inspect:
+		return c.inspect(*q, nil)
+	case *v1.Delta:
+		return c.inspect(v1.Inspect{}, q)
+	case *v1.Changes:
 		if err := c.reset(); err != nil {
 			return nil, err
 		}
-		if len(q.Files) > c.gate.budget.Files {
-			return nil, ErrCapacity
+		r, err := l.inspectChanges(*q, c.gate.budget)
+		if err == nil && r.SnapshotID != "" {
+			c.snapshot = r.SnapshotID
+			c.changed = workspace.Index(q.Updates)
 		}
-		left := c.gate.budget.InputBytes
-		for _, file := range q.Files {
-			if file.Size > left {
-				return nil, ErrCapacity
-			}
-			left -= file.Size
+		return &r, err
+	case *v1.Inline:
+		slot := q.Transfer
+		if slot.SnapshotID != c.snapshot || l.live == nil || l.changes == nil {
+			return nil, ErrStale
 		}
-		r, err := l.Inspect(*q)
-		if err != nil {
+		if len(c.changed) != 1 || c.changed[slot.File.Path] != slot.File {
+			return nil, ErrTransfer
+		}
+		if err := l.Check(); err != nil {
 			return nil, err
 		}
-		c.snapshot = r.SnapshotID
-		c.changed = make(map[string]workspace.File, len(q.Files))
-		for _, file := range q.Files {
-			c.changed[file.Path] = file
+		if err := c.store.Inline(slot.File, q.Data); err != nil {
+			return nil, err
 		}
-		for _, file := range r.Current {
-			if c.changed[file.Path] == file {
-				delete(c.changed, file.Path)
-			}
-		}
-		return &r, nil
+		return &v1.Empty{}, l.Check()
 	case *v1.Transfer:
 		if q.SnapshotID != c.snapshot {
 			return nil, ErrStale
 		}
 		if f.Op == "stage" {
+			if l.live != nil {
+				if err := l.Check(); err != nil {
+					return nil, err
+				}
+			}
 			if c.changed[q.File.Path] != q.File {
 				return nil, ErrTransfer
 			}

@@ -38,6 +38,7 @@ type Store struct {
 	slots     map[string]*object
 	handles   map[string]*object
 	uploads   map[string]*object
+	inline    *object // never has an SFTP slot or handle
 	download  *object
 	bytes     int64
 	taken     bool
@@ -83,21 +84,57 @@ func (s *Store) slot(f workspace.File) (v1.Slot, error) {
 func (s *Store) Upload(f workspace.File) (v1.Slot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.taken || f.Path == "" || s.uploads[f.Path] != nil || len(s.uploads) >= v1.MaxFiles || f.Size > v1.MaxInputSize-s.bytes {
-		return v1.Slot{}, ErrTransfer
+	obj, err := s.newUpload(f)
+	if err != nil {
+		return v1.Slot{}, err
+	}
+	s.slots[obj.slot.Token] = obj
+	return obj.slot, nil
+}
+
+// Inline uses the same pinned upload and verification as SFTP. It is
+// exclusive to one small replacement in a scoped snapshot. Never expose
+// the private file through the object channel, even after a failed write.
+func (s *Store) Inline(f workspace.File, data []byte) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(data) > v1.MaxInline || int64(len(data)) != f.Size || len(s.uploads) != 0 || s.download != nil {
+		return ErrTransfer
+	}
+	obj, err := s.newUpload(f)
+	if err != nil {
+		return err
+	}
+	s.inline = obj
+	if err = s.authorize(); err != nil {
+		return errors.Join(err, obj.discard())
+	}
+	if len(data) != 0 && !obj.write(0, data) || !obj.finish() {
+		return errors.Join(ErrTransfer, obj.discard())
+	}
+	if err = s.authorize(); err != nil {
+		return errors.Join(err, obj.discard())
+	}
+	obj.complete = true
+	return nil
+}
+
+func (s *Store) newUpload(f workspace.File) (*object, error) {
+	if s.inline != nil || s.taken || f.Path == "" || s.uploads[f.Path] != nil || len(s.uploads) >= v1.MaxFiles || f.Size > v1.MaxInputSize-s.bytes {
+		return nil, ErrTransfer
 	}
 	slot, err := s.slot(f)
 	if err != nil {
-		return v1.Slot{}, err
+		return nil, err
 	}
 	file, err := stage(s.dir)
 	if err != nil {
-		return v1.Slot{}, err
+		return nil, err
 	}
 	obj := &object{slot: slot, upload: file}
-	s.slots[slot.Token], s.uploads[f.Path] = obj, obj
+	s.uploads[f.Path] = obj
 	s.bytes += f.Size
-	return slot, nil
+	return obj, nil
 }
 
 func stage(dir string) (*os.File, error) {
@@ -138,7 +175,7 @@ func (s *Store) Download(f workspace.File, r io.ReadCloser) (v1.Slot, error) {
 	if r == nil {
 		return v1.Slot{}, ErrTransfer
 	}
-	if s.download != nil {
+	if s.inline != nil || s.download != nil {
 		return v1.Slot{}, errors.Join(ErrTransfer, r.Close())
 	}
 	slot, err := s.slot(f)
@@ -193,6 +230,10 @@ func (s *Store) Reset() error {
 	var err error
 	for _, obj := range s.slots {
 		err = errors.Join(err, obj.discard())
+	}
+	if s.inline != nil {
+		err = errors.Join(err, s.inline.discard())
+		s.inline = nil
 	}
 	clear(s.slots)
 	clear(s.handles)

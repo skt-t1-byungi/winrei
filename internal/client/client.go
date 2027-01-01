@@ -36,8 +36,8 @@ type Registry interface {
 
 type Launch struct {
 	contract.Request
-	GUI, Control, Input, Background, NoRetain bool
-	ReplaceRun, RequestedArch                 string
+	GUI, Control, Input, Background, NoRetain, Live bool
+	ReplaceRun, RequestedArch                       string
 }
 
 // Every operation must authorize the exact key against live Host state.
@@ -68,6 +68,8 @@ type Client struct {
 	Trash func(dir string) (string, error)
 	// Progress, if set, hears each step of Run before it starts.
 	Progress func(devices.Device, Step)
+	// WatchOutput protects a redirected receipt stream from being uploaded.
+	WatchOutput os.FileInfo
 }
 
 // Step is what Run waits for.
@@ -80,9 +82,9 @@ const (
 )
 
 type Options struct {
-	Program, Dir                                             string
-	Args, Allow, Exclude                                     []string
-	Exec, GUI, Control, Input, Replace, Background, NoRetain bool
+	Program, Dir                                                   string
+	Args, Allow, Exclude                                           []string
+	Exec, GUI, Control, Input, Replace, Background, NoRetain, Live bool
 }
 
 type Outcome struct {
@@ -313,7 +315,8 @@ func (c Client) prepare(ctx context.Context, w *workspace.Options, k contract.Ke
 func (c Client) Run(ctx context.Context, opt Options) (out Outcome, _ error) {
 	if opt.Program == "" || opt.Dir == "" || opt.Replace && (!opt.GUI || opt.Exec) ||
 		opt.Input && !opt.Control || opt.Control && (!v1.ControlEnabled || !opt.GUI || opt.Background) ||
-		opt.Exec && len(opt.Allow)+len(opt.Exclude) > 0 {
+		(opt.Exec || opt.Live) && len(opt.Allow)+len(opt.Exclude) > 0 ||
+		opt.Live && (!v1.SyncEnabled || opt.Exec || opt.GUI == opt.Background) {
 		return out, errors.New("invalid launch options")
 	}
 	dir := strings.ReplaceAll(opt.Dir, "\\", "/")
@@ -363,6 +366,7 @@ func (c Client) Run(ctx context.Context, opt Options) (out Outcome, _ error) {
 	}
 	defer func() { out.NoTail = transaction != nil && transaction.noTail.Load() }()
 	w.Exclude = opt.Exclude
+	w.GrantLive = opt.Live
 	if !opt.Exec {
 		if err := c.prepare(ctx, &w, k); err != nil {
 			return out, err
@@ -371,7 +375,7 @@ func (c Client) Run(ctx context.Context, opt Options) (out Outcome, _ error) {
 	for _, path := range opt.Allow {
 		w.Grants = append(w.Grants, workspace.Grant{WorkspaceID: k.WorkspaceID, Path: path})
 	}
-	cmd := Launch{Key: k, Dir: opt.Dir, Program: opt.Program, Args: opt.Args, GUI: opt.GUI, Control: opt.Control, Input: opt.Input, Background: opt.Background || opt.GUI, NoRetain: opt.NoRetain}
+	cmd := Launch{Live: opt.Live, Key: k, Dir: opt.Dir, Program: opt.Program, Args: opt.Args, GUI: opt.GUI, Control: opt.Control, Input: opt.Input, Background: opt.Background || opt.GUI, NoRetain: opt.NoRetain}
 	if opt.Replace {
 		cmd.ReplaceRun, e = c.replacement(ctx, k, opt.Dir, opt.Program)
 		if e != nil {
@@ -382,7 +386,11 @@ func (c Client) Run(ctx context.Context, opt Options) (out Outcome, _ error) {
 		transaction.launch = &cmd
 		w.Replacing = opt.Replace
 	}
+	var selection string
 	w.CheckInput = func(m workspace.Manifest) error {
+		if opt.Live {
+			selection = m.SelectionID
+		}
 		out.Withheld = m.Withheld()
 		if transaction == nil {
 			return nil
@@ -416,7 +424,7 @@ func (c Client) Run(ctx context.Context, opt Options) (out Outcome, _ error) {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		entry := activity.Entry{DeviceID: k.DeviceID, WorkspaceID: k.WorkspaceID, RequestID: k.RequestID, InputID: v.InputID, State: "submitting", GUI: opt.GUI, Control: opt.Control, Input: opt.Input, Background: opt.Background, ProjectRoot: root, Withheld: out.Withheld}
+		entry := activity.Entry{LiveSelection: selection, DeviceID: k.DeviceID, WorkspaceID: k.WorkspaceID, RequestID: k.RequestID, InputID: v.InputID, State: "submitting", GUI: opt.GUI, Control: opt.Control, Input: opt.Input, Background: opt.Background, ProjectRoot: root, Withheld: out.Withheld}
 		if opt.GUI {
 			entry.ProgramHash = programHash(opt.Dir, opt.Program)
 		}

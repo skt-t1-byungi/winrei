@@ -471,6 +471,10 @@ func (c *console) receipt(ctx context.Context, o client.Outcome, e error, opt cl
 	n := c.outcome(ctx, r, opt)
 	if r.State == contract.Running {
 		code = 0
+		if opt.Live {
+			status["live"] = true
+			n.hint("Send edits: winrei sync --watch %s", short(r.RunID))
+		}
 		if opt.Input {
 			status["mode"] = "input"
 		}

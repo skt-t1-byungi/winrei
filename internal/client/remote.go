@@ -42,7 +42,18 @@ func New(store *devices.Store, root, target string) Client {
 		if cfg.DeviceID != k.DeviceID {
 			return nil, devices.ErrIdentity
 		}
-		return sshwire.Dial(ctx, cfg, caps)
+		conn, err := sshwire.Dial(ctx, cfg, caps)
+		if err != nil {
+			return nil, err
+		}
+		if slices.Contains(caps, v1.InlineCapability) {
+			return &watchConnection{
+				channel: conn, selector: target, address: cfg.Address, user: cfg.User,
+				device: cfg.DeviceID, enrollment: d.Enrollment,
+				host: cfg.HostKey, mac: cfg.Signer.PublicKey().Marshal(),
+			}, nil
+		}
+		return conn, nil
 	}}
 	return c
 }
@@ -57,6 +68,8 @@ type channel interface {
 // Only a copy for one Run or Settle may hold a lease. Evidence and lookup
 // always open a fresh, independently scoped connection.
 type remote struct {
+	session  *watchSession
+	watching bool
 	open     func(context.Context, contract.Key, []string) (channel, error)
 	launch   *Launch
 	settling bool
@@ -125,6 +138,9 @@ func (h *remote) Acquire(ctx context.Context, device, id string) (workspace.Leas
 	if cmd.GUI {
 		caps = append(caps, "desktop")
 	}
+	if cmd.Live {
+		caps = append(caps, v1.SyncCapability)
+	}
 	if cmd.Control {
 		caps = controlCaps(caps, cmd.Input)
 	}
@@ -138,6 +154,9 @@ func (h *remote) Acquire(ctx context.Context, device, id string) (workspace.Leas
 		caps = append(caps, "replace")
 	}
 	conn, _, err := h.openTail(ctx, k, caps)
+	if cmd.Live && errors.Is(err, sshwire.Fault("unsupported")) {
+		return nil, ErrNoSync
+	}
 	if cmd.Control && errors.Is(err, sshwire.Fault("unsupported")) {
 		if cmd.Input {
 			return nil, ErrNoInput
@@ -212,6 +231,14 @@ func (h *remote) Start(ctx context.Context, cmd Launch) (contract.Result, error)
 }
 
 type wireLease struct {
+	live            bool // reservation for an already running live job
+	inspected       time.Time
+	reuse           *watchSession
+	checkEvents     func() error
+	changes         bool
+	paths           []string
+	delta           bool
+	base            []workspace.File
 	conn            channel
 	ref             v1.Lease
 	snapshot, input string
@@ -227,8 +254,19 @@ func (l *wireLease) Close() error {
 	defer cancel()
 	conn := l.conn
 	l.conn = nil
-	defer conn.Close()
-	return conn.Call(ctx, "close", &l.ref, &v1.Empty{})
+	err := conn.Call(ctx, "close", &l.ref, &v1.Empty{})
+	// This deadline is local to closing the lease. A live watcher can
+	// discard the session and reconcile on a fresh connection.
+	if l.live && errors.Is(err, context.DeadlineExceeded) {
+		err = errors.Join(sshwire.ErrConnection, err)
+	}
+	if err == nil && l.reuse != nil {
+		l.reuse.idle = conn
+		l.reuse.until = time.Now().Add(90 * time.Second)
+	} else {
+		conn.Close()
+	}
+	return err
 }
 
 func (l *wireLease) authorize(ctx context.Context, desktop bool) (v1.Status, error) {
@@ -252,8 +290,17 @@ func (l *wireLease) authorize(ctx context.Context, desktop bool) (v1.Status, err
 func (l *wireLease) Inspect(ctx context.Context, files []workspace.File) (workspace.Inventory, error) {
 	var inv v1.Inventory
 	l.snapshot = ""
-	if err := l.conn.Call(ctx, "inspect", &v1.Inspect{LeaseID: l.ref.LeaseID, Files: files}, &inv); err != nil {
-		return workspace.Inventory{}, err
+	if l.delta {
+		var err error
+		if inv, err = l.inspectDelta(ctx, files); err != nil {
+			return workspace.Inventory{}, err
+		}
+	}
+	if inv.SnapshotID == "" {
+		l.inspected = time.Now()
+		if err := l.conn.Call(ctx, "inspect", &v1.Inspect{LeaseID: l.ref.LeaseID, Files: files}, &inv); err != nil {
+			return workspace.Inventory{}, err
+		}
 	}
 	l.snapshot, l.proposal, l.owned = inv.SnapshotID, slices.Clone(files), inv.Owned
 	return workspace.Inventory{Owned: workspace.Index(inv.Owned), Current: workspace.Index(inv.Current)}, nil
@@ -266,6 +313,15 @@ func (l *wireLease) transfer(ctx context.Context, op string, f workspace.File) (
 }
 
 func (l *wireLease) Stage(ctx context.Context, f workspace.File, r io.Reader) error {
+	if l.reuse != nil && len(l.paths) == 1 && l.paths[0] == f.Path && f.Size <= v1.MaxInline {
+		data, err := io.ReadAll(io.LimitReader(r, v1.MaxInline+1))
+		if err != nil {
+			return err
+		}
+		defer clear(data)
+		q := v1.Inline{Transfer: v1.Transfer{LeaseID: l.ref.LeaseID, SnapshotID: l.snapshot, File: f}, Data: data}
+		return l.conn.Call(ctx, "stage-inline", &q, &v1.Empty{})
+	}
 	slot, err := l.transfer(ctx, "stage", f)
 	if err != nil {
 		return err
@@ -286,10 +342,24 @@ func (l *wireLease) Commit(ctx context.Context, changes workspace.ChangeSet) err
 	if l.snapshot == "" || !slices.Equal(changes.Files, l.proposal) || inspect.Preflight(l.owned) != nil {
 		return v1.ErrFrame
 	}
+	if l.checkEvents != nil {
+		if err := l.checkEvents(); err != nil {
+			return err
+		}
+	}
 	q := v1.Commit{LeaseID: l.ref.LeaseID, SnapshotID: l.snapshot, InputID: workspace.InputID(changes.Files), UseMac: changes.UseMac}
 	l.snapshot = ""
 	var v v1.Verified
 	if err := l.conn.Call(ctx, "commit", &q, &v); err != nil {
+		if l.live && err == sshwire.Fault("conflict") {
+			if len(l.paths) > 0 {
+				return errReinspect
+			}
+			// Full reconciliation has already been attempted. Permit only
+			// an inventory read for conflict review, never another commit.
+			l.delta = false
+			return errors.Join(err, workspace.ErrCommitConflict)
+		}
 		return err
 	}
 	l.input = v.InputID

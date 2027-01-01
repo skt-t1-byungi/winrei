@@ -104,7 +104,41 @@ their continued existence does not silently authorize an overwrite.
 
 **Watch mode and remote originals** · Later
 
-Offer opt-in live transfer for watchers and hot reload. Transfer completion
-does not prove application readiness. A Windows-original project uses the
+**Mac originals, development builds.** A person or agent may grant a
+background or GUI job permission to receive source updates. Bind that
+permission to the direct process, launch, pairing and access generation.
+Only an explicit [sync request](../cli.md#live-sync) uses it. One request
+can check once or keep watching. Stopping the watcher leaves the job alone.
+Keep the launch input ID immutable. Report each verified update separately.
+
+Keep WS-01–06 in force. Reserve a single writer while the job retains its
+lock. Recheck source selection, hashes, permissions and the PC inventory.
+Never infer deletion from a missed event. Stop on conflicting PC edits,
+an excluded managed path, an attempt to retire the whole input or a changed
+project selection policy. Preserve both copies for review. A missing reply
+requires fresh inspection. Never launch, replace or restart as part of sync.
+
+After a full checkpoint an attached watcher may verify replacements
+at known paths. Check each preimage and installed version by content,
+preserve the complete ownership ledger and label the verified paths.
+This scoped result cannot authorize a launch or certify other paths.
+Treat notifications as hints. Inspect the whole managed set periodically,
+on explicit one-time sync and after loss of coverage. An unrelated edit
+missed by the watcher can be detected at that next full check.
+
+During periodic verification, let ordinary replacements proceed between
+read batches. Give a waiting commit priority and retain a single writer.
+Keep the check bound to one job, grant and uninterrupted observation.
+A concurrent commit can advance the expected version only after its own
+content and ownership checks. Recheck differences against the latest
+input. An older scan never supplies upload bytes, restores a checkpoint
+or grants permission to delete. On uncertainty, reconcile under the writer
+reservation before relying on the observation again.
+
+The application may see intermediate states during moves or rollback.
+Use a program that tolerates this and checks for stable input. Transfer
+completion alone does not establish readiness or successful hot reload.
+
+**Windows originals, deferred.** A Windows-original project uses the
 same execution and collection paths without Mac mirroring, ownership cleanup
 or forced Git setup. Keep it explicitly distinct from managed copies.

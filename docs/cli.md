@@ -34,6 +34,7 @@ grammar. The CLI and the app share the [authenticated v1 client](wire-v1.md).
 - In a terminal, one line shows what WinRei waits for and for how long. It
   disappears before the result. Pipes and `--json` never get it.
 - `--json` answers with one object or list, full IDs and the name of the PC.
+  [Continuous sync](#live-sync) streams one object per line.
   Errors have `error`, a stable code, and `message`.
 
 Exit codes: a finished program returns its own code, or 1 above 255. 2 means that
@@ -166,6 +167,172 @@ troubleshooting and unusual options in `winrei help all`.
    Report a blocked visual check separately.
 5. Name the actual device, architecture and verification status. A Mac, WSL or
    emulated run is no native Windows pass.
+
+## Live sync
+
+Development builds only. Build both peers with `-tags winrei_sync`. Include
+`winrei_uia` as well for the [optional GUI controls](#qa-of-a-running-app).
+Use a project command that already reloads files.
+
+```sh
+winrei run --live --background -- dotnet watch run
+winrei sync --watch --json ID
+```
+
+The first call verifies the initial tree, starts the command and returns
+its ID. Use that ID from any directory. The second call runs in the foreground
+on the Mac. It catches up immediately, then sends eligible edits automatically.
+Use `winrei sync --json ID` instead for a single verified checkpoint.
+An agent can keep a watcher open and consume its output after each save.
+Keep stdout and logs outside the watched tree.
+
+Keep the watcher running for repeated edits. On compatible development
+builds it can verify just the changed files after a full checkpoint.
+After editing a selected file, look for a new `state=verified` receipt
+covering that edit. Accept either a full receipt or `scope=changes` with
+the file in `paths`. An editor's temporary name can disappear before
+inspection. An existing new file or a managed deletion requires a full
+check. If an earlier save might still be in flight, compare the expected
+input ID or request a one-time sync. Check the program separately.
+For several edits, account for all of them or take a full checkpoint.
+
+| Receipt | What was checked | When to use it |
+|---|---|---|
+| `scope=changes` | The listed replacements and the ownership record | Observe a small edit in an attached watcher |
+| No `scope` | The selected source and managed Windows inventory | Initial attach, ordinary reconciliation or `winrei sync --json ID` |
+
+The input ID always identifies the resulting ordered manifest. On a scoped
+receipt, unlisted paths retain their last confirmed versions. A missed event
+or an unrelated PC edit may only surface at the next full inspection.
+Changing names, adding or deleting files, a dropped event, a remembered
+exception or an older peer can require a full inspection. Large projects
+still pay for manifest validation and journal writes on each update.
+
+```sh
+winrei run --live --gui --control -- '.\out\Editor.exe'
+winrei sync --json ID
+winrei elements ID
+winrei screenshot --out after.png ID
+```
+
+For an app that reloads a resource, edit it between the first two commands.
+Observe the changed value or save a new capture before judging the result.
+Use fresh elements for interaction. Only the direct program's own windows
+are in scope. A child of a development server may have a different PID.
+
+- `--live` permits later writes. It requires `run` with either `--gui` or
+  `--background`. It cannot extend a one-time allowance or exclusion.
+  Review `preview` first. Use the project's exclusions for a stable selection.
+  A change in configured exclusions, requested architecture, Git presence,
+  Git ignore rules or remembered grants requires a fresh live run.
+  Even touching an active ignore file can invalidate this permission.
+  Git rules in a directory that Git itself ignores do not apply.
+  Standard Git eligibility still applies to new and newly tracked files.
+- `sync` reports `state=verified`, `pc`, `run`, `input`, `sent`, `deleted`
+  and `bytes` (source payload of the confirmed transaction). Control frames,
+  earlier attempts and application work are separate. A watcher suppresses
+  unchanged polls. The launch receipt shown by `status` keeps its input.
+- Ctrl-C between batches exits 0 and leaves the app running. An interrupted
+  check or transfer exits 1. A new check may already be in progress even
+  just after a verified receipt. Use `status ID` to check the job,
+  then `sync ID` to recheck the files. The watcher backs off for 1, 2 and
+  4 seconds on a lost connection or busy writer. It never starts the command again.
+- A changing source triggers a fresh scan after 150 ms. The delay doubles
+  up to 1.2 seconds. After eight unsuccessful retries, the watcher exits 1
+  with `source-busy`. Pause writes or move generated output outside the
+  project before resuming. A new exclusion policy needs a new launch.
+- On a conflict follow the new review ID with `winrei conflict REVIEW_ID`.
+  If no review ID is available, check for locked files or concurrent writes
+  and inspect both copies before syncing again. An open handle can block
+  cleanup even after the new file appeared. Release it and recheck with
+  `sync ID`. If the lock persists, finish the job first.
+  Let the running job finish before resolving. Ask the user before choosing
+  versions. Pause on the PC invalidates the grant for this job, including
+  after resume. On `paused` or `denied` check access and the job status.
+  Finish the old job before requesting a new grant with `run --live`.
+  Do not switch to another PC or automatically restart.
+
+### Why separate the grant and the watcher
+
+| Task | Repeat run or replace | Keep a watcher inside the launch command | Grant and attach by ID |
+|---|---|---|---|
+| Edit one file | Busy, or loses app state | Works while attached | One sync or no further calls after attach |
+| Change a resource, inspect a form and act | Window and process may change | Needs a second way to address the running app | Reuse the run ID and refresh the controls |
+| Recover after disconnection | Risks a second launch | Needs an attach operation anyway | Inspect the job and reattach to the same grant |
+
+[Compose Watch](https://docs.docker.com/compose/how-tos/file-watch/) separates
+sync, restart and rebuild and supports initial reconciliation. WinRei leaves
+those build choices to the project. [Mutagen](https://mutagen.io/documentation/synchronization/)
+uses a common ancestor for [reconciliation](https://github.com/mutagen-io/mutagen/blob/master/pkg/synchronization/core/reconcile.go).
+Keep the WinRei ownership ledger and treat a deletion on the PC as a conflict
+when the Mac still has the file. Mutagen's one-way-safe mode can restore it.
+
+[Syncthing](https://docs.syncthing.net/users/syncing.html) combines [event
+aggregation](https://github.com/syncthing/syncthing/blob/main/lib/watchaggregator/aggregator.go)
+and full scans. [Mutagen's scanner](https://github.com/mutagen-io/mutagen/blob/master/pkg/synchronization/core/scan.go)
+reuses parts of a baseline when it knows which paths need attention.
+A size and modification time cache alone can miss an equal-length rewrite.
+WinRei hashes the bytes of each candidate even when timestamps match.
+
+[FSEvents](https://developer.apple.com/library/archive/documentation/Darwin/Conceptual/FSEvents_ProgGuide/UsingtheFSEventsFramework/UsingtheFSEventsFramework.html)
+can combine changes or lose paths. A single stream collects a bounded batch
+on the Mac, checked every 25 ms. On Windows, a zero-byte completion of
+[ReadDirectoryChangesW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-readdirectorychangesw)
+can signal overflow. In either case, uncertainty requires a full inspection.
+Schedule a full check every 30 seconds even during steady edits, or poll
+every two seconds without a Mac event stream. The 30 seconds start at
+the final inventory request of a full sync or the start of the last
+successful background pass. If a full sync already consumed the period
+since its final inventory request, wait one period after completion to
+avoid continuous disk scans. File events still run on the next tick.
+See [scoped live inspections](wire-v1.md#scoped-live-inspections).
+
+The watcher can defer activity in known excluded outputs to that
+periodic scan. For example, writes under an existing `.build` directory
+need not interrupt a source edit. Check Git again for events in
+previously ignored paths, since an empty directory can gain a new input.
+A temporary Git index lock does not change selection. When Git refreshes
+the index, WinRei can keep checking just the edit if the staged entries
+and tracking flags still match. Changed membership, lost events and
+ambiguous paths require a full check. Before each upload, WinRei also
+checks the file's ancestors for a new nested repository.
+
+On large APFS trees the watcher checks directory identities and change
+times from the last walk to locate new Git rules. An editor's rename
+can require listing the affected directory. The watcher still checks
+existing rules and each candidate, and asks Git which output directories
+are ignored. Uncertain directory coverage requires the ordinary Git
+search for both visible and hidden rules. The periodic full scan does
+not depend on the directory checkpoint.
+
+With matching builds, [background verification](wire-v1.md#background-verification)
+uses another authenticated connection for the periodic check. A waiting
+save can proceed between read batches. No extra CLI call is needed.
+The watcher can keep an idle connection to the same PC for 90 seconds.
+Each update takes and releases the writer. A [single small edit](wire-v1.md#small-live-replacements)
+can skip SFTP setup. The audit produces no change receipt of its own. A `scope=changes` reply
+still covers only its listed paths. Use `winrei sync --json ID` for an
+explicit whole-input checkpoint.
+
+The scheduling principle is similar to a [passive SQLite checkpoint](https://www.sqlite.org/c3ref/wal_checkpoint_v2.html).
+WinRei checks real file bytes while a running program can change them.
+It keeps the regular scan even during a long edit session. Waiting for
+idle could postpone detection indefinitely. Reusing the full writer for
+each periodic check would delay a save behind the entire scan. On loss
+of coverage or with an older peer, the full writer still takes precedence.
+Cold starts, conflicts, heavy disk load and structural changes can take
+several seconds.
+
+If the running app changes a file that WinRei just moved and the update
+fails, WinRei leaves the app's version in place. During rollback it keeps
+any displaced original under `recovered/<token>/<relative path>` in the
+private Windows workspace, outside `work`. Check that copy before removing
+the workspace. Use the conflict review ID to inspect the current versions.
+If a lock prevents rollback, stop the job, release the lock and inspect
+the workspace again.
+
+Locked binaries and applications that cannot tolerate transient
+missing files or multiple rename events should use a stopped copy and `run`.
 
 ## Example evidence
 

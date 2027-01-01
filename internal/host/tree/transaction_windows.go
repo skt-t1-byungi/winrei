@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 	"unsafe"
 
 	"github.com/skt-t1-byungi/winrei/internal/host/local"
@@ -34,6 +35,7 @@ type change struct {
 	Name, Token        string
 	Before, After      version
 	StagedID, BeforeID uint64
+	Recover            bool     `json:",omitempty"` // durable intent to retain the displaced original
 	pin                *os.File // exclusive and delete-pending until the preparation record is durable
 }
 
@@ -64,7 +66,7 @@ func loadJournal(f *os.File) (state, error) {
 		return state{}, errPending
 	}
 	for _, c := range s.Pending {
-		if !valid(c.Name) || len(c.Token) < 26 || strings.Trim(c.Token, "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567") != "" {
+		if c.Recover && (!c.Before.Present || s.Phase != "apply" && s.Phase != "incoming") || !valid(c.Name) || len(c.Token) < 26 || strings.Trim(c.Token, "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567") != "" {
 			return state{}, errPending
 		}
 	}
@@ -72,6 +74,12 @@ func loadJournal(f *os.File) (state, error) {
 }
 
 func (t *Tree) save(s state) error {
+	return t.saveChecked(s, nil)
+}
+
+// Flush the private record before the final absence check. An absent
+// path cannot be locked, so do not encode or flush in the remaining gap.
+func (t *Tree) saveChecked(s state, check func() error) error {
 	f, err := os.CreateTemp(t.base, ".ownership-*")
 	if err != nil {
 		return err
@@ -80,6 +88,11 @@ func (t *Tree) save(s state) error {
 	err = json.NewEncoder(f).Encode(s)
 	if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
 		return err
+	}
+	if check != nil {
+		if err := check(); err != nil {
+			return err
+		}
 	}
 	return os.Rename(f.Name(), filepath.Join(t.base, "ownership.json"))
 }
@@ -372,6 +385,153 @@ func publishStages(changes []change) (err error) {
 	return err
 }
 
+// Keep the old file outside work/ when the application edited a replacement
+// between move batches. Its random journal token makes the recovery path
+// stable across crashes and unique even after several edits to the same name.
+// This is a preserved original, never staging or a candidate for cleanup.
+func (c change) recovered() string { return "recovered/" + c.Token + "/" + c.Name }
+
+// The original path is occupied, but is no longer a single regular
+// file. Do not open a link target, move it or clean it up.
+func substituted(err error) bool {
+	return errors.Is(err, errPath) || errors.Is(err, windows.STATUS_FILE_IS_A_DIRECTORY) ||
+		errors.Is(err, windows.STATUS_NOT_A_DIRECTORY) ||
+		errors.Is(err, windows.STATUS_REPARSE_POINT_ENCOUNTERED) ||
+		errors.Is(err, windows.STATUS_STOPPED_ON_SYMLINK) ||
+		errors.Is(err, windows.STATUS_IO_REPARSE_TAG_NOT_HANDLED)
+}
+
+// A failed rename alone proves nothing. Keep known changes without a
+// second open. Otherwise propagate a new sharing violation to rollback
+// even when the first attempt failed for a different reason.
+func (c change) edited(root *os.File, moveErr error) (bool, error) {
+	if errors.Is(moveErr, errStale) || substituted(moveErr) {
+		return true, nil
+	}
+	f, err := at(root, workPath(c.Name), read, false)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) || substituted(err) {
+			return true, nil
+		}
+		return false, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return false, err
+	}
+	if info.Mode().Perm()&0200 == 0 {
+		return true, nil
+	}
+	id, err := fileID(f)
+	if err != nil {
+		return false, err
+	}
+	if id == 0 {
+		return false, errStale
+	}
+	if id != c.StagedID {
+		return true, nil
+	}
+	d, _, err := hash(f)
+	return d != c.After.Digest, err
+}
+
+// Roll back only WinRei's own moves. The original ownership stays unchanged
+// so a subsequent inspection reports a PC edit, deletion or unowned arrival
+// through the ordinary conflict workflow. A legacy journal cannot establish
+// the apply phase and must keep failing closed on any divergence.
+func (t *Tree) undo(root *os.File, s state, i int) error {
+	c := s.Pending[i]
+	applying := s.Phase == "apply"
+	name := workPath(c.Name)
+	backup := false
+	if c.Before.Present {
+		_, err := os.Lstat(filepath.Join(t.base, c.backup()))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		backup = err == nil
+	}
+	// A delete has no staged file to prove an earlier move. A persisted
+	// recovery decision must survive a crash on either side of the rename.
+	if c.Recover {
+		if backup {
+			return relocate(root, c.backup(), c.recovered(), c.Before.Digest, c.BeforeID)
+		}
+		return c.verifyRecovery(root)
+	}
+	preserve := false
+	if c.After.Present {
+		_, err := os.Lstat(filepath.Join(t.base, c.incoming()))
+		if errors.Is(err, fs.ErrNotExist) {
+			if applying && c.Before.Present && !backup {
+				// A previous rollback already archived this preimage, then stopped
+				// on another path. Never move the user's file on a second attempt.
+				return c.verifyRecovery(root)
+			}
+			if err := relocate(root, name, c.incoming(), c.After.Digest, c.StagedID); err != nil {
+				if !applying {
+					return err
+				}
+				edited, checkErr := c.edited(root, err)
+				if checkErr != nil || !edited {
+					return errors.Join(err, checkErr)
+				}
+				// The formerly installed file was edited, replaced or deleted.
+				// Leave the visible path alone, including an intentional absence.
+				preserve = true
+			}
+		} else if err != nil {
+			return err
+		}
+	}
+	if !backup {
+		return nil
+	}
+	// Verify the backup first. A non-replacing rename is the test
+	// for an empty destination, with no hash or check-to-move gap.
+	original, err := verifiedMove(root, c.backup(), c.Before.Digest, c.BeforeID)
+	if err != nil {
+		return err
+	}
+	defer original.Close()
+	if !preserve {
+		err = renamePinned(root, original, name)
+		if err == nil || !applying {
+			return err
+		}
+		if !errors.Is(err, windows.STATUS_OBJECT_NAME_COLLISION) && !errors.Is(err, fs.ErrExist) && !substituted(err) {
+			// A directory or reparse point may also deny the rename.
+			f, e := at(root, name, read, false)
+			if e == nil {
+				f.Close()
+			} else if !substituted(e) {
+				return errors.Join(err, e)
+			}
+		}
+	}
+	s.Pending[i].Recover = true
+	if err := t.save(s); err != nil {
+		// Pending is shared with later undo calls. A retry must
+		// publish its intent before it can move the original.
+		s.Pending[i].Recover = false
+		return err
+	}
+	// An archive collision is a hard refusal. Never replace either
+	// version or redirect this private move back into the live tree.
+	return renamePinned(root, original, c.recovered())
+}
+
+func (c change) verifyRecovery(root *os.File) error {
+	f, err := at(root, c.recovered(), read, false)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return verifySource(f, c.Before.Digest, c.BeforeID)
+}
+
 func (t *Tree) rollback(root *os.File, s state) error {
 	// A legacy or partial journal cannot prove ownership. Refuse before
 	// moving any live inputs or removing any recovery material.
@@ -381,30 +541,41 @@ func (t *Tree) rollback(root *os.File, s state) error {
 		}
 	}
 	if s.Phase == "incoming" || s.Phase == "retired" {
-		return t.finishCleanup(s)
+		return t.finishCleanup(root, s)
 	}
-	for _, c := range s.Pending {
-		name := workPath(c.Name)
-		if c.After.Present {
-			_, err := os.Lstat(filepath.Join(t.base, c.incoming()))
-			if errors.Is(err, fs.ErrNotExist) {
-				if err := relocate(root, name, c.incoming(), c.After.Digest, c.StagedID); err != nil {
-					return err
-				}
-			} else if err != nil {
-				return err
-			}
+	// A compiler may still be reading the first batch. Restore other
+	// paths immediately, then retry only sharing violations within one
+	// bounded window for the transaction. Never retry the commit.
+	var blocked []int
+	var failure error
+	undo := func(i int) {
+		err := t.undo(root, s, i)
+		if s.Phase == "apply" && (errors.Is(err, windows.STATUS_SHARING_VIOLATION) || errors.Is(err, windows.ERROR_SHARING_VIOLATION)) {
+			blocked = append(blocked, i)
+			return
 		}
-		if c.Before.Present {
-			_, err := os.Lstat(filepath.Join(t.base, c.backup()))
-			if err == nil {
-				if err := relocate(root, c.backup(), name, c.Before.Digest, c.BeforeID); err != nil {
-					return err
-				}
-			} else if !errors.Is(err, fs.ErrNotExist) {
-				return err
-			}
+		// The journal fences the workspace until every path succeeds.
+		// Keep restoring independent paths, even if one backup is damaged.
+		if err != nil && failure == nil {
+			failure = err
 		}
+	}
+	for i := range s.Pending {
+		undo(i)
+	}
+	for attempt := 0; len(blocked) > 0; attempt++ {
+		if attempt == 5 {
+			return errors.Join(failure, errPending)
+		}
+		time.Sleep((20 * time.Millisecond) << attempt)
+		retry := blocked
+		blocked = nil
+		for _, i := range retry {
+			undo(i)
+		}
+	}
+	if failure != nil {
+		return failure
 	}
 	if s.Phase == "" {
 		// Legacy transfers may have explicitly released their private file
@@ -418,17 +589,22 @@ func (t *Tree) rollback(root *os.File, s state) error {
 	if err := t.save(s); err != nil {
 		return err
 	}
-	return t.finishCleanup(s)
+	return t.finishCleanup(root, s)
 }
 
 // A cleanup record is already past the live move boundary. Resume only
 // the specified private deletions, never replay or reverse the live edit.
 // Missing files may have been removed by the kernel or a previous pass.
-func (t *Tree) finishCleanup(s state) error {
+func (t *Tree) finishCleanup(root *os.File, s state) error {
 	for _, c := range s.Pending {
 		name, expected, id := c.incoming(), c.After, c.StagedID
 		switch s.Phase {
 		case "incoming":
+			if c.Recover {
+				if err := c.verifyRecovery(root); err != nil {
+					return err
+				}
+			}
 		case "retired":
 			name, expected, id = c.backup(), c.Before, c.BeforeID
 		default:

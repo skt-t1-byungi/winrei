@@ -84,7 +84,7 @@ func Settle(ctx context.Context, opts Options, peer Peer, choices []Choice, tras
 			return err
 		}
 		for _, f := range changes.Send {
-			if err := stage(ctx, root, lease, f, opts.CheckAccess); errors.Is(err, errChanged) {
+			if err := stage(ctx, root, lease, f, nil, opts.CheckAccess, nil); errors.Is(err, ErrSourceChanged) {
 				return ErrConflictChanged
 			} else if err != nil {
 				return err

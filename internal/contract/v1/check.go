@@ -102,6 +102,18 @@ func (h Hello) Accept(peer Hello) error {
 			if !h.has("live") {
 				return ErrFrame
 			}
+		case AuditCapability, InlineCapability:
+			if !h.has(ChangesCapability) {
+				return ErrFrame
+			}
+		case DeltaCapability, ChangesCapability:
+			if !h.has(SyncCapability) {
+				return ErrFrame
+			}
+		case SyncCapability:
+			if !SyncEnabled || !h.has("workspace") {
+				return ErrFrame
+			}
 		case InputCapability:
 			if !ControlEnabled || !h.has(ControlCapability) {
 				return ErrFrame
@@ -180,6 +192,10 @@ func (h Hello) CheckRequest(f Frame, next uint32) error {
 		ok = true
 	case *Label:
 		ok = ValidName(b.Name)
+	case *Audit:
+		ok = h.validTarget(b.Target)
+	case *Sync:
+		ok = h.validTarget(b.Target)
 	case *Acquire:
 		ok = b.DeviceID == h.DeviceID && b.WorkspaceID != ""
 		if r := b.Replace; r != nil {
@@ -188,8 +204,16 @@ func (h Hello) CheckRequest(f Frame, next uint32) error {
 		}
 	case *Lease:
 		ok = b.LeaseID != ""
+	case *Changes:
+		ok = b.valid()
+	case *Delta:
+		ok = b.valid()
 	case *Inspect:
 		ok = b.LeaseID != "" && checkFiles(b.Files) == nil
+	case *Inline:
+		t := b.Transfer
+		ok = t.LeaseID != "" && validToken(t.SnapshotID) && checkFiles([]workspace.File{t.File}) == nil &&
+			len(b.Data) <= MaxInline && int64(len(b.Data)) == t.File.Size && fmt.Sprintf("%x", sha256.Sum256(b.Data)) == t.File.SHA256
 	case *Transfer:
 		ok = b.LeaseID != "" && validToken(b.SnapshotID) && checkFiles([]workspace.File{b.File}) == nil
 	case *Commit:
@@ -212,7 +236,7 @@ func (h Hello) CheckRequest(f Frame, next uint32) error {
 		ok = h.validTarget(b.Selection.Target) && b.Valid() && (!b.Physical() || h.has(InputCapability))
 	case *Start:
 		mode := b.Mode == "foreground" || b.Mode == "background" && h.has("live") || b.Mode == "gui" && h.has("desktop") || b.Mode == "control" && h.has(ControlCapability) || b.Mode == "input" && h.has(InputCapability)
-		ok = mode && h.has("workspace") && b.LeaseID != "" && h.validKey(b.Request.Key) && validLaunch(b.Request, b.Architecture)
+		ok = mode && (!h.has(SyncCapability) || b.Mode != "foreground") && h.has("workspace") && b.LeaseID != "" && h.validKey(b.Request.Key) && validLaunch(b.Request, b.Architecture)
 	case *Lookup:
 		ok = h.validKey(b.Key) && digest(b.InputID) && (b.RunID == "" || ValidRun(b.RunID))
 	case *Target:
@@ -317,6 +341,14 @@ func (f Frame) Match(response Frame) bool {
 		return r.CodePage > 0 && r.CodePage <= math.MaxUint16
 	case *Account:
 		return ValidName(r.Name)
+	case *Audited:
+		return *r == (Audited{}) || digest(r.StartID) && digest(r.EndID)
+	case *ChangesInventory:
+		q := f.Body.(*Changes)
+		return *r == (ChangesInventory{}) || validToken(r.SnapshotID) && r.BaseID == q.BaseID && r.InputID == q.InputID
+	case *DeltaInventory:
+		q := f.Body.(*Delta)
+		return *r == (DeltaInventory{}) || validToken(r.SnapshotID) && r.BaseID == q.BaseID && r.InputID == q.InputID
 	case *Inventory:
 		return f.Body.(*Inspect).accepts(r)
 	case *Slot:

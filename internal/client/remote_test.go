@@ -28,11 +28,23 @@ import (
 // Exercise the production orchestration above the independently tested SSH
 // codec. Each connection gets a new sequence, lease and set of capabilities.
 type scriptedPC struct {
+	inlineStages                   int
+	noInline                       bool
+	commits, conflictCommits       int
 	exitOnCancel                   bool
 	outlive                        bool // a foreground run loses its observer and keeps running
 	refuseCancel                   bool
 	stop                           func() (contract.State, error) // one forced stop
 	lastDir, lastMode              string
+	liveSync                       bool
+	noDelta                        bool
+	noChanges, declineChanges      bool
+	changeCalls                    int
+	changeErr                      error
+	onSync, onInspect              func()
+	deltas, inspections            int
+	deltaErr                       error
+	dropCommit                     bool
 	interaction                    func(v1.Interaction) (v1.Observation, error)
 	snapshot                       func(v1.Snapshot) v1.Shot
 	picture                        []byte
@@ -60,7 +72,18 @@ type scriptedChannel struct {
 }
 
 func (pc *scriptedPC) open(_ context.Context, k contract.Key, caps []string) (channel, error) {
-	if pc.old && slices.ContainsFunc(caps, func(c string) bool { return c == "tail" || c == "adopt" || c == "name" || c == "console" }) {
+	if pc.noInline && slices.Contains(caps, v1.InlineCapability) {
+		return nil, sshwire.Fault("unsupported")
+	}
+	if pc.noChanges && slices.Contains(caps, v1.ChangesCapability) {
+		return nil, sshwire.Fault("unsupported")
+	}
+	if pc.noDelta && slices.Contains(caps, v1.DeltaCapability) {
+		return nil, sshwire.Fault("unsupported")
+	}
+	if pc.old && slices.ContainsFunc(caps, func(c string) bool {
+		return c == v1.SyncCapability || c == "tail" || c == "adopt" || c == "name" || c == "console"
+	}) {
 		return nil, sshwire.Fault("unsupported")
 	}
 	pc.opens++
@@ -101,7 +124,20 @@ func (s *scriptedChannel) Call(_ context.Context, op string, req, res any) error
 	if s.closed || s.hello.CheckRequest(q, s.seq) != nil {
 		s.t.Fatalf("bad request %s, caps %v", op, s.hello.Capabilities)
 	}
+	if (op == "inspect-delta" || op == "inspect") && s.onInspect != nil {
+		s.onInspect()
+	}
 	switch op {
+	case "sync":
+		if s.onSync != nil {
+			s.onSync()
+		}
+		target := req.(*v1.Sync).Target
+		if s.held || !s.liveSync || target.Key != s.result.Key || target.RunID != s.result.RunID {
+			s.t.Fatal("unscoped sync")
+		}
+		s.held = true
+		res.(*v1.Lease).LeaseID = "update"
 	case "acquire":
 		if s.held {
 			s.t.Fatal("double acquire")
@@ -123,11 +159,39 @@ func (s *scriptedChannel) Call(_ context.Context, op string, req, res any) error
 			access = "paused"
 		}
 		*res.(*v1.Status) = v1.Status{Access: access, Desktop: "ready", RDP: "unknown"}
+	case "inspect-changes":
+		s.changeCalls++
+		if s.changeErr != nil {
+			return s.changeErr
+		}
+		c := req.(*v1.Changes)
+		if full, ok := c.Expand(s.input); ok && !s.declineChanges {
+			s.proposal = full.Files
+			*res.(*v1.ChangesInventory) = v1.ChangesInventory{SnapshotID: token, BaseID: c.BaseID, InputID: c.InputID}
+		}
+	case "inspect-delta":
+		s.deltas++
+		if s.deltaErr != nil {
+			return s.deltaErr
+		}
+		d := req.(*v1.Delta)
+		if full, ok := d.Expand(s.input); ok {
+			s.proposal = full.Files
+			*res.(*v1.DeltaInventory) = v1.DeltaInventory{SnapshotID: token, BaseID: d.BaseID, InputID: d.InputID}
+		}
 	case "inspect":
+		s.inspections++
 		s.proposal = req.(*v1.Inspect).Files
 		reverse := slices.Clone(s.input)
 		slices.Reverse(reverse)
 		*res.(*v1.Inventory) = v1.Inventory{SnapshotID: token, Owned: reverse, Current: reverse}
+	case "stage-inline":
+		q := req.(*v1.Inline)
+		if !s.held || !slices.Contains(s.proposal, q.Transfer.File) {
+			s.t.Fatal("unexpected inline stage")
+		}
+		s.inlineStages++
+		s.uploads = append(s.uploads, slices.Clone(q.Data))
 	case "stage":
 		f := req.(*v1.Transfer).File
 		if !slices.Contains(s.proposal, f) {
@@ -135,15 +199,25 @@ func (s *scriptedChannel) Call(_ context.Context, op string, req, res any) error
 		}
 		*res.(*v1.Slot) = v1.Slot{Token: token, Size: f.Size, SHA256: f.SHA256}
 	case "commit":
+		s.commits++
 		if req.(*v1.Commit).InputID != workspace.InputID(s.proposal) {
 			s.t.Fatal("commit changed order")
 		}
+		if s.conflictCommits > 0 {
+			s.conflictCommits--
+			return sshwire.Fault("conflict")
+		}
 		s.input = s.proposal
+		if s.dropCommit {
+			s.dropCommit = false
+			return sshwire.ErrConnection
+		}
 		res.(*v1.Verified).InputID = workspace.InputID(s.input)
 	case "current":
 		res.(*v1.Verified).InputID = workspace.InputID(s.input)
 	case "start":
 		s.starts++
+		s.liveSync = slices.Contains(s.hello.Capabilities, v1.SyncCapability)
 		start := req.(*v1.Start)
 		s.lastDir, s.lastMode = start.Request.Dir, start.Mode
 		if !s.held || start.LeaseID != "lease" || start.Request.InputID != workspace.InputID(s.input) {

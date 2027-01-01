@@ -262,3 +262,35 @@ func CheckGrants(opts Options, id string, grants []Grant) error {
 	}
 	return nil
 }
+
+// Pin the stored permissions, including dormant markers for deleted files.
+// The currently applicable grants vary as ordinary edits change sensitivity.
+func permissionMarkers(opts Options, id string) ([]string, error) {
+	if id == "" {
+		return nil, nil
+	}
+	dir, err := allowanceDir(opts, id, false)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer dir.Close()
+	entries, err := fs.ReadDir(dir.FS(), ".")
+	if err != nil {
+		return nil, err
+	}
+	var markers []string
+	for _, entry := range entries {
+		ok, err := validMarker(dir, entry.Name())
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, ErrSelectionChanged
+		}
+		markers = append(markers, entry.Name())
+	}
+	return markers, nil
+}

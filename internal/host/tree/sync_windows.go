@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"errors"
 	"io"
-	"io/fs"
 	"maps"
 	"os"
 	"path"
@@ -52,6 +51,12 @@ type Conflict struct {
 	owned, current, requested version
 }
 
+// Converged means a managed path already has the proposed content. A
+// live update can record that agreement without replacing a PC edit.
+func (c Conflict) Converged() bool {
+	return c.owned.Present && c.current == c.requested
+}
+
 func (c *Conflict) Error() string {
 	if !c.owned.Present {
 		return "Windows-only file in the way; move it before syncing"
@@ -65,12 +70,14 @@ type copyBuffer [64 << 10]byte
 
 var scratch = sync.Pool{New: func() any { return new(copyBuffer) }}
 
+func (buf *copyBuffer) release() {
+	clear(buf[:])
+	scratch.Put(buf)
+}
+
 func copyBytes(dst io.Writer, src io.Reader) (int64, error) {
 	buf := scratch.Get().(*copyBuffer)
-	defer func() {
-		clear(buf[:])
-		scratch.Put(buf)
-	}()
+	defer buf.release()
 	return io.CopyBuffer(dst, src, buf[:])
 }
 
@@ -81,35 +88,28 @@ func hash(f *os.File) (digest, int64, error) {
 	return digest(h.Sum(nil)), n, err
 }
 
-func inspect(root *os.File, name string) (version, int64, error) {
-	f, err := at(root, workPath(name), read, false)
-	if errors.Is(err, fs.ErrNotExist) {
-		return version{}, 0, nil
-	}
-	if err != nil {
-		return version{}, 0, err
-	}
-	defer f.Close()
-	d, n, err := hash(f)
-	return version{d, true}, n, err
-}
-
 // Include previously owned names to catch case-only renames and transitions
 // between files and directories. Check all prefixes before moving anything.
 func manifest(files []File, owned inventory) (inventory, map[string][]byte, []string, error) {
-	desired, payload := inventory{}, map[string][]byte{}
+	desired, payload := make(inventory, len(files)), map[string][]byte{}
 	for _, f := range files {
 		if _, ok := desired[f.Name]; ok {
 			return nil, nil, nil, errPath
 		}
-		if f.Data != nil && sha256.Sum256(f.Data) != f.Digest {
-			return nil, nil, nil, errIncomplete
+		if f.Data != nil {
+			if sha256.Sum256(f.Data) != f.Digest {
+				return nil, nil, nil, errIncomplete
+			}
+			payload[f.Name] = f.Data
 		}
-		desired[f.Name], payload[f.Name] = f.Digest, f.Data
+		desired[f.Name] = f.Digest
 	}
-	names := maps.Clone(owned)
-	maps.Copy(names, desired)
-	seen := map[string]string{}
+	names := desired
+	if len(owned) != 0 {
+		names = maps.Clone(owned)
+		maps.Copy(names, desired)
+	}
+	seen := make(map[string]string, len(names))
 	for name := range names {
 		if !valid(name) {
 			return nil, nil, nil, errPath
@@ -206,8 +206,13 @@ func (tr *Transfer) resolve(check bool, admit func(func() error) error, approved
 		return err
 	}
 	defer root.Close()
-	s, err := load(root)
-	if err != nil {
+	var s state
+	if v := tr.before; v != nil && v.changes != nil {
+		if v.source != t || !sameLedger(root, v.ledger) {
+			return errStale
+		}
+		s = state{Owned: v.owned, Sizes: v.sizes}
+	} else if s, err = load(root); err != nil {
 		return err
 	}
 	if len(s.Pending) > 0 {
@@ -227,17 +232,22 @@ func (tr *Transfer) resolve(check bool, admit func(func() error) error, approved
 	if tr.before != nil && !maps.Equal(tr.before.owned, s.Owned) {
 		return errStale
 	}
+	if tr.before != nil && tr.before.changes != nil {
+		// Match proved that every other desired version equals ownership.
+		paths = tr.before.changes
+	}
 	approvals := map[Conflict]bool{}
 	for _, c := range approved {
 		approvals[c] = true
 	}
 	changes := []change{}
 	consumed := 0
-	for _, name := range paths {
-		current, size, err := inspect(root, name)
-		if err != nil {
-			return err
+	live := tr.before != nil && tr.before.live
+	for name, got := range scanFiles(root, paths, live, live) {
+		if got.err != nil {
+			return got.err
 		}
+		current, size := got.version, got.size
 		if tr.before != nil && tr.before.current.version(name) != current {
 			return errStale
 		}
@@ -307,15 +317,6 @@ func (tr *Transfer) resolve(check bool, admit func(func() error) error, approved
 			return errors.Join(err, t.rollback(root, s))
 		}
 	}
-	for _, name := range paths {
-		v, _, err := inspect(root, name)
-		if err != nil {
-			return errors.Join(err, t.rollback(root, s))
-		}
-		if v != desired.version(name) {
-			return errors.Join(errStale, t.rollback(root, s))
-		}
-	}
 	committed := state{Owned: desired, Sizes: tr.sizes}
 	if tr.before != nil && slices.ContainsFunc(changes, func(c change) bool { return c.Before.Present }) {
 		committed.Pending, committed.Phase = changes, "retired"
@@ -323,16 +324,69 @@ func (tr *Transfer) resolve(check bool, admit func(func() error) error, approved
 	// Leave can fail after the save succeeded. Never roll back a durable
 	// commit just because the service acknowledgement was lost.
 	saved := false
-	err = admit(func() error {
-		saveErr := t.save(committed)
-		saved = saveErr == nil
-		return saveErr
+	err = verifyPublication(root, paths, changes, desired, live, func() error {
+		return admit(func() error {
+			saveErr := t.saveChecked(committed, func() error {
+				// Absence cannot be pinned. Recheck deleted paths after
+				// waiting for authorization and before retiring ownership.
+				for _, c := range changes {
+					if c.After.Present {
+						continue
+					}
+					f, e := at(root, workPath(c.Name), read, false)
+					if e == nil {
+						f.Close()
+						return errStale
+					}
+					if !errors.Is(e, os.ErrNotExist) {
+						return e
+					}
+				}
+				return nil
+			})
+			saved = saveErr == nil
+			return saveErr
+		})
 	})
 	if !saved {
 		return errors.Join(err, t.rollback(root, s))
 	}
 	if committed.Phase != "" {
-		return errors.Join(err, t.finishCleanup(committed))
+		return errors.Join(err, t.finishCleanup(root, committed))
 	}
 	return errors.Join(err, t.cleanupRetired(changes))
+}
+
+// Hold the installed files without write or delete sharing through
+// ownership publication. Keep the readback outside service admission
+// and release all pins before any rollback attempts to move the files.
+func verifyPublication(root *os.File, paths []string, changes []change, desired inventory, live bool, publish func() error) error {
+	var held []*os.File
+	defer func() {
+		for _, f := range held {
+			f.Close()
+		}
+	}()
+	for _, c := range changes {
+		if !c.After.Present {
+			continue
+		}
+		f, err := at(root, workPath(c.Name), read, false)
+		if err != nil {
+			return err
+		}
+		held = append(held, f)
+		if id, err := fileID(f); err != nil || id != c.StagedID {
+			return errStale
+		}
+	}
+	for name, got := range scanFiles(root, paths, live, live) {
+		if got.err != nil {
+			return got.err
+		}
+		if got.version != desired.version(name) {
+			return errStale
+		}
+	}
+	return publish()
 }

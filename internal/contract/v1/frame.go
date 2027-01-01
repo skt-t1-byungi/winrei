@@ -61,6 +61,30 @@ type Account struct {
 	Name      string
 	Microsoft bool
 }
+
+// SyncCapability on a launch channel opts the new live job into updates.
+// A separate sync request reserves only the named running job for writing.
+const SyncCapability = "sync-v1"
+
+type Sync struct{ Target Target }
+
+// An audit checks the active job in place. It cannot reserve the writer,
+// issue a snapshot or authorize a transfer. Empty IDs require reconciliation.
+const AuditCapability = "sync-audit-v1"
+
+type Audit struct{ Target Target }
+type Audited struct{ StartID, EndID string }
+
+// Inline replaces only the SFTP staging exchange for a small scoped
+// replacement. The snapshot, access checks and commit are unchanged.
+const InlineCapability = "sync-inline-v1"
+const MaxInline = 8 << 10
+
+type Inline struct {
+	Transfer Transfer
+	Data     []byte
+}
+
 type Acquire struct {
 	DeviceID, WorkspaceID string
 	// Empty for a normal acquisition. A replacement reserves the specific
@@ -147,6 +171,11 @@ func op[Q, R any](capability string) operation {
 }
 
 var operations = map[string]operation{
+	"stage-inline":    op[Inline, Empty](InlineCapability),
+	"audit":           op[Audit, Audited](AuditCapability),
+	"inspect-delta":   op[Delta, DeltaInventory](DeltaCapability),
+	"inspect-changes": op[Changes, ChangesInventory](ChangesCapability),
+
 	"hello":    op[Hello, Hello](""),
 	"status":   op[Empty, Status](""),
 	"revoke":   op[Empty, Empty](""),
@@ -155,6 +184,7 @@ var operations = map[string]operation{
 	"console":  op[Empty, Console]("console"),
 	"account":  op[Empty, Account]("account"),
 	"signin":   op[Empty, Empty]("account"),
+	"sync":     op[Sync, Lease](SyncCapability),
 	"acquire":  op[Acquire, Lease]("workspace"),
 	"inspect":  op[Inspect, Inventory]("workspace"),
 	"stage":    op[Transfer, Slot]("workspace"),

@@ -1,7 +1,9 @@
 package tree
 
 import (
+	"bytes"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"maps"
@@ -22,17 +24,32 @@ var ErrLimit = errors.New("workspace exceeds v1 limits")
 type View struct {
 	Owned, Current []ws.File
 	owned, current inventory
+	sizes          map[string]int64
+	ledger         []byte
 	source         *Tree
 	guard          *os.File
+	live           bool
+	changes        []string // only these managed paths were observed; never use as a full inventory
 }
 
 func describe(name string, d digest, size int64) ws.File {
 	return ws.File{Path: name, SHA256: hex.EncodeToString(d[:]), Size: size}
 }
 
-// Observe must run under the workspace lock, or a writer reservation for
-// replacement. A reservation must never repair or modify a live workspace.
+// Observe requires the workspace lock or a writer reservation for a
+// replacement. Only an exclusive owner may recover an interrupted move.
 func (t *Tree) Observe(files []File, recoverPending bool) (*View, error) {
+	return t.observe(files, recoverPending, false)
+}
+
+// ObserveLive requires a writer reservation for the running job. A retired
+// journal already records the committed ownership. Its only remaining work
+// is verified private backup cleanup, which may have hit a sharing violation.
+func (t *Tree) ObserveLive(files []File) (*View, error) {
+	return t.observe(files, false, true)
+}
+
+func (t *Tree) observe(files []File, recoverPending, live bool) (*View, error) {
 	root, err := t.root()
 	if err != nil {
 		return nil, err
@@ -43,9 +60,11 @@ func (t *Tree) Observe(files []File, recoverPending bool) (*View, error) {
 		return nil, err
 	}
 	if len(s.Pending) > 0 {
-		if !recoverPending {
+		if !recoverPending && !(live && s.Phase == "retired") {
 			return nil, errPending
 		}
+		// For retired records rollback only validates IDs and calls
+		// finishCleanup. It never moves files in the execution copy.
 		if err := t.rollback(root, s); err != nil {
 			return nil, err
 		}
@@ -70,37 +89,134 @@ func (t *Tree) Observe(files []File, recoverPending bool) (*View, error) {
 			}
 		}
 	}
-	view := &View{source: t, owned: s.Owned, current: inventory{}}
-	var total int64
-	for _, name := range names {
-		f, err := at(root, workPath(name), read, false)
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			return nil, err
+	view := &View{source: t, owned: s.Owned, current: make(inventory, len(s.Owned)), live: live}
+	if len(s.Owned) != 0 {
+		view.Owned = make([]ws.File, 0, len(s.Owned))
+	}
+	for name, got := range scanFiles(root, names, live, true) {
+		if got.err != nil {
+			return nil, got.err
 		}
-		var size int64
-		if f != nil {
-			d, n, err := fingerprint(f, v1.MaxInputSize-total)
-			f.Close()
-			if err != nil {
-				return nil, err
+		var current ws.File
+		if got.Present {
+			if view.Current == nil {
+				view.Current = make([]ws.File, 0, len(names))
 			}
-			view.Current = append(view.Current, describe(name, d, n))
-			size = n
-			total += n
-			view.current[name] = d
+			current = describe(name, got.Digest, got.size)
+			view.Current = append(view.Current, current)
+			view.current[name] = got.Digest
 		}
 		if d, ok := s.Owned[name]; ok {
 			n, known := s.Sizes[name]
 			if !known {
-				if s.Owned.version(name) != view.current.version(name) {
+				if s.Owned.version(name) != got.version {
 					return nil, errStale
 				}
-				n = size
+				n = got.size
 			}
-			view.Owned = append(view.Owned, describe(name, d, n))
+			if got.Present && d == got.Digest && n == got.size {
+				view.Owned = append(view.Owned, current)
+			} else {
+				view.Owned = append(view.Owned, describe(name, d, n))
+			}
 		}
 	}
 	return view, nil
+}
+
+func (s state) matches(base []ws.File) bool {
+	if len(s.Pending) != 0 || len(s.Owned) != len(base) || len(s.Sizes) != len(base) {
+		return false
+	}
+	for _, f := range base {
+		d, owned := s.Owned[f.Path]
+		size, known := s.Sizes[f.Path]
+		if !owned || !known || f.Size != size || f.SHA256 != hex.EncodeToString(d[:]) {
+			return false
+		}
+	}
+	return true
+}
+
+// Scoped updates already know the exact expected ownership state. Compare
+// the entire file against the writer's deterministic JSON instead of
+// decoding tens of thousands of byte arrays at every boundary. Only
+// the expected bytes live for one lease. Always open a new validated
+// handle. An older encoding or a pending record requires full inspection.
+func (s state) encoded() []byte {
+	var b bytes.Buffer
+	if err := json.NewEncoder(&b).Encode(s); err != nil {
+		return nil
+	}
+	return b.Bytes()
+}
+
+func sameLedger(root *os.File, expected []byte) bool {
+	var size int64
+	f, err := atSize(root, "ownership.json", read, false, &size)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	if len(expected) == 0 || size != int64(len(expected)) {
+		return false
+	}
+	buf := scratch.Get().(*copyBuffer)
+	defer buf.release()
+	for len(expected) > 0 {
+		n := min(len(expected), len(buf))
+		if _, err := io.ReadFull(f, buf[:n]); err != nil || !bytes.Equal(buf[:n], expected[:n]) {
+			return false
+		}
+		expected = expected[n:]
+	}
+	_, err = f.Read(buf[:1])
+	return err == io.EOF
+}
+
+// ObserveChanges checks the entire ownership record against the accepted
+// input and reads just the replacement preimages. A discrepancy asks the
+// caller for a full scan so an ordinary conflict can be reported.
+func (t *Tree) ObserveChanges(base, updates []ws.File) *View {
+	root, err := t.root()
+	if err != nil {
+		return nil
+	}
+	defer root.Close()
+	if len(updates) == 0 {
+		return nil
+	}
+	s := state{Owned: make(inventory, len(base)), Sizes: make(map[string]int64, len(base))}
+	for _, f := range base {
+		var d digest
+		if len(f.SHA256) != 64 || f.Size < 0 {
+			return nil
+		}
+		if _, err := hex.Decode(d[:], []byte(f.SHA256)); err != nil || hex.EncodeToString(d[:]) != f.SHA256 {
+			return nil
+		}
+		s.Owned[f.Path] = d
+		s.Sizes[f.Path] = f.Size
+	}
+	ledger := s.encoded()
+	if len(s.Owned) != len(base) || !sameLedger(root, ledger) {
+		return nil
+	}
+	v := &View{source: t, live: true, owned: s.Owned, sizes: s.Sizes, ledger: ledger, current: make(inventory, len(updates)), changes: make([]string, 0, len(updates))}
+	for _, f := range updates {
+		if !unambiguous(f.Path) || !s.Owned.version(f.Path).Present {
+			return nil
+		}
+		v.changes = append(v.changes, f.Path)
+	}
+	for name, got := range scanFiles(root, v.changes, true, true) {
+		if got.err != nil || got.version != s.Owned.version(name) || got.size != s.Sizes[name] {
+			return nil
+		}
+		v.current[name] = got.Digest
+		v.Current = append(v.Current, describe(name, got.Digest, got.size))
+	}
+	return v
 }
 
 func fingerprint(f *os.File, remaining int64) (digest, int64, error) {
@@ -214,6 +330,22 @@ func (tr *Transfer) Match(view *View, useMac []string, adopt bool) ([]Conflict, 
 	desired, _, paths, err := manifest(tr.files, view.owned)
 	if err != nil {
 		return nil, err
+	}
+	if view.changes != nil {
+		// A partial observation cannot authorize adoption, removal, extra
+		// paths or any conflict resolution. Only reviewed names may differ.
+		if len(useMac) != 0 || len(desired) != len(view.owned) || len(desired) != len(paths) || len(tr.staged) != len(view.changes) {
+			return nil, errStale
+		}
+		for name, d := range desired {
+			_, observed := view.current[name]
+			_, staged := tr.staged[name]
+			if observed != staged || observed != (d != view.owned[name]) {
+				return nil, errStale
+			}
+		}
+		tr.before = view
+		return nil, nil
 	}
 	choices := map[string]bool{}
 	for _, name := range useMac {

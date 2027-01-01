@@ -81,12 +81,18 @@ const (
 	primaryStream // Legacy local diagnostic Read never moves or transfers metadata.
 	move
 	privateStage
+	outputIdentity // metadata-only query, never transfer or replace this file
 )
 
 // Open relative to a pinned directory with reparsing disabled for every
 // component. A movable file denies concurrent writers and renames, so the
 // handle we hash is exactly the one we later move. Never follow hard links.
 func at(root *os.File, name string, kind mode, create bool) (*os.File, error) {
+	return atSize(root, name, kind, create, nil)
+}
+
+// Report the size already obtained from the validated handle, never by path.
+func atSize(root *os.File, name string, kind mode, create bool, size *int64) (*os.File, error) {
 	name = filepath.FromSlash(name)
 	object, err := windows.NewNTUnicodeString(name)
 	if err != nil {
@@ -103,6 +109,10 @@ func at(root *os.File, name string, kind mode, create bool) (*os.File, error) {
 		if create {
 			disposition = windows.FILE_OPEN_IF
 		}
+	case outputIdentity:
+		access = windows.FILE_READ_ATTRIBUTES | windows.SYNCHRONIZE
+		share |= windows.FILE_SHARE_WRITE | windows.FILE_SHARE_DELETE
+		options = 0 // file or directory
 	case privateStage:
 		access |= windows.FILE_GENERIC_WRITE | windows.DELETE
 		share = 0
@@ -123,11 +133,15 @@ func at(root *os.File, name string, kind mode, create bool) (*os.File, error) {
 	var info windows.ByHandleFileInformation
 	if err = windows.GetFileInformationByHandle(h, &info); err != nil ||
 		info.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 ||
-		kind != directory && (info.NumberOfLinks != 1 || kind != primaryStream && !local.SingleStream(h)) ||
+		kind != directory && kind != outputIdentity && (info.NumberOfLinks != 1 || kind != primaryStream && !local.SingleStream(h)) ||
+		kind == outputIdentity && info.FileAttributes&windows.FILE_ATTRIBUTE_DIRECTORY == 0 && info.NumberOfLinks != 1 ||
 		kind == move && info.FileAttributes&windows.FILE_ATTRIBUTE_READONLY != 0 ||
 		!exactName(h, name) {
 		f.Close()
 		return nil, errPath
+	}
+	if size != nil {
+		*size = int64(info.FileSizeHigh)<<32 | int64(info.FileSizeLow)
 	}
 	return f, nil
 }

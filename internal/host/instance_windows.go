@@ -102,6 +102,12 @@ func (h *Host) replace(ctx context.Context, who access.Principal, req contract.R
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	// PinReplacement probes DELETE access on the incumbent's input.
+	// Yield any pending audit read before probing, just as for a live
+	// commit. The job can still close its watch while we wait for exit.
+	if old.syncGrant != nil {
+		defer old.syncGrant.watch.SuspendAudit()()
+	}
 	// Verify staged bytes outside the ledger. Keep the pins through the
 	// identity and access checks immediately preceding graceful close.
 	release, err := tr.PinReplacement(reviewed...)

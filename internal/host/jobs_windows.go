@@ -62,7 +62,17 @@ type Input struct {
 	Reviewed []tree.Conflict
 }
 
+// A job keeps its original pause generation, even when it was the empty
+// string. A new channel must prove its own authority for that generation.
+type syncGrant struct {
+	watch    tree.Watch
+	auditing sync.Mutex // one audit across all control channels for this job
+	epoch    string
+	tree     *tree.Tree
+}
+
 type Options struct {
+	syncGrant     *syncGrant
 	control       *controlRun
 	GUI, NoRetain bool
 	Tail          bool // the result keeps the end of long output, not its start
@@ -72,6 +82,7 @@ type Options struct {
 }
 
 type Job struct {
+	syncGrant  *syncGrant
 	control    *controlRun
 	targets    *windowSet
 	child      *process.Child
@@ -347,7 +358,7 @@ func (h *Host) launch(ctx context.Context, who access.Principal, req contract.Re
 			res.State, res.Reason = contract.LaunchFailed, launchReason(err)
 			return errors.Join(err, h.write(path, pendingReceipt{res, id}), os.Remove(fence))
 		}
-		job = &Job{control: opts.control, child: child, key: req.Key, id: id, who: who, gui: opts.GUI, done: make(chan struct{}), directDone: make(chan struct{})}
+		job = &Job{syncGrant: opts.syncGrant, control: opts.control, child: child, key: req.Key, id: id, who: who, gui: opts.GUI, done: make(chan struct{}), directDone: make(chan struct{})}
 		if job.gui {
 			job.targets = &windowSet{}
 		}
@@ -421,6 +432,9 @@ func (h *Host) finish(j *Job, base string, lease *os.File, r contract.Result, op
 	defer lease.Close()
 	defer h.registry().Delete(base)
 	p, err := j.child.Wait()
+	if j.syncGrant != nil {
+		j.syncGrant.watch.Close()
+	}
 	if j.targets != nil {
 		j.targets.close()
 		if j.control != nil {

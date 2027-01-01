@@ -297,3 +297,118 @@ func TestOrderedInputCompatibility(t *testing.T) {
 		t.Fatal("input format changed")
 	}
 }
+
+func TestLiveSyncGitCancellation(t *testing.T) {
+	root := t.TempDir()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := gitRules(ctx, root, config{}); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	if _, err := gitRules(t.Context(), root, config{}); err == nil || errors.Is(err, ErrSelectionChanged) {
+		t.Fatal("unavailable Git was reported as changed rules", err)
+	}
+}
+
+func TestLiveSyncScanDirectory(t *testing.T) {
+	for _, replacement := range []string{"directory", "symlink", "removed", "stable"} {
+		t.Run(replacement, func(t *testing.T) {
+			top := t.TempDir()
+			write(t, top, "dir/file", "initial")
+			root, err := os.OpenRoot(top)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer root.Close()
+			s := scanDir{root: root}
+			defer s.finish()
+			dir, name, err := s.selectFile("dir/file")
+			if err != nil || name != "file" || dir == root {
+				t.Fatal(name, err)
+			}
+			if d, _, err := s.selectFile("dir/next"); err != nil || d != dir {
+				t.Fatal("parent not reused", err)
+			}
+			if replacement == "stable" {
+				if d, n, err := s.selectFile("top"); err != nil || d != root || n != "top" {
+					t.Fatal(d, n, err)
+				}
+				return
+			}
+			old := filepath.Join(top, "dir")
+			if err := os.Rename(old, old+"-away"); err != nil {
+				t.Fatal(err)
+			}
+			switch replacement {
+			case "directory":
+				write(t, top, "dir/file", "initial")
+			case "symlink":
+				if err := os.Symlink("dir-away", old); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := s.finish(); !errors.Is(err, ErrSourceChanged) {
+				t.Fatal("accepted detached directory", err)
+			}
+		})
+	}
+}
+
+func TestLiveSyncTypeChange(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "was-folder", "file")
+	if err := os.Mkdir(filepath.Join(dir, "was-file"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	scan := scanDir{root: root}
+	defer scan.finish()
+	if _, _, err := scan.selectFile("was-folder/file"); !errors.Is(sourceReadError(err), ErrSourceChanged) {
+		t.Fatalf("parent changed type: %v", err)
+	}
+	if _, err := openRegular(root, "was-file"); !errors.Is(sourceReadError(err), ErrSourceChanged) {
+		t.Fatalf("file changed type: %v", err)
+	}
+	if !errors.Is(sourceReadError(os.ErrPermission), os.ErrPermission) {
+		t.Fatal("permission failure must stay terminal")
+	}
+}
+
+func TestLiveSyncSecondSaveDuringConfirmation(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	opts := Options{Root: t.TempDir(), MacID: "mac", DeviceID: "pc", Live: true}
+	ctx := t.Context()
+	write(t, opts.Root, ".env", "first")
+	if err := Remember(ctx, opts, ".env", true); err != nil {
+		t.Fatal(err)
+	}
+	// The preparation missed a save. The leased scan withheld the file.
+	m, err := Preview(ctx, opts)
+	if err != nil || excluded(m, ".env") != sensitive {
+		t.Fatal(err, m.Excluded)
+	}
+	source, err := project(opts.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	if err := os.Remove(filepath.Join(opts.Root, ".env")); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkRetired(ctx, root, opts, m, []string{".env"}); !errors.Is(err, ErrSourceChanged) {
+		t.Fatal(err)
+	}
+	write(t, opts.Root, ".env", "-----BEGIN "+"PRIVATE KEY-----")
+	if err := checkRetired(ctx, root, opts, m, []string{".env"}); err == nil || errors.Is(err, ErrSourceChanged) {
+		t.Fatal("independent exclusion must stop", err)
+	}
+}

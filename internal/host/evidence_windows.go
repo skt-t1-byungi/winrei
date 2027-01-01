@@ -18,17 +18,19 @@ import (
 
 // Only an observed, still-live direct process permits a running reply.
 // A durable reservation and a remaining child are both insufficient.
+func (j *Job) running() bool {
+	alive := false
+	err := j.child.Process().WithHandle(func(handle uintptr) {
+		status, e := windows.WaitForSingleObject(windows.Handle(handle), 0)
+		alive = e == nil && status == uint32(windows.WAIT_TIMEOUT)
+	})
+	return err == nil && alive
+}
+
 func (c *control) observe(r contract.Result, j *Job) contract.Result {
-	if r.State == contract.Unknown && j != nil && j.id == r.RunID && c.has("live") {
-		alive := false
-		err := j.child.Process().WithHandle(func(handle uintptr) {
-			status, e := windows.WaitForSingleObject(windows.Handle(handle), 0)
-			alive = e == nil && status == uint32(windows.WAIT_TIMEOUT)
-		})
-		if err == nil && alive {
-			r.State = "running"
-			r.Reason = ""
-		}
+	if r.State == contract.Unknown && j != nil && j.id == r.RunID && c.has("live") && j.running() {
+		r.State = "running"
+		r.Reason = ""
 	}
 	switch r.State {
 	case contract.Unknown:

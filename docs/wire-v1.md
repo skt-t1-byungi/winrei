@@ -467,7 +467,8 @@ before indexing workspace or request. Never accept a caller-supplied principal.
   Sequential offsets from zero, no gaps, read to EOF, require successful
   CLOSE even for an empty object. No listing, link, path traversal or metadata operations.
   Consume downloads before the next control request. No stage means reuse
-  only after verification. A zero-byte change requires an explicit empty slot.
+  only after verification. An empty change needs an explicit empty
+  slot or a negotiated [inline stage](#small-live-replacements).
   Issue a fresh slot on a new transaction. Expire idle pre-admission leases
   and slots after 120 seconds without control or object progress. Disconnect
   discards uncommitted stages. Reconcile a partial journal under lock before
@@ -481,6 +482,180 @@ before indexing workspace or request. Never accept a caller-supplied principal.
   is not a separate request: Mac first writes it locally and then approves the
   path with equal bytes, which only records ownership. Reinspect after
   recovery. Pull issues a read slot for a selected safe artifact under lease.
+
+## Live sync
+
+WS-07, Mac originals only. Both builds need `winrei_sync`. Existing v1
+records and golden frames stay byte-compatible. The optional `sync-v1`
+capability requires `workspace`. It has two uses.
+
+1. **Grant at launch.** Add it to the usual capabilities for a background,
+   GUI, control or input launch. On this channel an ordinary `acquire`
+   plus a successful transaction and `start` grants live writes to that job.
+   No foreground launch or `current`. Capabilities for desktop inspection and
+   input stay independent. A peer lacking support refuses before transfer.
+2. **Update.** On a dedicated update channel request `workspace` and `sync-v1`. Send
+   `sync` with the [Sync record](../internal/contract/v1/frame.go) and
+   receive a Lease. Example request body with synthetic identities
+
+   ```json
+   {"Target":{"Key":{"DeviceID":"pc","WorkspaceID":"ws","RequestID":"req"},"RunID":"job"}}
+   ```
+
+The Host reserves the writer. Check the authenticated principal, generation,
+registry entry, full key, run and direct process before admitting writes,
+including each move batch. A surviving descendant grants nothing. Keep the
+job's workspace lock. Reuse `inspect`, zero or more `stage` uploads, `commit`,
+`inspect` and `close`. No `start`, `current`, `pull`, `read`, adoption or
+replacement through this lease. UseMac can only record convergence of
+previously owned content already identical on both sides. A live inspection
+may retry verified backup cleanup for an already committed `retired`
+journal. It cannot roll back or recover an unfinished transfer. If an app
+keeps the backup locked, finish that job before retrying. After commit the
+accepted input may advance while lookup still identifies the launch input.
+
+A competing writer returns busy. An absent grant or dead job returns stale.
+Pause or revocation blocks writes and a new access generation cannot revive
+an old grant. A lost commit response can mean files already moved. Start
+a new transaction on the same target, inspect both sides and reconcile.
+Do not replay a commit or infer that an application observed the update.
+
+On an explicit full live commit conflict the Mac can issue one more
+`inspect` on the same lease to obtain a conflict review. If inspection
+cannot establish a conflict, keep the original failure. This never
+authorizes a second commit. During rollback, a Windows edit can displace
+a private backup. Preserve the visible edit and retain the verified
+pre-update file outside the working directory without replacing a
+previous recovery copy. Keep the previous ownership record.
+
+### Compact live inspections
+
+On a sync channel a client may also request `sync-delta-v1` with
+`workspace` and `sync-v1`. If the hello returns unsupported, retry **only
+the hello** without the extra capability before acquiring any lease.
+This extension grants no access. Only a live update lease accepts
+[`inspect-delta`](../internal/contract/v1/delta.go).
+
+- The Mac retains the ordered manifest of the last verified checkpoint
+  in memory. With exactly the same ordered paths and at most 256 changed
+  files, send the lease ID, base and proposed input IDs, and those updated
+  file records. On attachment or after a commit, probe the expected inventory
+  with equal IDs and no updates. Structural changes and larger edits use
+  ordinary inspection.
+- Invalidate any old snapshot and uploads. Expand from the last accepted
+  manifest, validate both IDs, paths, file and byte limits, and observe the
+  complete managed set. Return a new snapshot ID and both IDs only if the
+  ownership record and fresh Windows observations **each** equal the base.
+  Apply the usual checks again at commit. File selection and transfer of
+  changed bytes are unchanged.
+- An unavailable or mismatching base or divergent inventory returns an
+  all-empty record. Use ordinary `inspect` under the same lease, including
+  the usual conflict handling. Read failures other than absence, malformed
+  replies and transport faults fail the inspection. Never infer a successful
+  commit from a missing reply.
+
+For 256 or more paths, the Windows Host can use up to four readers during
+live inspection and pre/post-move checks. Each pass shares a single byte
+budget. Join the readers before processing results in order. Keep move
+batches, journal transitions, final handle pinning and authorization serial.
+
+### Scoped live inspections
+
+A watch may request `sync-changes-v1` in addition to `workspace` and
+`sync-v1`. It normally also asks for `sync-delta-v1` for full checks.
+An unsupported hello allows a fresh hello without the optional capability.
+Keep `inspect-delta` and ordinary inspection semantics unchanged.
+
+1. Arm a recursive Windows directory notification before observing the
+   complete live input. Bind the result to the job, directory identity
+   and accepted input. Keep only a short-lived in-memory observation.
+2. For a nonempty set of up to 256 existing paths, send `inspect-changes`
+   with the same fields as `inspect-delta`. The client must recheck selection
+   and read each candidate. No addition, removal, adoption, unchanged entry
+   or conflict approval is allowed. Expand the proposal using the previously
+   accepted ordered files. Validate both input IDs, quotas and ownership.
+3. Check the Windows preimages against ownership. An invalid watch, stale
+   input or unexpected managed event can return an all-empty response.
+   Close the lease and reconcile in full before staging in that case.
+   A success binds a fresh snapshot to the base and proposed IDs. Only the
+   declared replacements can be staged.
+4. Stage each changed file, then issue a single `commit`. Recheck target bytes, use the existing
+   journal and move protections, and verify the installed replacements
+   under pinned handles before publishing the accepted manifest. The
+   commit reply attests only to the replacements and the ownership record.
+   Check the edited Mac files again and close the lease. A fault never
+   permits replay. After a lost response, start with full reconciliation.
+   A scoped commit can also return conflict if observation fails during
+   upload. Reconcile once on a fresh lease to distinguish this from actual
+   divergence. The Host checks watch age on admission, never as a timeout
+   for a transfer already in progress. Once live moves begin, notification
+   loss alone invalidates the next scoped inspection. It cannot undo a move.
+   Recheck every target, the job and access generation through publication.
+
+Notifications can arrive late. Never use them as proof of content or as
+authority to remove a file. Reconcile the whole tree periodically even if
+every edit succeeds. Use a full inspection on attachment, on explicit
+one-time sync and when path identity or coverage becomes uncertain.
+
+### Small live replacements
+
+An attached watcher can request `sync-inline-v1` with the prerequisites
+for `sync-changes-v1` and that capability itself. When the scoped
+inspection names exactly one changed file of 0 to 8,192 bytes, the Mac can
+send `stage-inline` with the normal `Transfer` record and `Data` (base64).
+Use an empty string for an empty file. Require an exact lease, snapshot,
+path, length and digest match. Verify the same private upload as for SFTP.
+An empty success body only acknowledges staging. Never mix slot and inline
+uploads in a snapshot. Check the live lease and grant at the pre-upload
+status request and again before staging. Recheck before the separate commit.
+Retain SFTP for multiple files, larger inputs, full transfers and older peers.
+
+After a successful `close` acknowledgement a watcher may retain the
+authenticated channel for the same job for up to 90 idle seconds.
+There is no writer between updates. Re-resolve the original selector,
+approval and pinned credentials and probe live access. Request a fresh
+lease and snapshot each time. A lost connection or uncertain commit
+requires a fresh full check. Never replay a stage on another transport.
+
+### Background verification
+
+A watcher may open an independent channel with `workspace`, `sync-v1`,
+`sync-changes-v1` and `sync-audit-v1`. Send `audit` with an
+[Audit](../internal/contract/v1/frame.go) containing only the exact
+target. No lease may be open on that channel. Allow one pass per job.
+A successful reply carries `StartID` and `EndID`, the accepted input IDs
+at the two boundaries. Both empty means the client must reconcile.
+Reject partial replies. An unsupported peer, fault or timeout falls back
+to the ordinary full operation. Audit has no writer reservation, snapshot,
+file transfer, journal recovery, commit, receipt or process side effects.
+
+1. Check the original access generation and running job through the pass.
+   Require the same directory observation throughout. Compare the accepted
+   manifest and ownership records at both boundaries. Read every managed
+   file under the existing size and path limits. An unexpected change,
+   missing observation or mismatch invalidates coverage.
+2. Yield to live commits between batches of up to 256 files or 8 MiB.
+   Stream larger files through one pinned handle. Drop the handle and
+   restart its hash after an interruption by a writer. Count discarded
+   reads toward the pass budget. Keep the writer exclusive through
+   verification, publication and any rollback. A verified replacement
+   advances the expected version even if that file was already scanned.
+3. An intact registration normally allows new scoped inspections for
+   35 seconds. An audit admitted during that window has up to five extra
+   seconds of overlap. Only a complete successful pass refreshes the
+   deadline, measured from the start of that pass. After a full writer
+   reconciliation the Mac schedules from its final full inspection
+   request, before the Host registers the observation. If reconciliation
+   has already consumed that period, let one period elapse from completion
+   instead. This does not renew the Host registration or defer file events.
+4. The Mac scans the source in parallel. Check that both returned IDs
+   occurred in order in this watch's verified history since the scan began.
+   Compare the source against the latest verified manifest. Re-read differing
+   paths under the normal selection and preimage checks unless a newer
+   verified replacement already did so after the Mac scan ended. Require
+   ordinary reconciliation for changed structure, policy, ambiguous
+   history or lost coverage. Cancel and join the reader before discarding
+   its checkpoint. Never restore an older input from its result.
 
 ## Jobs and evidence
 

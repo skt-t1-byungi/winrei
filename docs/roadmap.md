@@ -26,6 +26,13 @@ Check that the [CLI](cli.md#qa-of-a-running-app) and Host negotiate
 `control-v2` for UI Automation and also `input-v1` for physical input.
 Keep the grants separate and off by default.
 
+## Development builds only
+
+[Live sync](cli.md#live-sync) implements the Mac-original part of WS-07 behind
+`winrei_sync` on both sides. Keep it outside the packaged release until
+the [live edit checks](acceptance.md#live-edits) pass on the physical pair
+and the owner selects a release. Windows-original projects remain deferred.
+
 ## The first public alpha
 
 A person installs both applications, pairs their PC, then asks an agent to
