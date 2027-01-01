@@ -391,29 +391,50 @@ func publishStages(changes []change) (err error) {
 // This is a preserved original, never staging or a candidate for cleanup.
 func (c change) recovered() string { return "recovered/" + c.Token + "/" + c.Name }
 
-// A failed rename alone proves nothing. Reopen with ordinary read
-// sharing to distinguish a PC mutation from a denied move (for example
-// a compiler holding an unchanged file open without delete sharing).
-func (c change) edited(root *os.File) bool {
+// The original path is occupied, but is no longer a single regular
+// file. Do not open a link target, move it or clean it up.
+func substituted(err error) bool {
+	return errors.Is(err, errPath) || errors.Is(err, windows.STATUS_FILE_IS_A_DIRECTORY) ||
+		errors.Is(err, windows.STATUS_NOT_A_DIRECTORY) ||
+		errors.Is(err, windows.STATUS_REPARSE_POINT_ENCOUNTERED) ||
+		errors.Is(err, windows.STATUS_STOPPED_ON_SYMLINK) ||
+		errors.Is(err, windows.STATUS_IO_REPARSE_TAG_NOT_HANDLED)
+}
+
+// A failed rename alone proves nothing. Keep known changes without a
+// second open. Otherwise propagate a new sharing violation to rollback
+// even when the first attempt failed for a different reason.
+func (c change) edited(root *os.File, moveErr error) (bool, error) {
+	if errors.Is(moveErr, errStale) || substituted(moveErr) {
+		return true, nil
+	}
 	f, err := at(root, workPath(c.Name), read, false)
 	if err != nil {
-		// A link, stream or other unsafe substitution must never be
-		// moved or read. Keep it in place and retain the old version.
-		return errors.Is(err, fs.ErrNotExist) || errors.Is(err, errPath)
+		if errors.Is(err, fs.ErrNotExist) || substituted(err) {
+			return true, nil
+		}
+		return false, err
 	}
 	defer f.Close()
-	if info, e := f.Stat(); e == nil && info.Mode().Perm()&0200 == 0 {
-		return true
+	info, err := f.Stat()
+	if err != nil {
+		return false, err
+	}
+	if info.Mode().Perm()&0200 == 0 {
+		return true, nil
 	}
 	id, err := fileID(f)
-	if err != nil || id == 0 {
-		return false
+	if err != nil {
+		return false, err
+	}
+	if id == 0 {
+		return false, errStale
 	}
 	if id != c.StagedID {
-		return true
+		return true, nil
 	}
 	d, _, err := hash(f)
-	return err == nil && d != c.After.Digest
+	return d != c.After.Digest, err
 }
 
 // Roll back only WinRei's own moves. The original ownership stays unchanged
@@ -450,8 +471,12 @@ func (t *Tree) undo(root *os.File, s state, i int) error {
 				return c.verifyRecovery(root)
 			}
 			if err := relocate(root, name, c.incoming(), c.After.Digest, c.StagedID); err != nil {
-				if !applying || !c.edited(root) {
+				if !applying {
 					return err
+				}
+				edited, checkErr := c.edited(root, err)
+				if checkErr != nil || !edited {
+					return errors.Join(err, checkErr)
 				}
 				// The formerly installed file was edited, replaced or deleted.
 				// Leave the visible path alone, including an intentional absence.
@@ -464,30 +489,35 @@ func (t *Tree) undo(root *os.File, s state, i int) error {
 	if !backup {
 		return nil
 	}
-	if applying && !preserve {
-		// A deletion or a gap between moves can admit a new PC file. Use
-		// the same path and stream checks as inspection. Both destinations
-		// still reject replacement if a writer wins the remaining race.
-		f, err := at(root, name, read, false)
-		if err == nil {
-			if err := f.Close(); err != nil {
-				return err
+	// Verify the backup first. A non-replacing rename is the test
+	// for an empty destination, with no hash or check-to-move gap.
+	original, err := verifiedMove(root, c.backup(), c.Before.Digest, c.BeforeID)
+	if err != nil {
+		return err
+	}
+	defer original.Close()
+	if !preserve {
+		err = renamePinned(root, original, name)
+		if err == nil || !applying {
+			return err
+		}
+		if !errors.Is(err, windows.STATUS_OBJECT_NAME_COLLISION) && !errors.Is(err, fs.ErrExist) && !substituted(err) {
+			// A directory or reparse point may also deny the rename.
+			f, e := at(root, name, read, false)
+			if e == nil {
+				f.Close()
+			} else if !substituted(e) {
+				return errors.Join(err, e)
 			}
-			preserve = true
-		} else if errors.Is(err, errPath) {
-			preserve = true
-		} else if !errors.Is(err, fs.ErrNotExist) {
-			return err
 		}
 	}
-	if preserve {
-		s.Pending[i].Recover = true
-		if err := t.save(s); err != nil {
-			return err
-		}
-		name = c.recovered()
+	s.Pending[i].Recover = true
+	if err := t.save(s); err != nil {
+		return err
 	}
-	return relocate(root, c.backup(), name, c.Before.Digest, c.BeforeID)
+	// An archive collision is a hard refusal. Never replace either
+	// version or redirect this private move back into the live tree.
+	return renamePinned(root, original, c.recovered())
 }
 
 func (c change) verifyRecovery(root *os.File) error {

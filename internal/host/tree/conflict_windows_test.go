@@ -18,7 +18,7 @@ import (
 // The first 32 move handles are closed before the second batch is
 // admitted. Exercise the actual competing write at that boundary.
 func TestLiveSyncConflictBetweenBatches(t *testing.T) {
-	for _, mode := range []string{"scoped", "full", "read-only", "attribute", "link", "stream", "renamed", "deleted", "created", "retired", "late-retire", "publication", "busy-reader", "busy-writer", "refused", "ordinary"} {
+	for _, mode := range []string{"scoped", "full", "read-only", "attribute", "link", "stream", "directory", "renamed", "deleted", "created", "retired", "late-retire", "publication", "busy-reader", "busy-writer", "refused", "ordinary"} {
 		t.Run(mode, func(t *testing.T) {
 			tr, dir := workspace(t)
 			var old, next []File
@@ -119,6 +119,15 @@ func TestLiveSyncConflictBetweenBatches(t *testing.T) {
 							t.Fatal(e)
 						}
 						return io.ErrClosedPipe
+					case "directory":
+						if e := os.Remove(path); e != nil {
+							t.Fatal(e)
+						}
+						if e := os.Mkdir(path, 0700); e != nil {
+							t.Fatal(e)
+						}
+						put(t, path, "sentinel", []byte("win"))
+						return io.ErrClosedPipe
 					case "deleted":
 						if e := os.Remove(path); e != nil {
 							t.Fatal(e)
@@ -160,13 +169,22 @@ func TestLiveSyncConflictBetweenBatches(t *testing.T) {
 				}
 				check(t, tr, f.Name, "old")
 			}
-			if mode == "attribute" || mode == "link" || mode == "stream" {
+			if mode == "attribute" || mode == "link" || mode == "stream" || mode == "directory" {
 				copies, e := filepath.Glob(filepath.Join(tr.base, "recovered", "*", target))
 				if e != nil || len(copies) != 1 {
 					t.Fatal("missing recovery copy", copies, e)
 				}
 				if b, e := os.ReadFile(copies[0]); e != nil || string(b) != "old" {
 					t.Fatal("lost original", e)
+				}
+				if mode == "directory" {
+					if b, e := os.ReadFile(filepath.Join(path, "sentinel")); e != nil || string(b) != "win" {
+						t.Fatal("lost PC directory", e)
+					}
+					if _, e := tr.ObserveLive(proposed); e == nil {
+						t.Fatal("accepted directory as an input")
+					}
+					return
 				}
 				if b, e := os.ReadFile(path); e != nil || string(b) != "new" {
 					t.Fatal("lost installed path", e)
@@ -246,6 +264,32 @@ func TestLiveSyncConflictBetweenBatches(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Simulate a writer re-opening after the failed move, before the
+// diagnostic read. A known change must not depend on a second open.
+func TestLiveSyncRollbackReopenedWriter(t *testing.T) {
+	tr, dir := workspace(t)
+	root, err := tr.root()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	c := change{Name: "a"}
+	put(t, dir, c.Name, []byte("win"))
+	writer, err := os.OpenFile(filepath.Join(dir, c.Name), os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Close()
+	for _, cause := range []error{errStale, windows.STATUS_REPARSE_POINT_ENCOUNTERED, windows.STATUS_STOPPED_ON_SYMLINK} {
+		if edited, err := c.edited(root, cause); !edited || err != nil {
+			t.Fatalf("lost prior change %v: %v", cause, err)
+		}
+	}
+	if edited, err := c.edited(root, windows.STATUS_ACCESS_DENIED); edited || !errors.Is(err, windows.STATUS_SHARING_VIOLATION) {
+		t.Fatal("lost transient lock", edited, err)
 	}
 }
 
