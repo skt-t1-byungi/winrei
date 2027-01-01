@@ -102,9 +102,9 @@ their continued existence does not silently authorize an overwrite.
 
 ## WS-07
 
-**Watch mode and remote originals** · Later
+**Watch mode and remote originals** · [Next release](../roadmap.md#next-release-after-v010-alpha4) live sync · Later Windows originals
 
-**Mac originals, development builds.** A person or agent may grant a
+**Mac originals.** A person or agent may grant a
 background or GUI job permission to receive source updates. Bind that
 permission to the direct process, launch, pairing and access generation.
 Only an explicit [sync request](../cli.md#live-sync) uses it. One request

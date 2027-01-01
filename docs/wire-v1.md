@@ -485,7 +485,7 @@ before indexing workspace or request. Never accept a caller-supplied principal.
 
 ## Live sync
 
-WS-07, Mac originals only. Both builds need `winrei_sync`. Existing v1
+WS-07, Mac originals only. The `winrei_sync` [build tag](development.md#build-tags) gates it. Existing v1
 records and golden frames stay byte-compatible. The optional `sync-v1`
 capability requires `workspace`. It has two uses.
 
@@ -721,9 +721,9 @@ desktop and the approved interactive session. Wire modes are lowercase
    report a blocker independently of the command result. Never fall back to a
    display capture.
 
-## Experimental interaction (UIA-2)
+## Interaction (UIA-2)
 
-The `winrei_uia` build tag gates capability `control-v2`, which requires
+The `winrei_uia` [build tag](development.md#build-tags) gates capability `control-v2`, which requires
 `desktop`. Reject the earlier experimental `control` capability to avoid
 missing toggle verification or misreading omitted fields. The ordinary v1 records and golden transcript stay unchanged.
 Only `Start.Mode = "control"` or `"input"` grants a managed GUI run this capability.
@@ -758,9 +758,9 @@ Do not downgrade the mode or attach to an existing app on refusal.
   independently of access checks and refuses overlapping operations.
   A hung provider can keep the desktop slot busy until it returns.
 
-## Experimental physical input (Input-1)
+## Physical input (Input-1)
 
-The same development tag gates `input-v1`, which requires `control-v2`.
+The same tag gates `input-v1`, which requires `control-v2`.
 Only `Start.Mode = "input"` permits physical actions. Never upgrade an
 existing launch. A negotiated capability alone grants no authority.
 

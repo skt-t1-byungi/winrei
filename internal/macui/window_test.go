@@ -1018,7 +1018,7 @@ func TestSmallestWindow(t *testing.T) {
 				for _, note := range errs {
 					a.note.Set(note)
 					tt.Frame()
-					visible(t, tt, a.t("명령 실행", "Commands"), a.t("Windows 계정 권한으로, 프로젝트 폴더 밖에서도", "As the Windows account, also outside the project folder"), a.t("파일 전송", "Files"), a.t("화면 캡처", "Capture"), a.t("관리자 계정이면 PC 전체를 제어할 수 있습니다.", "With an administrator account, that is the whole PC."))
+					visible(t, tt, a.t("명령 실행", "Commands"), a.t("Windows 계정 권한으로, 프로젝트 폴더 밖에서도", "As the Windows account, also outside the project folder"), a.t("파일 전송", "Files"), a.t("창 캡처와 조작", "Capture and control"), a.t("관리자 계정이면 PC 전체를 제어할 수 있습니다.", "With an administrator account, that is the whole PC."))
 				}
 				a.screen.Set(settings)
 				tt.Frame()

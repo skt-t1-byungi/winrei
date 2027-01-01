@@ -20,7 +20,7 @@ import (
 var errReinspect = errors.New("scoped commit needs fresh reconciliation")
 
 var ErrUnstableSource = errors.New("source files kept changing; pause writes or move generated output outside the project before resuming sync")
-var ErrNoSync = errors.New("live sync requires matching WinRei builds with live sync enabled")
+var ErrNoSync = errors.New("live sync requires a compatible Host. Update WinRei on both computers")
 var ErrNotLive = errors.New("choose a running job started with run --live and --background or --gui")
 
 // SyncResult describes verified files only. It never changes the run's launch

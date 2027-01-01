@@ -461,7 +461,7 @@ func (a *app) code() {
 		}
 		right("terminal", t("명령 실행", "Commands"), t("Windows 계정 권한으로, 프로젝트 폴더 밖에서도", "As the Windows account, also outside the project folder"))
 		right("transfer", t("파일 전송", "Files"), t("프로젝트와 결과 파일", "The project and its results"))
-		right("window", t("화면 캡처", "Capture"), t("이 Mac이 실행한 앱의 창만", "Only windows of apps that this Mac started"))
+		right("window", t("창 캡처와 조작", "Capture and control"), t("이 Mac이 실행한 앱의 창만", "Only windows of apps that this Mac started"))
 		ui.Text(t("관리자 계정이면 PC 전체를 제어할 수 있습니다.", "With an administrator account, that is the whole PC.")).Style(s.FontSize(12), s.MarginTop(10), s.When(small, s.MarginTop(7)))
 	})
 }

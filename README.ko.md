@@ -67,6 +67,7 @@ Mac 앱이 설치하는 짧은 스킬 덕분에 에이전트가 알아서 씁니
 |---|---|
 | `winrei run -- dotnet test` | 수정한 코드를 보내고 명령을 실행합니다 |
 | `winrei run --gui -- App.exe` | PC 바탕 화면에 앱을 엽니다 |
+| `winrei run --gui --control -- App.exe` | 앱을 열고 에이전트가 버튼을 누르고 글자를 입력하게 합니다 |
 | `winrei screenshot --out window.png ID` | 열린 창을 캡처합니다 |
 | `winrei pull --out App.zip PATH` | 파일을 Mac으로 가져옵니다 |
 
@@ -76,7 +77,6 @@ Mac 앱이 설치하는 짧은 스킬 덕분에 에이전트가 알아서 씁니
 
 - 파일과 명령은 두 기기 사이에서 바로 오갑니다. 중간에 WinRei 서버가 없습니다.
 - PC에서 바뀐 파일이 있으면 덮어쓰지 않고 멈춥니다. 남길 쪽을 고르면 됩니다.
-- 창 안을 클릭하거나 글자를 입력하는 기능은 아직 없습니다.
 
 ## 참여하기
 

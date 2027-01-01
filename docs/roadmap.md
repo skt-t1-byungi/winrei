@@ -9,29 +9,26 @@ The first public alpha is `v0.1.0-alpha.2`. Both apps work together on
 
 ## Next release after v0.1.0-alpha.4
 
-The next release adds [Windows app QA](spec/desktop.md#ui-04) to the existing
-edit, run and capture loop. The agent chooses the scenario and checks the
-result in the app or its saved output. Browser automation is out of scope.
+The next release adds [Windows app QA](spec/desktop.md#ui-04) and
+[live sync](spec/workspace.md#ws-07) to the existing edit, run and capture loop.
+The agent chooses the scenario and checks the result in the app or its saved
+output. Browser automation is out of scope.
 
 | Launch options | What the agent can do |
 |---|---|
 | `--gui` | Launch and inspect the app. No grant to operate its controls or send input. |
 | `--gui --control` | Read UI Automation elements, set text or a checkbox, invoke a control and observe a change ([#107](https://github.com/skt-t1-byungi/winrei/pull/107)). |
 | `--gui --control --input` | Also use the mouse and keyboard in the foreground test window. Target a fresh element or a point in a window or region capture ([#109](https://github.com/skt-t1-byungi/winrei/pull/109)). |
+| `--live` with `--gui` or `--background` | Send later edits to the running program with [`winrei sync`](cli.md#live-sync) ([#112](https://github.com/skt-t1-byungi/winrei/pull/112)). Mac originals only. |
 
-**Packaging still required.** Include `winrei_uia` in the builds of both the
-Mac CLI and Windows Host from the same revision. Verify the installed pair
-against [AT-22](acceptance.md#windows-app-qa) before describing coverage.
-Check that the [CLI](cli.md#qa-of-a-running-app) and Host negotiate
-`control-v2` for UI Automation and also `input-v1` for physical input.
-Keep the grants separate and off by default.
+Both installers contain these features from the same revision
+([D-023 and D-024](changes.md#subsequent-decisions)). The grants are separate and
+off by default. Verify the installed pair against [AT-22](acceptance.md#windows-app-qa)
+and the [live edit checks](acceptance.md#live-edits) before describing coverage.
 
-## Development builds only
-
-[Live sync](cli.md#live-sync) implements the Mac-original part of WS-07 behind
-`winrei_sync` on both sides. Keep it outside the packaged release until
-the [live edit checks](acceptance.md#live-edits) pass on the physical pair
-and the owner selects a release. Windows-original projects remain deferred.
+The release also lists WinRei Host under **Installed apps** in the Windows settings
+([#113](https://github.com/skt-t1-byungi/winrei/pull/113)). Windows-original projects
+remain deferred.
 
 ## The first public alpha
 

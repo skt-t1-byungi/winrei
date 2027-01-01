@@ -75,7 +75,7 @@
   "auto6": "教会 Agent 怎么用",
   "check": "Check",
   "see": "看得到画面，才改得对",
-  "seeText": "<span>Agent 看到的是 PC 上真实打开的窗口。</span><span>像按钮显示不全这样的问题，构建时不会报错，它却能看出来并改好。</span>",
+  "seeText": "<span>Agent 看到的是 PC 上真实打开的窗口，还能点按钮试一试。</span><span>像按钮显示不全这样的问题，构建时不会报错，它却能看出来并改好。</span>",
   "bad": "录音按钮没有显示完整。",
   "good": "已加高窗口，并重新检查过。",
   "agentCommands": "Agent 使用的命令",

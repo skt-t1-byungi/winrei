@@ -54,7 +54,7 @@ identify test designs. They do not indicate completion.
 | [WS-04](spec/workspace.md#ws-04) | Sync before execution | Alpha | AT-11, AT-12 |
 | [WS-05](spec/workspace.md#ws-05) | Protect Windows changes | Alpha | AT-11 |
 | [WS-06](spec/workspace.md#ws-06) | Prevent competing writes | Alpha | AT-12 |
-| [WS-07](spec/workspace.md#ws-07) | [Live sync](cli.md#live-sync) for Mac originals, Windows originals separately | Development build · Later | AT-21 |
+| [WS-07](spec/workspace.md#ws-07) | [Live sync](cli.md#live-sync) for Mac originals, Windows originals separately | [Next release](roadmap.md#next-release-after-v010-alpha4) · Later | AT-21 |
 | [RUN-01](spec/execution.md#run-01) | One request, one result | Alpha | AT-13, AT-20 |
 | [RUN-02](spec/execution.md#run-02) | Foreground and long-lived work | Alpha | AT-14, AT-15 |
 | [RUN-03](spec/execution.md#run-03) | Survive link loss | Alpha | AT-14 |

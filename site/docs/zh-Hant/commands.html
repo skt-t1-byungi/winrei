@@ -20,11 +20,31 @@ winrei screenshot --out window.png ID          <i># 擷取 App 視窗</i></code>
   <tr><th scope="row"><code>winrei jobs</code></th><td>列出最近的指令和 ID</td></tr>
 </table>
 
+<h2 id="live">執行中傳送修改</h2>
+<p>適用於會自動重新讀取檔案的程式。</p>
+<table>
+  <tr><th scope="row"><code>winrei run --live --background -- PROGRAM …</code></th><td>啟動程式，並允許它在執行期間接收修改。有視窗的 App，請把 <code>--background</code> 換成 <code>--gui</code>。</td></tr>
+  <tr><th scope="row"><code>winrei sync ID</code></th><td>把目前的修改傳送一次</td></tr>
+  <tr><th scope="row"><code>winrei sync --watch ID</code></th><td>持續傳送修改，直到按下 Ctrl+C。停止後，程式仍會繼續執行。</td></tr>
+</table>
+
 <h2 id="windows">視窗</h2>
 <table>
   <tr><th scope="row"><code>winrei windows ID</code></th><td>列出 App 的視窗</td></tr>
   <tr><th scope="row"><code>winrei screenshot --out FILE ID</code></th><td>擷取視窗。有多個視窗時，用 <code>--window W</code> 指定。</td></tr>
   <tr><th scope="row"><code>winrei place --window W --width W --height H ID</code></th><td>調整視窗的大小和位置。省略 <code>--x</code> 和 <code>--y</code> 時，視窗會移到螢幕左上角。</td></tr>
+</table>
+
+<h2 id="control">操作 App</h2>
+<p>這項許可只對這一次執行有效。視窗內容改變後，<code>E</code> 也會變，請重新列出。<code>click</code>、<code>type</code> 和 <code>press</code> 需要加上 <code>--input</code>。</p>
+<table>
+  <tr><th scope="row"><code>winrei run --gui --control -- PROGRAM</code></th><td>開啟 App，並允許操作其中的按鈕和輸入欄位。加上 <code>--input</code>，還可以使用 PC 的滑鼠和鍵盤。</td></tr>
+  <tr><th scope="row"><code>winrei elements ID</code></th><td>列出視窗裡的按鈕、輸入欄位等。每一項都有一個 <code>E</code>，供後面的指令使用。</td></tr>
+  <tr><th scope="row"><code>winrei set --element E --value-stdin ID</code></th><td>把標準輸入的文字填進輸入欄位。要勾選核取方塊，就改用 <code>--checked on</code>。</td></tr>
+  <tr><th scope="row"><code>winrei invoke --element E ID</code></th><td>按下按鈕</td></tr>
+  <tr><th scope="row"><code>winrei click --element E ID</code></th><td>用滑鼠點按。<code>hover</code> 會把指標移過去，<code>scroll</code> 會捲動滾輪。</td></tr>
+  <tr><th scope="row"><code>winrei type --element E --value-stdin ID</code></th><td>在游標所在的輸入欄位裡打字</td></tr>
+  <tr><th scope="row"><code>winrei press KEY ID</code></th><td>按下 <code>Enter</code> 或 <code>Ctrl+S</code> 之類的按鍵</td></tr>
 </table>
 
 <h2 id="files">檔案</h2>
