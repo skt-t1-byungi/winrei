@@ -49,7 +49,7 @@ window screenshot and safe handling of an unavailable desktop.
 |---|---|---|---|
 | AT-22 | [UI-04](spec/desktop.md#ui-04) · [CON-05](spec/connection.md#con-05) | Exercise [semantic interaction](../testdata/uia/README.md), a false success, duplicate and stale selectors, a lost reply, human input and pause during control. Exercise [physical input](../testdata/uia/Canvas.md) in an isolated session. Compare original PNG pixels, received events, same-title decoy, file and reopened point. | Stop on conflict or pause. Respect scope and secure prompts. Keep private windows out of context. |
 
-For the [next release](roadmap.md#next-release-after-v010-alpha4), test the
+Since [v0.1.0-alpha.5](roadmap.md#v010-alpha5), test the
 packaged CLI and Host together. Check that ordinary GUI runs reject control,
 that control alone rejects physical input and that a peer missing a capability
 refuses the request. Verify a saved result after reopening the app. Record
@@ -59,7 +59,8 @@ that window during the test.
 **Open evidence.** In a development build at `5123b63`, the observer could not
 identify the target among two windows. The taskbar flash was unconfirmed. Track this
 as a visibility improvement. Wrong-target delivery remains a
-[release blocker](#release-gates). The installed pair check is still open.
+[release blocker](#release-gates). The installed pair has passed
+[part of this check](first-pair.md#evidence). The [rest](first-pair.md#open-checks) is open.
 
 ## Later feature gates
 

@@ -10,15 +10,15 @@ in the [full version at `67812db`](https://github.com/skt-t1-byungi/winrei/blob/
 
 ## Current state
 
-As of 2026-12-31:
+As of 2027-01-01:
 
 | | |
 |---|---|
-| Host on the PC | `v0.1.0-alpha.4` (`21119e2`), starts with Windows, TCP 49731 for the code and 49732 for SSH |
-| App, CLI and skills on the Mac | `v0.1.0-alpha.4` (`21119e2`), signed with a Developer ID and notarized |
+| Host on the PC | `v0.1.0-alpha.5` (`1db0257`), starts with Windows, TCP 49731 for the code and 49732 for SSH |
+| App, CLI and skills on the Mac | `v0.1.0-alpha.5` (`1db0257`), signed with a Developer ID and notarized |
 | Contract | wire v1 / D-016 |
 | Paired | The original Mac only. The [second one](#two-macs-and-windows-app) was removed on the PC |
-| Release | `v0.1.0-alpha.2` was the first public one. This pair runs the published files of `v0.1.0-alpha.4` |
+| Release | `v0.1.0-alpha.2` was the first public one. This pair runs the published files of `v0.1.0-alpha.5` |
 
 - The owner approves every install, update and removal and starts every pairing.
   Never ask for a code or an address.
@@ -35,6 +35,11 @@ next run, a failing program returned its exit code, a Go window was opened and c
 `pull` brought a file back and the next command ran right after `cancel --force`. With
 alpha.4 the [example of the README](../README.md) worked on a WPF project without extra
 options, also with the display of the PC turned off.
+
+On 2027-01-01 the published `v0.1.0-alpha.5` updated both sides in place. The setup file
+was downloaded and opened through WinRei, and the owner approved it on the PC. The
+pairing, the service and the firewall rules stayed. Windows now lists WinRei Host under
+**Installed apps**. [App control and live sync](#evidence) worked with synthetic apps.
 
 The help with the Windows App sign-in, Japanese and Chinese, and freeing a project
 after a restart are installed but have not been checked on this pair.
@@ -59,7 +64,7 @@ skipped, without names, addresses, codes, keys or private logs.
 - Removal with protected files and unrelated startup entries.
 - Removal from **Installed apps** in the Windows settings on a disposable PC, with the
   approval by Windows, the tray icon running, a restart and a new installation (AT-19).
-  `v0.1.0-alpha.4` has no entry there yet.
+  This pair has the entry since `v0.1.0-alpha.5`. Nobody has removed the Host with it.
 - The remaining steps of the [installation check](../packaging/windows/verification.md#check-on-a-real-installation),
   clean profiles and Windows Home (AT-02, AT-03).
 
@@ -91,10 +96,13 @@ skipped, without names, addresses, codes, keys or private logs.
   tray icon while access is paused.
 - The other states of the menu bar and tray icons, and a switch between light and
   dark while the apps run.
-- [Control of a running app](cli.md#qa-of-a-running-app) with the packaged CLI and Host,
-  with and without `--input` (AT-22). Only test builds with a temporary Host have run it.
-- [Live sync](cli.md#live-sync) over an installed pairing (AT-21). The runs between a Mac
-  and a PC used a temporary Host with its own keys.
+- The rest of [app control](cli.md#qa-of-a-running-app) on the installed pair (AT-22): mouse
+  and keyboard with `--input`, a pause or a person using the PC during control, a lost
+  reply, and the saved result after the app is opened again. Only test builds with a
+  temporary Host have run them.
+- The rest of the [live edit checks](acceptance.md#live-edits) on the installed pair (AT-21):
+  a conflict with a file changed on the PC, a lost connection, a pause, a large project
+  and a project command such as `dotnet watch`.
 
 **Release**
 
@@ -115,8 +123,10 @@ Files, names and windows in these checks were synthetic.
 | Files · AT-08 to AT-12 | Same-size edits with an unchanged time arrived. Fifteen edits in a row were each read by the next run. Conflicts stopped the run, and the replaced version was in the Trash. An interrupted transfer of 512 files left nothing behind. A sensitive file was withheld, sent once with `--allow-once` and removed from the PC with the next run |
 | Commands · AT-13 to AT-15 | Exact output and exit codes. After a killed CLI, a Wi-Fi outage or a restart, a lookup by request found the one execution, without a replay. `cancel --force` ended a program with all it started and nothing else. With `v0.1.0-alpha.4` the app ran right after a plain `dotnet build` (SDK 6.0.410), three times |
 | Windows · AT-16, AT-17, AT-20 | A Go dialog was built, opened, captured, moved, resized, replaced and closed. After an edit the new capture showed the new Korean text. A locked PC gave no picture and said why, and the same run could be captured after the unlock. With `v0.1.0-alpha.4` a WPF window was captured while the display was off, once as a new window and once again later. Both captures turned the display on and had no black border |
+| App control · UI-04, part of AT-22 | With `v0.1.0-alpha.5` on both sides and a synthetic WPF form. A plain `--gui` run refused control, and `--control` alone refused a click. A name was entered, a box checked and Save invoked once. The window, the saved file and the log of the app agreed. With two Save buttons under one ID the request was rejected and nothing was clicked |
+| Live sync · WS-07, part of AT-21 | With `v0.1.0-alpha.5` on both sides and a synthetic WPF app that reloads a file. A run without `--live` refused the sync. One single sync, then with `--watch` six saves two seconds apart, a new, a renamed and a deleted file all reached the same process in order. The captures showed the new text. The app stayed open after the watcher stopped |
 | Agents · AT-18 | Claude Code 2.1.358 went from the build to the capture with the installed skill. Codex used the same CLI |
-| Host · PKG-02, AT-03 | Updates in place from `a16202a` to the published `v0.1.0-alpha.4`, once through an older build, removal and a new installation. On `8042231`, the service started about 20 s after boot, the worker before the first unlock and only the tray icon after it |
+| Host · PKG-02, AT-03 | Updates in place from `a16202a` to the published `v0.1.0-alpha.5`, once through an older build, removal and a new installation. On `8042231`, the service started about 20 s after boot, the worker before the first unlock and only the tray icon after it |
 | Korean output and icon · D-016 | `ping` and `cmd` errors were readable and `--raw` kept the CP949 bytes. Both icons had the colors of the mark |
 
 The WPF sample was skipped, because the PC had no .NET 10 SDK.

@@ -63,7 +63,7 @@ itself invalidate a successful command and file transfer check.
 
 ## UI-04
 
-**Agent interaction** · [Next release](../roadmap.md#next-release-after-v010-alpha4)
+**Agent interaction** · [alpha.5](../roadmap.md#v010-alpha5)
 
 Expose Windows UI Automation elements and actions where available. Prefer
 semantic state over imagery, then region or window capture as appropriate.

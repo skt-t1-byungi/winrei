@@ -54,7 +54,7 @@ identify test designs. They do not indicate completion.
 | [WS-04](spec/workspace.md#ws-04) | Sync before execution | Alpha | AT-11, AT-12 |
 | [WS-05](spec/workspace.md#ws-05) | Protect Windows changes | Alpha | AT-11 |
 | [WS-06](spec/workspace.md#ws-06) | Prevent competing writes | Alpha | AT-12 |
-| [WS-07](spec/workspace.md#ws-07) | [Live sync](cli.md#live-sync) for Mac originals, Windows originals separately | [Next release](roadmap.md#next-release-after-v010-alpha4) · Later | AT-21 |
+| [WS-07](spec/workspace.md#ws-07) | [Live sync](cli.md#live-sync) for Mac originals, Windows originals separately | [alpha.5](roadmap.md#v010-alpha5) · Later | AT-21 |
 | [RUN-01](spec/execution.md#run-01) | One request, one result | Alpha | AT-13, AT-20 |
 | [RUN-02](spec/execution.md#run-02) | Foreground and long-lived work | Alpha | AT-14, AT-15 |
 | [RUN-03](spec/execution.md#run-03) | Survive link loss | Alpha | AT-14 |
@@ -63,7 +63,7 @@ identify test designs. They do not indicate completion.
 | [UI-01](spec/desktop.md#ui-01) | Model session readiness | Alpha | AT-16 |
 | [UI-02](spec/desktop.md#ui-02) | Launch and inspect a window | Alpha | AT-16, AT-17, AT-20 |
 | [UI-03](spec/desktop.md#ui-03) | Human inspection | Alpha | AT-02, AT-17 |
-| [UI-04](spec/desktop.md#ui-04) | [Windows app QA](cli.md#qa-of-a-running-app) | [Next release](roadmap.md#next-release-after-v010-alpha4) | AT-22 |
+| [UI-04](spec/desktop.md#ui-04) | [Windows app QA](cli.md#qa-of-a-running-app) | [alpha.5](roadmap.md#v010-alpha5) | AT-22 |
 | [PKG-01](spec/distribution.md#pkg-01) | Install on Mac | Alpha | AT-03, AT-18 |
 | [PKG-02](spec/distribution.md#pkg-02) | Install on Windows | Alpha | AT-03, AT-19 |
 | [PKG-03](spec/distribution.md#pkg-03) | One operational skill | Alpha | AT-18 |

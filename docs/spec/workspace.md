@@ -102,7 +102,7 @@ their continued existence does not silently authorize an overwrite.
 
 ## WS-07
 
-**Watch mode and remote originals** · [Next release](../roadmap.md#next-release-after-v010-alpha4) live sync · Later Windows originals
+**Watch mode and remote originals** · [alpha.5](../roadmap.md#v010-alpha5) live sync · Later Windows originals
 
 **Mac originals.** A person or agent may grant a
 background or GUI job permission to receive source updates. Bind that

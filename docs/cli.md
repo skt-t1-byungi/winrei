@@ -170,8 +170,7 @@ troubleshooting and unusual options in `winrei help all`.
 
 ## Live sync
 
-Needs the [release after v0.1.0-alpha.4](roadmap.md#next-release-after-v010-alpha4)
-on both computers. An older Host refuses `--live` and runs nothing.
+Needs [v0.1.0-alpha.5](roadmap.md#v010-alpha5) or later on both computers. An older Host refuses `--live` and runs nothing.
 Use a project command that already reloads files.
 
 ```sh
@@ -374,7 +373,7 @@ programs return an instance reference before completion.
 
 ## QA of a running app
 
-[UI-04](spec/desktop.md#ui-04) needs the [release after v0.1.0-alpha.4](roadmap.md#next-release-after-v010-alpha4)
+[UI-04](spec/desktop.md#ui-04) needs [v0.1.0-alpha.5](roadmap.md#v010-alpha5) or later
 on both computers. An older Host refuses `--control` and runs nothing.
 Only grant control for a requested test on a dedicated unlocked desktop.
 Keep an ordinary `run --gui` for inspection without interaction.
