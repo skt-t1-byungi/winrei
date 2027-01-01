@@ -75,7 +75,7 @@
   "auto6": "教 Agent 怎麼用",
   "check": "Check",
   "see": "看得到畫面，才改得對",
-  "seeText": "<span>Agent 看到的是 PC 上實際開啟的視窗。</span><span>像按鈕被切掉這種建置時看不出來的問題，它也能找出來改好。</span>",
+  "seeText": "<span>Agent 看到的是 PC 上實際開啟的視窗，還能按按鈕試試看。</span><span>像按鈕被切掉這種建置時看不出來的問題，它也能找出來改好。</span>",
   "bad": "錄音按鈕被切掉了。",
   "good": "視窗已加高，也重新檢查過了。",
   "agentCommands": "Agent 使用的指令",

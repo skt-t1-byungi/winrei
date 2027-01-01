@@ -41,6 +41,10 @@ next release.
   sandbox.
 - **Capture the windows** of apps that it started through WinRei. Programs it runs can
   see whatever that account can see.
+- **Use those windows.** A launch with `--control` lets the Mac read and operate the
+  controls of that app. With `--input` it can also move the real mouse and press keys
+  while the window is in front. Neither is on by default, and the PC doesn't ask. Both
+  stop when somebody uses the PC or pauses access.
 
 Connect only your own Macs. If the account is an administrator, treat a connected Mac
 as one with access to the whole PC. WinRei runs commands with the ordinary rights of
@@ -49,8 +53,9 @@ prompt as a [security boundary](https://learn.microsoft.com/en-us/windows/win32/
 A standard Windows account sets a tighter limit.
 
 **Pause access** on the PC blocks new commands, transfers and captures, even after a
-restart. Programs that already run continue. **Disconnect** ends the access of one
-Mac. Neither can stop a program that has already gained more rights on the PC.
+restart. It also ends control of app windows. Programs that already run continue.
+**Disconnect** ends the access of one Mac. Neither can stop a program that has already
+gained more rights on the PC.
 
 ## Known limits
 

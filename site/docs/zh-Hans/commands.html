@@ -20,11 +20,31 @@ winrei screenshot --out window.png ID          <i># 截取应用窗口</i></code
   <tr><th scope="row"><code>winrei jobs</code></th><td>列出最近的命令和 ID</td></tr>
 </table>
 
+<h2 id="live">运行中发送改动</h2>
+<p>适用于会自动重新读取文件的程序。</p>
+<table>
+  <tr><th scope="row"><code>winrei run --live --background -- PROGRAM …</code></th><td>启动程序，并允许它在运行期间接收改动。有窗口的应用，把 <code>--background</code> 换成 <code>--gui</code>。</td></tr>
+  <tr><th scope="row"><code>winrei sync ID</code></th><td>把目前的改动发送一次</td></tr>
+  <tr><th scope="row"><code>winrei sync --watch ID</code></th><td>持续发送改动，直到按下 Ctrl+C。停止后，程序仍会继续运行。</td></tr>
+</table>
+
 <h2 id="windows">窗口</h2>
 <table>
   <tr><th scope="row"><code>winrei windows ID</code></th><td>列出应用的窗口</td></tr>
   <tr><th scope="row"><code>winrei screenshot --out FILE ID</code></th><td>截取窗口。有多个窗口时，用 <code>--window W</code> 指定。</td></tr>
   <tr><th scope="row"><code>winrei place --window W --width W --height H ID</code></th><td>调整窗口的大小和位置。省略 <code>--x</code> 和 <code>--y</code> 时，窗口会移到屏幕左上角。</td></tr>
+</table>
+
+<h2 id="control">操作应用</h2>
+<p>这项许可只对这一次运行有效。窗口内容变化后，<code>E</code> 也会变，请重新列出。<code>click</code>、<code>type</code> 和 <code>press</code> 需要加上 <code>--input</code>。</p>
+<table>
+  <tr><th scope="row"><code>winrei run --gui --control -- PROGRAM</code></th><td>打开应用，并允许操作其中的按钮和输入框。加上 <code>--input</code>，还可以使用 PC 的鼠标和键盘。</td></tr>
+  <tr><th scope="row"><code>winrei elements ID</code></th><td>列出窗口里的按钮、输入框等。每一项都有一个 <code>E</code>，供后面的命令使用。</td></tr>
+  <tr><th scope="row"><code>winrei set --element E --value-stdin ID</code></th><td>把标准输入的文字填进输入框。要勾选复选框，就改用 <code>--checked on</code>。</td></tr>
+  <tr><th scope="row"><code>winrei invoke --element E ID</code></th><td>点击按钮</td></tr>
+  <tr><th scope="row"><code>winrei click --element E ID</code></th><td>用鼠标点击。<code>hover</code> 会把指针移过去，<code>scroll</code> 会滚动滚轮。</td></tr>
+  <tr><th scope="row"><code>winrei type --element E --value-stdin ID</code></th><td>在光标所在的输入框里打字</td></tr>
+  <tr><th scope="row"><code>winrei press KEY ID</code></th><td>按下 <code>Enter</code> 或 <code>Ctrl+S</code> 之类的按键</td></tr>
 </table>
 
 <h2 id="files">文件</h2>

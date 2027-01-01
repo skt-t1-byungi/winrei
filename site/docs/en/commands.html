@@ -20,11 +20,31 @@ winrei screenshot --out window.png ID          <i># capture its window</i></code
   <tr><th scope="row"><code>winrei jobs</code></th><td>List recent commands and their IDs</td></tr>
 </table>
 
+<h2 id="live">Send edits to a running program</h2>
+<p>For programs that load changed files on their own.</p>
+<table>
+  <tr><th scope="row"><code>winrei run --live --background -- PROGRAM …</code></th><td>Start a program that can receive edits while it runs. For an app with windows, use <code>--gui</code> instead of <code>--background</code>.</td></tr>
+  <tr><th scope="row"><code>winrei sync ID</code></th><td>Send the current edits once</td></tr>
+  <tr><th scope="row"><code>winrei sync --watch ID</code></th><td>Keep sending edits until you press Ctrl+C. The program keeps running.</td></tr>
+</table>
+
 <h2 id="windows">Look at windows</h2>
 <table>
   <tr><th scope="row"><code>winrei windows ID</code></th><td>List the windows of an app</td></tr>
   <tr><th scope="row"><code>winrei screenshot --out FILE ID</code></th><td>Capture one. With several windows, name it with <code>--window W</code>.</td></tr>
   <tr><th scope="row"><code>winrei place --window W --width W --height H ID</code></th><td>Resize and move a window. Without <code>--x</code> and <code>--y</code> it goes to the top left corner.</td></tr>
+</table>
+
+<h2 id="control">Use an app</h2>
+<p>The permission applies to this one run. List the controls again after the window changes, because <code>E</code> changes with it. <code>click</code>, <code>type</code> and <code>press</code> need <code>--input</code>.</p>
+<table>
+  <tr><th scope="row"><code>winrei run --gui --control -- PROGRAM</code></th><td>Open an app and allow your commands to use its controls. Add <code>--input</code> to allow the PC’s mouse and keyboard, too.</td></tr>
+  <tr><th scope="row"><code>winrei elements ID</code></th><td>List the buttons, fields and other controls in the window. Each one has an <code>E</code> for the next commands.</td></tr>
+  <tr><th scope="row"><code>winrei set --element E --value-stdin ID</code></th><td>Fill in a field with the text from standard input. To tick a box, use <code>--checked on</code> instead.</td></tr>
+  <tr><th scope="row"><code>winrei invoke --element E ID</code></th><td>Press a button</td></tr>
+  <tr><th scope="row"><code>winrei click --element E ID</code></th><td>Click. <code>hover</code> and <code>scroll</code> move the pointer there and turn the wheel.</td></tr>
+  <tr><th scope="row"><code>winrei type --element E --value-stdin ID</code></th><td>Type into the field that has the focus</td></tr>
+  <tr><th scope="row"><code>winrei press KEY ID</code></th><td>Press a key, such as <code>Enter</code> or <code>Ctrl+S</code></td></tr>
 </table>
 
 <h2 id="files">Files</h2>

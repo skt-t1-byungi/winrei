@@ -57,6 +57,9 @@ skipped, without names, addresses, codes, keys or private logs.
 - An update approved by another administrator while a command runs.
 - With a second Windows account, a helper that refuses a launch pipe of the other one.
 - Removal with protected files and unrelated startup entries.
+- Removal from **Installed apps** in the Windows settings on a disposable PC, with the
+  approval by Windows, the tray icon running, a restart and a new installation (AT-19).
+  `v0.1.0-alpha.4` has no entry there yet.
 - The remaining steps of the [installation check](../packaging/windows/verification.md#check-on-a-real-installation),
   clean profiles and Windows Home (AT-02, AT-03).
 
@@ -88,6 +91,10 @@ skipped, without names, addresses, codes, keys or private logs.
   tray icon while access is paused.
 - The other states of the menu bar and tray icons, and a switch between light and
   dark while the apps run.
+- [Control of a running app](cli.md#qa-of-a-running-app) with the packaged CLI and Host,
+  with and without `--input` (AT-22). Only test builds with a temporary Host have run it.
+- [Live sync](cli.md#live-sync) over an installed pairing (AT-21). The runs between a Mac
+  and a PC used a temporary Host with its own keys.
 
 **Release**
 

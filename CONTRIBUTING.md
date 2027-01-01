@@ -61,6 +61,9 @@ go vet ./...
 go test ./... ./testdata/projects
 ```
 
+Add `-tags winrei_sync,winrei_uia` to both commands after a change to live sync or
+app control. The installers are [built with these tags](docs/development.md#build-tags).
+
 These tests use a simulated PC. For larger changes, also run the
 [Mac checks with the race detector](docs/development.md#mac-preview).
 

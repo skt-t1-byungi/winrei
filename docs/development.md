@@ -109,6 +109,28 @@ place and capture the exact window again after reconnect. Use a separate test
 instance, never the active Host, and keep synthetic approvals out of
 distribution builds.
 
+### Build tags
+
+Two features sit behind a tag. The packaging scripts set both for the Mac CLI, the
+Mac app and the Host. A plain `go build` leaves them out.
+
+| Tag | Adds | Native checks on Windows |
+|---|---|---|
+| `winrei_uia` | [Control of a running app](cli.md#qa-of-a-running-app), UI-04 | [Elements](../testdata/uia/README.md), [mouse and keyboard](../testdata/uia/Canvas.md) |
+| `winrei_sync` | [Live sync](cli.md#live-sync), WS-07 | `TestLiveSync…` in `internal/host`, [live edits](acceptance.md#live-edits) |
+
+Use both tags to build or test what the installers contain.
+
+```sh
+go vet -tags winrei_sync,winrei_uia ./... ./testdata/projects ./testdata/uia
+go test -tags winrei_sync,winrei_uia ./... ./testdata/projects ./testdata/uia
+go build -tags winrei_sync,winrei_uia -o "$(mktemp -d)/winrei" ./cmd/winrei
+```
+
+The Mac and Windows checks, also those of a release, test with the tags and vet
+without them too. Checks that open a window or move the mouse of the PC need
+a person who starts them.
+
 ### MyGo tooling
 
 The [MyGo skill](../.claude/skills/mygo-skills/SKILL.md) guides WinRei

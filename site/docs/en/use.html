@@ -6,9 +6,18 @@
 <ul class="says">
   <li>Run the tests on Windows.</li>
   <li>Open the app on my PC and check that nothing in the settings window is cut off.</li>
+  <li>Type a name in the settings window, save it and check that it’s still there after you reopen the app.</li>
   <li>Build a release on Windows and bring the installer back to my Mac.</li>
 </ul>
 <p>Edits you haven’t committed are sent along. WinRei leaves out what Git ignores, dependencies such as <code>node_modules</code>, and files that look like secrets, such as <code>.env</code>.</p>
+
+<h2 id="try">Let your agent try the app</h2>
+<p>Ask for a test like the third one above, and your agent opens the app so that it can use the window as well. It reads what the window shows, fills in fields, presses buttons and then checks the result. Where there are no buttons or fields, as on a drawing canvas, it can use the PC’s mouse and keyboard.</p>
+<p>It works only in the windows of the app it opened, and the PC has to be unlocked. It stops when you use the PC’s mouse or keyboard yourself or pause access.</p>
+
+<h2 id="live">Keep the app open while you edit</h2>
+<p>Some programs load a changed file on their own, such as <code>dotnet watch</code> or a web development server. Ask your agent to keep such a program running and to send it every edit. You don’t have to start it again each time.</p>
+<p>WinRei only delivers the files. Any other program needs a new run to show your edits.</p>
 
 <h2 id="menu">See how the PC is doing</h2>
 <div class="with">
@@ -31,7 +40,6 @@
 
 <h2 id="screen">Use the PC’s screen yourself</h2>
 <p>With Remote Desktop turned on and Windows App on your Mac, <b>Open in Windows App</b> in the menu takes you to the PC. The PC usually stays locked after you close it, so unlock it before your agent takes the next screenshot.</p>
-<p>WinRei can open an app and capture its windows. It can’t click or type in them yet.</p>
 
 <h2 id="several">With more than one PC</h2>
 <div class="with">

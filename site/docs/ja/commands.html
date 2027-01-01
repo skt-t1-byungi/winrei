@@ -20,11 +20,31 @@ winrei screenshot --out window.png ID          <i># ウィンドウを撮影</i>
   <tr><th scope="row"><code>winrei jobs</code></th><td>最近のコマンドとIDを一覧表示します</td></tr>
 </table>
 
+<h2 id="live">動かしたまま変更を送る</h2>
+<p>変更されたファイルを自分で読み込み直すプログラムに使います。</p>
+<table>
+  <tr><th scope="row"><code>winrei run --live --background -- PROGRAM …</code></th><td>実行中も変更を受け取れる状態で起動します。ウィンドウのあるアプリでは、<code>--background</code>の代わりに<code>--gui</code>を付けます。</td></tr>
+  <tr><th scope="row"><code>winrei sync ID</code></th><td>いまの変更を1回だけ送ります</td></tr>
+  <tr><th scope="row"><code>winrei sync --watch ID</code></th><td>Ctrl+Cを押すまで、変更のたびに送ります。止めても、プログラムは動き続けます。</td></tr>
+</table>
+
 <h2 id="windows">ウィンドウ</h2>
 <table>
   <tr><th scope="row"><code>winrei windows ID</code></th><td>アプリのウィンドウを一覧表示します</td></tr>
   <tr><th scope="row"><code>winrei screenshot --out FILE ID</code></th><td>ウィンドウを撮影します。複数あるときは<code>--window W</code>で選びます。</td></tr>
   <tr><th scope="row"><code>winrei place --window W --width W --height H ID</code></th><td>大きさと位置を変えます。<code>--x</code>と<code>--y</code>を省くと、画面の左上に移ります。</td></tr>
+</table>
+
+<h2 id="control">アプリを操作する</h2>
+<p>許可が有効なのは、その1回の実行だけです。ウィンドウの内容が変わると<code>E</code>も変わるので、一覧を取り直してください。<code>click</code>、<code>type</code>、<code>press</code>には<code>--input</code>が必要です。</p>
+<table>
+  <tr><th scope="row"><code>winrei run --gui --control -- PROGRAM</code></th><td>アプリを開き、ボタンや入力欄を操作できるようにします。<code>--input</code>を付けると、PCのマウスとキーボードも使えます。</td></tr>
+  <tr><th scope="row"><code>winrei elements ID</code></th><td>ウィンドウにあるボタンや入力欄などを一覧表示します。それぞれに、次のコマンドで使う<code>E</code>が付きます。</td></tr>
+  <tr><th scope="row"><code>winrei set --element E --value-stdin ID</code></th><td>標準入力の文字を入力欄に入れます。チェックボックスをオンにするには、代わりに<code>--checked on</code>を使います。</td></tr>
+  <tr><th scope="row"><code>winrei invoke --element E ID</code></th><td>ボタンを押します</td></tr>
+  <tr><th scope="row"><code>winrei click --element E ID</code></th><td>クリックします。<code>hover</code>はポインターを合わせ、<code>scroll</code>はホイールを回します。</td></tr>
+  <tr><th scope="row"><code>winrei type --element E --value-stdin ID</code></th><td>カーソルのある入力欄に文字を打ち込みます</td></tr>
+  <tr><th scope="row"><code>winrei press KEY ID</code></th><td><code>Enter</code>や<code>Ctrl+S</code>などのキーを押します</td></tr>
 </table>
 
 <h2 id="files">ファイル</h2>

@@ -6,9 +6,18 @@
 <ul class="says">
   <li>在 Windows 上跑一次測試。</li>
   <li>在 PC 上開啟 App，看看設定視窗有沒有被切掉的地方。</li>
+  <li>在設定視窗裡填個名字並儲存，再重開 App，看看還在不在。</li>
   <li>在 Windows 上建置正式版，把安裝檔拿回 Mac。</li>
 </ul>
 <p>還沒 commit 的修改也會一起傳送。Git 忽略的檔案、<code>node_modules</code> 之類的相依套件，以及 <code>.env</code> 這類可能含有機密資訊的檔案都不會傳送。</p>
+
+<h2 id="try">讓 Agent 試用 App</h2>
+<p>像上面第三個例子那樣提出要求，Agent 就會開啟 App，並直接操作視窗：讀取視窗裡的內容、輸入文字、按下按鈕，再確認結果。像畫布這樣沒有按鈕和輸入欄位的地方，可以用 PC 的滑鼠和鍵盤來操作。</p>
+<p>Agent 只會操作自己開啟的 App 視窗，PC 需要先解鎖。如果你自己動了 PC 的滑鼠或鍵盤，或是暫停存取，操作就會停止。</p>
+
+<h2 id="live">App 開著，邊改邊看</h2>
+<p>有些程式會自動重新讀取修改過的檔案，例如 <code>dotnet watch</code> 或網頁開發伺服器。可以請 Agent 讓這類程式一直開著，每次改完就把檔案傳過去，不用每次都重新啟動。</p>
+<p>WinRei 只負責把檔案送到。其他程式需要重新執行，才看得到修改。</p>
 
 <h2 id="menu">查看 PC 的狀態</h2>
 <div class="with">
@@ -31,7 +40,6 @@
 
 <h2 id="screen">自己操作 PC 的畫面</h2>
 <p>如果 PC 已開啟遠端桌面，Mac 上也裝有 Windows App，按選單裡的<b>以 Windows App 打開</b>就能進入 PC。關閉 Windows App 後，PC 通常仍是鎖定狀態，所以在 Agent 下次截圖之前，請先解鎖 PC。</p>
-<p>WinRei 可以開啟 App 並擷取它的視窗，但目前還不能點按或輸入文字。</p>
 
 <h2 id="several">有多台 PC 時</h2>
 <div class="with">

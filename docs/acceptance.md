@@ -71,8 +71,8 @@ as a visibility improvement. Wrong-target delivery remains a
 ### Live edits
 
 Exercise the Mac-original portion of AT-21 independently of wake, parallel
-targets and Windows originals. Use matching development builds with
-`winrei_sync`. Record OS, revision and the direct PID.
+targets and Windows originals. Use the packaged CLI and Host of one
+revision. Record OS, revision and the direct PID.
 
 - Change equal-length content with the original timestamp, rename, delete,
   add a new file and burst-save during transfer. Compare independent hashes,

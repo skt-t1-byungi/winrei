@@ -75,7 +75,7 @@
   "auto6": "Teaching your agent",
   "check": "Check",
   "see": "It sees the screen and fixes it",
-  "seeText": "<span>Your agent looks at the real window on your PC.</span> <span>It finds and fixes what a build never reports, such as a button that is cut off.</span>",
+  "seeText": "<span>Your agent looks at the real window on your PC and can press its buttons.</span> <span>It finds and fixes what a build never reports, such as a button that is cut off.</span>",
   "bad": "The Record button is cut off.",
   "good": "I made the window taller and checked it again.",
   "agentCommands": "Commands your agent uses",

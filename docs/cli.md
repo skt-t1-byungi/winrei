@@ -170,8 +170,8 @@ troubleshooting and unusual options in `winrei help all`.
 
 ## Live sync
 
-Development builds only. Build both peers with `-tags winrei_sync`. Include
-`winrei_uia` as well for the [optional GUI controls](#qa-of-a-running-app).
+Needs the [release after v0.1.0-alpha.4](roadmap.md#next-release-after-v010-alpha4)
+on both computers. An older Host refuses `--live` and runs nothing.
 Use a project command that already reloads files.
 
 ```sh
@@ -186,8 +186,8 @@ Use `winrei sync --json ID` instead for a single verified checkpoint.
 An agent can keep a watcher open and consume its output after each save.
 Keep stdout and logs outside the watched tree.
 
-Keep the watcher running for repeated edits. On compatible development
-builds it can verify just the changed files after a full checkpoint.
+Keep the watcher running for repeated edits. After a full checkpoint it
+can verify just the changed files.
 After editing a selected file, look for a new `state=verified` receipt
 covering that edit. Accept either a full receipt or `scope=changes` with
 the file in `paths`. An editor's temporary name can disappear before
@@ -374,10 +374,8 @@ programs return an instance reference before completion.
 
 ## QA of a running app
 
-[UI-04](spec/desktop.md#ui-04) is planned for the [next release](roadmap.md#next-release-after-v010-alpha4).
-The published v0.1.0-alpha.4 packages lack these commands. For a development
-build, use `-tags winrei_uia` on both peers. Check `winrei help all` on the
-Mac. The Host must also support `control-v2` and, for physical input, `input-v1`.
+[UI-04](spec/desktop.md#ui-04) needs the [release after v0.1.0-alpha.4](roadmap.md#next-release-after-v010-alpha4)
+on both computers. An older Host refuses `--control` and runs nothing.
 Only grant control for a requested test on a dedicated unlocked desktop.
 Keep an ordinary `run --gui` for inspection without interaction.
 

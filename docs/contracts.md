@@ -17,6 +17,7 @@ Use the reviewed Git revision and shared examples together.
 | [Live sync](wire-v1.md#live-sync) | Grant at launch and reconcile one named job | Verify the direct process and grant at every admission, preserve the launch receipt | WS-07 · AT-21 (Mac originals) |
 | Execution | Arguments, working directory, request identity, run reference, state, stdout, stderr, exit and log reference | Native process outcome, ownership and reconnect behavior | RUN-01–05 · AT-13–15 |
 | Desktop | Session availability, target window, evidence reference or explicit blocker | Correct current window, unrelated windows protected, independent RDP status | UI-01–03 · AT-16–18 |
+| App control by [element](wire-v1.md#interaction-uia-2) or [physical input](wire-v1.md#physical-input-input-1) | Separate grants at launch for one run, fresh element and capture references, delivery state of each action | Only the granted run and its live window, no second dispatch of an action, stop on pause or human input | UI-04, CON-05 · AT-22 |
 
 For each boundary specify the direction, required and optional values, valid
 states, units, error meanings and safe retry behavior. Cover unsupported peers

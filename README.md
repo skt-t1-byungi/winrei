@@ -67,6 +67,7 @@ same in your terminal.
 |---|---|
 | `winrei run -- dotnet test` | Sends your edits, then runs any command |
 | `winrei run --gui -- App.exe` | Opens an app on the desktop of the PC |
+| `winrei run --gui --control -- App.exe` | Opens it so that the agent can press buttons and type, too |
 | `winrei screenshot --out window.png ID` | Captures its window |
 | `winrei pull --out App.zip PATH` | Brings a file back to the Mac |
 
@@ -77,7 +78,6 @@ same in your terminal.
 - Files and commands go straight between your two machines. There is no WinRei server.
 - If a file was changed on the PC, WinRei stops before it overwrites it. You pick the
   version to keep.
-- It can't click or type in the window yet.
 
 ## Contribute
 

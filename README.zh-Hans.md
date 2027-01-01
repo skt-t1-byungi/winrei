@@ -60,6 +60,7 @@ Mac 应用会装上一个简短的技能，Agent 靠它就知道怎么用这些�
 |---|---|
 | `winrei run -- dotnet test` | 发送改动并运行命令 |
 | `winrei run --gui -- App.exe` | 在 PC 桌面上打开应用 |
+| `winrei run --gui --control -- App.exe` | 打开应用，让 Agent 点击按钮、输入文字 |
 | `winrei screenshot --out window.png ID` | 截取打开的窗口 |
 | `winrei pull --out App.zip PATH` | 从 PC 取回一个文件 |
 
@@ -69,7 +70,6 @@ Mac 应用会装上一个简短的技能，Agent 靠它就知道怎么用这些�
 
 - 文件和命令在两台电脑之间直接传输，不经过 WinRei 的服务器。
 - 如果文件在 PC 上被改过，WinRei 会先停下来，不会直接覆盖。保留哪个版本由你来选。
-- 目前还不能在窗口里点击或输入文字。
 
 ## 参与开发
 
