@@ -131,7 +131,8 @@ The pictures of the READMEs are in [docs/images](../images/), each for GitHub's 
 dark theme. `direct-link` enlarges the line between the Mac and the PC in the Mac
 app, with the word that the site shows there. Its letters are outlines of the
 site's title fonts. `window-check` puts two unedited captures of a real window
-on a panel.
+on a panel. The seam stays 3 px inside the panel: GitHub picks the picture by the
+theme of the system, so a dark one can end up on a light page.
 
 The title fonts are renamed 900-weight subsets of Noto Serif by Google and
 Adobe, one per language, under the [SIL Open Font License](../../internal/design/assets/OFL.txt):

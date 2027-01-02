@@ -11,9 +11,9 @@
   <g clip-path="url(#cut)">
     <path d="M0 0H836V160H0Z" fill="#F2F6F9"/>
     <path d="M0 0H836V160H0Z" fill="url(#hex)" mask="url(#right)"/>
-    <path d="M0 0H836V1.5H0ZM0 0H65V5H0Z" fill="#1B1F24"/>
+    <path d="M0 3H836V4.5H0ZM0 3H65V8H0Z" fill="#1B1F24"/>
   </g>
-  <path d="M65 0H78L73 5H65Z" fill="#C8323C"/>
+  <path d="M65 3H78L73 8H65Z" fill="#C8323C"/>
   <path transform="translate(88.8 20.3) scale(4.714)" d="M4 3.5H12L12.5 4V10.5H3.5V4ZM1.5 12.5H14.5" fill="none" stroke="#1B1F24" stroke-width=".8" stroke-linecap="round" stroke-linejoin="round"/>
   <g transform="translate(679.5 31) scale(.6)">
     <path d="M12 10H45A2 2 0 0 1 47 12V45A2 2 0 0 1 45 47H12A2 2 0 0 1 10 45V12A2 2 0 0 1 12 10ZM55 10H88A2 2 0 0 1 90 12V45A2 2 0 0 1 88 47H55A2 2 0 0 1 53 45V12A2 2 0 0 1 55 10ZM55 53H88A2 2 0 0 1 90 55V88A2 2 0 0 1 88 90H55A2 2 0 0 1 53 88V55A2 2 0 0 1 55 53Z" fill="#BACAD8"/>
