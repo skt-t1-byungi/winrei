@@ -1,5 +1,10 @@
 # WinRei
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/direct-link-dark.svg">
+  <img src="docs/images/direct-link.svg" width="836" alt="MacとWindows PCが直接つながっている図。">
+</picture>
+
 MacのClaude CodeやCodexが、実際のWindows PCでアプリをビルドして動かし、開いたウィンドウまで確かめます。
 
 [インストール](#インストール) · [ドキュメント](https://winrei.byungi.dev/ja/docs/) · [リリース](https://github.com/skt-t1-byungi/winrei/releases) ·
@@ -9,10 +14,10 @@ MacのClaude CodeやCodexが、実際のWindows PCでアプリをビルドして
 > このアプリをWindowsでビルドして、画面を確認して
 
 $ winrei run -- dotnet build
-winrei: STUDIO-PC (x64) · succeeded · 2.3 s
+winrei: UNIT-00 (x64) · succeeded · 2.3 s
 
 $ winrei run --gui -- '.\bin\Debug\net8.0-windows\Notes.exe'
-winrei: STUDIO-PC (x64) · app started
+winrei: UNIT-00 (x64) · app started
   Capture it: winrei screenshot --out NEW.png 4WDUDQ
 
 $ winrei screenshot --out window.png 4WDUDQ
@@ -21,7 +26,10 @@ winrei: Saved window.png · Export notes · 404 × 228
 
 ビルドは通りましたが、ボタンが見切れています。エージェントはスクリーンショットを見て気づき、ウィンドウの高さを直してもう一度確かめます。
 
-<img src="docs/images/window-check.png" width="836" alt="同じWindowsのウィンドウを2回撮影した画面。1枚目はExportとCancelのボタンが見切れ、2枚目は全体が見えている。">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/window-check-dark.png">
+  <img src="docs/images/window-check.png" width="836" alt="同じWindowsのウィンドウを2回撮影した画面。1枚目はExportとCancelのボタンが見切れ、2枚目は全体が見えている。">
+</picture>
 
 コードはMacに置いたままです。コミットしていない変更もWinReiがPCへ送り、いつものビルドコマンドをそのまま実行します。
 

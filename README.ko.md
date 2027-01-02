@@ -1,5 +1,10 @@
 # WinRei · 윈레이
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/direct-link-dark.svg">
+  <img src="docs/images/direct-link.svg" width="836" alt="Mac과 Windows PC가 서로 바로 연결된 그림.">
+</picture>
+
 Mac의 Claude Code나 Codex가 실제 Windows PC에서 앱을 빌드하고 실행한 뒤, 열린
 창까지 확인합니다.
 
@@ -10,10 +15,10 @@ Mac의 Claude Code나 Codex가 실제 Windows PC에서 앱을 빌드하고 실�
 > 이 앱을 Windows에서 빌드하고 화면을 확인해 줘
 
 $ winrei run -- dotnet build
-winrei: STUDIO-PC (x64) · succeeded · 2.3 s
+winrei: UNIT-00 (x64) · succeeded · 2.3 s
 
 $ winrei run --gui -- '.\bin\Debug\net8.0-windows\Notes.exe'
-winrei: STUDIO-PC (x64) · app started
+winrei: UNIT-00 (x64) · app started
   Capture it: winrei screenshot --out NEW.png 4WDUDQ
 
 $ winrei screenshot --out window.png 4WDUDQ
@@ -23,7 +28,10 @@ winrei: Saved window.png · Export notes · 404 × 228
 빌드는 성공했지만 버튼이 잘려 있습니다. 에이전트가 캡처를 보고 창 높이를 고친 뒤
 다시 확인합니다.
 
-<img src="docs/images/window-check.png" width="836" alt="같은 Windows 창을 두 번 캡처한 화면. 첫 번째는 Export와 Cancel 버튼이 잘려 있고, 두 번째는 온전히 보인다.">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/window-check-dark.png">
+  <img src="docs/images/window-check.png" width="836" alt="같은 Windows 창을 두 번 캡처한 화면. 첫 번째는 Export와 Cancel 버튼이 잘려 있고, 두 번째는 온전히 보인다.">
+</picture>
 
 코드는 그대로 Mac에 둡니다. 커밋하지 않은 수정까지 WinRei가 PC로 보내고, 쓰던 빌드
 명령을 그대로 실행합니다.

@@ -1,5 +1,10 @@
 # WinRei
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/direct-link-zh-Hans-dark.svg">
+  <img src="docs/images/direct-link-zh-Hans.svg" width="836" alt="Mac 和 Windows PC 直接相连的示意图。">
+</picture>
+
 Mac 上的 Claude Code 或 Codex 会在真实的 Windows PC 上构建并运行你的应用，再查看实际打开的窗口。
 
 [安装](#安装) · [文档](https://winrei.byungi.dev/zh-hans/docs/) · [Releases](https://github.com/skt-t1-byungi/winrei/releases) ·
@@ -9,10 +14,10 @@ Mac 上的 Claude Code 或 Codex 会在真实的 Windows PC 上构建并运行�
 > 在 Windows 上构建这个应用，再检查一下界面
 
 $ winrei run -- dotnet build
-winrei: STUDIO-PC (x64) · succeeded · 2.3 s
+winrei: UNIT-00 (x64) · succeeded · 2.3 s
 
 $ winrei run --gui -- '.\bin\Debug\net8.0-windows\Notes.exe'
-winrei: STUDIO-PC (x64) · app started
+winrei: UNIT-00 (x64) · app started
   Capture it: winrei screenshot --out NEW.png 4WDUDQ
 
 $ winrei screenshot --out window.png 4WDUDQ
@@ -21,7 +26,10 @@ winrei: Saved window.png · Export notes · 404 × 228
 
 构建成功了，按钮却显示不全。Agent 从截图里发现问题，把窗口调高，再检查一遍。
 
-<img src="docs/images/window-check.png" width="836" alt="同一个 Windows 窗口的两张截图。第一张里 Export 和 Cancel 按钮显示不全，第二张里完整显示。">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/window-check-dark.png">
+  <img src="docs/images/window-check.png" width="836" alt="同一个 Windows 窗口的两张截图。第一张里 Export 和 Cancel 按钮显示不全，第二张里完整显示。">
+</picture>
 
 代码一直放在 Mac 上。没提交的改动也会由 WinRei 传到 PC，构建命令还是你平时用的那条。
 
