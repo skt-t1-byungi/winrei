@@ -1,5 +1,10 @@
 # WinRei
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/direct-link-dark.svg">
+  <img src="docs/images/direct-link.svg" width="836" alt="Your Mac and your Windows PC, linked directly to each other.">
+</picture>
+
 Claude Code or Codex on your Mac builds and runs your app on a real Windows PC,
 then looks at the window.
 
@@ -10,10 +15,10 @@ then looks at the window.
 > Build this on my Windows PC and check the window.
 
 $ winrei run -- dotnet build
-winrei: STUDIO-PC (x64) · succeeded · 2.3 s
+winrei: UNIT-00 (x64) · succeeded · 2.3 s
 
 $ winrei run --gui -- '.\bin\Debug\net8.0-windows\Notes.exe'
-winrei: STUDIO-PC (x64) · app started
+winrei: UNIT-00 (x64) · app started
   Capture it: winrei screenshot --out NEW.png 4WDUDQ
 
 $ winrei screenshot --out window.png 4WDUDQ
@@ -23,7 +28,10 @@ winrei: Saved window.png · Export notes · 404 × 228
 The build passed, but the buttons are cut off. The agent sees that in the picture,
 makes the window taller and checks again.
 
-<img src="docs/images/window-check.png" width="836" alt="Two captures of the same Windows dialog. In the first one the Export and Cancel buttons are cut off, in the second one they are complete.">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/window-check-dark.png">
+  <img src="docs/images/window-check.png" width="836" alt="Two captures of the same Windows dialog. In the first one the Export and Cancel buttons are cut off, in the second one they are complete.">
+</picture>
 
 Your code stays on the Mac. WinRei sends the edits you haven't committed and runs
 the build command you already use.

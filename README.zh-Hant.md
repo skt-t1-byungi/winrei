@@ -1,5 +1,10 @@
 # WinRei
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/direct-link-zh-Hant-dark.svg">
+  <img src="docs/images/direct-link-zh-Hant.svg" width="836" alt="Mac 和 Windows PC 直接相連的示意圖。">
+</picture>
+
 Mac 上的 Claude Code 或 Codex 會在真正的 Windows PC 上建置並執行你的 App，再查看實際開啟的視窗。
 
 [安裝](#安裝) · [文件](https://winrei.byungi.dev/zh-hant/docs/) · [Releases](https://github.com/skt-t1-byungi/winrei/releases) ·
@@ -9,10 +14,10 @@ Mac 上的 Claude Code 或 Codex 會在真正的 Windows PC 上建置並執行�
 > 在 Windows 上建置這個 App，再檢查一下畫面
 
 $ winrei run -- dotnet build
-winrei: STUDIO-PC (x64) · succeeded · 2.3 s
+winrei: UNIT-00 (x64) · succeeded · 2.3 s
 
 $ winrei run --gui -- '.\bin\Debug\net8.0-windows\Notes.exe'
-winrei: STUDIO-PC (x64) · app started
+winrei: UNIT-00 (x64) · app started
   Capture it: winrei screenshot --out NEW.png 4WDUDQ
 
 $ winrei screenshot --out window.png 4WDUDQ
@@ -21,7 +26,10 @@ winrei: Saved window.png · Export notes · 404 × 228
 
 建置成功了，按鈕卻被切掉。Agent 從截圖裡發現問題，把視窗調高，再檢查一次。
 
-<img src="docs/images/window-check.png" width="836" alt="同一個 Windows 視窗的兩張截圖。第一張裡 Export 和 Cancel 按鈕被切掉，第二張裡完整顯示。">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/window-check-dark.png">
+  <img src="docs/images/window-check.png" width="836" alt="同一個 Windows 視窗的兩張截圖。第一張裡 Export 和 Cancel 按鈕被切掉，第二張裡完整顯示。">
+</picture>
 
 程式碼一直放在 Mac 上。還沒 commit 的修改也會由 WinRei 傳到 PC，建置指令還是你平常用的那一個。
 
